@@ -256,7 +256,7 @@ public class InvoiceCoverageService {
         LocalDateTime at = LocalDateTime.now(clock);
         claimed(shareRepository.decide(current.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
             PayerShareStatus.CANCELLED, actorId, at, null));
-        current.setStatus(PayerShareStatus.CANCELLED);
+        cancelledInMemory(current, actorId, at);
         audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, current.getId(),
             "Payer share replaced after a credit note");
         InvoicePayerShare replacement = null;
@@ -274,6 +274,51 @@ public class InvoiceCoverageService {
         return result.total();
     }
 
+    /* --------------------------------------------- a draft left with a share */
+
+    /**
+     * Review of #1829: a draft holds no insurer share; one left on it by a race fixed since is cancelled before the
+     * invoice is issued with the share its lines give. The caller then calls {@link #followReplacement}. Empty for any
+     * other draft.
+     *
+     * <p>A share the payer has already been sent, or paid, is not taken off: the invoice is issued with it when it is
+     * still what the invoice stores, less what the payer refused.
+     *
+     * @throws ConflictException when the payer has already been sent the share or paid it, and the invoice stores another
+     */
+    public List<InvoicePayerShare> takeOffDraft(BillingInvoice invoice, UUID actorId) {
+        if (invoice.getHospital() == null || invoice.getId() == null) {
+            return List.of();
+        }
+        List<InvoicePayerShare> live = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(),
+            invoice.getHospital().getId(), LIVE);
+        BigDecimal standing = live.stream().map(share -> nonNull(share.getAmount()).subtract(nonNull(share.getRejectedAmount())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (!live.isEmpty() && live.stream().noneMatch(share -> share.getStatus() == PayerShareStatus.OPEN)
+                && standing.compareTo(InvoiceBalance.payerShareOf(invoice)) == 0) {
+            return List.of();
+        }
+        return cancelLive(invoice, actorId, "billing.payerShare.issueOnceClaimed",
+            "Payer share left on a draft cancelled at issue");
+    }
+
+    /** A draft bordereau holding a share {@link #takeOffDraft} cancelled now holds the one that replaces it, or drops it. */
+    public void followReplacement(List<InvoicePayerShare> cancelled, BillingInvoice invoice) {
+        if (cancelled.isEmpty()) {
+            return;
+        }
+        UUID hospitalId = invoice.getHospital().getId();
+        InvoicePayerShare now = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(), hospitalId, LIVE)
+            .stream().findFirst().orElse(null);
+        for (InvoicePayerShare before : cancelled) {
+            // A bordereau is one payer's: another plan's share is not put on it.
+            boolean samePlan = now != null && java.util.Objects.equals(now.getPayerPlanId(), before.getPayerPlanId());
+            if (claimDraftSync != null) {
+                claimDraftSync.followInPeriod(before.getId(), samePlan ? now : null, hospitalId);
+            }
+        }
+    }
+
     /* ---------------------------------------------------------- cancel */
 
     /**
@@ -286,26 +331,42 @@ public class InvoiceCoverageService {
         if (invoice.getHospital() == null || invoice.getId() == null) {
             return;
         }
+        cancelLive(invoice, actorId, "billing.payerShare.cancelOnceClaimed", "Payer share cancelled with its invoice")
+            .forEach(share -> followOnDrafts(share.getId(), null, invoice.getHospital().getId()));
+    }
+
+    /** Cancels the invoice's open shares and takes them off its lines; the draft bordereaux are the caller's to follow. */
+    private List<InvoicePayerShare> cancelLive(BillingInvoice invoice, UUID actorId, String onceClaimedKey, String what) {
         UUID hospitalId = invoice.getHospital().getId();
         List<InvoicePayerShare> live = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(),
             hospitalId, LIVE);
         lockForChange(live, hospitalId);
         if (live.stream().anyMatch(share -> share.getStatus() != PayerShareStatus.OPEN)) {
-            throw new ConflictException(MessageUtil.resolve("billing.payerShare.cancelOnceClaimed"));
+            throw new ConflictException(MessageUtil.resolve(onceClaimedKey));
         }
         LocalDateTime at = LocalDateTime.now(clock);
         for (InvoicePayerShare share : live) {
             claimed(shareRepository.decide(share.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
                 PayerShareStatus.CANCELLED, actorId, at, null));
-            share.setStatus(PayerShareStatus.CANCELLED);
-            followOnDrafts(share.getId(), null, hospitalId);
-            audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(),
-                "Payer share cancelled with its invoice");
+            cancelledInMemory(share, actorId, at);
+            audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(), what);
         }
         if (!live.isEmpty()) {
             linesOf(invoice).forEach(line -> line.setPayerShareAmount(BigDecimal.ZERO));
             invoice.setPayerShareTotal(BigDecimal.ZERO);
         }
+        return live;
+    }
+
+    /**
+     * QA R117-M-01: the row was just cancelled by the conditional UPDATE; the loaded copy says the same, decision
+     * included. With the status alone, the copy was written back at the end of the request with no decision, which the
+     * database refuses: no issued insured invoice could be credited or cancelled.
+     */
+    private static void cancelledInMemory(InvoicePayerShare share, UUID actorId, LocalDateTime at) {
+        share.setStatus(PayerShareStatus.CANCELLED);
+        share.setDecidedBy(actorId);
+        share.setDecidedAt(at);
     }
 
     /* ------------------------------------------------------- decisions */
@@ -335,7 +396,7 @@ public class InvoiceCoverageService {
         if (userId == null || !roleValidator.canSettleInsurerClaims(userId, hospitalId)) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.claim.financeOnly"));
         }
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
             .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId));
         InvoicePayerShare share = shareRepository.findByIdAndInvoiceIdAndHospitalId(shareId, invoiceId, hospitalId)
@@ -776,6 +837,30 @@ public class InvoiceCoverageService {
             return Optional.empty();
         }
         return coverageOn(patientId, hospitalId, day).map(Coverage::insurance);
+    }
+
+    /**
+     * R116-P1-02: the insurer a pharmacy claim is asked of on {@code day}: the payer of the coverage its share is
+     * measured on, by the same rule as the share (review of #1775): {@link #coverageOn} for a new one, which passes
+     * over a deactivated payer, {@link #recordedCoverageOn} for one already recorded. Else the insurer named by the coverage in force here (no plan, so the
+     * claim's amount was typed). The name alone, never the policy number: it is encrypted at rest, and who dispenses
+     * does not read it. Empty when the patient has no coverage in force here.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<String> insurerNameOn(UUID patientId, UUID hospitalId, LocalDate day, boolean newShare) {
+        if (patientId == null || hospitalId == null || day == null) {
+            return Optional.empty();
+        }
+        Optional<Coverage> measuredOn = newShare ? coverageOn(patientId, hospitalId, day)
+            : recordedCoverageOn(patientId, hospitalId, day);
+        if (measuredOn.isPresent()) {
+            return measuredOn.map(coverage -> coverage.plan().getPayerId())
+                .flatMap(payerId -> payerRepository.findByIdAndHospitalId(payerId, hospitalId)).map(Payer::getName)
+                .or(() -> measuredOn.map(coverage -> coverage.insurance().getProviderName()));
+        }
+        return CoverageOrder.first(
+            insuranceRepository.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId), day)
+            .map(PatientInsurance::getProviderName);
     }
 
     /**

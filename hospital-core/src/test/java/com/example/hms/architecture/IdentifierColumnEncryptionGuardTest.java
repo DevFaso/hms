@@ -154,6 +154,7 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("PatientHospitalRegistration.attendingPhysicianName", STAFF_SNAPSHOT);
         allowed.put("PatientProblemHistory.changedByName", STAFF_SNAPSHOT);
         allowed.put("PharmacyFill.prescriberName", STAFF_SNAPSHOT);
+        allowed.put("PharmacySale.paperPrescriberName", STAFF_SNAPSHOT);
         allowed.put("PlatformRequest.requesterName", STAFF_SNAPSHOT);
         allowed.put("PostpartumObservation.signoffName", STAFF_SNAPSHOT);
         allowed.put("StockCount.appliedByName", STAFF_SNAPSHOT);

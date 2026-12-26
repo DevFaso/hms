@@ -40,6 +40,7 @@ import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { cfaAmountMessageKey, cfaAmountProblem } from '../shared/cfa-amount';
 import { FieldRefusal, refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import {
   MOBILE_MONEY_OPERATORS,
   MobileMoneyOperator,
@@ -96,10 +97,15 @@ export const PHARMACY_CHECKOUT_METHODS: readonly {
 ];
 
 import { PhonePipe } from '../shared/pipes/phone.pipe';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-pharmacy-checkout',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     MedicationLabelPipe,
     ServerTimePipe,
     CommonModule,
@@ -149,6 +155,15 @@ export class PharmacyCheckoutComponent implements OnInit {
   selectedPharmacyId = signal('');
   dispenses = signal<DispenseResponse[]>([]);
   dispensesLoading = signal(false);
+  /** The pharmacy directory could not be read: no pharmacy, so no dispense was ever asked for. */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
+  /** A lookup answered: only then can the till say there is nothing to collect. */
+  readonly dispensesAnswered = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly dispensesLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private dispensesRequest = 0;
   dispense = signal<DispenseResponse | null>(null);
   receipt = signal<PharmacyPaymentResponse | null>(null);
 
@@ -200,16 +215,27 @@ export class PharmacyCheckoutComponent implements OnInit {
     this.loadPharmacies();
   }
 
-  private loadPharmacies(): void {
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectPharmacy(list[0].id);
+        } else {
+          // The directory answered and holds no pharmacy: nothing to collect is the truth.
+          this.dispensesAnswered.set(true);
         }
       },
-      error: () => this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED')),
+      error: () => {
+        // Without a pharmacy no dispense is asked for: this is the failure the till must show.
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+        this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED'));
+      },
     });
   }
 
@@ -286,10 +312,12 @@ export class PharmacyCheckoutComponent implements OnInit {
    */
   loadDispenses(): void {
     const pharmacyId = this.selectedPharmacyId();
+    const request = ++this.dispensesRequest;
     if (!pharmacyId) {
       this.dispenses.set([]);
       return;
     }
+    this.dispensesAnswered.set(false);
     this.dispensesLoading.set(true);
     // QA D1347: every dispense of the pharmacy (all pages), not the 50 newest:
     // an older unpaid dispense was never offered at the till.
@@ -297,13 +325,20 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.svc.listDispensesByPharmacy(pharmacyId, page, size).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (rows) => {
+        if (request !== this.dispensesRequest) return;
         this.dispenses.set(
           rows.filter((d) => d.status !== 'CANCELLED' && (d.paid !== true || topUpDue(d) !== null)),
         );
+        this.dispensesLoadFailed.set(false);
+        this.dispensesAnswered.set(true);
         this.dispensesLoading.set(false);
       },
       error: () => {
+        if (request !== this.dispensesRequest) return;
+        // QA r117: the till offers nothing it could not read, and says the read failed: an empty
+        // select under « aucune délivrance à encaisser » sent a patient away unpaid.
         this.dispenses.set([]);
+        this.dispensesLoadFailed.set(true);
         this.dispensesLoading.set(false);
         this.toast.error(this.translate.instant('PHARMACY_CHECKOUT.DISPENSES_LOAD_FAILED'));
       },
@@ -365,8 +400,14 @@ export class PharmacyCheckoutComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
+        // QA r121 S-1: "not found" only on the server's 404; any other failure is a failed read.
         this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND'),
+          refusalReason(err) ??
+            this.translate.instant(
+              isRecordAbsent(err)
+                ? 'PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND'
+                : 'COMMON.RECORD_LOAD_FAILED',
+            ),
         );
         this.dispense.set(null);
         this.loading.set(false);
@@ -420,9 +461,17 @@ export class PharmacyCheckoutComponent implements OnInit {
         message: this.translate.instant('MOBILE_MONEY.CARD_NUMBER_REFUSED'),
       });
     }
-    if (refusals.length > 0 || amount === null) {
-      refuseFields(this.host.nativeElement, refusals, CHECKOUT_FIELDS);
-      this.toast.error(refusals.map((r) => r.message).join(' '));
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const checked = withUnreadableNumbers(
+      this.host.nativeElement,
+      CHECKOUT_FIELDS,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (checked.length > 0 || amount === null) {
+      refuseFields(this.host.nativeElement, checked, CHECKOUT_FIELDS);
+      this.toast.error(checked.map((r) => r.message).join(' '));
       return;
     }
     refuseFields(this.host.nativeElement, [], CHECKOUT_FIELDS);

@@ -47,39 +47,39 @@ public class SignableReportFinder {
     public List<SignableReportDTO> find(UUID hospitalId, UUID staffId, UUID userId) {
         Set<String> alreadySigned = new HashSet<>();
         for (DigitalSignature s : signatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(
-                staffId, SignatureStatus.SIGNED)) {
+                staffId, hospitalId, SignatureStatus.SIGNED)) {
             alreadySigned.add(s.getReportType() + ":" + s.getReportId());
         }
         List<SignableReportDTO> out = new ArrayList<>();
         add(out, SignatureType.DISCHARGE_SUMMARY,
             "SELECT r.id, r.patient, r.createdAt FROM DischargeSummary r "
-                + "WHERE r.hospital.id = :h AND r.dischargingProvider.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.dischargingProvider.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         add(out, SignatureType.LAB_RESULT,
             "SELECT r.id, r.labOrder.patient, r.createdAt FROM LabResult r "
                 + "WHERE r.labOrder.hospital.id = :h AND r.assignment.user.id = :s ORDER BY r.createdAt DESC",
             hospitalId, userId);
         add(out, SignatureType.IMAGING_REPORT,
             "SELECT r.id, r.imagingOrder.patient, r.createdAt FROM ImagingReport r "
-                + "WHERE r.hospital.id = :h AND r.interpretingProvider.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.interpretingProvider.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         add(out, SignatureType.CONSULTATION_NOTE,
             "SELECT r.id, r.patient, r.createdAt FROM Consultation r "
-                + "WHERE r.hospital.id = :h AND r.consultant.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.consultant.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         // PROGRESS_NOTE and ED_NOTE resolve to the same store; offer each note once.
         add(out, SignatureType.PROGRESS_NOTE,
             "SELECT r.id, r.patient, r.createdAt FROM EncounterNote r "
-                + "WHERE r.hospital.id = :h AND r.authorStaff.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.authorStaff.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         add(out, SignatureType.MEDICATION_ORDER,
             "SELECT r.id, r.patient, r.createdAt FROM Prescription r "
-                + "WHERE r.hospital.id = :h AND r.staff.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.staff.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         add(out, SignatureType.PROCEDURE_REPORT,
             "SELECT r.id, r.patient, r.createdAt FROM ProcedureOrder r "
-                + "WHERE r.hospital.id = :h AND r.orderingProvider.id = :s ORDER BY r.createdAt DESC",
-            hospitalId, staffId);
+                + "WHERE r.hospital.id = :h AND r.orderingProvider.user.id = :s ORDER BY r.createdAt DESC",
+            hospitalId, userId);
         out.removeIf(r -> alreadySigned.contains(r.reportType() + ":" + r.reportId())
             || (r.reportType() == SignatureType.PROGRESS_NOTE
                 && alreadySigned.contains(SignatureType.ED_NOTE + ":" + r.reportId())));

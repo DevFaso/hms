@@ -25,8 +25,10 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { PlanAssignmentsComponent } from './plan-assignments.component';
+import { PlanUsageComponent } from './plan-usage.component';
 import { featureKeyTitleKey, splitFeatureKeys } from '../../shared/feature-key-labels';
 import { PluralPipe } from '../../shared/i18n/plural';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** QA D4310: which plans the list shows. */
 export type PlanStatusFilter = 'ACTIVE' | 'INACTIVE' | 'ALL';
@@ -47,7 +49,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
   description: '',
   monthlyPriceCents: 0,
   currency: 'XOF',
-  includedSeats: 0,
+  includedSeats: 1,
   featureKeys: '',
   active: true,
 };
@@ -56,6 +58,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
   selector: 'app-super-admin-subscriptions',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormsModule,
     RouterLink,
     TranslateModule,
@@ -63,6 +66,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
     InlineDiscardAskComponent,
     SubmitGuardDirective,
     PlanAssignmentsComponent,
+    PlanUsageComponent,
     PluralPipe,
   ],
   templateUrl: './subscriptions.html',
@@ -243,6 +247,10 @@ export class SubscriptionsComponent implements OnInit {
     if (this.formMissing.check(this.host.nativeElement)) {
       return;
     }
+    if (!body.currency?.trim()) return this.formError.set('PLATFORM_QA.CURRENCY');
+    if (body.monthlyPriceCents < 0) return this.formError.set('PLATFORM_QA.PRICE');
+    if (!Number.isInteger(body.includedSeats) || body.includedSeats < 1)
+      return this.formError.set('PLATFORM_QA.SEATS');
     if (this.fractionDigits(body.currency) === 0 && body.monthlyPriceCents % HUNDREDTHS !== 0) {
       this.formError.set('SUBSCRIPTIONS.ERROR.WHOLE_UNITS');
       return;
@@ -315,7 +323,11 @@ export class SubscriptionsComponent implements OnInit {
   /** QA D865: the typed amount, in the currency's unit, stored in hundredths. */
   updatePrice(amount: number | string | null): void {
     const value = Number(amount);
-    const hundredths = Number.isFinite(value) && value > 0 ? Math.round(value * HUNDREDTHS) : 0;
+    const hundredths = Number.isFinite(value)
+      ? value < 0
+        ? Math.min(-1, Math.round(value * HUNDREDTHS))
+        : Math.round(value * HUNDREDTHS)
+      : 0;
     this.updateForm('monthlyPriceCents', hundredths);
   }
 

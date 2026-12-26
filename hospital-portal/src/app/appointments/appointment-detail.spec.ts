@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { NEVER, of, throwError, Subject } from 'rxjs';
 import { AppointmentDetailComponent } from './appointment-detail';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
@@ -127,6 +127,58 @@ describe('AppointmentDetailComponent', () => {
     expect(mockAppointmentService.getById).toHaveBeenCalledWith('appt-1');
     expect(component.appointment()).toBeTruthy();
     expect(component.appointment()?.id).toBe('appt-1');
+  });
+
+  it('QA r121 S-1: an appointment that failed to load is not « not found »: the page stays and offers to retry', () => {
+    const navigate = spyOn(router, 'navigate');
+    for (const status of [0, 500, 503]) {
+      mockToastService.error.calls.reset();
+      mockAppointmentService.getById.and.returnValue(throwError(() => ({ status })));
+      component.loadAppointment('appt-1');
+      fixture.detectChanges();
+      expect(component.loadFailed()).withContext(`${status}`).toBeTrue();
+      expect(mockToastService.error).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    }
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="record-load-failed"]')?.textContent).toContain(
+      'COMMON.RECORD_LOAD_FAILED',
+    );
+    mockAppointmentService.getById.calls.reset();
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+    (el.querySelector('[data-testid="record-load-failed"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(mockAppointmentService.getById).toHaveBeenCalledOnceWith('appt-1');
+    expect(component.loadFailed()).toBeFalse();
+    expect(el.querySelector('[data-testid="record-load-failed"]')).toBeNull();
+  });
+
+  it('QA r121 S-1: a refresh that fails after a check-in does not leave the old status and its actions on screen', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain(mockAppointment.patientName);
+    mockAppointmentService.getById.and.returnValue(throwError(() => ({ status: 503 })));
+
+    component.onCheckedIn();
+    fixture.detectChanges();
+
+    expect(component.appointment()).toBeNull();
+    expect(el.textContent).not.toContain(mockAppointment.patientName);
+    expect(el.querySelector('[data-testid="record-load-failed"]')).not.toBeNull();
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+    component.retryLoad();
+    fixture.detectChanges();
+    expect(el.textContent).toContain(mockAppointment.patientName);
+  });
+
+  it('QA r121 S-1: only the 404 says « not found » and returns to the list', () => {
+    const navigate = spyOn(router, 'navigate');
+    mockToastService.error.calls.reset();
+    mockAppointmentService.getById.and.returnValue(throwError(() => ({ status: 404 })));
+    component.loadAppointment('appt-1');
+    expect(component.loadFailed()).toBeFalse();
+    expect(mockToastService.error).toHaveBeenCalledWith('APPOINTMENTS.NOT_FOUND');
+    expect(navigate).toHaveBeenCalledWith(['/appointments']);
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
   });
 
   it('links the appointment patient to their record with the owning hospital', () => {
@@ -288,6 +340,233 @@ describe('AppointmentDetailComponent', () => {
   it('canReschedule should be true for CONFIRMED status', () => {
     expect(component.canReschedule).toBeTrue();
   });
+  describe('R115-P3-06: a slot closed by hand, in the move dialog', () => {
+    const notice =
+      'Ce créneau a été fermé par l’administration. Motif : « Réunion de service ». Pour le réserver quand même, indiquez le motif du surbooking.';
+
+    /** The dialog moves the visit to a time that is no free published slot. */
+    const moveOffSlot = (timeCheck: unknown): void => {
+      mockAppointmentService.bookingTimeCheck.and.returnValue(timeCheck);
+      component.openReschedule();
+      component.rescheduleDate = '2099-01-01';
+      component.rescheduleStart = '09:00';
+      component.checkRescheduleSlot();
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+        );
+      fixture.detectChanges();
+    };
+
+    afterEach(() => {
+      mockAppointmentService.bookingTimeCheck.and.returnValue(of({}));
+      TestBed.inject(HttpTestingController).match(() => true);
+    });
+
+    it('says the slot was closed, and why, above the overbooking reason', () => {
+      moveOffSlot(of({ closedSlotNotice: notice }));
+
+      expect(component.rescheduleClosedSlotNotice()).toBe(notice);
+      expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      const shown = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="resched-overbook"] [data-testid="resched-closed-slot"]',
+      );
+      expect(shown?.textContent).toContain('Réunion de service');
+    });
+
+    it('an ordinary off-slot time asks its reason with no closed-slot notice', () => {
+      moveOffSlot(of({}));
+
+      expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('[data-testid="resched-closed-slot"]'),
+      ).toBeNull();
+    });
+
+    it('review of #1752: a reason written for one time is never sent for another whose check is pending or failed', () => {
+      moveOffSlot(of({}));
+      expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      component.rescheduleOverbookReason = 'Urgence';
+
+      for (const unanswered of [NEVER, throwError(() => ({ status: 0 }))]) {
+        // Another time, whose check gives no answer: the reason written before goes at once.
+        mockAppointmentService.bookingTimeCheck.and.returnValue(unanswered);
+        component.rescheduleStart = component.rescheduleStart === '09:30' ? '09:45' : '09:30';
+        component.checkRescheduleSlot();
+        TestBed.inject(HttpTestingController)
+          .match((r) => r.url === '/slots/search/page')
+          .forEach((r) =>
+            r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+          );
+        expect(component.rescheduleOverbookReason).toBe('');
+        expect(component.rescheduleOffSlot()).toBeTrue();
+        expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+
+        // Nothing left behind the hidden field is sent: the server refuses, and says the slot was closed.
+        component.rescheduleOverbookReason = 'Urgence';
+        mockAppointmentService.update.calls.reset();
+        mockAppointmentService.update.and.returnValue(
+          throwError(() => ({ status: 400, error: { field: 'overbookReason', message: notice } })),
+        );
+        component.submitReschedule();
+        mockAppointmentService.update.and.returnValue(of(mockAppointment));
+        expect(mockAppointmentService.update).toHaveBeenCalledTimes(1);
+        expect(
+          mockAppointmentService.update.calls.mostRecent().args[1].overbookReason,
+        ).toBeUndefined();
+        expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      }
+    });
+
+    it('review of #1752: a late refusal asking the reason for the time sent opens nothing for a time chosen since', () => {
+      const move = new Subject<never>();
+      mockAppointmentService.bookingTimeCheck.and.returnValue(of({}));
+      mockAppointmentService.update.and.returnValue(move);
+      component.openReschedule();
+      component.rescheduleDate = '2099-01-01';
+      component.rescheduleStart = '09:00';
+      component.submitReschedule();
+
+      // While the move is on its way, the desk picks 10:15, a free published slot.
+      component.rescheduleStart = '10:15';
+      component.checkRescheduleSlot();
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({
+            content: [{ id: 's0', startAt: '2099-01-01T10:15:00' }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          }),
+        );
+      expect(component.rescheduleOffSlot()).toBeFalse();
+
+      mockToastService.error.calls.reset();
+      move.error({ status: 400, error: { field: 'overbookReason', message: notice } });
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+
+      // The refusal was of 09:00: it is said, and asks no reason for 10:15.
+      expect(component.rescheduleOffSlot()).toBeFalse();
+      expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+      expect(mockToastService.error.calls.mostRecent().args[0]).toContain('Réunion de service');
+    });
+
+    it('when the time check gives no answer the reason is not asked up front; the refusal then opens it', () => {
+      moveOffSlot(throwError(() => ({ status: 0 })));
+
+      expect(component.rescheduleOffSlot()).toBeTrue();
+      expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('[data-testid="resched-overbook"]'),
+      ).toBeNull();
+
+      mockAppointmentService.update.and.returnValue(
+        throwError(() => ({ status: 400, error: { field: 'overbookReason', message: notice } })),
+      );
+      mockToastService.error.calls.reset();
+      component.submitReschedule();
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+
+      expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      expect(mockToastService.error.calls.mostRecent().args[0]).toContain('Réunion de service');
+    });
+
+    /** The server refuses the move sent: the time is bookable, with a reason. */
+    const refuseForReason = (): void => {
+      mockAppointmentService.update.calls.reset();
+      mockAppointmentService.update.and.returnValue(
+        throwError(() => ({ status: 400, error: { field: 'overbookReason', message: notice } })),
+      );
+      component.submitReschedule();
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+      fixture.detectChanges();
+    };
+    const overbookField = (): Element | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="resched-overbook"]');
+
+    it('follow-up to #1752: the overlap cleared since, the reason asked by the server is shown and sent', () => {
+      moveOffSlot(of({ refusal: 'Ce créneau est déjà réservé' }));
+      expect(overbookField()).toBeNull();
+
+      refuseForReason();
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+      expect(overbookField()).not.toBeNull();
+
+      component.rescheduleOverbookReason = 'Urgence';
+      mockAppointmentService.update.calls.reset();
+      component.submitReschedule();
+      expect(mockAppointmentService.update.calls.mostRecent().args[1].overbookReason).toBe(
+        'Urgence',
+      );
+    });
+
+    it('follow-up to #1752: checks still on their way when the server asks the reason do not hide it again', () => {
+      const lateCheck = new Subject<{ refusal?: string }>();
+      mockAppointmentService.bookingTimeCheck.and.returnValue(lateCheck);
+      component.openReschedule();
+      component.rescheduleDate = '2099-01-01';
+      component.rescheduleStart = '09:00';
+      component.checkRescheduleSlot();
+      const lateSlots = TestBed.inject(HttpTestingController).match(
+        (r) => r.url === '/slots/search/page',
+      );
+      expect(lateSlots.length).toBe(1);
+
+      refuseForReason();
+      expect(overbookField()).not.toBeNull();
+
+      lateCheck.next({ refusal: 'Ce créneau est déjà réservé' });
+      lateSlots
+        .filter((r) => !r.cancelled)
+        .forEach((r) =>
+          r.flush({
+            content: [{ id: 's0', startAt: '2099-01-01T09:00:00' }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          }),
+        );
+      fixture.detectChanges();
+
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+      expect(overbookField()).not.toBeNull();
+    });
+
+    it('follow-up to #1752: another time chosen since is still held to its own refusal', () => {
+      const move = new Subject<never>();
+      mockAppointmentService.update.and.returnValue(move);
+      moveOffSlot(of({}));
+      component.submitReschedule();
+      component.rescheduleStart = '10:15';
+      mockAppointmentService.bookingTimeCheck.and.returnValue(of({ refusal: 'Déjà réservé' }));
+      component.checkRescheduleSlot();
+
+      move.error({ status: 400, error: { field: 'overbookReason', message: notice } });
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+
+      expect(component.rescheduleTimeRefusal()).toBe('Déjà réservé');
+      expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+    });
+
+    it('follow-up to #1752: the dialog reopened starts without the refusal of a time left behind', () => {
+      const lateCheck = new Subject<{ refusal?: string }>();
+      moveOffSlot(of({ refusal: 'Déjà réservé' }));
+      component.closeReschedule();
+      component.openReschedule();
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+
+      moveOffSlot(lateCheck);
+      component.closeReschedule();
+      component.openReschedule();
+      lateCheck.next({ refusal: 'Déjà réservé' });
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+    });
+  });
+
   describe('QA D1126 / D1132: a cancel or a no-show asks for the reason (clicked, not called)', () => {
     const click = (selector: string): void => {
       const el = fixture.nativeElement.querySelector(selector) as HTMLElement | null;

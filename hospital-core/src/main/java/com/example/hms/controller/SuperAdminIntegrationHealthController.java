@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,18 +42,20 @@ public class SuperAdminIntegrationHealthController {
         return ResponseEntity.ok(service.getInventory());
     }
 
-    @GetMapping("/{integrationId}")
+    // QA R117-P-07: the id is a query parameter, never a path segment. A partner connector's id holds a slash
+    // ("MLLP:<application>/<facility>"), and Tomcat refuses an encoded slash in a path before Spring sees it.
+    @GetMapping("/detail")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Drill-down for one integration: rolled-up status plus per-org snapshot history")
-    public ResponseEntity<IntegrationHealthRowDTO> getIntegration(@PathVariable String integrationId) {
+    public ResponseEntity<IntegrationHealthRowDTO> getIntegration(@RequestParam String integrationId) {
         return ResponseEntity.ok(service.getIntegration(integrationId));
     }
 
-    @PostMapping("/{integrationId}/probe")
+    @PostMapping("/probe")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "MVP-3b: Test connection — runs the registered probe and records the outcome")
     public ResponseEntity<IntegrationProbeResultDTO> probe(
-        @PathVariable String integrationId,
+        @RequestParam String integrationId,
         @RequestParam(value = "organizationId", required = false) UUID organizationId
     ) {
         requireKnown(integrationId);
@@ -70,11 +71,11 @@ public class SuperAdminIntegrationHealthController {
         return ResponseEntity.ok(actionService.recordOutcome(integrationId, organizationId, check));
     }
 
-    @PostMapping("/{integrationId}/resync")
+    @PostMapping("/resync")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "MVP-3b: Re-sync — dispatches an asynchronous re-sync; returns 400 if not supported")
     public ResponseEntity<Void> resync(
-        @PathVariable String integrationId,
+        @RequestParam String integrationId,
         @RequestParam(value = "organizationId", required = false) UUID organizationId
     ) {
         requireKnown(integrationId);
@@ -85,11 +86,11 @@ public class SuperAdminIntegrationHealthController {
         return ResponseEntity.accepted().build();
     }
 
-    @GetMapping("/{integrationId}/history")
+    @GetMapping("/history")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "MVP-3b: 24h bucketed success/failure history for the sparkline")
     public ResponseEntity<List<IntegrationHistoryBucketDTO>> getHistory(
-        @PathVariable String integrationId,
+        @RequestParam String integrationId,
         @RequestParam(value = "windowHours", defaultValue = "24") int windowHours
     ) {
         // Copilot review fix — /history previously returned 200 [] for

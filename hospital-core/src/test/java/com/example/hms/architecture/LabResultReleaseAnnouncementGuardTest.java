@@ -212,7 +212,8 @@ class LabResultReleaseAnnouncementGuardTest {
                     .compile("(\\w+)\\s*=\\s*\"" + Pattern.quote(key) + "\"").matcher(source);
                 String name = constant.find() ? constant.group(1) : null;
                 boolean stored = source.matches("(?s).*set(Title|Body)Key\\(\\s*\"" + Pattern.quote(key) + "\".*")
-                    || name != null && source.matches("(?s).*set(Title|Body)Key\\(\\s*" + name + "\\s*\\).*");
+                    || name != null && source.matches("(?s).*set(Title|Body)Key\\(\\s*" + name + "\\s*\\).*")
+                    || name != null && passedToTheNotice(source, name);
                 if (!stored) {
                     prose.add(file + " -> " + key);
                 }
@@ -222,6 +223,20 @@ class LabResultReleaseAnnouncementGuardTest {
             .as("an in-basket title or body resolved from a message key must also store the key "
                 + "(setTitleKey / setBodyKey) so it renders in the reader's language (QA D1053)")
             .isEmpty();
+    }
+
+    /** QA R117: a key handed to {@code StaffNoticeDelivery.Notice}, whose delivery stores both keys on every item. */
+    private static boolean passedToTheNotice(String source, String constant) {
+        String delivery = code("com/example/hms/service/support/StaffNoticeDelivery.java");
+        assertThat(delivery).contains("setTitleKey(notice.titleKey())", "setBodyKey(notice.bodyKey())");
+        java.util.regex.Matcher notice = Pattern.compile("\\bnew\\s+(?:[\\w.]+\\.)?Notice\\(").matcher(source);
+        while (source.contains("StaffNoticeDelivery") && notice.find()) {
+            int close = com.example.hms.testsupport.SourceScan.closingParen(source, notice.end() - 1);
+            if (close > 0 && source.substring(notice.end(), close).matches("(?s).*\\b" + constant + "\\b.*")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String code(String relative) {

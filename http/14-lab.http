@@ -99,6 +99,9 @@ Accept: application/json
 POST {{baseUrl}}/lab-results/{{labResultId}}/sign
 Authorization: Bearer {{doctorToken}}
 Accept: application/json
+Content-Type: application/json
+
+{ "workflowVersion": {{workflowVersion}} }
 
 ### Acknowledge lab result
 POST {{baseUrl}}/lab-results/{{labResultId}}/acknowledge

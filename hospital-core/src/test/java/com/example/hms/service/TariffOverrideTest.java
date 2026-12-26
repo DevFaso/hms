@@ -88,6 +88,12 @@ class TariffOverrideTest {
         when(itemRepository.findById(line.getId())).thenReturn(Optional.of(line));
         when(itemRepository.save(any(InvoiceItem.class))).thenAnswer(inv -> inv.getArgument(0));
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
+        // As the queries do: at the invoice's own hospital, and the line's invoice by its id.
+        org.mockito.Mockito.lenient().when(invoiceRepository.findLockedAtHospital(any(), any())).thenAnswer(call ->
+            invoiceRepository.findById(call.getArgument(0)).filter(found -> found.getHospital().getId()
+                .equals(call.getArgument(1))));
+        org.mockito.Mockito.lenient().when(itemRepository.findInvoiceIdOf(any())).thenAnswer(call ->
+            itemRepository.findById(call.getArgument(0)).map(line -> line.getBillingInvoice().getId()));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(cashier);
         when(roleValidator.canOverrideTariff(cashier, HOSPITAL_ID)).thenReturn(true);
@@ -145,8 +151,9 @@ class TariffOverrideTest {
     }
 
     @Test
-    @DisplayName("the quantity of an overridden line changes without asking the reason again")
+    @DisplayName("the quantity of an overridden line the cashier typed changes without asking the reason again")
     void theQuantityChangesFreely() {
+        line.setAddedByHand(true);
         service.updateInvoiceItem(line.getId(), priced("1500", "Remise"), Locale.FRENCH);
         InvoiceItemRequestDTO twice = priced("1500", null);
         twice.setQuantity(2);
@@ -156,6 +163,20 @@ class TariffOverrideTest {
         assertThat(saved.getQuantity()).isEqualTo(2);
         assertThat(saved.getOverrideReason()).isEqualTo("Remise");
         verify(audit, org.mockito.Mockito.times(1)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("RT-H: on a line an act posted, why its price changed does not say why its quantity does")
+    void aPostedLinesQuantityAsksItsOwnReason() {
+        service.updateInvoiceItem(line.getId(), priced("1500", "Remise"), Locale.FRENCH);
+        UUID lineId = line.getId();
+        InvoiceItemRequestDTO twice = priced("1500", null);
+        twice.setQuantity(2);
+
+        assertThatThrownBy(() -> service.updateInvoiceItem(lineId, twice, Locale.FRENCH))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("billing.item.quantityReasonRequired"));
+        assertThat(line.getQuantity()).isEqualTo(1);
     }
 
     @Test
@@ -255,7 +276,7 @@ class TariffOverrideTest {
     @Test
     @DisplayName("#1197 M2: a price-list line is not deleted without a reason (it could be re-added lower unseen)")
     void deletingATariffLineNeedsAReason() {
-        assertThatThrownBy(() -> service.deleteInvoiceItem(line.getId(), " ", Locale.FRENCH))
+        assertThatThrownBy(() -> service.deleteInvoiceItem(line.getId(), " ", null, Locale.FRENCH))
             .isInstanceOfSatisfying(FieldBusinessException.class, e -> {
                 assertThat(e.getField()).isEqualTo("reason");
                 assertThat(e.getMessageKey()).isEqualTo("billing.item.deleteReasonRequired");
@@ -279,7 +300,7 @@ class TariffOverrideTest {
                 String priceChange = MessageUtil.resolve(locale, "billing.item.overrideNotAllowed");
                 assertThat(removal).isNotEqualTo(priceChange).doesNotContain("[Missing translation]");
                 java.util.UUID lineId = line.getId();
-                assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, "Doublon", locale))
+                assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, "Doublon", null, locale))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage(removal);
             } finally {
@@ -293,7 +314,7 @@ class TariffOverrideTest {
     @Test
     @DisplayName("#1197 M2: with a reason the line goes, audited with ids in the text and the reason in the details")
     void aTariffLineDeletionIsAudited() {
-        service.deleteInvoiceItem(line.getId(), "Doublon de la consultation", Locale.FRENCH);
+        service.deleteInvoiceItem(line.getId(), "Doublon de la consultation", null, Locale.FRENCH);
 
         verify(itemRepository).delete(line);
         ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
@@ -318,12 +339,12 @@ class TariffOverrideTest {
 
         java.util.UUID lineId = line.getId();
 
-        assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, null, Locale.FRENCH))
+        assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, null, null, Locale.FRENCH))
             .isInstanceOfSatisfying(FieldBusinessException.class, e -> {
                 assertThat(e.getField()).isEqualTo("reason");
                 assertThat(e.getMessageKey()).isEqualTo("billing.item.removeReasonRequired");
             });
-        assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, "4111 1111 1111 1111", Locale.FRENCH))
+        assertThatThrownBy(() -> service.deleteInvoiceItem(lineId, "4111 1111 1111 1111", null, Locale.FRENCH))
             .isInstanceOf(FieldBusinessException.class);
         verify(itemRepository, never()).delete(any());
         verify(audit, never()).logEvent(any());
@@ -339,7 +360,7 @@ class TariffOverrideTest {
         aLineWithNoPriceListPrice("0");
         line.setItemDescription("Radiographie thorax");
 
-        service.deleteInvoiceItem(line.getId(), " Acte non réalisé ", Locale.FRENCH);
+        service.deleteInvoiceItem(line.getId(), " Acte non réalisé ", null, Locale.FRENCH);
 
         verify(itemRepository).delete(line);
         ArgumentCaptor<com.example.hms.model.InvoiceLineRemoval> kept =

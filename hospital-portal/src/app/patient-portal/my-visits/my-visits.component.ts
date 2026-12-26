@@ -5,6 +5,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { PatientPortalService, PortalEncounter } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { serverInstant } from '../../shared/date-utils';
 
 @Component({
   selector: 'app-my-visits',
@@ -23,7 +24,9 @@ export class MyVisitsComponent implements OnInit {
   ngOnInit() {
     this.portal.getMyEncounters().subscribe({
       next: (enc) => {
-        this.encounters.set(enc);
+        // QA R116-P5-08: newest first, whatever hospital each visit was at (the server listed them by
+        // hospital, so a visit today came after last week's at another hospital).
+        this.encounters.set(newestFirst(enc ?? []));
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -33,4 +36,13 @@ export class MyVisitsComponent implements OnInit {
   toggleExpand(id: string): void {
     this.expandedId.set(this.expandedId() === id ? null : id);
   }
+}
+
+/** QA R116-P5-08: the visit history in date order, newest first; an undated visit last. */
+export function newestFirst(visits: PortalEncounter[]): PortalEncounter[] {
+  const time = (v: PortalEncounter): number => {
+    const t = v.date ? serverInstant(v.date).getTime() : Number.NaN;
+    return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+  };
+  return [...visits].sort((a, b) => time(b) - time(a));
 }

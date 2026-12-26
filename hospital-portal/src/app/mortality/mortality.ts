@@ -47,6 +47,8 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * The mortality register (Tier 2 item 29) — the first and only caller of every
  * `/mortality` endpoint.
@@ -61,6 +63,8 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
   selector: 'app-mortality',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     FormControlStyleDirective,
@@ -92,6 +96,8 @@ export class MortalityComponent implements OnInit {
   private readonly confirmService = inject(ConfirmService);
 
   loading = signal(false);
+  /** The last read of the register failed: said in the page with a Retry, never a blank page. */
+  readonly registerLoadFailed = signal(false);
 
   /** QA D1714: the death record behind a stillbirth row (its own, or the one that declared the event). */
   stillbirthDeathRecord(row: StillbirthRow): DeathRecordResponse | null {
@@ -301,6 +307,7 @@ export class MortalityComponent implements OnInit {
         if (read !== this.registerRead) return;
         this.register.set(r);
         this.registerPeriod = period;
+        this.registerLoadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
@@ -308,6 +315,7 @@ export class MortalityComponent implements OnInit {
         // The rows of another period are not left under this one.
         this.register.set(null);
         this.registerPeriod = period;
+        this.registerLoadFailed.set(true);
         this.toast.error(this.translate.instant('MORTALITY.LOAD_ERROR'));
         this.loading.set(false);
       },

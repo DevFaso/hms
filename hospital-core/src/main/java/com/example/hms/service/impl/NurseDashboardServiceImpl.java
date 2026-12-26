@@ -46,11 +46,25 @@ public class NurseDashboardServiceImpl implements NurseDashboardService {
             .toList();
         List<PatientResponseDTO> mapped = patientMapper.toPatientDTOs(
             selected.stream().map(PatientHospitalRegistration::getPatient).toList(), hospitalId);
+        // Busy screens: the opt-outs and the latest vitals of the whole list, read once (were two
+        // statements a patient: 100 000 for a register of 50 000).
+        List<UUID> patientIds = selected.stream().map(PatientHospitalRegistration::getPatient)
+            .filter(java.util.Objects::nonNull).map(Patient::getId).filter(java.util.Objects::nonNull).toList();
+        java.util.Set<UUID> optedOut = new java.util.HashSet<>();
+        for (int from = 0; from < patientIds.size(); from += READ_CHUNK) {
+            optedOut.addAll(patientAllergyRepository.findPatientsWithActiveSharingOptOut(
+                patientIds.subList(from, Math.min(from + READ_CHUNK, patientIds.size()))));
+        }
+        java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> latestVitals = hospitalId == null
+            ? java.util.Map.of() : patientVitalSignService.getLatestSnapshots(patientIds, hospitalId);
         for (int index = 0; index < selected.size(); index++) {
-            enrichRegistration(selected.get(index), mapped.get(index));
+            enrichRegistration(selected.get(index), mapped.get(index), optedOut, hospitalId, latestVitals);
         }
         return mapped;
     }
+
+    /** Patients per statement of the list's batch reads. */
+    private static final int READ_CHUNK = 500;
 
     @Override
     public List<PatientResponseDTO> getPatientNamesForNurse(UUID nurseUserId, UUID hospitalId) {
@@ -105,14 +119,16 @@ public class NurseDashboardServiceImpl implements NurseDashboardService {
         return !registrationDate.isAfter(inhouseDate);
     }
 
-    private PatientResponseDTO enrichRegistration(PatientHospitalRegistration registration, PatientResponseDTO dto) {
+    private PatientResponseDTO enrichRegistration(PatientHospitalRegistration registration, PatientResponseDTO dto,
+                                                  java.util.Set<UUID> optedOut, UUID listHospitalId,
+                                                  java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> latestVitals) {
         Patient patient = registration.getPatient();
         UUID hospitalId = registration.getHospital() != null ? registration.getHospital().getId() : null;
         // QA D110: an opted-out patient's allergy summary narrows to this hospital's rows.
         // QA D504 (round 2): and the row carries the flag so the dashboard can say so.
         if (patient != null && patient.getId() != null && hospitalId != null
                 && com.example.hms.service.allergy.AllergySharingVisibility.foreignRowsWithheld(
-                    patientAllergyRepository, recordAccessPolicy,
+                    optedOut.contains(patient.getId()), recordAccessPolicy,
                     com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUserId(),
                     patient.getId(), hospitalId)) {
             dto.setAllergiesWithheld(true);
@@ -138,7 +154,9 @@ public class NurseDashboardServiceImpl implements NurseDashboardService {
             dto.setUsername(patient.getUser().getUsername());
         }
 
-        PatientResponseDTO.VitalSnapshot vitals = resolveVitals(patient, hospitalId, dto.getLastVitals());
+        PatientResponseDTO.VitalSnapshot vitals = hospitalId != null && hospitalId.equals(listHospitalId)
+            ? resolveVitals(patient, latestVitals, dto.getLastVitals())
+            : resolveVitals(patient, hospitalId, dto.getLastVitals());
         dto.setLastVitals(vitals);
         if (vitals.getHeartRate() != null) {
             dto.setHr(vitals.getHeartRate());
@@ -153,6 +171,17 @@ public class NurseDashboardServiceImpl implements NurseDashboardService {
         dto.setFlags(buildFlags(registration, dto.getAllergies()));
         dto.setRisks(buildRisks(registration, patient));
         return dto;
+    }
+
+    /** {@link #resolveVitals(Patient, UUID, PatientResponseDTO.VitalSnapshot)} from the list's batch read. */
+    private static PatientResponseDTO.VitalSnapshot resolveVitals(
+            Patient patient, java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> latestVitals,
+            PatientResponseDTO.VitalSnapshot fallback) {
+        PatientResponseDTO.VitalSnapshot latest = patient == null ? null : latestVitals.get(patient.getId());
+        if (latest != null) {
+            return latest;
+        }
+        return fallback != null ? fallback : PatientResponseDTO.VitalSnapshot.builder().build();
     }
 
     private PatientResponseDTO.VitalSnapshot resolveVitals(Patient patient,

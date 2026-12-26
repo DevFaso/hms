@@ -244,6 +244,14 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         this.allergyCheck = allergyCheck;
     }
 
+    /** Owner decision 2026-12-24: the strength conflict at the bedside; absent only in a service built by hand. */
+    private com.example.hms.service.emar.StrengthConflictAtBedside strengthConflict;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStrengthConflict(com.example.hms.service.emar.StrengthConflictAtBedside strengthConflict) {
+        this.strengthConflict = strengthConflict;
+    }
+
     /**
      * The allergy check; a service built by hand (unit tests) still checks, on the allergies alone,
      * without the catalogue or the audit. Never no check.
@@ -292,6 +300,34 @@ public class NurseTaskServiceImpl implements NurseTaskService {
 
     /** QA D776: the roles a patient can be handed over to. */
     static final Set<String> HANDOFF_RECIPIENT_ROLE_CODES = Set.of("ROLE_NURSE", "ROLE_MIDWIFE", "ROLE_DOCTOR");
+    /** QA R117: the notice of a handoff to the colleague who takes the patient; its reference is the handoff. */
+    public static final String HANDOFF_REFERENCE_TYPE = "NURSE_HANDOFF";
+    static final String HANDOFF_TITLE_KEY = "nurse.handoff.notice.inBasketTitle";
+    static final String HANDOFF_BODY_KEY = "nurse.handoff.notice.inBasketBody";
+
+    /** After the commit, in the In-Basket and the bell; null in a hand-built unit test. */
+    private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices) {
+        this.staffNotices = staffNotices;
+    }
+
+    /** Who hands over which patient, to whoever takes them: nothing of what the handoff says. */
+    private void tellRecipient(NurseHandoff handoff) {
+        if (staffNotices == null || handoff.getId() == null) {
+            return;
+        }
+        userRepository.findById(handoff.getRecipientUserId()).map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).ifPresent(recipient -> {
+            String patientName = Objects.requireNonNullElse(handoff.getPatient().getFullName(), "");
+            var notice = new com.example.hms.service.support.StaffNoticeDelivery.Notice(handoff.getHospital().getId(),
+                HANDOFF_REFERENCE_TYPE, handoff.getId(), com.example.hms.enums.InBasketItemType.TASK,
+                com.example.hms.enums.InBasketPriority.NORMAL, HANDOFF_TITLE_KEY, HANDOFF_BODY_KEY,
+                List.of(patientName, Objects.requireNonNullElse(handoff.getCreatedByName(), "")),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(handoff.getPatient().getId(), patientName, null));
+            staffNotices.afterCommit(notice, List.of(recipient));
+        });
+    }
 
     /* ── Inner record ─────────────────────────────────────────────────── */
 
@@ -496,6 +532,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             tasks.addAll(buildMedicationTasksForPatient(ctx, statusFilter, now, ward));
         }
         withAllergyAdvisories(tasks, ward, hospitalId);
+        withStrengthConflicts(tasks, ward);
+        List<MedicationAdministrationRecord> listedRows = new ArrayList<>();
+        ward.doseRows().values().forEach(listedRows::addAll);
+        withStrengthAcknowledgements(tasks, listedRows, hospitalId, null);
 
         // QA D1255: every active order of the scope, soonest due first (a
         // finished course, with no due time, last). The list was cut at 20 rows
@@ -635,6 +675,118 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         }
     }
 
+    /**
+     * Owner decision 2026-12-24: the orders of the list whose name and catalogue item state two strengths, read
+     * for the whole list at once (two catalogue statements per hospital at most, never one per row).
+     */
+    private void withStrengthConflicts(List<NurseMedicationTaskResponseDTO> tasks, WardOrders ward) {
+        if (strengthConflict == null || tasks.isEmpty()) {
+            return;
+        }
+        java.util.Map<UUID, Prescription> listed = new java.util.HashMap<>();
+        Set<UUID> shown = tasks.stream().map(NurseMedicationTaskResponseDTO::getId).collect(Collectors.toSet());
+        ward.orders().values().forEach(rows -> rows.stream()
+            .filter(rx -> shown.contains(rx.getId())).forEach(rx -> listed.put(rx.getId(), rx)));
+        java.util.Map<UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
+            strengthConflict.conflictsOf(listed.values());
+        for (NurseMedicationTaskResponseDTO task : tasks) {
+            com.example.hms.service.pharmacy.ProductStrength.Disagreement conflict = conflicts.get(task.getId());
+            if (conflict != null) {
+                task.setStrengthConflict(true);
+                task.setStrengthInName(conflict.named());
+                task.setStrengthOfCatalogItem(conflict.ofItem());
+                task.setStrengthInNameToken(conflict.namedPlain());
+                task.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
+            }
+        }
+    }
+
+    /**
+     * The doses of the history that were given on a strength acknowledgement, each with the line it left on the
+     * dose. Which doses is asked of the audit, once for all the rows shown, never read from a note's text: an
+     * ordinary note may start with the same words, and the line may be in another language than the reader's.
+     * The audit decides the marker only: every note is in the history already ({@code toDoseHistory}), so a dose
+     * whose audit row is missing still shows what the nurse wrote.
+     *
+     * @param justAcknowledged the dose this request has just recorded on an acknowledgement, whose audit row is
+     *                         written after commit; null otherwise
+     */
+    private void withStrengthAcknowledgements(List<NurseMedicationTaskResponseDTO> tasks,
+                                              java.util.Collection<MedicationAdministrationRecord> rows, UUID hospitalId,
+                                              UUID justAcknowledged) {
+        if (strengthConflict == null || tasks.isEmpty()) {
+            return;
+        }
+        Set<UUID> shown = new java.util.HashSet<>();
+        for (NurseMedicationTaskResponseDTO task : tasks) {
+            if (task.getDoseHistory() != null) {
+                task.getDoseHistory().forEach(dose -> shown.add(dose.getId()));
+            }
+        }
+        java.util.Map<UUID, MedicationAdministrationRecord> noted = new java.util.HashMap<>();
+        // Asked at the hospital of each dose (one for a ward's list): the audit is written with it.
+        java.util.Map<UUID, Set<UUID>> askedByHospital = new java.util.HashMap<>();
+        for (MedicationAdministrationRecord row : rows) {
+            if (row.getStatus() != MedicationAdministrationStatus.GIVEN || !shown.contains(row.getId())
+                    || com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(row.getNotes()) == null) {
+                continue;
+            }
+            noted.put(row.getId(), row);
+            UUID at = row.getHospital() != null && row.getHospital().getId() != null
+                ? row.getHospital().getId() : hospitalId;
+            if (at != null) {
+                askedByHospital.computeIfAbsent(at, key -> new java.util.HashSet<>()).add(row.getId());
+            }
+        }
+        if (noted.isEmpty()) {
+            return;
+        }
+        Set<UUID> acknowledged = new java.util.HashSet<>();
+        askedByHospital.forEach((at, ids) -> acknowledged.addAll(strengthConflict.acknowledgedAmong(ids, at)));
+        if (justAcknowledged != null) {
+            acknowledged.add(justAcknowledged);
+        }
+        // The audit decides the marker only: the acknowledgement's line apart, and the rest of the note under
+        // it. A dose the audit does not name keeps its whole note, shown as the note it is.
+        for (NurseMedicationTaskResponseDTO task : tasks) {
+            if (task.getDoseHistory() == null) {
+                continue;
+            }
+            for (MarDoseHistoryDTO dose : task.getDoseHistory()) {
+                MedicationAdministrationRecord row = acknowledged.contains(dose.getId()) ? noted.get(dose.getId()) : null;
+                if (row != null) {
+                    dose.setStrengthConflictNote(
+                        com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(row.getNotes()));
+                    dose.setNote(com.example.hms.service.emar.StrengthConflictAtBedside.afterRecordLine(row.getNotes()));
+                }
+            }
+        }
+    }
+
+    /**
+     * Owner decision 2026-12-24: a GIVEN dose of an order whose name and catalogue item state two strengths is
+     * refused without the nurse's documented reason and the strength given ({@link com.example.hms.service.emar.StrengthConflictAtBedside}).
+     * Every write that records an administration calls it (OrderedStrengthAgreementGuardTest); HELD and REFUSED pass.
+     */
+    private com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement requireStrengthConflictAcknowledged(
+        Prescription rx, MedicationAdministrationStatus status, com.example.hms.service.emar.StrengthConflictAtBedside.Stated stated
+    ) {
+        return strengthConflict == null ? null : strengthConflict.requireAcknowledged(rx, status, stated);
+    }
+
+    /** The dose's chart note with the strength acknowledgement's line, within the column. */
+    private static String withStrengthLine(String note, com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement ack) {
+        return com.example.hms.service.emar.StrengthConflictAtBedside.withRecordLine(note, ack, MAR_NOTES_MAX, "note");
+    }
+
+    /** After commit: the audit of a dose given on the acknowledgement, and the notice to the order's prescriber. */
+    private void recordStrengthConflictAfterCommit(com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement ack, Prescription rx,
+                                                   UUID nurseUserId, UUID hospitalId, UUID administrationId) {
+        if (strengthConflict != null) {
+            strengthConflict.recordAfterCommit(ack, rx, nurseUserId, hospitalId, administrationId);
+        }
+    }
+
     /** The order's drug name (the MAR row's copy when the order is gone). */
     private static String medicationNameOf(MedicationAdministrationRecord mar) {
         Prescription rx = mar.getPrescription();
@@ -747,6 +899,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         java.math.BigDecimal quantityDrawn = request != null ? request.getQuantityDrawn() : null;
         java.math.BigDecimal wasteQuantity = request != null ? request.getWasteQuantity() : null;
         String earlyDoseReason = request != null ? request.getEarlyDoseReason() : null;
+        // What the request states of the strength conflict, with the pair the nurse was shown.
+        com.example.hms.service.emar.StrengthConflictAtBedside.Stated strengthStated = request == null ? null
+            : new com.example.hms.service.emar.StrengthConflictAtBedside.Stated(request.getStrengthConflictReason(), request.getStrengthGiven(),
+                request.getStrengthSeenInName(), request.getStrengthSeenOfCatalogItem());
         requireReasonForWithheldDose(marStatus, note);
 
         // Try to find a real prescription matching the task ID
@@ -767,7 +923,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 controlledAdministrationWitness.statedWaste(rx, marStatus, quantityDrawn, wasteQuantity, witness);
             NurseMedicationTaskResponseDTO recorded = persistMarRecord(rx, nurseUserId, hospitalId,
                 new AdministrationOutcome(marStatus, chartNote(note, givenBeforeHold, request), overrideReason, witness, earlyDoseReason,
-                    givenBeforeHold, waste));
+                    givenBeforeHold, waste, strengthStated));
             chartGivenBeforeHold(rx, givenBeforeHold, request);
             return recorded;
         }
@@ -797,9 +953,12 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // QA D1563 / Policy 4: never a drug the patient's current allergies stop, unless a prescriber reviewed it.
             com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck = requireAllergyAcknowledged(
                 marRecord.getPrescription(), medicationNameOf(marRecord), marStatus);
+            // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
+            com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
+                requireStrengthConflictAcknowledged(marRecord.getPrescription(), marStatus, strengthStated);
             marRecord.setStatus(marStatus);
             marRecord.setAdministeredAt(givenBeforeHold != null ? givenBeforeHold : LocalDateTime.now());
-            marRecord.setNotes(withAllergyLine(chartNote(note, givenBeforeHold, request), allergyAck));
+            marRecord.setNotes(withStrengthLine(withAllergyLine(chartNote(note, givenBeforeHold, request), allergyAck), strengthAck));
             recordWithheldDoseReason(marRecord, marStatus, note);
             if (early != null) {
                 marRecord.setReason(early);
@@ -810,6 +969,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             controlledAdministrationWitness.recordWaste(marRecord, marRecord.getPrescription(), waste, nurseUserId);
             allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId,
                 marRecord.getPatient() != null ? marRecord.getPatient().getId() : null, marRecord.getId());
+            recordStrengthConflictAfterCommit(strengthAck, marRecord.getPrescription(), nurseUserId, hospitalId, marRecord.getId());
             chartGivenBeforeHold(marRecord.getPrescription(), givenBeforeHold, request);
 
             Patient patient = marRecord.getPatient();
@@ -824,7 +984,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 .dueTime(marRecord.getScheduledTime())
                 .status(normalizedStatus)
                 .witnessName(witnessName(marRecord.getWitnessUser()))
-                .build(), marRecord.getPrescription(), marStatus, hospitalId);
+                .build(), marRecord.getPrescription(), marStatus, hospitalId,
+                strengthAck != null ? marRecord.getId() : null);
         }
 
         // Last resort: work with synthetic task list (backward-compatible)
@@ -914,6 +1075,17 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // QA D799: the five rights can all pass and the dose still need a
         // second look; the advisory never turns allPassed false.
         allergy.applyTo(verification);
+        // Owner decision 2026-12-24: the strength conflict is part of what the bedside check answers. It never
+        // turns a right false: the scan can match and the order still state two strengths.
+        if (strengthConflict != null) {
+            strengthConflict.conflictOf(mar.getPrescription()).ifPresent(conflict -> {
+                verification.setStrengthConflict(true);
+                verification.setStrengthInName(conflict.named());
+                verification.setStrengthOfCatalogItem(conflict.ofItem());
+                verification.setStrengthInNameToken(conflict.namedPlain());
+                verification.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
+            });
+        }
         withParacetamolExposureAfterCommit(mar.getPrescription(), hospitalId, false, verification.getCdsAdvisories(),
             verification::setCdsAdvisories);
         return verification;
@@ -1233,7 +1405,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .recipientName(resolveNurseName(recipientId))
             .build();
 
-        return toHandoffSummary(nurseHandoffRepository.save(handoff), nurseUserId);
+        NurseHandoff saved = nurseHandoffRepository.save(handoff);
+        tellRecipient(saved);
+        return toHandoffSummary(saved, nurseUserId);
     }
 
     @Override
@@ -1263,6 +1437,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         handoff.setCompletedAt(LocalDateTime.now());
         handoff.setCompletedByName(resolveNurseName(nurseUserId));
         nurseHandoffRepository.save(handoff);
+        if (staffNotices != null) {
+            staffNotices.withdraw(handoffId, HANDOFF_REFERENCE_TYPE);
+        }
     }
 
     private static boolean addressedTo(NurseHandoff h, UUID userId) {
@@ -1646,7 +1823,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
      */
     private NurseMedicationTaskResponseDTO answerAfterDose(NurseMedicationTaskResponseDTO task, Prescription rx,
                                                            MedicationAdministrationStatus recorded,
-                                                           UUID actingHospitalId) {
+                                                           UUID actingHospitalId, UUID acknowledgedDoseId) {
         List<MedicationAdministrationRecord> rows = doseRows(rx);
         if (rx != null) {
             // The same server clock the list reads (Sonar: the zone made explicit).
@@ -1654,13 +1831,26 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             withOrderReading(task, rx, MarNextDose.of(rx, now, rows, EARLY_ADMINISTRATION_WINDOW), now,
                 pharmacistVerificationService.isControlledSubstance(rx), suppliedOn(rx));
             allergyCardsFor(rx, rx.getMedicationName(), actingHospitalId).applyTo(task);
+            // The strength conflict of the order, as the next GET of the list says it.
+            if (strengthConflict != null) {
+                strengthConflict.conflictOf(rx).ifPresent(conflict -> {
+                    task.setStrengthConflict(true);
+                    task.setStrengthInName(conflict.named());
+                    task.setStrengthOfCatalogItem(conflict.ofItem());
+                    task.setStrengthInNameToken(conflict.namedPlain());
+                    task.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
+                });
+            }
             // CR-03: only a dose given moves the exposure; one held or refused is no warning to give.
             if (recorded == MedicationAdministrationStatus.GIVEN) {
                 withParacetamolExposureAfterCommit(rx, rx.getHospital() != null ? rx.getHospital().getId() : null,
                     true, task.getCdsAdvisories(), task::setCdsAdvisories);
             }
         }
-        return withDoseHistory(task, closedDoses(rows));
+        withDoseHistory(task, closedDoses(rows));
+        withStrengthAcknowledgements(List.of(task), rows,
+            rx != null && rx.getHospital() != null ? rx.getHospital().getId() : actingHospitalId, acknowledgedDoseId);
+        return task;
     }
 
     /** QA D3941: what the pharmacy handed over on one order, for the answer to a recorded dose. */
@@ -1718,6 +1908,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .overrideReason(dose.getOverrideReason())
             .administeredBy(by != null ? by.getFullName() : null)
             .witnessName(witnessName(dose.getWitnessUser()))
+            // What the nurse wrote on a dose given is always read with it, whatever else is known of the dose.
+            .note(dose.getStatus() == MedicationAdministrationStatus.GIVEN && dose.getNotes() != null
+                && !dose.getNotes().isBlank() ? dose.getNotes().strip() : null)
             .build();
     }
 
@@ -1924,8 +2117,17 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         if (!pharmacistVerificationService.blocksAdministration(rx)) {
             return;
         }
-        throw new BusinessException("nurse.mar.pharmacistVerificationRequired",
-            rx.getMedicationName() != null ? rx.getMedicationName() : "-");
+        String name = rx.getMedicationName() != null ? rx.getMedicationName() : "-";
+        // The gate stands whatever the nurse states: her acknowledgement of a strength conflict does not replace
+        // a pharmacist's verification. But the pharmacist cannot verify an order whose name and item state two
+        // strengths, so the refusal says what unblocks the dose: the prescriber corrects the order.
+        com.example.hms.service.pharmacy.ProductStrength.Disagreement conflict =
+            strengthConflict == null ? null : strengthConflict.conflictOf(rx).orElse(null);
+        if (conflict != null) {
+            throw new BusinessException("nurse.mar.strengthConflict.pharmacistVerification", name,
+                conflict.named(), conflict.ofItem());
+        }
+        throw new BusinessException("nurse.mar.pharmacistVerificationRequired", name);
     }
 
     private NurseMedicationTaskResponseDTO persistMarRecord(
@@ -1948,6 +2150,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // QA D1563 / Policy 4: never a drug the patient's current allergies stop, unless a prescriber reviewed it.
         com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck =
             requireAllergyAcknowledged(rx, rx.getMedicationName(), status);
+        // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
+        com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
+            requireStrengthConflictAcknowledged(rx, status, outcome.strengthStated());
         MedicationAdministrationRecord marRecord = MedicationAdministrationRecord.builder()
             .prescription(rx)
             .patient(rx.getPatient())
@@ -1960,7 +2165,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .status(status)
             .reason(status == MedicationAdministrationStatus.HELD
                 || status == MedicationAdministrationStatus.REFUSED ? note : early)
-            .notes(withAllergyLine(note, allergyAck))
+            .notes(withStrengthLine(withAllergyLine(note, allergyAck), strengthAck))
             .witnessUser(witness)
             .build();
 
@@ -1984,6 +2189,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         MedicationAdministrationRecord saved = marRepository.save(marRecord);
         controlledAdministrationWitness.recordWaste(saved, rx, outcome.waste(), nurseUserId);
         allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId, rx.getPatient().getId(), saved.getId());
+        recordStrengthConflictAfterCommit(strengthAck, rx, nurseUserId, hospitalId, saved.getId());
 
         log.info("MAR recorded: prescriptionId={}, status={}, fiveRights={}, nurse={}",
             rx.getId(), status, marRecord.getFiveRightsStatus(), nurseUserId);
@@ -1999,7 +2205,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .dueTime(saved.getScheduledTime())
             .status(status.name())
             .witnessName(witnessName(saved.getWitnessUser()))
-            .build(), rx, status, hospitalId);
+            .build(), rx, status, hospitalId, strengthAck != null ? saved.getId() : null);
     }
 
     /**
@@ -2010,7 +2216,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
     private record AdministrationOutcome(
         MedicationAdministrationStatus status, String note, String overrideReason, User witness,
         String earlyDoseReason, LocalDateTime givenBeforeHold,
-        com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste) {
+        com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste,
+        com.example.hms.service.emar.StrengthConflictAtBedside.Stated strengthStated) {
 
         LocalDateTime givenAt() {
             return givenBeforeHold != null ? givenBeforeHold : LocalDateTime.now();
@@ -2031,10 +2238,13 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // QA D1563 / Policy 4: never a drug the patient's current allergies stop, unless a prescriber reviewed it.
         com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck =
             requireAllergyAcknowledged(rx, rx.getMedicationName(), status);
+        // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
+        com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
+            requireStrengthConflictAcknowledged(rx, status, outcome.strengthStated());
         marRecord.setWitnessUser(witness);
         marRecord.setStatus(status);
         marRecord.setAdministeredAt(outcome.givenAt());
-        marRecord.setNotes(withAllergyLine(note, allergyAck));
+        marRecord.setNotes(withStrengthLine(withAllergyLine(note, allergyAck), strengthAck));
         if (status == MedicationAdministrationStatus.HELD || status == MedicationAdministrationStatus.REFUSED) {
             marRecord.setReason(note);
         } else if (early != null) {
@@ -2045,6 +2255,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         MedicationAdministrationRecord saved = marRepository.save(marRecord);
         controlledAdministrationWitness.recordWaste(saved, rx, outcome.waste(), nurseUserId);
         allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId, rx.getPatient().getId(), saved.getId());
+        recordStrengthConflictAfterCommit(strengthAck, rx, nurseUserId, hospitalId, saved.getId());
         return answerAfterDose(NurseMedicationTaskResponseDTO.builder()
             .id(saved.getId())
             .patientId(rx.getPatient().getId())
@@ -2056,7 +2267,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .dueTime(saved.getScheduledTime())
             .status(status.name())
             .witnessName(witnessName(saved.getWitnessUser()))
-            .build(), rx, status, hospitalId);
+            .build(), rx, status, hospitalId, strengthAck != null ? saved.getId() : null);
     }
 
     /**
@@ -2079,8 +2290,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // with no staff record here) has no owner to compare against.
             return;
         }
-        UUID administeringStaffId = resolveNurseStaff(nurseUserId, hospitalId).map(Staff::getId).orElse(null);
-        if (!verifier.getId().equals(administeringStaffId)) {
+        Staff administering = resolveNurseStaff(nurseUserId, hospitalId).orElse(null);
+        if (administering == null || !(verifier.getId().equals(administering.getId())
+                || com.example.hms.security.CallerIdentity.sameUser(verifier, administering))) {
             throw new BusinessException("nurse.mar.scanByAnotherNurse");
         }
     }
@@ -2405,8 +2617,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         List<Admission> all;
         if (departmentId != null) {
             // Department-scoped: only ACTIVE, no AWAITING_DISCHARGE cross-filter needed
+            // and only the stays of the hospital the board is read for.
             all = admissionRepository.findByDepartmentIdAndStatusOrderByAdmissionDateTimeDesc(
-                departmentId, AdmissionStatus.ACTIVE);
+                    departmentId, AdmissionStatus.ACTIVE).stream()
+                .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+                .toList();
         } else {
             // Hospital-wide: single query fetching ACTIVE, ON_LEAVE, and AWAITING_DISCHARGE
             // with JOIN FETCH to avoid N+1 on patient.hospitalRegistrations

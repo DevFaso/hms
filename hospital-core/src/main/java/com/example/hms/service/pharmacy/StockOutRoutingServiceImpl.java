@@ -139,6 +139,46 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
 
     private static final String PRESCRIPTION_PREFIX = "Prescription ";
 
+    /**
+     * R117-D-11: an item's stock counted in the unit the order is written in, by the rule the fill applies
+     * ({@link DispenseUnitForms}): 18 bottles of 100 mL cover an order of 100 mL (they were compared as 18 against
+     * 100), and 20 tablets do not cover 3 blisters of 10. Any other stock is compared as it is counted.
+     */
+    static BigDecimal inOrderUnit(Prescription prescription, InventoryItem item) {
+        BigDecimal onHand = item.getQuantityOnHand();
+        BigDecimal perContainer = DispenseUnitForms.measurePerContainer(prescription.getQuantityUnit(), item.getUnit());
+        if (perContainer != null) {
+            return onHand.multiply(perContainer);
+        }
+        Integer perPack = DispenseUnitForms.unitsPerOrderedPack(prescription, item);
+        return perPack == null ? onHand
+                : onHand.divide(BigDecimal.valueOf(perPack.longValue()), 0, java.math.RoundingMode.FLOOR);
+    }
+
+    /**
+     * Review of #1798: whether the fill would take what the order still owes from this item's containers, by the
+     * rule the fill applies ({@link DispenseUnitForms#containerRelease}); true for stock not counted in containers
+     * of the order's measure, and for an amount owed that is unknown. Controlled by the order or by the stock item,
+     * as the fill reads it.
+     */
+    private boolean fillAccepts(Prescription prescription, InventoryItem item, BigDecimal owed) {
+        BigDecimal perContainer = DispenseUnitForms.measurePerContainer(prescription.getQuantityUnit(), item.getUnit());
+        if (perContainer == null || owed == null || owed.signum() <= 0) {
+            return true;
+        }
+        boolean controlled = ControlledStockWitness.isControlled(item)
+                || (controlledResolver != null && controlledResolver.isControlled(prescription));
+        return DispenseUnitForms.containerRelease(owed, owed, perContainer, controlled).isPresent();
+    }
+
+    /** Whether the order is of a controlled substance. A required setter, wired by the application. */
+    private PrescriptionControlledResolver controlledResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setControlledResolver(PrescriptionControlledResolver controlledResolver) {
+        this.controlledResolver = controlledResolver;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public StockCheckResultDTO checkStock(UUID prescriptionId) {
@@ -165,6 +205,10 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
         List<MedicationCatalogItem> catalogItems = resolveCatalogItems(prescription, orderHospitalId);
 
         BigDecimal totalOnHand = BigDecimal.ZERO;
+        // Review of #1798: the stock held in containers the fill would refuse for this order (a controlled liquid
+        // whose owed amount whole bottles do not make exactly) is on hand, and covers nothing.
+        BigDecimal unusable = BigDecimal.ZERO;
+        BigDecimal owed = remainingQuantity(prescription);
         // QA D4193: the same stock, store by store (insertion order: the order the stores are read in).
         java.util.Map<UUID, StockCheckResultDTO.StoreStock> perStore = new java.util.LinkedHashMap<>();
 
@@ -178,7 +222,10 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
                 if (item.getPharmacy() != null
                         && item.getPharmacy().getPharmacyType() == PharmacyType.HOSPITAL_DISPENSARY
                         && item.getQuantityOnHand() != null) {
-                    totalOnHand = totalOnHand.add(item.getQuantityOnHand());
+                    totalOnHand = totalOnHand.add(inOrderUnit(prescription, item));
+                    if (!fillAccepts(prescription, item, owed)) {
+                        unusable = unusable.add(inOrderUnit(prescription, item));
+                    }
                     perStore.merge(item.getPharmacy().getId(),
                         new StockCheckResultDTO.StoreStock(item.getPharmacy().getId(), item.getPharmacy().getName(),
                             item.getQuantityOnHand(), item.getUnit()),
@@ -195,9 +242,9 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
         // of its regimen estimate. Unknown stays unknown (null on the wire, the
         // page then says "insufficient" without numbers); the comparison still
         // needs at least one unit on the shelf.
-        BigDecimal remaining = remainingQuantity(prescription);
+        BigDecimal remaining = owed;
         BigDecimal needed = remaining != null ? remaining : BigDecimal.ONE;
-        boolean sufficient = totalOnHand.compareTo(needed) >= 0;
+        boolean sufficient = totalOnHand.subtract(unusable).compareTo(needed) >= 0;
 
         List<PartnerOptionDTO> partnerOptions = new ArrayList<>();
         if (!sufficient) {
@@ -261,9 +308,12 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO routeToPartner(UUID prescriptionId, RoutingDecisionRequestDTO dto) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
+        // The offer names the catalogue item's strength to the partner: not for an order whose name states another.
+        dispenseVerificationService.refuseStrengthConflict(prescription);
 
         UUID targetPharmacyId = dto.getTargetPharmacyId();
         if (targetPharmacyId == null) {
@@ -346,6 +396,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO printForPatient(UUID prescriptionId) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
@@ -387,6 +438,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO backOrder(UUID prescriptionId, LocalDate estimatedRestockDate) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
@@ -436,6 +488,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO partnerRespond(UUID routingDecisionId, boolean accepted) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));
@@ -497,6 +550,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO confirmPartnerDispense(UUID routingDecisionId) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));
@@ -550,6 +604,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO partnerNoShow(UUID routingDecisionId, String reason) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));

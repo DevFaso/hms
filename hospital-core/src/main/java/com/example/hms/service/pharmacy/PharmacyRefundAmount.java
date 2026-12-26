@@ -34,16 +34,12 @@ final class PharmacyRefundAmount {
     static BigDecimal inSourceUnits(StockTransaction ret, LocalDateTime sourceRecordedAt) {
         BigDecimal quantity = ret.getQuantity() != null ? ret.getQuantity() : BigDecimal.ZERO;
         InventoryItem item = ret.getInventoryItem();
-        LocalDateTime setAt = item != null ? item.getPackSizeSetAt() : null;
-        Integer perPack = item != null ? item.getUnitsPerPack() : null;
-        if (setAt == null || perPack == null || perPack < 2 || sourceRecordedAt == null
-                || ret.getCreatedAt() == null) {
-            return quantity;
-        }
-        boolean sourceCountsPacks = sourceRecordedAt.isBefore(setAt);
-        boolean returnCountsUnits = !ret.getCreatedAt().isBefore(setAt);
+        // S1777-1: the one test of what counts packs, shared with the stock a return gives back.
+        boolean sourceCountsPacks = PackCountedQuantity.countsPacks(item, sourceRecordedAt);
+        boolean returnCountsUnits = ret.getCreatedAt() != null
+                && !PackCountedQuantity.countsPacks(item, ret.getCreatedAt());
         if (sourceCountsPacks && returnCountsUnits) {
-            return quantity.divide(BigDecimal.valueOf(perPack.longValue()), 6, RoundingMode.HALF_UP);
+            return quantity.divide(BigDecimal.valueOf(item.getUnitsPerPack().longValue()), 6, RoundingMode.HALF_UP);
         }
         return quantity;
     }

@@ -40,7 +40,7 @@
 
   @if (refills().length > 0) {
     <ul class="refill-list__items">
-      @for (r of refills(); track r) {
+      @for (r of refills(); track r.id) {
         <li class="refill-card" [attr.data-testid]="'refill-card-' + r.id">
           <div class="refill-card__head">
             <h2>{{ r.medicationName || ('REFILLS.UNKNOWN_MEDICATION' | translate) }}</h2>
@@ -97,6 +97,124 @@
               </div>
             }
           </dl>
+          @if (r.order; as order) {
+            <!-- QA R117 RT-K: what the prescriber decides on: the patient's allergies, the order as it
+                 was written, when it was prescribed and last dispensed, and the patient's other running
+                 orders of the same medicine. The server sends it to the prescriber's queue only. -->
+            <section class="refill-card__order" [attr.data-testid]="'refill-order-' + r.id">
+              <!-- Read when the card comes into view, and once per card (the list tracks requests by
+                   id): not for every row of the whole queue, nor again after each decision. -->
+              @defer (on viewport) {
+                <app-patient-safety-header [patientId]="r.patientId" [showName]="false" />
+              } @placeholder {
+                <p class="refill-card__safety-wait" data-testid="refill-safety-wait">
+                  {{ 'PATIENT_SAFETY.LOADING' | translate }}
+                </p>
+              } @error {
+                <!-- Never a silent gap where the allergies are read. -->
+                <p
+                  class="refill-card__safety-wait refill-card__safety-wait--error"
+                  role="status"
+                  data-testid="refill-safety-error"
+                >
+                  {{ 'PATIENT_SAFETY.UNAVAILABLE' | translate }}
+                </p>
+              }
+              <h3>{{ 'REFILLS.ORDER_TITLE' | translate }}</h3>
+              <dl class="refill-card__meta">
+                <div data-testid="refill-order-posology">
+                  <dt>{{ 'REFILLS.ORDER_DOSE' | translate }}</dt>
+                  <dd>
+                    @if (hasPosology(r)) {
+                      {{ doseOf(r) }}
+                      @if (order.route) {
+                        · {{ order.route | medicationRoute }}
+                      }
+                      @if (order.frequency) {
+                        · {{ order.frequency }}
+                      }
+                    } @else {
+                      {{ 'REFILLS.ORDER_NOT_RECORDED' | translate }}
+                    }
+                  </dd>
+                </div>
+                <div data-testid="refill-order-duration">
+                  <dt>{{ 'REFILLS.ORDER_DURATION' | translate }}</dt>
+                  <dd>
+                    {{
+                      (order.duration | treatmentDuration) ||
+                        ('REFILLS.ORDER_NOT_RECORDED' | translate)
+                    }}
+                  </dd>
+                </div>
+                <div data-testid="refill-order-quantity">
+                  <dt>{{ 'REFILLS.ORDER_QUANTITY' | translate }}</dt>
+                  <dd>
+                    @if (order.quantity !== null && order.quantity !== undefined) {
+                      {{
+                        order.quantityUnit
+                          ? (order.quantity | countUnit: order.quantityUnit)
+                          : order.quantity
+                      }}
+                    } @else {
+                      {{ 'REFILLS.ORDER_NOT_RECORDED' | translate }}
+                    }
+                  </dd>
+                </div>
+                <div data-testid="refill-order-prescribed">
+                  <dt>{{ 'REFILLS.ORDER_PRESCRIBED_AT' | translate }}</dt>
+                  <dd>
+                    {{
+                      order.prescribedAt
+                        ? (order.prescribedAt | serverTime | dateTime: 'date')
+                        : ('REFILLS.ORDER_NOT_RECORDED' | translate)
+                    }}
+                  </dd>
+                </div>
+                <div data-testid="refill-order-last-dispensed">
+                  <dt>{{ 'REFILLS.ORDER_LAST_DISPENSED' | translate }}</dt>
+                  <dd>
+                    {{
+                      order.lastDispensedAt
+                        ? (order.lastDispensedAt | serverTime | dateTime: 'date')
+                        : ('REFILLS.ORDER_NEVER_DISPENSED' | translate)
+                    }}
+                  </dd>
+                </div>
+                @if (order.refillsAllowed !== null && order.refillsAllowed !== undefined) {
+                  <div data-testid="refill-order-refills">
+                    <dt>{{ 'REFILLS.ORDER_REFILLS' | translate }}</dt>
+                    <dd>
+                      {{
+                        'REFILLS.ORDER_REFILLS_VALUE'
+                          | translate
+                            : { used: order.refillsUsed ?? 0, allowed: order.refillsAllowed }
+                      }}
+                    </dd>
+                  </div>
+                }
+                @if (order.instructions) {
+                  <div class="refill-card__wide" data-testid="refill-order-instructions">
+                    <dt>{{ 'REFILLS.ORDER_INSTRUCTIONS' | translate }}</dt>
+                    <dd>{{ order.instructions }}</dd>
+                  </div>
+                }
+              </dl>
+              @if ((order.otherActiveOrders ?? 0) > 0) {
+                <p class="refill-card__notice" role="status" data-testid="refill-other-orders">
+                  <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                  <span>{{ 'REFILLS.OTHER_ORDERS' | plural: order.otherActiveOrders }}</span>
+                </p>
+              }
+              <a
+                class="refill-card__link"
+                routerLink="/prescriptions"
+                [queryParams]="{ patientId: r.patientId }"
+                [attr.data-testid]="'refill-view-orders-' + r.id"
+                >{{ 'REFILLS.VIEW_ORDERS' | translate }}</a
+              >
+            </section>
+          }
           @if (isOpen(r.status) && r.pharmacyView) {
             <!-- Policy rule 1: the pharmacy reviews, flags, refuses to dispense and releases a refill the
                  prescriber already wrote. It never approves a renewal. -->
@@ -177,6 +295,55 @@
                   [placeholder]="'REFILLS.NOTES_PLACEHOLDER' | translate"
                 ></textarea>
               </label>
+              @if (checks()[r.id]; as found) {
+                <!-- QA R117 RT-K: what the prescribing checks found when « Approuver » was pressed. The
+                     approval is confirmed on these findings, or not at all. -->
+                <section
+                  class="refill-card__checks"
+                  role="alert"
+                  [appRevealOnShow]="found.cards"
+                  [attr.data-testid]="'refill-checks-' + r.id"
+                >
+                  <h3>{{ 'REFILLS.CHECKS_TITLE' | translate }}</h3>
+                  @if (found.message) {
+                    <p class="refill-card__checks-message">{{ found.message }}</p>
+                  }
+                  <app-cds-card-list [cards]="found.cards" />
+                  @if (!found.token) {
+                    <p class="refill-card__checks-message" data-testid="refill-checks-blocked">
+                      {{ 'REFILLS.CHECKS_BLOCKED' | translate }}
+                      <a routerLink="/prescriptions" [queryParams]="{ patientId: r.patientId }">{{
+                        'REFILLS.VIEW_ORDERS' | translate
+                      }}</a>
+                    </p>
+                  }
+                  @if (found.needsReason) {
+                    <label class="refill-card__notes">
+                      <span>{{ 'REFILLS.CHECKS_REASON' | translate }} *</span>
+                      <textarea
+                        class="keneya-form-control"
+                        [id]="checksReasonFieldId(r.id)"
+                        rows="2"
+                        maxlength="500"
+                        required
+                        [(ngModel)]="checksReasons[r.id]"
+                        [name]="'checks-reason-' + r.id"
+                        [attr.data-testid]="'refill-checks-reason-' + r.id"
+                      ></textarea>
+                      <small>{{ 'REFILLS.CHECKS_REASON_HINT' | translate }}</small>
+                    </label>
+                  }
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    [disabled]="busyId() !== null"
+                    (click)="dismissChecks(r)"
+                    [attr.data-testid]="'refill-checks-dismiss-' + r.id"
+                  >
+                    {{ 'REFILLS.CHECKS_DISMISS' | translate }}
+                  </button>
+                </section>
+              }
               <div class="refill-card__buttons">
                 <button
                   type="button"
@@ -185,7 +352,12 @@
                   (click)="approve(r)"
                   [attr.data-testid]="'refill-approve-' + r.id"
                 >
-                  {{ 'REFILLS.ACTION_APPROVE' | translate }}
+                  {{
+                    (checks()[r.id]?.token
+                      ? 'REFILLS.ACTION_APPROVE_CONFIRM'
+                      : 'REFILLS.ACTION_APPROVE'
+                    ) | translate
+                  }}
                 </button>
                 @if (canPause(r.status)) {
                   <button

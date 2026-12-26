@@ -104,7 +104,7 @@ public class OrderSetItemDispatcher {
             case TYPE_LAB:
                 return dispatchLab(item, ctx, locale);
             case TYPE_IMAGING:
-                return dispatchImaging(item, ctx);
+                return dispatchImaging(item, ctx, locale);
             case TYPE_DIET, TYPE_ACTIVITY, TYPE_MONITORING:
                 logger.info("orderset item {} type={} captured as note (deferred fan-out)", ctx.orderSetId(), type);
                 return DispatchResult.skipped("type " + type + " captured as encounter note in v0");
@@ -112,6 +112,11 @@ public class OrderSetItemDispatcher {
                 logger.warn("orderset item {} unknown type={}", ctx.orderSetId(), type);
                 return DispatchResult.skipped("unknown orderType " + type);
         }
+    }
+
+    /** « Protocole : <name> », in the language of the clinician applying the order set. */
+    private static String narrative(OrderSetApplicationContext ctx, Locale locale) {
+        return com.example.hms.utility.MessageUtil.resolve(locale, "orderset.applied.narrative", ctx.orderSetName());
     }
 
     private DispatchResult dispatchMedication(Map<String, Object> item, OrderSetApplicationContext ctx, Locale locale) {
@@ -150,7 +155,8 @@ public class OrderSetItemDispatcher {
             req.setRoute(route);
         }
         String notes = string(item.get("notes"));
-        req.setNotes(NARRATIVE_PREFIX + ctx.orderSetName() + (notes == null ? "" : " - " + notes));
+        // R116-P2-02 class: the order says where it came from in the applying clinician's language.
+        req.setNotes(narrative(ctx, locale) + (notes == null ? "" : " - " + notes));
         req.setForceOverride(ctx.forceOverride());
         req.setOverrideReason(ctx.overrideReason());
 
@@ -189,10 +195,11 @@ public class OrderSetItemDispatcher {
         req.setTestCode(firstNonBlank(string(item.get("orderCode")), string(item.get("testCode"))));
         req.setStatus("PENDING");
         req.setPriority(firstNonBlank(string(item.get("priority")), "ROUTINE"));
-        req.setClinicalIndication(NARRATIVE_PREFIX + ctx.orderSetName());
+        // R116-P2-02 class: an indication stored on an order is never an English sentence.
+        req.setClinicalIndication(narrative(ctx, locale));
         req.setMedicalNecessityNote(ctx.orderSetDescription() != null
             ? ctx.orderSetDescription()
-            : "Bundled lab order applied from protocol template " + ctx.orderSetName());
+            : com.example.hms.utility.MessageUtil.resolve(locale, "orderset.applied.labNecessity", ctx.orderSetName()));
         req.setPrimaryDiagnosisCode(ctx.primaryDiagnosisCode() != null
             ? ctx.primaryDiagnosisCode()
             : FALLBACK_DIAGNOSIS_CODE);
@@ -204,10 +211,11 @@ public class OrderSetItemDispatcher {
         req.setOrderDatetime(LocalDateTime.now());
 
         String createdId = labOrderService.createLabOrder(req, locale).getId();
+        com.example.hms.config.PlanModuleInterceptor.noteUse(ctx.hospitalId(), "lab");
         return DispatchResult.lab(UUID.fromString(createdId));
     }
 
-    private DispatchResult dispatchImaging(Map<String, Object> item, OrderSetApplicationContext ctx) {
+    private DispatchResult dispatchImaging(Map<String, Object> item, OrderSetApplicationContext ctx, Locale locale) {
         String studyType = string(item.get("studyType"));
         if (studyType == null || studyType.isBlank()) return DispatchResult.skipped("imaging missing studyType");
 
@@ -229,7 +237,7 @@ public class OrderSetItemDispatcher {
         req.setStudyType(studyType);
         req.setBodyRegion(string(item.get("bodyRegion")));
         req.setPriority(parsePriority(string(item.get("priority"))));
-        req.setClinicalQuestion(NARRATIVE_PREFIX + ctx.orderSetName());
+        req.setClinicalQuestion(narrative(ctx, locale));
 
         // QA D3903: a recent order of the same study is placed again only with a reason, which a
         // protocol cannot give. The item is skipped (and counted) instead of failing the whole set;
@@ -240,6 +248,7 @@ public class OrderSetItemDispatcher {
         }
 
         ImagingOrderResponseDTO created = imagingOrderService.createOrder(req, ctx.orderingStaffId());
+        com.example.hms.config.PlanModuleInterceptor.noteUse(ctx.hospitalId(), "imaging");
         return DispatchResult.imaging(created.getId());
     }
 

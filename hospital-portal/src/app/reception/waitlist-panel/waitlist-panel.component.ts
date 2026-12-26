@@ -48,6 +48,8 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -65,6 +67,8 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     DashPipe,
@@ -102,6 +106,12 @@ export class WaitlistPanelComponent implements OnInit {
   /* ── List state ─────────── */
   entries = signal<WaitlistEntryResponse[]>([]);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private entriesRequest = 0;
+  /** The status filter the entries on screen answer; a failed read of another one drops them. */
+  private entriesView: string | null = null;
   statusFilter = signal<WaitlistStatus>('WAITING');
   readonly statusOptions: WaitlistStatus[] = ['ALL', 'WAITING', 'OFFERED', 'CLOSED'];
 
@@ -220,14 +230,24 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   loadEntries(focusEntryId?: string): void {
+    const request = ++this.entriesRequest;
+    const view = this.statusFilter();
     this.loading.set(true);
     this.waitlistRows().subscribe({
       next: (list) => {
+        if (request !== this.entriesRequest) return;
         this.entries.set(list);
+        this.entriesView = view;
+        this.loadFailed.set(false);
         this.loading.set(false);
         if (focusEntryId) this.focusEntry(focusEntryId);
       },
       error: () => {
+        if (request !== this.entriesRequest) return;
+        // QA r117: the entries of the same filter stay, marked as possibly out of date; those of
+        // another filter go.
+        if (view !== this.entriesView) this.entries.set([]);
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_WAITLIST_FAILED'));
         this.loading.set(false);
       },

@@ -96,10 +96,6 @@ public interface ImmunizationRepository extends JpaRepository<PatientImmunizatio
     List<PatientImmunization> findByPatient_IdAndAdverseReactionTrueOrderByAdministrationDateDesc(
             UUID patientId);
 
-    /**
-     * Find immunizations administered by specific staff member
-     */
-    List<PatientImmunization> findByAdministeredBy_IdOrderByAdministrationDateDesc(UUID staffId);
 
     /**
      * Find immunizations that need reminders

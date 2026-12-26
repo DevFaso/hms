@@ -120,6 +120,15 @@
     [showName]="false"
     [bloodRequest]="true"
   />
+  <!-- Debt of #1802: a read of the record failed, so what is below is what an earlier read showed. -->
+  @if (recordReadFailed() && !episodesLoading()) {
+    <div class="view-section labor-stay-open" role="alert" data-testid="labor-record-read-failed">
+      <p>{{ 'LABOR.RECORD_READ_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary btn-sm" (click)="rereadRecord()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
   @if (episodesLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
@@ -231,6 +240,12 @@
           'LABOR.TRANSFER.CONTINUES'
             | translate: { hospital: episode.transferredFromHospitalName || '—' }
         }}
+        @if (episode.incomingTransferredAt) {
+          ·
+          <span data-testid="incoming-transfer-time">{{
+            episode.incomingTransferredAt | serverTime | dateTime
+          }}</span>
+        }
         @if (episode.incomingTransferReason) {
           <br />
           <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>
@@ -239,6 +254,35 @@
       </p>
     }
   </ng-template>
+  <!-- Re-test of R117-I-01 (F2): she left in labour for another hospital and this hospital's stay is still
+       open. Said whatever the episode shown below (the receiving hospital's, read only, while her labour goes on
+       there), with where the stay is closed. -->
+  @if (stayLeftOpen(); as left) {
+    <div class="view-section labor-stay-open" role="status" data-testid="labor-stay-still-open">
+      <h3 class="section-heading">{{ 'LABOR.TRANSFER.STAY_OPEN_TITLE' | translate }}</h3>
+      <p>
+        {{
+          (left.handedOver
+            ? 'LABOR.TRANSFER.STAY_OPEN_TRANSFERRED'
+            : 'LABOR.TRANSFER.STAY_OPEN_LEFT'
+          ) | translate: { hospital: left.destinationHospitalName || '—' }
+        }}
+        @if (left.leftAt) {
+          · {{ left.leftAt | serverTime | dateTime }}
+        }
+      </p>
+      <!-- Review of #1800: the bed is named only when the stay holds one. -->
+      <p data-testid="labor-stay-still-open-action">
+        {{
+          (left.bedHeld ? 'LABOR.TRANSFER.STAY_OPEN_ACTION_BED' : 'LABOR.TRANSFER.STAY_OPEN_ACTION')
+            | translate
+        }}
+      </p>
+      <a class="btn-secondary" routerLink="/admissions" data-testid="labor-stay-still-open-link">{{
+        'LABOR.TRANSFER.STAY_OPEN_LINK' | translate
+      }}</a>
+    </div>
+  }
   @if (activeEpisode() || latestEpisode(); as episode) {
     <ng-container
       [ngTemplateOutlet]="incomingHandover"
@@ -375,6 +419,10 @@
           · {{ episode.transferredAt | serverTime | dateTime }}
         }
       </p>
+      <!-- Only while it is not known whether a stay is open here: a known one is said above, a known none is not. -->
+      @if (stayLeftOpen() === undefined) {
+        <p data-testid="labor-stay-maybe-open">{{ 'LABOR.TRANSFER.STAY_TO_CLOSE' | translate }}</p>
+      }
       @if (episode.transferReason) {
         <p class="saved-note">
           <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>
@@ -628,8 +676,8 @@
   <div
     class="modal-backdrop"
     tabindex="-1"
-    (click)="entryFormOpen.set(false)"
-    (keydown.escape)="entryFormOpen.set(false)"
+    (click)="closeEntryForm()"
+    (keydown.escape)="closeEntryForm()"
   >
     <div
       class="modal modal-lg"
@@ -638,14 +686,14 @@
       aria-modal="true"
       tabindex="-1"
       (click)="$event.stopPropagation()"
-      (keydown.escape)="entryFormOpen.set(false); $event.stopPropagation()"
+      (keydown.escape)="closeEntryForm(); $event.stopPropagation()"
       appModalDialog
     >
       <div class="modal-header">
         <h2 id="labor-tab-dialog-1-title">{{ 'LABOR.NEW_ENTRY' | translate }}</h2>
         <button
           class="modal-close"
-          (click)="entryFormOpen.set(false)"
+          (click)="closeEntryForm()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
@@ -813,7 +861,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="entryFormOpen.set(false)" [disabled]="saving()">
+        <button class="btn-secondary" (click)="closeEntryForm()" [disabled]="saving()">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" (click)="submitEntry()" [disabled]="saving()">

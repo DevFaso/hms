@@ -27,6 +27,8 @@ export type AuditParamDomain =
   // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
   | 'featureKey'
   | 'flagState'
+  // QA R111-P3-07: a break-glass review outcome, read as the review screen's own label.
+  | 'breakGlassOutcome'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -161,6 +163,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Prueba de laboratorio (\S+): paso de aprobación (\S+), nuevo estado (.+?)\.$/,
     params: ['code', 'step', 'status'],
     localise: { step: 'labDefinitionAction', status: 'labApprovalStatus' },
+  },
+  {
+    key: 'AUDIT.DESC.LAB_RETURN_REASON',
+    re: /^Reason for laboratory result return$/,
+  },
+  {
+    key: 'AUDIT.DESC.LAB_RESULT_CORRECTED',
+    re: /^Laboratory result corrected$/,
+  },
+  {
+    key: 'AUDIT.DESC.LAB_AMENDMENT_APPLIED',
+    re: /^Laboratory amendment published$/,
   },
   {
     key: 'AUDIT.DESC.LAB_SELF_RELEASE',
@@ -674,6 +688,26 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital lab result read at the performing laboratory$/,
   },
   {
+    // The list of a hospital's patients who are registered at several hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_REGISTRATIONS',
+    re: /^Cross-hospital registration summary read at the registering hospital$/,
+  },
+  {
+    // R116-RT1-M1: the patient strip of the dispense form.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES',
+    re: /^Cross-hospital allergies read while dispensing$/,
+  },
+  {
+    // QA R117-J-09 / D-01: the duplicate and interaction checks name another hospital's order.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_MEDICINE_CHECK',
+    re: /^Medicine check showed an order of another hospital$/,
+  },
+  {
+    // QA R116-P5-07: the weight on the dispense strip follows the patient across hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_WEIGHT',
+    re: /^Cross-hospital weight read while dispensing$/,
+  },
+  {
     // Owner decision 2026-11-22: another hospital's policy, identity only, read to verify or taken over.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_INSURANCE_READ',
     re: /^Cross-hospital insurance policy identity read to verify at the desk$/,
@@ -795,6 +829,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['user', 'reason'],
   },
   {
+    // R115: why a support session ended without its own stop, in the reader's language.
+    key: 'AUDIT.DESC.IMPERSONATION_ENDED_BECAUSE',
+    re: /^Ended impersonation of (.+) \((the super admin signed in again|the portal was reloaded|the super admin signed out|the support session was interrupted)\)$/,
+    params: ['user', 'why'],
+    localise: { why: 'phrase:IMPERSONATION_END' },
+  },
+  {
+    // R115: a discharge made in the application (an HL7 one reads as AUDIT.DESC.HL7_ADT).
+    key: 'AUDIT.DESC.ADMISSION_DISCHARGED',
+    re: /^Stay discharged$/,
+  },
+  {
+    // R117: urgent alerts were still open, and the physician confirmed the discharge.
+    key: 'AUDIT.DESC.ADMISSION_DISCHARGED_ALERTS_OPEN',
+    re: /^Stay discharged with urgent alerts not acknowledged \((\d+)\), confirmed by the discharging physician$/,
+    params: ['count'],
+  },
+  {
     key: 'AUDIT.DESC.IMPERSONATION_ENDED',
     re: /^Ended impersonation of (.+)$/,
     params: ['user'],
@@ -826,6 +878,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Own email change refused: (.+)$/,
     params: ['reason'],
     localise: { reason: 'phrase:OWN_EMAIL_REFUSAL' },
+  },
+  {
+    key: 'AUDIT.DESC.PLATFORM_TARGET',
+    re: /^Platform target: ([\s\S]*)$/,
+    params: ['target'],
   },
   {
     key: 'AUDIT.DESC.HOSPITAL_SUSPENDED',
@@ -1004,6 +1061,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.BREAK_GLASS_DECLARED',
     re: /^Break-the-glass session declared \(TTL (\S+) min\): (.*)$/,
     params: ['minutes', 'reason'],
+  },
+  // QA R111-P3-07: the outcome is a code (JUSTIFIED), read as its label; the reviewer's note follows it.
+  {
+    key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED_NOTE',
+    re: /^Break-the-glass session reviewed: ([A-Z][A-Z_]*) — (.*)$/,
+    params: ['outcome', 'note'],
+    localise: { outcome: 'breakGlassOutcome' },
+  },
+  {
+    key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED',
+    re: /^Break-the-glass session reviewed: ([A-Z][A-Z_]*)$/,
+    params: ['outcome'],
+    localise: { outcome: 'breakGlassOutcome' },
   },
   {
     key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED',
@@ -1296,6 +1366,22 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.LAB_CORRECTION',
     re: /^Correction: result (\S+) supersedes released result (\S+)$/,
     params: ['correction', 'original'],
+  },
+  {
+    key: 'AUDIT.DESC.LAB_ORDER_COMPLETED_LATE',
+    re: /^Laboratory order completed: its results were already released$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.LAB_AUTOVERIFICATION_ENTRY',
+    re: /^Autoverification on entry$/,
+    params: [],
+  },
+  // R116-P2-02: the validated result no longer meets the reflex rule that added the order.
+  {
+    key: 'AUDIT.DESC.LAB_REFLEX_ORDER_CANCELLED',
+    re: /^Reflex lab order cancelled: the validated result no longer meets its rule$/,
+    params: [],
   },
   {
     key: 'AUDIT.DESC.LAB_AUTOVERIFICATION',
@@ -1726,6 +1812,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { method: 'enum' },
   },
   {
+    key: 'AUDIT.DESC.PHARMACY_PAYMENT_TOP_UP',
+    re: /^Pharmacy top-up payment (\S+) (\S+) (\S+) for dispense (\S+) \(the patient's share grew after an earlier payment\)$/,
+    params: ['method', 'amount', 'currency', 'dispense'],
+    localise: { method: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.PHARMACY_COUNTER_SALE',
+    re: /^Pharmacy counter sale (\S+) (\S+) (\S+)$/,
+    params: ['method', 'amount', 'currency'],
+    localise: { method: 'enum' },
+  },
+  {
     key: 'AUDIT.DESC.PHARMACY_CLAIM_CREATED',
     re: /^Pharmacy claim created \((\S+)\) amount (\S+) (\S+) for dispense (\S+)$/,
     params: ['type', 'amount', 'currency', 'dispense'],
@@ -1867,6 +1965,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['bed', 'admission'],
   },
   {
+    // The answer to the strength alert (name against catalogue item); which one is in the details.
+    key: 'AUDIT.DESC.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED',
+    re: /^Strength stated by the name and by the catalogue item reconciled$/,
+  },
+  {
+    // A dose given on the nurse's reason although the order's name and item state two strengths.
+    key: 'AUDIT.DESC.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT',
+    re: /^Dose given despite a strength conflict between the name and the catalogue item$/,
+  },
+  {
     // QA D1096: the paediatric dose review an order needed before signing.
     key: 'AUDIT.DESC.PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED',
     re: /^Paediatric dose review recorded$/,
@@ -1887,7 +1995,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     // Billing-money plan PR 7: a payer's share of an invoice applied, replaced, cancelled or decided (ids only).
     key: 'AUDIT.DESC.PAYER_SHARE_EVENT',
-    re: /^(Payer share applied|Payer share applied after a credit note|Payer share replaced after a credit note|Payer share cancelled with its invoice|Payer share claimed|Payer share paid|Payer share rejected): share (\S+) on invoice (\S+)$/,
+    re: /^(Payer share applied|Payer share applied after a credit note|Payer share replaced after a credit note|Payer share cancelled with its invoice|Payer share left on a draft cancelled at issue|Payer share claimed|Payer share paid|Payer share rejected): share (\S+) on invoice (\S+)$/,
     params: ['what', 'share', 'invoice'],
     localise: { what: 'phrase:PAYER_SHARE_EVENT' },
   },
@@ -2013,6 +2121,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['line', 'invoice'],
   },
   {
+    // QA R116-P2-01: a line of an issued invoice whose order was cancelled afterwards, flagged for a credit note.
+    key: 'AUDIT.DESC.INVOICE_LINE_ORDER_CANCELLED',
+    re: /^Line (\S+) of invoice (\S+) flagged: its order was cancelled$/,
+    params: ['line', 'invoice'],
+  },
+  {
     // QA D974: a discount, waiver or credit note on an invoice.
     key: 'AUDIT.DESC.INVOICE_ADJUSTMENT',
     re: /^Invoice adjustment ([A-Z_]+) on invoice (\S+)$/,
@@ -2075,6 +2189,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    key: 'AUDIT.DESC.APPOINTMENT_BOOKED',
+    re: /^Appointment booked$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.IMAGING_ORDER_PLACED',
+    re: /^Imaging order placed$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.APPOINTMENT_OVERBOOKED',
     re: /^Appointment overbooked outside the published slots$/,
     params: [],
@@ -2087,6 +2211,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE',
     re: /^Critical decision-support alert overridden at signature$/,
+    params: [],
+  },
+  {
+    // QA R117 RT-K: the alerts a prescriber confirmed when approving a renewal (ids and counts in the details).
+    key: 'AUDIT.DESC.RENEWAL_CHECKS_ACKNOWLEDGED',
+    re: /^Decision-support findings acknowledged at the approval of a renewal$/,
     params: [],
   },
   {
@@ -2267,6 +2397,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Pharmacy refund cancelled$/,
     params: [],
   },
+  // R116-P5-03: with its terms and the reason given; rows written before carry neither (next pattern).
+  {
+    key: 'AUDIT.DESC.PHARMACY_PACK_SIZE_TERMS',
+    re: /^Pack size set on an inventory item: 1 (.+?) = (\d+) (.+?); reason: (.*)$/,
+    params: ['packUnit', 'count', 'unit', 'reason'],
+  },
   {
     key: 'AUDIT.DESC.PHARMACY_PACK_SIZE_SET',
     re: /^Pack size set on an inventory item$/,
@@ -2277,6 +2413,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.PHARMACY_PRICE_CHANGED',
     re: /^Pharmacy selling price changed$/,
     params: [],
+  },
+  // QA r117: a counter sale recorded against a paper prescription (counts only, no name).
+  {
+    key: 'AUDIT.DESC.PHARMACY_SALE_PAPER_PRESCRIPTION',
+    re: /^Counter sale recorded against a paper prescription: (\d+) prescription-only line\(s\) of (\d+)$/,
+    params: ['rx', 'lines'],
   },
   // QA D2702 (V309): a payment reversal asked for, then paid out through the refund approval (ids only).
   {
@@ -2291,6 +2433,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^(Cash session closed|Cash session reopened|Cash session reviewed): session (\S+)$/,
     params: ['what', 'session'],
     localise: { what: 'phrase:CASH_SESSION_EVENT' },
+  },
+  // RT-H: the quantity of a line the system posted, changed with a reason (in the details, with both quantities).
+  {
+    key: 'AUDIT.DESC.INVOICE_LINE_QUANTITY_CHANGED',
+    re: /^Draft line (\S+) of invoice (\S+) quantity changed by hand$/,
+    params: ['line', 'invoice'],
   },
   // QA D2703: a draft line with no price-list price priced by hand, or set to 0, with a reason (in the details).
   {
@@ -2489,6 +2637,37 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.RECORD_SHARING_REOPENED_WITH_GUARDIAN',
     re: /^Minor's cross-hospital record sharing re-opened at the desk with a parent or guardian$/,
+    params: [],
+  },
+  // V755: invitations to a staff member of another facility (ids only in the details).
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_SENT',
+    re: /^Staff invitation sent to an existing account of another hospital$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_REFUSED',
+    re: /^Staff invitation refused: the sender's invitation limit is reached$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_ACCEPTED',
+    re: /^Staff invitation accepted by the invited person$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_DECLINED',
+    re: /^Staff invitation declined by the invited person$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_EXPIRED',
+    re: /^Staff invitation expired without an answer$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_WITHDRAWN',
+    re: /^Staff invitation withdrawn by the inviting hospital$/,
     params: [],
   },
   {

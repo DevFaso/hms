@@ -225,6 +225,14 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
         // fan-out can populate LabOrderRequestDTO.assignmentId (@NotNull).
         // Null is acceptable — the dispatcher returns a skipped result for
         // LAB items in that case rather than 400-ing the whole bundle.
+        // QA r111 P3-01: orders are not placed in the name of a practitioner who has left (checked only for
+        // staff of the admission's hospital, so a foreign id still reads as unknown).
+        if (request.orderingStaffId() != null && admission.getHospital() != null) {
+            UUID admissionHospitalId = admission.getHospital().getId();
+            staffRepository.findById(request.orderingStaffId())
+                .filter(s -> s.getHospital() != null && admissionHospitalId.equals(s.getHospital().getId()))
+                .ifPresent(s -> com.example.hms.service.support.ActivePractitionerGuard.require(s, "orderingStaffId"));
+        }
         UUID assignmentId = resolveOrderingAssignmentId(
             request.orderingStaffId(),
             admission.getHospital() != null ? admission.getHospital().getId() : null

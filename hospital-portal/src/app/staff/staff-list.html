@@ -298,13 +298,16 @@
               <td>{{ member.hospitalName || '—' }}</td>
               <td class="staff-email"><app-email-address [value]="member.email" /></td>
               <td>
+                <!-- QA r111 P3-04: registered, the activation code never entered, is not "Inactif". -->
                 <span
                   class="staff-status"
+                  data-test="staff-status"
                   [class.active]="member.active"
-                  [class.inactive]="!member.active"
+                  [class.inactive]="!member.active && member.status !== 'PENDING_ACTIVATION'"
+                  [class.pending]="member.status === 'PENDING_ACTIVATION'"
                 >
                   <span class="status-dot" [class.active]="member.active" aria-hidden="true"></span>
-                  {{ (member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+                  {{ statusKey(member) | translate }}
                 </span>
               </td>
               @if (canManageStaff) {
@@ -345,6 +348,41 @@
                             >person_add</span
                           >
                           <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
+                        </a>
+                      } @else if (
+                        can(member, 'REGENERATE_CODE') &&
+                          wasDeactivated(member) &&
+                          activationCodeHref(member);
+                        as href
+                      ) {
+                        <!-- R112-06: a member deactivated after working here reads « Réactiver »; the link opens
+                             the new-code confirmation, which says the person verifies again. -->
+                        <a
+                          class="action-link"
+                          [href]="href"
+                          data-test="staff-reactivate-with-code"
+                          [title]="'STAFF.REACTIVATE' | translate"
+                          [attr.aria-label]="'STAFF.REACTIVATE' | translate"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true"
+                            >person_add</span
+                          >
+                          <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
+                        </a>
+                      } @else if (
+                        can(member, 'REGENERATE_CODE') && activationCodeHref(member);
+                        as href
+                      ) {
+                        <!-- QA r111 P3-04: the assignment's own activation-code tools (new code, reveal). -->
+                        <a
+                          class="action-link"
+                          [href]="href"
+                          data-test="staff-activation-code"
+                          [title]="'STAFF.ACTIVATION_CODE' | translate"
+                          [attr.aria-label]="'STAFF.ACTIVATION_CODE' | translate"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true">key</span>
+                          <span>{{ 'STAFF.ACTIVATION_CODE' | translate }}</span>
                         </a>
                       } @else if (!member.active && !member.assignmentId) {
                         <a
@@ -425,11 +463,18 @@
             <div class="form-row">
               <div class="field">
                 <label for="sUser">{{ 'STAFF.USER' | translate }} *</label>
-                <select id="sUser" [(ngModel)]="form.userEmail" name="userEmail" required>
+                <select
+                  id="sUser"
+                  [(ngModel)]="form.userId"
+                  name="userId"
+                  data-server-field="userEmail"
+                  required
+                >
                   <option value="">{{ 'STAFF.SELECT_USER' | translate }}</option>
                   @for (u of users(); track u.id) {
-                    <option [value]="u.email || u.username">
-                      {{ u.firstName }} {{ u.lastName }} ({{ u.email || u.username }})
+                    <option [value]="u.id">
+                      {{ u.name
+                      }}{{ u.username && u.username !== u.name ? ' (' + u.username + ')' : '' }}
                     </option>
                   }
                 </select>
@@ -448,7 +493,7 @@
                     [(ngModel)]="form.hospitalName"
                     name="hospitalName"
                     required
-                    (ngModelChange)="loadDepartmentsFor($event)"
+                    (ngModelChange)="onHospitalChange($event)"
                   >
                     <option value="">{{ 'STAFF.SELECT_HOSPITAL' | translate }}</option>
                     @for (h of hospitalOptions(); track h.id) {
@@ -458,6 +503,32 @@
                 }
               </div>
             </div>
+
+            <!-- QA r117: another hospital MOVES the person; said plainly, and confirmed before saving. -->
+            @if (hospitalLeft; as left) {
+              <div class="move-warning" role="alert" data-test="staff-move-warning">
+                <p>
+                  <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                  {{ 'STAFF.MOVE_WARNING' | translate: { from: left, to: form.hospitalName } }}
+                </p>
+                <p>
+                  {{ 'STAFF.MOVE_USE_ASSIGNMENTS' | translate }}
+                  <a routerLink="/admin-assignments" (click)="closeModal()">{{
+                    'STAFF.MOVE_ASSIGNMENTS_LINK' | translate
+                  }}</a>
+                </p>
+                <label class="checkbox-label move-confirm" for="sMoveConfirm">
+                  <input
+                    id="sMoveConfirm"
+                    type="checkbox"
+                    data-test="staff-move-confirm"
+                    [checked]="moveConfirmed()"
+                    (change)="onMoveConfirm($event)"
+                  />
+                  {{ 'STAFF.MOVE_CONFIRM' | translate: { from: left } }}
+                </label>
+              </div>
+            }
 
             <div class="form-row">
               <div class="field">
@@ -558,6 +629,7 @@
               submitGuardRequired
               type="submit"
               class="btn-primary"
+              data-test="staff-save"
               [disabled]="saving()"
             >
               {{
@@ -611,6 +683,102 @@
             <strong>{{ deletingStaff()?.name }}</strong>{{ 'COMMON.QUESTION_MARK' | translate }}
             {{ 'STAFF.DEACTIVATE_WARNING' | translate }}
           </p>
+          <!-- QA r111 P3-01: the member's future work, and what the deactivation does to it. -->
+          <section
+            class="deactivation-impact"
+            data-test="staff-deactivation-impact"
+            aria-live="polite"
+          >
+            @if (impactLoading()) {
+              <p class="impact-note">{{ 'STAFF.IMPACT.LOADING' | translate }}</p>
+            } @else if (impactFailed()) {
+              <p class="impact-note impact-error" role="alert">
+                {{ 'STAFF.IMPACT.FAILED' | translate }}
+              </p>
+            } @else if (deactivationImpact(); as impact) {
+              @if (
+                impact.futureAppointments +
+                  impact.activeTemplates +
+                  impact.openSlots +
+                  (impact.futureShifts ?? 0) ===
+                0
+              ) {
+                <p class="impact-note" data-test="impact-none">
+                  {{ 'STAFF.IMPACT.NONE' | translate }}
+                </p>
+              } @else {
+                <ul class="impact-counts">
+                  <li data-test="impact-appointments">
+                    {{ 'STAFF.IMPACT.APPOINTMENTS' | translate }}
+                    <strong>{{ impact.futureAppointments }}</strong> —
+                    {{ 'STAFF.IMPACT.APPOINTMENTS_EFFECT' | translate }}
+                  </li>
+                  <li data-test="impact-templates">
+                    {{ 'STAFF.IMPACT.TEMPLATES' | translate }}
+                    <strong>{{ impact.activeTemplates }}</strong> —
+                    {{ 'STAFF.IMPACT.TEMPLATES_EFFECT' | translate }}
+                  </li>
+                  <li data-test="impact-slots">
+                    {{ 'STAFF.IMPACT.SLOTS' | translate }} <strong>{{ impact.openSlots }}</strong>
+                    @if (impact.firstOpenSlot && impact.lastOpenSlot) {
+                      ({{ impact.firstOpenSlot | serverTime | dateTime: 'date' }} –
+                      {{ impact.lastOpenSlot | serverTime | dateTime: 'date' }})
+                    }
+                    — {{ 'STAFF.IMPACT.SLOTS_EFFECT' | translate }}
+                  </li>
+                  <li data-test="impact-shifts">
+                    {{ 'STAFF.IMPACT.SHIFTS' | translate }}
+                    <strong>{{ impact.futureShifts ?? 0 }}</strong> —
+                    {{ 'STAFF.IMPACT.SHIFTS_EFFECT' | translate }}
+                  </li>
+                </ul>
+                @if (impact.appointments.length) {
+                  <h3 class="impact-heading">{{ 'STAFF.IMPACT.APPOINTMENTS_LIST' | translate }}</h3>
+                  <ul class="impact-list" data-test="impact-appointment-list">
+                    @for (a of impact.appointments; track a.id) {
+                      <li>
+                        {{ a.date | serverTime | dateTime: 'date' }} · {{ a.startTime | clockTime }}
+                        @if (a.departmentName) {
+                          · {{ a.departmentName }}
+                        }
+                        · {{ a.status | enumLabel: 'appointmentStatus' }}
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (impact.templates.length) {
+                  <h3 class="impact-heading">{{ 'STAFF.IMPACT.TEMPLATES_LIST' | translate }}</h3>
+                  <ul class="impact-list" data-test="impact-template-list">
+                    @for (t of impact.templates; track t.id) {
+                      <li>
+                        {{ weekdayLabel(t.dayOfWeek) }} · {{ t.startTime | clockTime }}–{{
+                          t.endTime | clockTime
+                        }}
+                        @if (t.visitTypeName) {
+                          · {{ t.visitTypeName }}
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (impact.shifts?.length) {
+                  <h3 class="impact-heading">{{ 'STAFF.IMPACT.SHIFTS_LIST' | translate }}</h3>
+                  <ul class="impact-list" data-test="impact-shift-list">
+                    @for (sh of impact.shifts; track sh.id) {
+                      <li>
+                        {{ sh.date | serverTime | dateTime: 'date' }} ·
+                        {{ sh.startTime | clockTime }}–{{ sh.endTime | clockTime }}
+                        @if (sh.departmentName) {
+                          · {{ sh.departmentName }}
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+                <p class="impact-note">{{ 'STAFF.IMPACT.NOT_CANCELLED' | translate }}</p>
+              }
+            }
+          </section>
         </div>
         <div class="modal-actions">
           <button
@@ -624,7 +792,7 @@
           <button
             type="button"
             class="btn-danger"
-            [disabled]="deleting()"
+            [disabled]="deleting() || impactLoading()"
             (click)="executeDelete()"
             data-test="staff-deactivate-confirm"
           >

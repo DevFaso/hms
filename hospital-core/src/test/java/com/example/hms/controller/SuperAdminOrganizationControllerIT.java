@@ -175,7 +175,7 @@ class SuperAdminOrganizationControllerIT extends com.example.hms.BaseIT {
             .build());
 
         Map<String, Object> body = Map.of(
-            "region", "SN",
+            "region", "SN", "regionConfirmed", true,
             "reason", "Tenant relocated to Senegal jurisdiction"
         );
 

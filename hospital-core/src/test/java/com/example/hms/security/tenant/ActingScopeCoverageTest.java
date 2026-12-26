@@ -85,16 +85,9 @@ class ActingScopeCoverageTest {
         new Rule("HospitalContext.pinnedHospitalId()",
             Pattern.compile("\\.pinnedHospitalId\\(\\)"),
             allow(
-                "security/tenant/ActingScopeResolver.java", 2, "The resolver itself",
+                "security/tenant/ActingScopeResolver.java", 3, "The resolver itself",
                 "controller/PatientHospitalRegistrationController.java", 1, OWN_PIN,
-                "service/BirthPlanServiceImpl.java", 2, OWN_PIN,
-                "service/HighRiskPregnancyCarePlanServiceImpl.java", 2, OWN_PIN,
-                "service/UserServiceImpl.java", 1, OWN_PIN,
-                "service/impl/ImmunizationServiceImpl.java", 2, OWN_PIN,
-                "service/impl/MaternalHistoryServiceImpl.java", 2, OWN_PIN,
-                "service/impl/ObgynReferralServiceImpl.java", 1, OWN_PIN,
-                "service/impl/UltrasoundServiceImpl.java", 1,
-                OWN_PIN + "; the ultrasound service is owned by another PR of this batch")),
+                "service/UserServiceImpl.java", 1, OWN_PIN)),
         new Rule("RoleValidator.isSuperAdminFromAuth()",
             Pattern.compile("(?<!boolean )isSuperAdminFromAuth\\(\\)"),
             allow(
@@ -121,7 +114,7 @@ class ActingScopeCoverageTest {
         new Rule("HospitalContext.isSuperAdmin() read locally",
             Pattern.compile("(ctx|context)\\.isSuperAdmin\\(\\)|getContextOrEmpty\\(\\)\\s*\\.isSuperAdmin\\(\\)"),
             allow(
-                "security/tenant/ActingScopeResolver.java", 4, "The resolver itself",
+                "security/tenant/ActingScopeResolver.java", 5, "The resolver itself",
                 "security/TenantLifecycleGate.java", 1, "The lifecycle gate: a verified super-admin passes",
                 "security/provider/ProviderConfinementPolicy.java", 1,
                 "Provider confinement, a gate like the lifecycle one: a verified super-admin is never confined",

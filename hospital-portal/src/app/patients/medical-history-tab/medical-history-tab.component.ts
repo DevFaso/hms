@@ -39,6 +39,8 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /** QA D1425: the vaccination form's fields checked before sending. */
 const IMMUNIZATION_CHECKED_IDS = ['im-display', 'im-date', 'im-dose', 'im-total', 'im-next-due'];
 
@@ -80,6 +82,7 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
   selector: 'app-medical-history-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     DashPipe,
@@ -99,6 +102,8 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
 export class MedicalHistoryTabComponent implements OnInit {
   @Input({ required: true }) patientId = '';
 
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly historyService = inject(MedicalHistoryService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -126,6 +131,27 @@ export class MedicalHistoryTabComponent implements OnInit {
   readonly canMarkReminder = computed(
     () => !!this.hospitalId() && this.roleContext.hasAnyActiveRole(['ROLE_DOCTOR', 'ROLE_NURSE']),
   );
+
+  /**
+   * QA r120 D-3: an entry is changed at the hospital that recorded it; the server refuses the save
+   * anywhere else. The comparison is on the id; a row with no hospital id is local, as in the chart.
+   */
+  isRecordedElsewhere(row: { hospitalId?: string }): boolean {
+    const mine = this.hospitalId();
+    return !!row.hospitalId && !!mine && row.hospitalId !== mine;
+  }
+
+  canChangeFamily(row: { hospitalId?: string }): boolean {
+    return this.canEditSocialFamily() && !this.isRecordedElsewhere(row);
+  }
+
+  canChangeImmunization(row: { hospitalId?: string }): boolean {
+    return this.canEditImmunizations() && !this.isRecordedElsewhere(row);
+  }
+
+  canMarkReminderFor(row: { hospitalId?: string }): boolean {
+    return this.canMarkReminder() && !this.isRecordedElsewhere(row);
+  }
 
   section = signal<HistorySection>('social');
 
@@ -258,6 +284,9 @@ export class MedicalHistoryTabComponent implements OnInit {
 
   submitSocial(): void {
     if (!this.hospitalId()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     if (!this.socialForm.patientId || !this.socialForm.recordedDate) return;
     if (!hasClinicalContent(this.socialForm, SOCIAL_CONTENT_FIELDS)) {
       // QA D1148: an empty version was stored and superseded the record.
@@ -337,6 +366,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   openEditFamily(entry: FamilyHistoryResponse): void {
+    if (this.isRecordedElsewhere(entry)) return;
     // PUT is a full replace — round-trip the complete record.
     this.familyForm = {
       ...entry,
@@ -531,6 +561,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   openEditImmunization(immunization: ImmunizationResponse): void {
+    if (this.isRecordedElsewhere(immunization)) return;
     this.editedImmunization = immunization;
     // PUT is a full replace — round-trip the complete record.
     this.immunizationForm = {
@@ -662,7 +693,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   markReminderSent(immunization: ImmunizationResponse): void {
-    if (!this.hospitalId()) return;
+    if (!this.hospitalId() || this.isRecordedElsewhere(immunization)) return;
     this.reminderBusyId.set(immunization.id);
     this.historyService.markReminderSent(immunization.id).subscribe({
       next: () => {

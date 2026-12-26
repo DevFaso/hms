@@ -29,9 +29,11 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { ToastService } from '../core/toast.service';
+import { injectLateAnswers } from './late-answers';
 import { refusalReason } from '../shared/refusal-reason';
 import { localDateString, serverLocalDate } from '../shared/date-utils';
-import { earliestPlausibleLmp } from './pregnancy-dates';
+import { earliestPlausibleLmp, isDelivered } from './pregnancy-dates';
+import { MaternityService } from '../services/maternity.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -42,6 +44,8 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * QA D1273 (round 26): the statuses a prenatal visit can be moved from — the
  * ones the server's state machine lets a reschedule leave
@@ -65,6 +69,7 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   selector: 'app-prenatal-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     TimeFieldDirective,
     DateFieldDirective,
     DateTimePipe,
@@ -84,7 +89,10 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PrenatalTabComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly prenatalService = inject(PrenatalService);
+  private readonly maternalHistory = inject(MaternityService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
   /**
@@ -145,6 +153,8 @@ export class PrenatalTabComponent implements OnInit {
   /** QA D1429: the new time is off the published slots: the server asked why. */
   rescheduleOverbook = signal(false);
   rescheduleOverbookReason = '';
+  /** Review of #1752: the date and time the server asked the reason for; a reason is of that choice only. */
+  private rescheduleOverbookFor: string | null = null;
   rescheduleBusy = signal(false);
 
   /* ── Reminder modal ── */
@@ -153,6 +163,31 @@ export class PrenatalTabComponent implements OnInit {
   reminderDaysBefore = 1;
   reminderMessage = '';
   reminderBusy = signal(false);
+
+  /**
+   * Review of #1802: an answer that comes after another patient was picked, or after the tab was left,
+   * writes and names nothing here (see {@link LateAnswers}).
+   */
+  private readonly late = injectLateAnswers({
+    // Fourth review of #1809: a visit moved from this tab before it was left and opened again (its
+    // save still on its way) is shown moved here: the schedule on screen is read again.
+    key: () => (this.patient() ? `prenatal:${this.patient()!.id}` : null),
+    reread: () => this.refreshSchedule(this.patient()?.id),
+  });
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  readonly rescheduleScope = this.late.form(
+    () => (this.showRescheduleModal() ? (this.rescheduleTarget()?.appointmentId ?? null) : null),
+    () => [
+      this.rescheduleDate,
+      this.rescheduleTime,
+      this.rescheduleNotes,
+      this.rescheduleOverbookReason,
+    ],
+  );
+  readonly reminderScope = this.late.form(
+    () => (this.showReminderModal() ? (this.reminderTarget()?.appointmentId ?? null) : null),
+    () => [this.reminderDaysBefore, this.reminderMessage],
+  );
 
   ngOnInit(): void {
     // Opening the tab also re-asks for the write capabilities after a failed load.
@@ -163,6 +198,48 @@ export class PrenatalTabComponent implements OnInit {
   onPatientPicked(p: PatientResponse | null): void {
     this.patient.set(p);
     this.schedule.set(null);
+    this.scheduleAsked = null;
+    // Review of #1802: a dialog opened on one patient's visit is not left open, or sent, under the
+    // next; a save or a read still on its way is no longer for this screen.
+    this.late.recordChanged();
+    this.generating.set(false);
+    this.showRescheduleModal.set(false);
+    this.rescheduleTarget.set(null);
+    this.showReminderModal.set(false);
+    this.reminderTarget.set(null);
+    this.takeLmpFromHistory(p);
+  }
+
+  /** QA R117: the date below came from the patient's maternal history, not from the keyboard. */
+  readonly lmpFromHistory = signal(false);
+
+  /** Typed over: the date is the midwife's now, and another patient's history no longer replaces it. */
+  onLmpTyped(value: string): void {
+    this.lmpDate = value;
+    this.lmpFromHistory.set(false);
+  }
+
+  /**
+   * QA R117: the last menstrual period already in the ongoing pregnancy's history is proposed, to check and change,
+   * instead of being typed a second time. One typed first is kept; one taken from a patient goes with that patient.
+   * The front desk does not read the history, so nothing is asked for it.
+   */
+  private takeLmpFromHistory(patient: PatientResponse | null): void {
+    if (this.lmpFromHistory()) this.onLmpTyped('');
+    if (!patient || this.lmpDate || this.frontDeskOnly()) return;
+    const current = this.late.beginRead('lmp');
+    this.maternalHistory.currentForPatient(patient.id).subscribe({
+      next: (history) => {
+        if (!current()) return;
+        const lmp = history?.menstrualHistory?.lastMenstrualPeriod;
+        if (!lmp || isDelivered(history) || this.lmpDate) return;
+        if (lmp < this.lmpEarliest || lmp > this.today) return;
+        this.lmpDate = lmp;
+        this.lmpFromHistory.set(true);
+      },
+      // The history is a help, never a condition: without it the date is typed, as before.
+      error: () => undefined,
+    });
   }
 
   generate(): void {
@@ -192,19 +269,45 @@ export class PrenatalTabComponent implements OnInit {
       supplementalVisitWeeks: weeks.length ? weeks : undefined,
       notes: this.notes.trim() || undefined,
     };
+    this.scheduleAsked = req;
     this.generating.set(true);
+    this.readSchedule(req, true);
+  }
+
+  /** What the schedule on screen (or on its way) was asked with; none once another patient is picked. */
+  private scheduleAsked: PrenatalScheduleRequest | null = null;
+
+  private readSchedule(req: PrenatalScheduleRequest, asked: boolean): void {
+    // The schedule of the patient it was asked for: never shown under the one picked since.
+    const current = this.late.beginRead('schedule');
     this.prenatalService.schedule(req).subscribe({
       next: (schedule) => {
+        if (!current()) return;
         this.schedule.set(schedule);
         this.generating.set(false);
       },
       error: (err: unknown) => {
+        if (!current()) return;
         // QA D732: the server's localised reason (e.g. an LMP in the future)
         // is what the midwife needs; the generic text is only the fallback.
-        this.toast.error(this.reasonOr(err, 'PRENATAL.GENERATE_ERROR'));
+        // A schedule read again on its own says nothing: what is shown stays.
+        if (asked) this.toast.error(this.reasonOr(err, 'PRENATAL.GENERATE_ERROR'));
         this.generating.set(false);
       },
     });
+  }
+
+  /**
+   * Fourth review of #1809: a visit of `patientId` was moved and what is on screen may predate it (a
+   * schedule asked before the save and answered after it, by this tab or by the one opened since).
+   * The schedule is read again as it was asked, never from the form above it: that form is live
+   * state, edited or cleared since, and would toast a missing field or repaint another LMP's cadence.
+   */
+  private refreshSchedule(patientId: string | undefined): void {
+    const req = this.scheduleAsked;
+    if (!req || !patientId || req.patientId !== patientId || this.patient()?.id !== patientId)
+      return;
+    this.readSchedule(req, this.generating());
   }
 
   private bookParams(patientId: string, r: PrenatalVisitRecommendation): Record<string, string> {
@@ -251,7 +354,24 @@ export class PrenatalTabComponent implements OnInit {
     this.rescheduleNotes = '';
     this.rescheduleOverbook.set(false);
     this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
     this.showRescheduleModal.set(true);
+    this.rescheduleScope.opened();
+  }
+
+  private rescheduleChoice(): string {
+    return `${this.rescheduleDate}|${this.rescheduleTime}`;
+  }
+
+  /**
+   * Review of #1752: the date or the time changed. The reason written for the earlier choice goes and its
+   * field closes: the server is asked about the new time without one, and says why it needs one (a slot
+   * closed by hand is said so) before the desk overbooks it.
+   */
+  rescheduleChoiceChanged(): void {
+    this.rescheduleOverbook.set(false);
+    this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
   }
 
   closeReschedule(): void {
@@ -262,6 +382,7 @@ export class PrenatalTabComponent implements OnInit {
   submitReschedule(): void {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
     const target = this.rescheduleTarget();
+    if (this.late.refuses(this.rescheduleScope)) return;
     if (!target || !this.rescheduleDate || !this.rescheduleTime) {
       const message = this.translate.instant('PRENATAL.RESCHEDULE_REQUIRED');
       refuseFields(
@@ -275,51 +396,77 @@ export class PrenatalTabComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    this.rescheduleBusy.set(true);
+    // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
+    const sentChoice = this.rescheduleChoice();
+    const sentDate = this.rescheduleDate;
+    const sentTime = this.rescheduleTime;
+    const patientId = this.patient()?.id;
+    // Another patient picked and this one come back to before the answer: her schedule is read again.
+    const settle = this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, (outcome) => {
+      if (outcome !== 'failed') this.refreshSchedule(patientId);
+    });
     this.prenatalService
       .reschedule({
         appointmentId: target.appointmentId,
         newAppointmentDate: this.rescheduleDate,
         newStartTime: this.rescheduleTime,
         notes: this.rescheduleNotes.trim() || undefined,
-        overbookReason: this.rescheduleOverbookReason.trim() || undefined,
+        // Review of #1752: sent only while its field is shown, for the choice the server asked it for.
+        overbookReason:
+          this.rescheduleOverbook() && this.rescheduleOverbookFor === this.rescheduleChoice()
+            ? this.rescheduleOverbookReason.trim() || undefined
+            : undefined,
       })
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('PRENATAL.RESCHEDULED'));
-          this.rescheduleBusy.set(false);
-          // Patch the row in place rather than re-running generate(): the
-          // generate form is live state the user may have edited or cleared
-          // since, so regenerating could toast a spurious required-fields
-          // error or repaint the table with a different LMP's cadence.
-          const date = this.rescheduleDate;
-          const time = this.rescheduleTime;
-          const appointmentId = target.appointmentId;
-          this.schedule.update((s) =>
-            s
-              ? {
-                  ...s,
-                  existingAppointments: (s.existingAppointments ?? []).map((a) =>
-                    a.appointmentId === appointmentId
-                      ? { ...a, appointmentDate: date, startTime: time }
-                      : a,
-                  ),
-                }
-              : s,
-          );
-          this.closeReschedule();
-        },
-        error: (err: unknown) => {
-          if (refusesForOverbookReason(err)) {
-            this.rescheduleOverbook.set(true);
-            const message = this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
-            setTimeout(() =>
-              refuseFields(this.host.nativeElement, ['pn-overbook'], ['pn-overbook'], message),
-            );
-          }
-          this.toast.error(this.reasonOr(err, 'PRENATAL.RESCHEDULE_ERROR'));
-          this.rescheduleBusy.set(false);
-        },
+        next: () =>
+          settle(
+            'saved',
+            () => {
+              this.toast.success(this.translate.instant('PRENATAL.RESCHEDULED'));
+              this.closeReschedule();
+            },
+            // The visit's new day is the patient's, not the dialog's: its row shows it whatever dialog
+            // is open now. The row is patched in place rather than generated again (see refreshSchedule).
+            () => {
+              this.schedule.update((s) =>
+                s
+                  ? {
+                      ...s,
+                      existingAppointments: (s.existingAppointments ?? []).map((a) =>
+                        a.appointmentId === target.appointmentId
+                          ? { ...a, appointmentDate: sentDate, startTime: sentTime }
+                          : a,
+                      ),
+                    }
+                  : s,
+              );
+              // A schedule still on its way was asked before the visit moved: it is asked again.
+              if (this.generating()) this.refreshSchedule(patientId);
+            },
+          ),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            const stillShown =
+              this.rescheduleTarget()?.appointmentId === target.appointmentId &&
+              this.rescheduleChoice() === sentChoice;
+            // Only for the visit, day and time that were sent: a late refusal is said (the toast below) and opens
+            // no reason field for another choice.
+            if (refusesForOverbookReason(err) && stillShown) {
+              // A reason left from another choice is not this one's.
+              if (this.rescheduleOverbookFor !== sentChoice) {
+                this.rescheduleOverbookReason = '';
+              }
+              this.rescheduleOverbookFor = sentChoice;
+              this.rescheduleOverbook.set(true);
+              // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
+              const message =
+                refusalReason(err) ?? this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
+              setTimeout(() =>
+                refuseFields(this.host.nativeElement, ['pn-overbook'], ['pn-overbook'], message),
+              );
+            }
+            this.toast.error(this.reasonOr(err, 'PRENATAL.RESCHEDULE_ERROR'));
+          }),
       });
   }
 
@@ -331,6 +478,7 @@ export class PrenatalTabComponent implements OnInit {
     this.reminderDaysBefore = 1;
     this.reminderMessage = '';
     this.showReminderModal.set(true);
+    this.reminderScope.opened();
   }
 
   closeReminder(): void {
@@ -342,7 +490,12 @@ export class PrenatalTabComponent implements OnInit {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
     const target = this.reminderTarget();
     if (!target) return;
-    this.reminderBusy.set(true);
+    if (this.late.refuses(this.reminderScope)) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
+    // A reminder changes nothing this tab shows.
+    const settle = this.late.beginSave(this.reminderBusy, this.reminderScope, null);
     this.prenatalService
       .sendReminder(
         target.appointmentId,
@@ -350,15 +503,15 @@ export class PrenatalTabComponent implements OnInit {
         this.reminderMessage.trim() || undefined,
       )
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('PRENATAL.REMINDER_QUEUED'));
-          this.reminderBusy.set(false);
-          this.closeReminder();
-        },
-        error: (err: unknown) => {
-          this.toast.error(this.reasonOr(err, 'PRENATAL.REMINDER_ERROR'));
-          this.reminderBusy.set(false);
-        },
+        next: () =>
+          settle('saved', () => {
+            this.toast.success(this.translate.instant('PRENATAL.REMINDER_QUEUED'));
+            this.closeReminder();
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.toast.error(this.reasonOr(err, 'PRENATAL.REMINDER_ERROR'));
+          }),
       });
   }
 

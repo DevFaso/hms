@@ -48,6 +48,7 @@ const FORMULARY_FIELDS: readonly (keyof FormularySnapshot)[] = [
   'rxnormCode',
   'tallManName',
   'controlled',
+  'dispensingClass',
   'active',
 ];
 
@@ -244,6 +245,12 @@ export class MedicationCatalogApprovalsComponent {
     // QA D4187 (r81): the form and the route in the reader's words, as the catalogue table writes them.
     if (field === 'form') return catalogFormLabel(this.translate, value as string | null);
     if (field === 'route') return catalogRouteLabel(this.translate, value as string | null);
+    // QA r117: the class in the reader's words; a version that predates it is unclassified.
+    if (field === 'dispensingClass') {
+      return this.translate.instant(
+        `PHARMACY.DISPENSING_CLASS.${(value as string) || 'UNCLASSIFIED'}`,
+      );
+    }
     return value == null || value === '' ? '—' : String(value);
   }
 

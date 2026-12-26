@@ -2,9 +2,11 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import {
   ChangeDetectionStrategy,
   Component,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   computed,
   inject,
@@ -14,9 +16,10 @@ import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import {
   IMAGING_IMAGE_EXTENSIONS,
   IMAGING_IMAGE_MAX_BYTES,
@@ -87,8 +90,20 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
   @Input() canUpload = false;
   /** A heading level fitting where the strip sits. */
   @Input() compact = false;
+  /**
+   * QA R116-P5-01: another hospital's study, read on the sharing rules: its released images only, no
+   * withdrawal record (that hospital's own) and no action.
+   */
+  @Input() readOnly = false;
+  /**
+   * QA R115: the study's images changed (one sent, removed or withdrawn). The host's list shows a
+   * count of them per order, which stayed at its old value until the page was reloaded.
+   */
+  @Output() readonly imagesChanged = new EventEmitter<void>();
 
   private readonly imagesService = inject(ImagingImagesService);
+  /** Review of #1729: the images of another order let the previous order's go. */
+  private readonly documentContext = inject(DocumentContextService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
@@ -141,6 +156,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['orderId'] && this.orderId) {
+      if (!changes['orderId'].firstChange) this.leaveOrder();
       this.load();
     }
   }
@@ -150,6 +166,21 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
     this.subs.unsubscribe();
     this.revokeAll();
     this.clearViewerUrl();
+  }
+
+  /**
+   * Review of #1729: the host shows another order in this same block (another
+   * report in the drawer). The previous order's images, thumbnails and open
+   * viewer go at once, and its pictures still on their way are cancelled:
+   * nothing of order A stays on screen under order B, even if B's list fails.
+   */
+  private leaveOrder(): void {
+    this.documentContext.subjectChanged();
+    this.closeViewer();
+    this.revokeAll();
+    this.thumbs.set({});
+    this.images.set([]);
+    this.withdrawnImages.set([]);
   }
 
   load(): void {
@@ -165,7 +196,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
         for (const image of images) {
           if (this.isImage(image)) this.fetchThumb(image);
         }
-        this.loadWithdrawn();
+        if (!this.readOnly) this.loadWithdrawn();
       },
       error: () => {
         this.loading.set(false);
@@ -286,6 +317,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
             this.uploads.update((list) => list.filter((u) => u.key !== key));
             this.toast.success(this.translate.instant('IMAGING_IMAGES.UPLOADED'));
             this.load();
+            this.imagesChanged.emit();
           }
         },
         error: (err: unknown) => {
@@ -344,6 +376,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
           if (this.viewerIndex() !== null) this.closeViewer();
           this.toast.success(this.translate.instant('IMAGING_COMPLETION.IMAGES.WITHDRAWN'));
           this.load();
+          this.imagesChanged.emit();
         },
         error: (err: unknown) => {
           this.withdrawBusy.set(false);
@@ -373,6 +406,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
           this.toast.success(this.translate.instant('IMAGING_IMAGES.DELETED'));
           if (this.viewerIndex() !== null) this.closeViewer();
           this.load();
+          this.imagesChanged.emit();
         },
         error: (err: unknown) =>
           this.toast.error(
@@ -500,27 +534,31 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
     }
     this.viewerLoading.set(true);
     this.subs.add(
-      this.imagesService.content(image.id).subscribe({
-        next: (blob) => {
-          this.viewerLoading.set(false);
-          if (this.current()?.id !== image.id) return;
-          const url = URL.createObjectURL(blob);
-          if (this.isImage(image)) {
-            this.objectUrls.set(image.id, url);
-            this.viewerImage.set(this.sanitizer.bypassSecurityTrustUrl(url));
-          } else {
-            this.viewerUrl = url;
-            // A blob URL this component made from the server's own bytes, served as a PDF.
-            this.viewerPdf.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
-          }
-        },
-        error: (err: unknown) => {
-          this.viewerLoading.set(false);
-          void blobRefusalReason(err).then((reason) =>
-            this.toast.error(reason ?? this.translate.instant('IMAGING_IMAGES.ERROR_VIEW')),
-          );
-        },
-      }),
+      this.imagesService
+        .content(image.id)
+        // Review of #1729: a read cancelled by a change of subject completes without a value.
+        .pipe(finalize(() => this.viewerLoading.set(false)))
+        .subscribe({
+          next: (blob) => {
+            this.viewerLoading.set(false);
+            if (this.current()?.id !== image.id) return;
+            const url = URL.createObjectURL(blob);
+            if (this.isImage(image)) {
+              this.objectUrls.set(image.id, url);
+              this.viewerImage.set(this.sanitizer.bypassSecurityTrustUrl(url));
+            } else {
+              this.viewerUrl = url;
+              // A blob URL this component made from the server's own bytes, served as a PDF.
+              this.viewerPdf.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
+            }
+          },
+          error: (err: unknown) => {
+            this.viewerLoading.set(false);
+            void blobRefusalReason(err).then((reason) =>
+              this.toast.error(reason ?? this.translate.instant('IMAGING_IMAGES.ERROR_VIEW')),
+            );
+          },
+        }),
     );
   }
 

@@ -29,6 +29,7 @@ import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { toLocalInputValue, toServerDateTime } from '../shared/date-utils';
 import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
 
@@ -47,6 +48,9 @@ describe('LabComponent — performing laboratory', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let scope: RoleContextStub;
   let toast: jasmine.SpyObj<ToastService>;
+  let profileService: jasmine.SpyObj<ProfileService>;
+  /** R118 M-1: what GET /me/assignments answers when the page opens (set before `setup`). */
+  let assignmentsAtOpen: () => ReturnType<ProfileService['getAssignments']>;
 
   const labs: PerformingLab[] = [
     { id: LAB_B, name: 'Central Laboratory B', code: 'LABB' },
@@ -141,10 +145,10 @@ describe('LabComponent — performing laboratory', () => {
     patientService.getById.and.returnValue(
       of({ id: query['patientId'] ?? 'none', firstName: 'Awa', lastName: 'O' } as PatientResponse),
     );
-    const profileService = jasmine.createSpyObj<ProfileService>('ProfileService', [
-      'getAssignments',
-    ]);
-    profileService.getAssignments.and.returnValue(of([]));
+    profileService = jasmine.createSpyObj<ProfileService>('ProfileService', ['getAssignments']);
+    profileService.getAssignments.and.callFake(
+      assignmentsAtOpen ?? (() => of([{ id: 'assign-1', active: true }])),
+    );
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
       'error',
@@ -153,8 +157,9 @@ describe('LabComponent — performing laboratory', () => {
     ]);
     const printService = jasmine.createSpyObj<PrintLabelService>('PrintLabelService', [
       'getSpecimenLabelPdf',
-      'openForPrint',
+      'printPdf',
     ]);
+    printService.printPdf.and.callFake((request) => request);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasAnyRole', 'getUserProfile']);
     auth.hasAnyRole.and.callFake((expected: string[]) => expected.some((r) => roles.includes(r)));
     auth.getUserProfile.and.returnValue({
@@ -190,6 +195,45 @@ describe('LabComponent — performing laboratory', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   }
+
+  it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('lab-orders-empty')).not.toBeNull();
+
+    labService.listOrders.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadOrders();
+    fixture.detectChanges();
+    expect(shown('lab-orders-load-failed')).not.toBeNull();
+    expect(shown('lab-orders-empty')).toBeNull();
+
+    labService.listOrders.and.returnValue(of([order({ id: 'o-1' })]));
+    shown('lab-orders-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('lab-orders-load-failed')).toBeNull();
+    expect(component.orders().length).toBe(1);
+
+    labService.listOrders.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadOrders();
+    fixture.detectChanges();
+    expect(component.orders().length).toBe(1);
+    expect(shown('lab-orders-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+  });
+
+  it('a specimen label is saved as a specimen label when the browser blocks its print tab', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const print = fixture.debugElement.injector.get(
+      PrintLabelService,
+    ) as jasmine.SpyObj<PrintLabelService>;
+    const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    print.getSpecimenLabelPdf.and.returnValue(of(pdf));
+    component.printSpecimenLabel({ id: 'sp-0042abcd-77' } as LabSpecimen);
+    expect(print.printPdf).toHaveBeenCalledWith(
+      jasmine.anything(),
+      'etiquette-prelevement-sp-0042abcd-77.pdf',
+    );
+  });
 
   it('pages the complete priority-sorted list without changing its counters', async () => {
     const rows = Array.from({ length: 48 }, (_, i) =>
@@ -721,6 +765,59 @@ describe('LabComponent — performing laboratory', () => {
 
     expect(encounters.list).toHaveBeenCalledWith(jasmine.objectContaining({ patientId: 'p-1' }));
     expect(component.patientEncounters().map((e) => e.id)).toEqual(['e-new', 'e-old']);
+  });
+
+  describe('R118 M-1: the order form after a failed read of the assignments', () => {
+    afterEach(() => {
+      assignmentsAtOpen = undefined as never;
+    });
+
+    it('is not refused until a reload: the next submit reads again and the order is sent', async () => {
+      assignmentsAtOpen = () => throwError(() => ({ status: 0 }));
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      component.form.clinicalIndication = 'typed before the failure';
+
+      // The read is still failing: nothing is sent, the user is told, the form stays as typed.
+      component.submitForm();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('R118.ASSIGNMENT_NOT_LOADED');
+      expect(component.showModal()).toBeTrue();
+      expect(component.form.clinicalIndication).toBe('typed before the failure');
+
+      // The network is back: no reload, the same form is sent with the assignment.
+      profileService.getAssignments.and.returnValue(of([{ id: 'assign-9', active: true }]));
+      component.submitForm();
+      expect(labService.createOrder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          assignmentId: 'assign-9',
+          clinicalIndication: 'typed before the failure',
+        }),
+      );
+    });
+
+    it('gives a form opened before the answer arrived its assignment', async () => {
+      const late = new Subject<{ id: string; active: boolean }[]>();
+      assignmentsAtOpen = () => late.asObservable();
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      expect(component.form.assignmentId).toBe('');
+
+      late.next([{ id: 'assign-late', active: true }]);
+      late.complete();
+      expect(component.form.assignmentId).toBe('assign-late');
+    });
+
+    it('sends the assignment held at the acting hospital, not the first active one', async () => {
+      assignmentsAtOpen = () =>
+        of([
+          { id: 'assign-elsewhere', hospitalId: 'another-hospital', active: true },
+          { id: 'assign-here', hospitalId: HOSPITAL_A, active: true },
+        ]);
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      expect(component.form.assignmentId).toBe('assign-here');
+    });
   });
 
   it('does not fetch the laboratories for a user who cannot place orders', async () => {
@@ -1418,6 +1515,38 @@ describe('LabComponent — performing laboratory', () => {
       expect(component.showApprovalModal()).toBeTrue();
       expect(toast.success).not.toHaveBeenCalled();
       expect(component.processingApproval()).toBeFalse();
+    });
+
+    it('asks the reason only for a sample collected before its order, and sends it', async () => {
+      await setup(['ROLE_LAB_TECH'], []);
+      labService.createSpecimen.and.returnValue(new Subject<LabSpecimen>());
+      component.openSpecimens(
+        order({ id: 'o-a', status: 'ORDERED', orderDatetime: '2026-12-01T09:10:42' }),
+      );
+      component.specimenForm.specimenType = 'BLOOD';
+      const reason = () => fixture.nativeElement.querySelector('#specimen-before-order');
+
+      component.specimenForm.collectedAt = toLocalInputValue('2026-12-01T09:30:00');
+      fixture.detectChanges();
+      expect(reason()).toBeNull();
+      expect(component.specimenRefusal()).toBeFalse();
+
+      component.specimenForm.collectedAt = toLocalInputValue('2026-12-01T08:55:00');
+      fixture.detectChanges();
+      expect(reason()).toBeTruthy();
+      expect(component.specimenRefusal()).toBeTrue();
+      component.collectSpecimen();
+      expect(labService.createSpecimen).not.toHaveBeenCalled();
+
+      component.specimenForm.collectedBeforeOrderReason = '  Emergency, ordered afterwards ';
+      component.collectSpecimen();
+      expect(labService.createSpecimen).toHaveBeenCalledOnceWith(
+        'o-a',
+        jasmine.objectContaining({
+          collectedAt: toServerDateTime(component.specimenForm.collectedAt),
+          collectedBeforeOrderReason: 'Emergency, ordered afterwards',
+        }),
+      );
     });
 
     it('a specimen collected late does not reset or reload another order specimens', async () => {

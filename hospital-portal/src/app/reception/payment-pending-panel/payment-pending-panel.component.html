@@ -95,13 +95,22 @@
       </button>
     </div>
     <div class="modal-body">
-      @if (loadingInvoices()) {
+      @if (invoicesLoadFailed()) {
+        <!-- QA r117: a failed read is not « no open invoice ». -->
+        <app-list-load-failed
+          data-testid="invoices-load-failed"
+          [retrying]="loadingInvoices()"
+          (retry)="retryInvoices()"
+        />
+      } @else if (loadingInvoices()) {
         <div class="loading-row">
           <span class="material-symbols-outlined spin">progress_activity</span>
           {{ 'RECEPTION.LOADING_INVOICES' | translate }}
         </div>
       } @else if (openInvoices().length === 0) {
-        <p class="no-invoices">{{ 'RECEPTION.NO_OPEN_INVOICES' | translate }}</p>
+        <p class="no-invoices" data-testid="no-open-invoices">
+          {{ 'RECEPTION.NO_OPEN_INVOICES' | translate }}
+        </p>
       } @else {
         <div class="field-group">
           <label for="invSelect">{{ 'RECEPTION.INVOICE' | translate }} *</label>

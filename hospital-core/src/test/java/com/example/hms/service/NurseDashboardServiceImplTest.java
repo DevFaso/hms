@@ -19,7 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -121,8 +120,8 @@ class NurseDashboardServiceImplTest {
         when(registrationRepository.findActiveForHospitalWithPatient(hospitalId))
             .thenReturn(List.of(registration));
         when(patientMapper.toPatientDTOs(List.of(patient), hospitalId)).thenReturn(List.of(baseDto));
-        when(patientVitalSignService.getLatestSnapshot(patient.getId(), hospitalId))
-            .thenReturn(Optional.of(snapshot));
+        when(patientVitalSignService.getLatestSnapshots(List.of(patient.getId()), hospitalId))
+            .thenReturn(java.util.Map.of(patient.getId(), snapshot));
 
         List<PatientResponseDTO> result = nurseDashboardService.getPatientsForNurse(nurseUserId, hospitalId, null);
 
@@ -158,8 +157,8 @@ class NurseDashboardServiceImplTest {
         PatientResponseDTO baseDto = PatientResponseDTO.builder().allergies("Peanuts, Penicillin").build();
         when(registrationRepository.findActiveForHospitalWithPatient(hospitalId)).thenReturn(List.of(registration));
         when(patientMapper.toPatientDTOs(List.of(patient), hospitalId)).thenReturn(List.of(baseDto));
-        when(patientVitalSignService.getLatestSnapshot(patient.getId(), hospitalId)).thenReturn(Optional.empty());
-        when(patientAllergyRepository.hasActiveSharingOptOut(patient.getId())).thenReturn(true);
+        when(patientVitalSignService.getLatestSnapshots(List.of(patient.getId()), hospitalId)).thenReturn(java.util.Map.of());
+        when(patientAllergyRepository.findPatientsWithActiveSharingOptOut(List.of(patient.getId()))).thenReturn(List.of(patient.getId()));
         com.example.hms.model.PatientAllergy local = com.example.hms.model.PatientAllergy.builder()
             .allergenDisplay("Peanuts").active(true).build();
         when(patientAllergyRepository.findByPatient_IdAndHospital_Id(patient.getId(), hospitalId)).thenReturn(List.of(local));
@@ -180,8 +179,8 @@ class NurseDashboardServiceImplTest {
         PatientResponseDTO baseDto = PatientResponseDTO.builder().allergies("Peanuts, Penicillin").build();
         when(registrationRepository.findActiveForHospitalWithPatient(hospitalId)).thenReturn(List.of(registration));
         when(patientMapper.toPatientDTOs(List.of(patient), hospitalId)).thenReturn(List.of(baseDto));
-        when(patientVitalSignService.getLatestSnapshot(patient.getId(), hospitalId)).thenReturn(Optional.empty());
-        when(patientAllergyRepository.hasActiveSharingOptOut(patient.getId())).thenReturn(true);
+        when(patientVitalSignService.getLatestSnapshots(List.of(patient.getId()), hospitalId)).thenReturn(java.util.Map.of());
+        when(patientAllergyRepository.findPatientsWithActiveSharingOptOut(List.of(patient.getId()))).thenReturn(List.of(patient.getId()));
         when(recordAccessPolicy.decide(nurseB, patient.getId(), hospitalId)).thenReturn(
             com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient.getId(), hospitalId, nurseB,
                 new com.example.hms.service.recordaccess.TreatmentRelationship(
@@ -226,8 +225,7 @@ class NurseDashboardServiceImplTest {
         when(registrationRepository.findActiveForHospitalWithPatient(hospitalId))
             .thenReturn(List.of(included, discharged, future));
         when(patientMapper.toPatientDTOs(List.of(patientIncluded), hospitalId)).thenReturn(List.of(includedDto));
-        when(patientVitalSignService.getLatestSnapshot(patientIncluded.getId(), hospitalId))
-            .thenReturn(Optional.empty());
+        when(patientVitalSignService.getLatestSnapshots(List.of(patientIncluded.getId()), hospitalId)).thenReturn(java.util.Map.of());
 
 
         LocalDate inhouseCutoff = LocalDate.of(2024, 12, 31);

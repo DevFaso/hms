@@ -172,6 +172,7 @@ class AdtA40MergeEndToEndIT extends BaseIT {
         patientRepository.deleteAllByIdInBatch(patientIds);
         userRepository.deleteAllByIdInBatch(userIds);
         hospitalRepository.deleteAllByIdInBatch(List.of(receiving.getId(), elsewhere.getId()));
+        jdbcTemplate.update("delete from clinical.integration_health_snapshots where organization_id = ?", organization.getId());
         organizationRepository.deleteAllByIdInBatch(List.of(organization.getId()));
         identityIds.clear();
         patientIds.clear();

@@ -91,6 +91,9 @@ class InvoiceSearchPostgresIT {
 
     @BeforeEach
     void seed() {
+        // The global view: a contact matches for the record's own organisation only, and these rows name none.
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder().superAdmin(true).build());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
             entityManager.createNativeQuery("""
@@ -115,6 +118,7 @@ class InvoiceSearchPostgresIT {
 
     @AfterEach
     void clear() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             repository.deleteAllById(invoices);
             entityManager.createNativeQuery("DELETE FROM clinical.patient_hospital_registrations WHERE patient_id = :p")

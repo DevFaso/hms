@@ -142,15 +142,17 @@
           </button>
         }
       </div>
-      <span class="muted" data-testid="board-record-count"
-        >{{ boardTotal() }}
-        {{
-          (boardTotal() === 1 || (boardTotal() === 0 && isFrench())
-            ? 'MATERNITY.RECORD_ONE'
-            : 'MATERNITY.RECORDS'
-          ) | translate
-        }}</span
-      >
+      @if (!(boardLoadFailed() && histories().length === 0)) {
+        <span class="muted" data-testid="board-record-count"
+          >{{ boardTotal() }}
+          {{
+            (boardTotal() === 1 || (boardTotal() === 0 && isFrench())
+              ? 'MATERNITY.RECORD_ONE'
+              : 'MATERNITY.RECORDS'
+            ) | translate
+          }}</span
+        >
+      }
     </div>
 
     <div class="workspace-tools">
@@ -167,13 +169,25 @@
         {{ 'COMMON.CLEAR' | translate }}
       </button>
     }
-    @if (historiesLoading()) {
+    @if (boardLoadFailed()) {
+      <app-list-load-failed
+        data-testid="board-load-failed"
+        [stale]="histories().length > 0"
+        [retrying]="historiesLoading()"
+        (retry)="loadBoard()"
+      />
+    }
+    @if (historiesLoading() && !boardLoadFailed()) {
       <div class="loading-state">
         <div class="spinner"></div>
         <p>{{ 'COMMON.LOADING' | translate }}</p>
       </div>
     }
-    @if (!historiesLoading() && visibleHistories().length === 0) {
+    @if (
+      !historiesLoading() &&
+      !(boardLoadFailed() && histories().length === 0) &&
+      visibleHistories().length === 0
+    ) {
       <div class="empty-state">
         <span class="material-symbols-outlined empty-icon">pregnant_woman</span>
         <h3 data-testid="board-empty-title">
@@ -487,17 +501,8 @@
       <span>{{ 'CARE_DASH.PAGE_FILTERS' | translate }}</span>
     </div>
     @if (referralSearch() || referralStatus() || referralUrgency() || overdueOnly()) {
-      <button
-        type="button"
-        class="btn-secondary"
-        (click)="
-          referralSearch.set('');
-          referralStatus.set('');
-          referralUrgency.set('');
-          overdueOnly.set(false)
-        "
-      >
-        {{ 'COMMON.CLEAR' | translate }}
+      <button type="button" class="btn-secondary" (click)="clearReferralFilters()">
+        {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     }
     @if (referralsLoading()) {

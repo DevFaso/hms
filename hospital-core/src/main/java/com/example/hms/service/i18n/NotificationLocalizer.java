@@ -186,14 +186,14 @@ public class NotificationLocalizer {
         };
         if (durationIndex < 0 || durationIndex >= resolved.length
             || !(resolved[durationIndex] instanceof Number minutes) || minutes.longValue() < 60) {
-            return messageSource.getMessage(messageKey, resolved, locale);
+            return format(messageKey, resolved, locale);
         }
         // Render only the duration placeholder through a marker. Never scan or rewrite clinical free text.
         String marker = "__HMS_DURATION_VALUE__";
         while (java.util.Arrays.toString(resolved).contains(marker)) marker += "_";
         Object recordedMinutes = resolved[durationIndex];
         resolved[durationIndex] = marker;
-        String rendered = messageSource.getMessage(messageKey, resolved, locale);
+        String rendered = format(messageKey, resolved, locale);
         // Some Spanish resources deliberately retain their English fallback. Read the unit actually rendered.
         for (String unit : List.of(" minutes", " minutos")) {
             if (rendered.contains(marker + unit)) {
@@ -201,7 +201,38 @@ public class NotificationLocalizer {
             }
         }
         resolved[durationIndex] = recordedMinutes;
-        return messageSource.getMessage(messageKey, resolved, locale);
+        return format(messageKey, resolved, locale);
+    }
+
+    /** Sentence ends a typed text may carry: the template's own full stop after one is one too many. */
+    private static final String SENTENCE_ENDS = ".!?…";
+
+    /**
+     * QA R116 RT2-L3: a template that closes a sentence on a typed argument (« Motif : {2}. ») doubled the
+     * full stop of a reason that has its own (« …la règle réflexe.. »). Such an argument goes in through a
+     * marker; where the template puts its full stop right after it, that full stop is dropped. The argument
+     * itself is never rewritten.
+     */
+    private String format(String messageKey, Object[] args, Locale locale) {
+        Object[] marked = args.clone();
+        Map<String, String> markers = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < marked.length; i++) {
+            if (marked[i] instanceof String text && !text.isEmpty()
+                && SENTENCE_ENDS.indexOf(text.charAt(text.length() - 1)) >= 0) {
+                String marker = "\u0000HMS_ARG_" + i + "\u0000";
+                markers.put(marker, text);
+                marked[i] = marker;
+            }
+        }
+        String rendered = messageSource.getMessage(messageKey, marked, locale);
+        if (markers.isEmpty() || rendered == null) {
+            return rendered;
+        }
+        for (Map.Entry<String, String> marker : markers.entrySet()) {
+            rendered = rendered.replace(marker.getKey() + ".", marker.getValue())
+                .replace(marker.getKey(), marker.getValue());
+        }
+        return rendered;
     }
 
     /** Key arguments rendered in {@code locale}; nested ones at most two levels deep. */

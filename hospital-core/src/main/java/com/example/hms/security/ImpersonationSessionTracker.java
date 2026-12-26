@@ -54,12 +54,26 @@ public class ImpersonationSessionTracker {
                             UUID targetUserId,
                             String impersonationTokenJti,
                             Instant expiresAt) {
+        return register(impersonatorUserId, targetUserId, impersonationTokenJti, expiresAt, null);
+    }
+
+    /**
+     * As {@link #register(UUID, UUID, String, Instant)}, remembering the
+     * sign-in session ({@code sid}) of the super admin the support session
+     * was started from, so that session ending ends the support session too
+     * ({@link #findByOriginSession}).
+     */
+    public boolean register(UUID impersonatorUserId,
+                            UUID targetUserId,
+                            String impersonationTokenJti,
+                            Instant expiresAt,
+                            String originSessionId) {
         Objects.requireNonNull(impersonatorUserId, "impersonatorUserId is required");
         Objects.requireNonNull(targetUserId, "targetUserId is required");
         Objects.requireNonNull(expiresAt, "expiresAt is required");
         cleanupIfExpired(impersonatorUserId);
         ImpersonationSessionInfo created = new ImpersonationSessionInfo(
-            impersonatorUserId, targetUserId, impersonationTokenJti, expiresAt);
+            impersonatorUserId, targetUserId, impersonationTokenJti, expiresAt, originSessionId);
         ImpersonationSessionInfo prior = active.putIfAbsent(impersonatorUserId, created);
         if (prior != null) {
             log.warn("[IMPERSONATION] Refused to register a second session for impersonator {} — existing session targets {} (expires {})",
@@ -67,12 +81,6 @@ public class ImpersonationSessionTracker {
             return false;
         }
         return true;
-    }
-
-    /** Remove the impersonator's active session if any. Idempotent. */
-    public void unregister(UUID impersonatorUserId) {
-        if (impersonatorUserId == null) return;
-        active.remove(impersonatorUserId);
     }
 
     /** Whether {@code userId} has a non-expired impersonation session. */
@@ -88,6 +96,48 @@ public class ImpersonationSessionTracker {
         return Optional.ofNullable(active.get(userId));
     }
 
+    /** Whether {@code info} is still the registered session of its super admin, and not one registered since. */
+    public boolean isRegistered(ImpersonationSessionInfo info) {
+        return info != null && info.equals(active.get(info.impersonatorUserId()));
+    }
+
+    /**
+     * Remove the impersonator's session only if it is still {@code expected}:
+     * whoever ends or withdraws a session removes that session, never a newer
+     * one registered since. The only way out of the registry besides expiry:
+     * there is no removal by user id alone.
+     *
+     * @return whether {@code expected} was the registered session and is now removed
+     */
+    public boolean unregister(UUID impersonatorUserId, ImpersonationSessionInfo expected) {
+        if (impersonatorUserId == null || expected == null) return false;
+        return active.remove(impersonatorUserId, expected);
+    }
+
+    /**
+     * The non-expired support session started from the sign-in session
+     * {@code originSessionId}, if any. A handful of entries at most (one per
+     * super admin), so the scan is cheap.
+     */
+    public Optional<ImpersonationSessionInfo> findByOriginSession(String originSessionId) {
+        if (originSessionId == null || originSessionId.isBlank()) return Optional.empty();
+        Instant now = Instant.now();
+        return active.values().stream()
+            .filter(info -> originSessionId.equals(info.originSessionId()))
+            .filter(info -> !now.isAfter(info.expiresAt()))
+            .findFirst();
+    }
+
+    /** The non-expired support session whose token is {@code jti}, if any. */
+    public Optional<ImpersonationSessionInfo> findByTokenJti(String jti) {
+        if (jti == null || jti.isBlank()) return Optional.empty();
+        Instant now = Instant.now();
+        return active.values().stream()
+            .filter(info -> jti.equals(info.impersonationTokenJti()))
+            .filter(info -> !now.isAfter(info.expiresAt()))
+            .findFirst();
+    }
+
     private void cleanupIfExpired(UUID userId) {
         ImpersonationSessionInfo info = active.get(userId);
         if (info != null && Instant.now().isAfter(info.expiresAt())) {
@@ -99,6 +149,7 @@ public class ImpersonationSessionTracker {
         UUID impersonatorUserId,
         UUID targetUserId,
         String impersonationTokenJti,
-        Instant expiresAt
+        Instant expiresAt,
+        String originSessionId
     ) {}
 }

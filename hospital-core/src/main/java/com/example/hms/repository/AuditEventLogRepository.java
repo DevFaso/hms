@@ -21,6 +21,15 @@ import java.util.UUID;
 public interface AuditEventLogRepository
     extends JpaRepository<AuditEventLog, UUID>, JpaSpecificationExecutor<AuditEventLog> {
 
+    /** A patient may book without a staff assignment. Verify all anchors against the committed booking. */
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Appointment a
+        WHERE a.id = :booking AND a.hospital.id = :hospital AND a.patient.id = :patient
+          AND a.createdBy.id = :actor AND a.patient.user.id = :actor
+        """)
+    boolean matchesSelfBooking(@Param("booking") UUID booking, @Param("hospital") UUID hospital,
+                               @Param("patient") UUID patient, @Param("actor") UUID actor);
+
     /** The FROM/WHERE of {@link #findProviderFacilityTrail}, shared by its page and count queries. */
     String FACILITY_TRAIL_WHERE = "FROM AuditEventLog a LEFT JOIN a.assignment asg "
         + "WHERE a.entityType IN :entityTypes "
@@ -43,6 +52,18 @@ public interface AuditEventLogRepository
                                         Pageable pageable);
 
     Page<AuditEventLog> findByEventType(AuditEventType eventType, Pageable pageable);
+
+    /**
+     * Among the records {@code resourceIds} of one kind, those one event was audited for at the hospital, for a
+     * whole list in one statement (the doses of the MAR that were given despite a strength conflict).
+     */
+    @Query("SELECT DISTINCT a.resourceId FROM AuditEventLog a LEFT JOIN a.assignment asg "
+           + "WHERE a.eventType = :eventType AND a.entityType = :entityType AND a.resourceId IN :resourceIds "
+           + "AND (asg.hospital.id = :hospitalId OR a.hospitalId = :hospitalId)")
+    List<String> findResourceIdsOfEventAtHospital(@Param("eventType") AuditEventType eventType,
+                                                  @Param("entityType") String entityType,
+                                                  @Param("resourceIds") Collection<String> resourceIds,
+                                                  @Param("hospitalId") UUID hospitalId);
 
     /** QA r82 D4709: one record's rows of one event type, newest first, every row (an organization's region history: a handful per organization). */
     List<AuditEventLog> findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
@@ -108,10 +129,12 @@ public interface AuditEventLogRepository
            + "JOIN Hospital h ON h.id = COALESCE(a.hospitalId, asg.hospital.id) "
            + "WHERE a.eventTimestamp >= :from "
            + "AND a.eventTimestamp <= :to "
+           + "AND a.status = com.example.hms.enums.AuditStatus.SUCCESS AND a.eventType IN :types "
            + "GROUP BY h.id, h.name "
            + "ORDER BY h.name ASC, h.id ASC")
     List<Object[]> countAttributedToHospitalBetween(@Param("from") LocalDateTime from,
-                                          @Param("to") LocalDateTime to);
+                                          @Param("to") LocalDateTime to,
+                                          @Param("types") java.util.Set<AuditEventType> types);
 
     /**
      * Hospital-scoped audit events, newest first: rows anchored at the

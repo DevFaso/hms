@@ -1878,6 +1878,57 @@ class EncounterServiceImplTest {
                 .hasMessageContaining("Cannot start an encounter in status Completed");
     }
 
+    /** QA r118 (M-4): a walk-in nobody triaged is started by the clinician, from the status it is in. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+        names = {"ARRIVED", "TRIAGE", "WAITING_FOR_PHYSICIAN"})
+    void startEncounter_aPatientWhoIsHereAndNotYetSeenIsStarted_r118(EncounterStatus waiting) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        Encounter encounter = new Encounter();
+        encounter.setId(encounterId);
+        encounter.setStatus(waiting);
+        encounter.setHospital(hospital);
+
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterMapper.toEncounterResponseDTO(any(Encounter.class))).thenReturn(new EncounterResponseDTO());
+
+        service.startEncounter(encounterId, "doctor1", false, hospitalId);
+
+        assertThat(encounter.getStatus()).isEqualTo(EncounterStatus.IN_PROGRESS);
+        assertThat(encounter.getTriageTimestamp())
+            .as("starting a visit records no triage that was not done").isNull();
+        verify(trackerEventPublisher).publishStatusTransition(encounter, waiting.name(),
+            EncounterStatus.IN_PROGRESS.name());
+    }
+
+    /** A visit whose patient has not arrived, or that is past the waiting room, is not started. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+        names = {"SCHEDULED", "AWAITING_RESULTS", "READY_FOR_DISCHARGE", "COMPLETED", "CANCELLED",
+            "LEFT_WITHOUT_BEING_SEEN"})
+    void startEncounter_notWaitingForCare_isRefused_r118(EncounterStatus other) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        Encounter encounter = new Encounter();
+        encounter.setId(encounterId);
+        encounter.setStatus(other);
+        encounter.setHospital(hospital);
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+
+        assertThatThrownBy(() -> service.startEncounter(encounterId, "doctor1", false, hospitalId))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey())
+            .isEqualTo("encounter.start.wrongStatus");
+        assertThat(encounter.getStatus()).isEqualTo(other);
+        verify(encounterRepository, never()).save(any(Encounter.class));
+    }
+
     @Test
     void startEncounter_notFound_throws() {
         UUID encounterId = UUID.randomUUID();
@@ -3870,8 +3921,7 @@ class EncounterServiceImplTest {
 
             assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
             assertThat(appointment.getStatusReason()).isEqualTo("Parti avant l'appel");
-            verify(invoices).findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID));
+            verify(invoices).findLockedStandingCopaysOf(encounter.getId());
         }
 
         @Test
@@ -3885,12 +3935,8 @@ class EncounterServiceImplTest {
             reversed.setStatus(com.example.hms.enums.InvoiceStatus.SENT);
             reversed.setAmountPaid(java.math.BigDecimal.ZERO);
             reversed.setTotalAmount(new java.math.BigDecimal("1500"));
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.DRAFT, com.example.hms.enums.InvoiceStatus.SENT)))
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(reversed));
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
-                .thenReturn(java.util.List.of());
             service.setBillingInvoiceRepository(invoices);
             when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
             when(encounterMapper.toEncounterResponseDTO(any())).thenReturn(new EncounterResponseDTO());
@@ -3915,8 +3961,7 @@ class EncounterServiceImplTest {
             com.example.hms.model.BillingInvoice partly = new com.example.hms.model.BillingInvoice();
             partly.setInvoiceNumber("CHW-2026-000070");
             partly.setStatus(com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID);
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(partly));
             service.setBillingInvoiceRepository(invoices);
 
@@ -3937,8 +3982,8 @@ class EncounterServiceImplTest {
                 mock(com.example.hms.repository.BillingInvoiceRepository.class);
             com.example.hms.model.BillingInvoice copay = new com.example.hms.model.BillingInvoice();
             copay.setInvoiceNumber("CHW-2026-000063");
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
+            copay.setStatus(com.example.hms.enums.InvoiceStatus.PAID);
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(copay));
             service.setBillingInvoiceRepository(invoices);
 
@@ -4102,7 +4147,7 @@ class EncounterServiceImplTest {
         UUID other = UUID.randomUUID();
         when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
         // Unknown everywhere.
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("nobody")).thenReturn(java.util.Optional.empty());
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("nobody"), any())).thenReturn(java.util.Optional.empty());
         // A doctor of another hospital.
         Hospital elsewhere = new Hospital();
         elsewhere.setId(other);
@@ -4112,7 +4157,7 @@ class EncounterServiceImplTest {
         theirs.setId(UUID.randomUUID());
         theirs.setHospital(elsewhere);
         theirs.setUser(theirUser);
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("dr.elsewhere"), any())).thenReturn(java.util.Optional.of(theirs));
 
         assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
         assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
@@ -4136,7 +4181,7 @@ class EncounterServiceImplTest {
         deskRow.setId(UUID.randomUUID());
         deskRow.setHospital(here);
         deskRow.setUser(desk);
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("desk.here")).thenReturn(java.util.Optional.of(deskRow));
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("desk.here"), any())).thenReturn(java.util.Optional.of(deskRow));
         when(roleValidator.isEncounterProvider(desk.getId(), mine)).thenReturn(false);
         assertThat(service.getEncountersByDoctorIdentifier("desk.here", java.util.Locale.FRENCH)).isEmpty();
 
@@ -4153,11 +4198,10 @@ class EncounterServiceImplTest {
         hereRow.setUser(doctor);
         when(staffRepository.findByUserEmail("dr@both.test")).thenReturn(List.of(otherRow, hereRow));
         when(roleValidator.isEncounterProvider(doctor.getId(), mine)).thenReturn(true);
-        when(encounterRepository.findByStaff_Id(hereRow.getId())).thenReturn(List.of());
+        when(encounterRepository.findByStaff_IdAndHospital_Id(hereRow.getId(), mine)).thenReturn(List.of());
 
         assertThat(service.getEncountersByDoctorIdentifier("dr@both.test", java.util.Locale.FRENCH)).isEmpty();
-        verify(encounterRepository).findByStaff_Id(hereRow.getId());
-        verify(encounterRepository, never()).findByStaff_Id(otherRow.getId());
-        verify(encounterRepository, never()).findByStaff_Id(deskRow.getId());
+        verify(encounterRepository).findByStaff_IdAndHospital_Id(hereRow.getId(), mine);
+        org.mockito.Mockito.verifyNoMoreInteractions(encounterRepository);
     }
 }

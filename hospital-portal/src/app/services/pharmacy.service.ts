@@ -23,6 +23,8 @@ export interface MedicationCatalogItemRequest {
   category?: string;
   essentialList?: boolean;
   controlled?: boolean;
+  /** QA r117: approved content, as `controlled`. Left out, the server keeps the class in force. */
+  dispensingClass?: MedicationDispensingClass;
   description?: string;
   /** Policy 2026-11-20: the medicine's sensitive category. Left out, the server keeps the current one. */
   sensitivityCategory?: SensitivityCategory;
@@ -44,12 +46,26 @@ export interface MedicationCatalogItemRequest {
 export type MedicationCatalogScope = 'HOSPITAL' | 'NATIONAL';
 
 /**
+ * QA r117 (V779): how a medicine may leave the pharmacy counter. Every entry starts UNCLASSIFIED;
+ * a PRESCRIPTION_ONLY one is sold only against a paper prescription recorded on the sale.
+ */
+export type MedicationDispensingClass = 'OVER_THE_COUNTER' | 'PRESCRIPTION_ONLY' | 'UNCLASSIFIED';
+
+export const MEDICATION_DISPENSING_CLASSES: readonly MedicationDispensingClass[] = [
+  'UNCLASSIFIED',
+  'OVER_THE_COUNTER',
+  'PRESCRIPTION_ONLY',
+];
+
+/**
  * QA r82 D5152: what the catalogue list is narrowed to. NATIONAL: the national list only;
  * HOSPITAL: the hospitals' own entries (one hospital's with `hospitalId`).
  */
 export interface MedicationCatalogOwnerFilter {
   owner?: MedicationCatalogScope | null;
   hospitalId?: string | null;
+  /** QA r117: only the entries of this dispensing class, within the owner filter and the search. */
+  dispensingClass?: MedicationDispensingClass | null;
 }
 
 /** Round 18 (QA D935): one weight band; min inclusive, max exclusive (null: no upper bound). */
@@ -93,6 +109,8 @@ export interface MedicationCatalogItemResponse {
   category?: string;
   essentialList: boolean;
   controlled: boolean;
+  /** QA r117: over the counter, prescription only, or unclassified (also when absent). */
+  dispensingClass?: MedicationDispensingClass;
   /** Policy 2026-11-20: the sensitive category this medicine reveals; null for none. */
   sensitivityCategory?: SensitivityCategory | null;
   /** QA D935: mg per kg per dose, or null when the catalogue holds no ceiling. */
@@ -162,6 +180,8 @@ export interface FormularySnapshot {
   tallManName?: string | null;
   route?: string | null;
   controlled?: boolean;
+  /** QA r117: the dispensing class the version proposes. */
+  dispensingClass?: MedicationDispensingClass | null;
   active?: boolean;
   category?: string | null;
   essentialList?: boolean;
@@ -305,6 +325,8 @@ export interface InventoryItemResponse {
   active: boolean;
   /** QA D157: a controlled substance; a manual movement of it needs a witness. */
   controlled?: boolean;
+  /** QA r117: the counter asks for the paper prescription of a PRESCRIPTION_ONLY medicine. */
+  dispensingClass?: MedicationDispensingClass;
   /** QA D2674: units of `unit` in one pack, once the item is counted in units; absent otherwise. */
   unitsPerPack?: number | null;
   /** QA D2674: the pack's name ("plaquette"). */
@@ -395,6 +417,23 @@ export interface StockLotResponse {
    * « plaquette de 10 comprimés »). The dispensable-lots read's only.
    */
   unitFits?: boolean | null;
+  /**
+   * R116-P5-03: the lot is counted in packs of the order's unit. SIZE_NEEDED: its pack size is set once, then it
+   * is dispensed in units. CONTROLLED: kept as received, the prescriber writes the order in its unit.
+   */
+  packStanding?: 'SIZE_NEEDED' | 'CONTROLLED' | null;
+  /** R116-P5-03: the fewest units this pack may be said to hold: 1 for a box of a single vial, else 2. */
+  smallestPack?: number | null;
+  /** R116-P5-03: the order is written in the pack this stock was converted from: units leaving per pack ordered. */
+  unitsPerOrderedPack?: number | null;
+  /**
+   * R117-D-11: the order is written in a measured amount (« mL ») and this stock is counted in containers that
+   * state it (« flacon de 100 mL »): how much of the order's measure one container holds. The fill is typed in
+   * the order's measure and leaves in whole containers.
+   */
+  orderMeasurePerContainer?: number | null;
+  /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »). */
+  unitsInPack?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -673,6 +712,9 @@ export type DispenseCheck = 'PATIENT' | 'DRUG' | 'EXPIRY';
  */
 export interface DispenseResponse {
   id: string;
+  /** R116-P5-03: the packs of the order this fill gives, when it was counted in units. */
+  orderQuantity?: number | null;
+  orderUnit?: string | null;
   prescriptionId: string;
   /** An inpatient order's fill from the hospital's own store: its cancel may carry the closed-circuit sign-off. */
   closedCircuitEligible?: boolean;
@@ -984,6 +1026,7 @@ export interface PartnerOption {
   pharmacyType: string;
   city: string;
   phoneNumber: string;
+  /** False when nothing on file says the partner stocks it: unknown, not « does not stock it » (QA r115). */
   hasOnFormulary: boolean;
 }
 
@@ -1079,9 +1122,14 @@ export interface PharmacyPaymentResponse {
 /** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */
 export interface PharmacyReceiptDetails {
   medicationName?: string | null;
+  /** R117-D-12: the prescribed product a substituted fill was given in place of; `medicationName` is what left. */
+  substitutedFor?: string | null;
   quantity?: number | null;
   unit?: string | null;
-  /** QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that. */
+  /**
+   * QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that.
+   * RT-B-02: `unitPrice` is the price of one `unit` as printed, so quantity × unitPrice is the line total.
+   */
   unitPrice?: number | null;
   lineTotal?: number | null;
   /** QA D5040 (r83): the insurer's share recorded when the payment was taken; absent when the patient pays it all. */
@@ -1203,6 +1251,7 @@ export class PharmacyService {
     let out = params;
     if (filter?.owner) out = out.set('owner', filter.owner);
     if (filter?.hospitalId) out = out.set('hospitalId', filter.hospitalId);
+    if (filter?.dispensingClass) out = out.set('dispensingClass', filter.dispensingClass);
     return out;
   }
 
@@ -1369,8 +1418,10 @@ export class PharmacyService {
     pharmacyId: string,
     page = 0,
     size = 20,
+    afterId?: string,
   ): Observable<ApiResponse<Page<InventoryItemResponse>>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (afterId) params = params.set('afterId', afterId);
     return this.http.get<ApiResponse<Page<InventoryItemResponse>>>(
       `/pharmacy/inventory/items/pharmacy/${pharmacyId}`,
       { params },

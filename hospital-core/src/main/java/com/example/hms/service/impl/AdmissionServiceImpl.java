@@ -99,6 +99,9 @@ public class AdmissionServiceImpl implements AdmissionService {
     private final BreakGlassGate breakGlassGate;
     private final com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     /** QA D603: the stay statuses that may still be cancelled. */
     private static final java.util.Set<com.example.hms.enums.AdmissionStatus> CANCELLABLE_STATUSES = java.util.EnumSet.of(
         com.example.hms.enums.AdmissionStatus.PENDING, com.example.hms.enums.AdmissionStatus.ACTIVE,
@@ -204,6 +207,9 @@ public class AdmissionServiceImpl implements AdmissionService {
         }
         
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
+        // QA R117 RT-F-02: a stay opens when she is admitted, never ahead of time (there is no planned stay).
+        // The request DTO says so to the screen; this holds for a caller that does not come through it.
+        com.example.hms.service.support.StayTimeRule.requireNotOpenedInFuture(request.getAdmissionDateTime());
         Staff admittingProvider = staffRepository.findById(request.getAdmittingProviderId())
             .orElseThrow(() -> new ResourceNotFoundException("admission.admittingProvider.notFound", request.getAdmittingProviderId()));
 
@@ -213,14 +219,19 @@ public class AdmissionServiceImpl implements AdmissionService {
         UUID callerId = roleValidator.getCurrentUserId();
         UUID targetHospitalId = hospital.getId();
         requireCallerMayAdmit(request, patient, admittingProvider, callerId, targetHospitalId);
+        com.example.hms.service.support.ActivePractitionerGuard.require(admittingProvider, "admittingProviderId");
 
         // QA D304: one open stay per patient. The patient row lock serialises two
         // concurrent admissions, so the second one sees the first and is refused.
-        patientRepository.lockByIdUnscoped(patient.getId());
-        if (admissionRepository.existsOpenAdmissionForPatient(patient.getId())) {
-            throw new com.example.hms.exception.ConflictException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("admission.patient.alreadyAdmitted"));
-        }
+        // QA R117-I-01: "close it first" is no help to a hospital that has no stay to close, so the refusal
+        // says whose stay it is; the stay she left in labour for this hospital refuses nothing.
+        com.example.hms.service.support.OpenStayRule
+            .refusalUnderPatientLock(patientRepository, admissionRepository, patient.getId(), hospital.getId())
+            .ifPresent(refusal -> {
+                throw new com.example.hms.exception.ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    refusal == com.example.hms.service.support.OpenStayRule.Refusal.OPEN_HERE
+                        ? "admission.patient.alreadyAdmitted" : "admission.patient.alreadyAdmittedElsewhere"));
+            });
 
         Admission admission = new Admission();
         admission.setPatient(patient);
@@ -235,6 +246,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             Staff attending = staffRepository.findById(request.getAttendingPhysicianId())
                 .orElseThrow(() -> new ResourceNotFoundException("admission.attendingPhysician.notFound", request.getAttendingPhysicianId()));
             requirePhysician(attending, hospital.getId());
+            com.example.hms.service.support.ActivePractitionerGuard.require(attending, "attendingPhysicianId");
             admission.setAttendingPhysician(attending);
         }
 
@@ -243,6 +255,9 @@ public class AdmissionServiceImpl implements AdmissionService {
         admission.setStatus(AdmissionStatus.ACTIVE);
         admission.setAcuityLevel(request.getAcuityLevel());
         admission.setAdmissionDateTime(request.getAdmissionDateTime());
+        // QA R117 RT-K: an expected end is never before the admission it is about.
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart("expectedDischargeDateTime",
+            request.getExpectedDischargeDateTime(), request.getAdmissionDateTime());
         admission.setExpectedDischargeDateTime(request.getExpectedDischargeDateTime());
         admission.setChiefComplaint(request.getChiefComplaint());
         admission.setPrimaryDiagnosisCode(request.getPrimaryDiagnosisCode());
@@ -329,11 +344,15 @@ public class AdmissionServiceImpl implements AdmissionService {
             Staff attending = staffRepository.findById(request.getAttendingPhysicianId())
                 .orElseThrow(() -> new ResourceNotFoundException("admission.attendingPhysician.notFound", request.getAttendingPhysicianId()));
             requirePhysician(attending, admission.getHospital().getId());
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(admission.getAttendingPhysician(), attending, "attendingPhysicianId");
             admission.setAttendingPhysician(attending);
         }
 
         applyRoomBed(admission, request.getRoomBed());
         if (request.getAcuityLevel() != null) admission.setAcuityLevel(request.getAcuityLevel());
+        // QA R117 RT-K: an expected end is never before the admission it is about.
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart("expectedDischargeDateTime",
+            request.getExpectedDischargeDateTime(), admission.getAdmissionDateTime());
         if (request.getExpectedDischargeDateTime() != null) admission.setExpectedDischargeDateTime(request.getExpectedDischargeDateTime());
         if (request.getAdmissionNotes() != null) admission.setAdmissionNotes(request.getAdmissionNotes());
         // QA D1672: the corrected complaint was dropped behind a 200.
@@ -412,6 +431,22 @@ public class AdmissionServiceImpl implements AdmissionService {
         return admissionMapper.toResponseDTO(admission);
     }
 
+    /** QA R117: the open urgent alerts of the patient, confirmed at the discharge; null in a hand-built unit test. */
+    private com.example.hms.service.support.DischargeOpenAlerts openAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOpenAlerts(com.example.hms.service.support.DischargeOpenAlerts openAlerts) {
+        this.openAlerts = openAlerts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO> getOpenAlerts(UUID admissionId) {
+        Admission admission = loadTenantScopedAdmission(admissionId);
+        return openAlerts == null ? List.of()
+            : openAlerts.openAt(admission.getPatient().getId(), admission.getHospital().getId());
+    }
+
     @Override
     @Transactional
     public AdmissionResponseDTO dischargePatient(UUID admissionId, AdmissionDischargeRequestDTO request) {
@@ -420,9 +455,16 @@ public class AdmissionServiceImpl implements AdmissionService {
         // QA D267: a second discharge answered 200 and overwrote the summary,
         // the instructions and the discharge time the after-visit summary was
         // built from. A closed stay is not discharged again.
-        if (CLOSED_STAY_STATUSES.contains(admission.getStatus())) {
+        // Under the row lock, on the status committed now: of two discharges sent together the
+        // second waits here, then reads the first one's and is refused, so the stay is closed and
+        // its discharge audited once (the cost estimate counts that row).
+        if (CLOSED_STAY_STATUSES.contains(admission.getStatus()) || closedSinceLoaded(admissionId)) {
             throw new ConflictException("admission.discharge.alreadyClosed");
         }
+        // The stay was read before its lock was held: what another writer (an HL7 transfer)
+        // committed while this request waited is read again now, so this discharge is applied to
+        // the stay as it stands and never writes the earlier copy back over it.
+        entityManager.refresh(admission);
 
         Staff dischargingProvider = staffRepository.findById(request.getDischargingProviderId())
             .orElseThrow(() -> new ResourceNotFoundException("admission.dischargingProvider.notFound", request.getDischargingProviderId()));
@@ -436,6 +478,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         // source of its diagnosis, and the dialog's instructions go into it.
         String dischargeDiagnosis = stayEncounters.dischargeDiagnosisOfStay(admission,
             request.getDischargeDiagnosis(), request.getDischargeInstructions());
+        List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(admission.getPatient().getId(),
+            admission.getHospital().getId(), request.getConfirmedOpenAlerts());
 
         admission.discharge(
             request.getDischargeDisposition(),
@@ -450,6 +494,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         addDialogFollowUp(admission, request);
 
         admission = admissionRepository.save(admission);
+        // The discharge itself, in the audit trail (the cost estimate counts it).
+        com.example.hms.service.CommittedActivityAudit.discharged(auditEventLogService, admission, alertsLeftOpen);
 
         // The stay's encounter carries the discharge (D151), then it and only
         // it is completed (D134).
@@ -668,6 +714,17 @@ public class AdmissionServiceImpl implements AdmissionService {
         });
     }
 
+    /**
+     * Takes the stay's row lock and says whether the stay was closed by somebody else since this
+     * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
+     */
+    private boolean closedSinceLoaded(UUID admissionId) {
+        return admissionRepository.lockStatusById(admissionId)
+            .map(status -> com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(status)))
+            .orElse(false);
+    }
+
     /** Load with the same tenant guard as {@link #getAdmission}. */
     private Admission loadTenantScopedAdmission(UUID admissionId) {
         Admission admission = admissionRepository.findById(admissionId)
@@ -865,6 +922,17 @@ public class AdmissionServiceImpl implements AdmissionService {
         return admissionRepository.findCurrentAdmissionByPatient(patientId)
             .map(admissionMapper::toResponseDTO)
             .orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.StayLeftInLabourDTO> getOpenStaysLeftInLabour(UUID patientId) {
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        if (activeHospitalId == null) {
+            return List.of();
+        }
+        // Review of #1800: read on her whole transfer chain, so a woman who came back is not listed.
+        return com.example.hms.service.support.OpenStayRule.leftInLabourAt(admissionRepository, activeHospitalId, patientId);
     }
 
     @Override

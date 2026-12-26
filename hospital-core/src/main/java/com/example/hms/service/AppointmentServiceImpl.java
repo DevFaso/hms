@@ -3,7 +3,6 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AppointmentStatus;
 import com.example.hms.enums.PatientNotificationEvent;
-import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.platform.WebhookEventType;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.FieldBusinessException;
@@ -34,6 +33,7 @@ import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.security.tenant.ActingScope;
 import com.example.hms.security.tenant.ActingScopeResolver;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import com.example.hms.service.support.HospitalScopeUtils;
 import com.example.hms.specification.AppointmentSpecification;
 import com.example.hms.utility.DisplayDates;
@@ -122,6 +122,20 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final com.example.hms.service.notification.PatientMessageGate patientMessageGate;
     private boolean isSuperAdmin(User user) {
         return hasRole(user, ROLE_SUPER_ADMIN_CODE);
+    }
+
+    /**
+     * Follow-up to #1752: a super-admin reaches every hospital only in global view. Having selected one they reach
+     * that one, like its own staff: a visit's reason and notes are the hospital's text. A request whose scope was
+     * refused is not global view, though it has no hospital either.
+     */
+    private boolean readsEveryHospital(User user) {
+        return isSuperAdmin(user) && ActingScopeResolver.currentScope() instanceof ActingScope.Global;
+    }
+
+    /** A caller bounded by their own patient record; a super-admin's selected hospital comes first. */
+    private boolean readsOwnVisitsOnly(User user) {
+        return hasRole(user, ROLE_PATIENT_CODE) && !isSuperAdmin(user);
     }
 
     private final AppointmentRepository appointmentRepository;
@@ -366,7 +380,8 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         LocalDate day = appointment.getAppointmentDate();
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(appointment.getStaff().getId(), day),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, appointment.getStaff().getId(), day,
+                appointment.getId()),
             appointment.getId(),
             LocalDateTime.of(day, appointment.getStartTime()),
             LocalDateTime.of(day, appointment.getEndTime()));
@@ -569,12 +584,14 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
 
         // --- Staff resolution ---
-        final Staff staff = resolveStaff(request);
+        final Staff staff = resolveStaff(request, hospital.getId());
 
         // staff must belong to hospital
         if (!staff.getHospital().getId().equals(hospital.getId())) {
             throw new AccessDeniedException("Staff does not belong to selected hospital");
         }
+        // QA r111 P3-01: a practitioner who has left is not booked.
+        ActivePractitionerGuard.require(staff, FIELD_STAFF_ID);
 
         // --- Department resolution ---
         final Department department = resolveDepartment(request, hospital, staff);
@@ -599,8 +616,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         // QA D1063: a slot held for a waitlist offer is not given to anyone else.
         slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
 
-        // Serialize the existing overlap check with other bookings for this clinician.
-        staffRepository.findLockedById(staff.getId());
+        // Serialize the existing overlap check with other bookings for this clinician, and with a deactivation:
+        // under the lock, the practitioner is checked again as the database has them now (review of #1732).
+        ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospital.getId(), FIELD_STAFF_ID);
         requireClinicianFreeForBooking(staff, request, requestedStart, requestedEnd, locale);
 
         // QA D1429: staff may book outside a published free slot, with a reason; a
@@ -641,7 +659,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (patientSlot != null) {
             slotPolicy.takeSlot(patientSlot, saved);
         }
-        auditOverbooking(saved, hospital, AuditEventType.APPOINTMENT_CREATED);
+        CommittedActivityAudit.booked(auditEventLogService, saved);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(saved);
@@ -795,7 +813,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         throw new FieldBusinessException("hospitalId", "appointment.hospital.required");
     }
 
-    private Staff resolveStaff(AppointmentRequestDTO request) {
+    private Staff resolveStaff(AppointmentRequestDTO request, UUID hospitalId) {
         if (request.getStaffId() != null) {
             return staffRepository.findById(request.getStaffId())
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", request.getStaffId()));
@@ -803,13 +821,13 @@ public class AppointmentServiceImpl implements AppointmentService {
             UUID userId = userRepository.findByEmail(request.getStaffEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", request.getStaffEmail()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffEmail()));
         } else if (request.getStaffUsername() != null) {
             UUID userId = userRepository.findByUsername(request.getStaffUsername())
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_USERNAME_KEY, request.getStaffUsername()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffUsername()));
         }
         throw new FieldBusinessException(FIELD_STAFF_ID, "appointment.staff.required");
@@ -902,24 +920,42 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!staff.getHospital().getId().equals(hospital.getId())) {
             throw new AccessDeniedException("Staff does not belong to selected hospital");
         }
+        boolean moved = movesTheVisit(request, existing, staff);
+        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
+        requireOpenToBeMoved(existing, request, moved,
+            request.getStatus() != null && request.getStatus() != existing.getStatus());
+        // QA r111 P3-01: a visit is scheduled with a practitioner who has left neither by handing it to them nor by
+        // moving it to another date or time with them (review of #1732, round 14: a visit kept with a disabled
+        // practitioner could be re-dated into the future, outside reception's « à réaffecter » list). An edit that
+        // keeps the date, time and practitioner stays open (notes, status, cancelling: how the desk handles it).
+        // Under the practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
+        // Review of #1734: another patient is new work for the practitioner too, even at the same date and time.
+        boolean samePatient = existing.getPatient() != null && patient.getId() != null
+            && patient.getId().equals(existing.getPatient().getId());
+        boolean newWork = moved || !samePatient;
+        if (newWork) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospital.getId(), FIELD_STAFF_ID);
+        }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
 
-        UserRoleHospitalAssignment assignment = assignmentRepository
-            .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
+        // Review of #1732: a visit kept at its date, time, practitioner, patient and hospital keeps the assignment it
+        // was booked under. A deactivation retires that assignment, and the desk must still note or cancel the visit.
+        boolean keptInPlace = !newWork && existing.getAssignment() != null && existing.getHospital() != null
+            && hospital.getId().equals(existing.getHospital().getId());
+        UserRoleHospitalAssignment assignment = keptInPlace
+            ? existing.getAssignment()
+            : assignmentRepository
+                .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
 
         // QA D1060: the slot rules set the length. A visit kept at its date,
         // start and clinician keeps its own end (an edit of the notes or the
         // status never re-times it); a moved one takes the slot length where
         // it lands. The end time in the request is ignored.
-        boolean moved = movesTheVisit(request, existing, staff);
-        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
-        requireOpenToBeMoved(existing, request, moved,
-            request.getStatus() != null && request.getStatus() != existing.getStatus());
         request.setEndTime(moved || existing.getEndTime() == null
             ? slotPolicy.endFor(staff.getId(), request.getAppointmentDate(), request.getStartTime())
             : existing.getEndTime());
@@ -930,7 +966,11 @@ public class AppointmentServiceImpl implements AppointmentService {
             slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
         }
 
-        requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        // Review of #1732: the schedule is checked where the visit lands; one kept at its time was checked when booked
+        // (and a practitioner who left is never "available", which made their visits uneditable).
+        if (!keptInPlace) {
+            requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        }
         requireNoConflictForEdit(id, existing, staff, request, requestedStart, requestedEnd, locale);
         // QA D1429: a move outside a published free slot needs its reason, and a move
         // onto one drops the old reason; an edit that keeps the time keeps what is there.
@@ -985,7 +1025,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         // stayed filed under general medicine. Resolved after the status
         // checks, so their refusals come first as before.
         Department department = resolveDepartmentForEdit(request, hospital, staff, existing);
+        boolean handedOver = existing.getStaff() == null || !existing.getStaff().getId().equals(staff.getId());
         appointmentMapper.updateAppointmentFromDto(request, existing, patient, staff, hospital);
+        // QA r111 P3-01: a visit flagged "to reassign" leaves the list once it has another practitioner or is dropped.
+        if (handedOver || !AppointmentStatus.holdsSlot(existing.getStatus())) {
+            clearReassignment(existing);
+        }
         existing.setDepartment(department);
         existing.setAssignment(assignment);
         existing.setOverbookReason(overbookReason);
@@ -1004,7 +1049,7 @@ public class AppointmentServiceImpl implements AppointmentService {
             afterEditMovedStatus(saved);
         }
         if (moved) {
-            auditOverbooking(saved, hospital, AuditEventType.APPOINTMENT_UPDATED);
+            CommittedActivityAudit.edited(auditEventLogService, saved, currentUser);
         }
 
         // QA D1013 (sibling): a visit moved off the inventory slot it was
@@ -1039,7 +1084,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         // overlap check
         // QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), request.getAppointmentDate()),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate(), null),
             null, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
@@ -1083,13 +1128,11 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Transactional(readOnly = true)
     public String bookingTimeRefusal(UUID staffId, java.time.LocalDate date, java.time.LocalTime time,
                                      UUID movedAppointmentId, Locale locale, String username) {
-        User currentUser = getUserOrThrow(username);
-        Staff staff = staffRepository.findById(staffId)
-            .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", staffId));
+        Staff staff = timeCheckStaff(staffId, username);
         Hospital hospital = staff.getHospital();
-        // A clinician of another hospital answers as an unknown one: this read names no one's existence.
-        if (!hasHospitalAccess(currentUser, hospital.getId())) {
-            throw new ResourceNotFoundException("staff.notfound", staffId);
+        if (!ActivePractitionerGuard.isActive(staff)) {
+            return messageSource.getMessage(ActivePractitionerGuard.INACTIVE_KEY,
+                new Object[] {ActivePractitionerGuard.displayName(staff)}, locale);
         }
         LocalTime endTime = slotPolicy.endFor(staffId, date, time);
         LocalDateTime start = LocalDateTime.of(date, time);
@@ -1103,35 +1146,51 @@ public class AppointmentServiceImpl implements AppointmentService {
             return messageSource.getMessage("appointment.staff.unavailable.schedule", args, locale);
         }
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date), movedAppointmentId, start, end);
+            com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staffId, date, movedAppointmentId), movedAppointmentId, start, end);
         return taken ? messageSource.getMessage("appointment.staff.unavailable", args, locale) : null;
+    }
+
+    /** The clinician a time check is about, when the request acts at their hospital. */
+    private Staff timeCheckStaff(UUID staffId, String username) {
+        User currentUser = getUserOrThrow(username);
+        Staff staff = staffRepository.findById(staffId)
+            .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", staffId));
+        // A clinician of another hospital answers as an unknown one: this read names no one's existence.
+        // Follow-up to #1752: the hospital the request acts at, for every caller. The reasons a time is refused are
+        // that hospital's own, so a super-admin who selected another one, or none, is not told them.
+        if (!hasHospitalAccess(currentUser, staff.getHospital().getId())
+            || !com.example.hms.service.scheduling.AppointmentSlotPolicy.actsAt(staff.getHospital().getId())) {
+            throw new ResourceNotFoundException("staff.notfound", staffId);
+        }
+        return staff;
+    }
+
+    /**
+     * QA R115-P3-06: the slot at this time was closed by hand, and why, in the reader's language; null when it
+     * was not. Asked with {@link #bookingTimeRefusal} while the desk types: such a slot can still be overbooked
+     * with a reason, and the desk reads that it was closed before it confirms. Staff only (the controller's
+     * roles), within the caller's hospital: the closing reason is never part of a patient's answer.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public String closedSlotNotice(UUID staffId, java.time.LocalDate date, java.time.LocalTime time, Locale locale,
+                                   String username) {
+        Staff staff = timeCheckStaff(staffId, username);
+        if (!ActivePractitionerGuard.isActive(staff)) {
+            return null; // refused outright by bookingTimeRefusal: there is nothing to overbook
+        }
+        return slotPolicy.closedSlotNotice(staffId, LocalDateTime.of(date, time), staff.getHospital().getId())
+            .map(notice -> messageSource.getMessage(notice.messageKey(), notice.arguments(), locale))
+            .orElse(null);
+    }
+
+    private static void clearReassignment(Appointment appointment) {
+        appointment.setNeedsReassignment(false);
+        appointment.setReassignmentFlaggedAt(null);
     }
 
     private static LocalDateTime nowAt(Hospital hospital) {
         return com.example.hms.utility.HospitalCalendar.now(hospital);
-    }
-
-    /**
-     * QA D1429: an overbooking is on the audit trail, with no free text (the reason stays
-     * on the appointment). A failed audit never breaks the booking.
-     */
-    private void auditOverbooking(Appointment saved, Hospital hospital, AuditEventType eventType) {
-        if (saved == null || saved.getOverbookReason() == null) {
-            return;
-        }
-        try {
-            auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-                .eventType(eventType)
-                .status(com.example.hms.enums.AuditStatus.SUCCESS)
-                .entityType(WEBHOOK_RESOURCE_APPOINTMENT)
-                .resourceId(saved.getId() != null ? saved.getId().toString() : null)
-                .userName(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
-                .hospitalName(hospital.getName())
-                .eventDescription("Appointment overbooked outside the published slots")
-                .build());
-        } catch (RuntimeException ex) {
-            log.warn("Failed to audit the overbooking of appointment {}: {}", saved.getId(), ex.getMessage());
-        }
     }
 
     /**
@@ -1189,7 +1248,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         AppointmentStatus resultingStatus = request.getStatus() != null ? request.getStatus() : existing.getStatus();
         boolean hasConflict = AppointmentStatus.holdsSlot(resultingStatus)
             && AppointmentSlotRules.overlapsHeldSlot(
-                appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), request.getAppointmentDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate(), id),
                 id, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
@@ -1316,6 +1375,10 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         appointment.setStatus(newStatus);
         appointment.setStatusReason(statusReason);
+        // QA r111 P3-01: a cancelled or missed visit has nobody left to reassign.
+        if (!newStatus.holdsSlot()) {
+            clearReassignment(appointment);
+        }
         appointmentRepository.save(appointment);
 
         // The appointment owns its slot (P3 #22): once the visit is cancelled
@@ -1374,8 +1437,9 @@ public class AppointmentServiceImpl implements AppointmentService {
             throw new ResourceNotFoundException(APPOINTMENT_NOT_FOUND_KEY, appointment.getId());
         }
 
-        if (!isSuperAdmin(currentUser)) {
-            boolean isPatient = appointment.getPatient().getUser().getId().equals(currentUser.getId());
+        if (!readsEveryHospital(currentUser)) {
+            User patientAccount = appointment.getPatient().getUser();
+            boolean isPatient = patientAccount != null && patientAccount.getId().equals(currentUser.getId());
             if (!isPatient && !hasHospitalAccess(currentUser, appointment.getHospital().getId())) {
                 throw new ResourceNotFoundException(APPOINTMENT_NOT_FOUND_KEY, appointment.getId());
             }
@@ -1393,13 +1457,13 @@ public class AppointmentServiceImpl implements AppointmentService {
     public List<AppointmentResponseDTO> getAppointmentsForUser(String username, Locale locale) {
         User user = getUserOrThrow(username);
 
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findAllDistinct().stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
         }
 
-        if (hasRole(user, ROLE_PATIENT_CODE)) {
+        if (readsOwnVisitsOnly(user)) {
             return patientRepository.findByUserId(user.getId())
                 .map(patient -> appointmentRepository.findByPatient_Id(patient.getId()).stream()
                     .map(appointmentMapper::toAppointmentResponseDTO)
@@ -1483,7 +1547,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         // the two halves disagreeing, pin the contract the callers already
         // honour: no user, no scoped read.
         Objects.requireNonNull(user, "user");
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findByPatient_Id(patientId).stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
@@ -1530,16 +1594,39 @@ public class AppointmentServiceImpl implements AppointmentService {
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", staffId));
 
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findByStaff_Id(staffId).stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
         }
 
         requireHospitalScope(user, staff.getHospital().getId());
-        return appointmentRepository.findByStaff_Id(staffId).stream()
+        // Review of #1759: a clinician who changed hospital keeps the visits made at the former one, which are not
+        // the new one's to read. The visits at this record's hospital, under any of the person's records.
+        return appointmentRepository.findByHospital_IdAndStaff_Id(staff.getHospital().getId(), staffId).stream()
             .map(appointmentMapper::toAppointmentResponseDTO)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO> appointmentsToReassign(int page, int size) {
+        // One hospital's desk at a time: a super-admin names the hospital, as on every other desk list.
+        ActingScope scope = ActingScopeResolver.currentScope();
+        org.springframework.data.domain.PageRequest pageable = org.springframework.data.domain.PageRequest.of(
+            Math.max(page, 0), Math.clamp(size, 1, 100));
+        if (!(scope instanceof ActingScope.Pinned pinned)) {
+            return org.springframework.data.domain.Page.empty(pageable);
+        }
+        // Review of #1732, round 13: only visits still to come at the hospital's clock; one whose time has passed
+        // leaves the list (the rule the deactivation used to flag it).
+        java.time.Clock clock = java.time.Clock.systemDefaultZone();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock.withZone(com.example.hms.utility.HospitalCalendar
+            .zoneOf(hospitalRepository.findTimezoneIdById(pinned.hospitalId()).orElse(null), clock)));
+        return appointmentRepository
+            .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
+                pageable)
+            .map(appointmentMapper::toReassignRow);
     }
 
     @Override
@@ -1598,12 +1685,12 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         Specification<Appointment> specification = Specification.where(searchSpecification(effectiveFilter));
 
-        if (isSuperAdmin(currentUser)) {
+        if (readsEveryHospital(currentUser)) {
             Page<Appointment> result = appointmentRepository.findAll(specification, pageable);
             return result.map(appointmentMapper::toAppointmentResponseDTO);
         }
 
-    if (hasRole(currentUser, ROLE_PATIENT_CODE)) {
+        if (readsOwnVisitsOnly(currentUser)) {
             specification = specification.and(AppointmentSpecification.forPatientUser(currentUser.getId()));
         } else {
             Set<UUID> hospitalScope = resolveHospitalScope(currentUser);
@@ -1646,6 +1733,16 @@ public class AppointmentServiceImpl implements AppointmentService {
         UUID activeCandidate = resolveActiveHospitalCandidate(actualHospitalIds);
         if (activeCandidate != null) {
             return Set.of(activeCandidate);
+        }
+        if (pinnedHospitalId != null) {
+            // Acting at a hospital the caller holds no assignment at: nothing of another hospital instead.
+            return Collections.emptySet();
+        }
+        if (ActingScopeResolver.currentScope() instanceof ActingScope.Refused(ActingScope.Reason reason)
+            && reason == ActingScope.Reason.AMBIGUOUS) {
+            // Several hospitals and none selected: refused as everywhere else, never every hospital at once.
+            throw new com.example.hms.exception.HospitalScopeRefusedException(reason,
+                ActingScopeResolver.refusalMessage(reason));
         }
 
         LinkedHashSet<UUID> permitted = filterPermittedHospitals(context, actualHospitalIds);
@@ -1731,7 +1828,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     private boolean hasHospitalAccess(User user, UUID hospitalId) {
-        if (hospitalId == null || isSuperAdmin(user)) {
+        if (hospitalId == null || readsEveryHospital(user)) {
             return true;
         }
         return resolveHospitalScope(user).contains(hospitalId);

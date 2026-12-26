@@ -1,0 +1,74 @@
+@if (lot().packStanding === 'CONTROLLED') {
+  <p class="field-hint" role="status" data-testid="pack-step-controlled">
+    {{
+      'PHARMACY.PACK_STEP.CONTROLLED'
+        | translate: { lot: lot().lotNumber, packUnit: lot().unit ?? '', unit: orderUnit() }
+    }}
+  </p>
+} @else {
+  <div role="group" aria-labelledby="packStepText" data-testid="pack-step" data-submit-scope>
+    <p id="packStepText" class="field-hint">
+      {{
+        (canSet() ? 'PHARMACY.PACK_STEP.EXPLAIN' : 'PHARMACY.PACK_STEP.ASK_PHARMACIST')
+          | translate: { lot: lot().lotNumber, packUnit: lot().unit ?? '', unit: orderUnit() }
+      }}
+    </p>
+    @if (canSet()) {
+      <div class="form-row">
+        <div class="field">
+          <label for="packStepUnits">{{
+            'PHARMACY.PACK_STEP.UNITS'
+              | translate: { packUnit: lot().unit ?? '', unit: orderUnit() }
+          }}</label>
+          <input
+            id="packStepUnits"
+            type="number"
+            step="1"
+            max="10000"
+            [min]="smallest()"
+            [ngModel]="unitsPerPack()"
+            (ngModelChange)="unitsPerPack.set($event)"
+            (keydown.enter)="onEnter($event, packSave)"
+          />
+        </div>
+        <div class="field">
+          <label for="packStepReason">{{ 'PHARMACY_MONEY.PACK.REASON' | translate }}</label>
+          <input
+            id="packStepReason"
+            type="text"
+            maxlength="300"
+            [ngModel]="reason()"
+            (ngModelChange)="reason.set($event)"
+            (keydown.enter)="onEnter($event, packSave)"
+          />
+        </div>
+      </div>
+      @if (sizeReads()) {
+        <p class="field-hint" data-testid="pack-step-preview">
+          {{
+            'PHARMACY.PACK_STEP.PREVIEW'
+              | translate
+                : {
+                    lot: lot().lotNumber,
+                    packs: (lot().remainingQuantity | countUnit: lot().unit),
+                    units:
+                      (lot().remainingQuantity * (unitsPerPack() ?? 1) | countUnit: orderUnit()),
+                  }
+          }}
+        </p>
+      }
+      <button
+        #packSave
+        type="button"
+        appSubmitGuard
+        [submitGuardFields]="fields"
+        class="btn-secondary btn-sm"
+        data-testid="pack-step-save"
+        [disabled]="saving()"
+        (click)="save()"
+      >
+        {{ 'PHARMACY.PACK_STEP.SAVE' | translate: { unit: orderUnit() } }}
+      </button>
+    }
+  </div>
+}

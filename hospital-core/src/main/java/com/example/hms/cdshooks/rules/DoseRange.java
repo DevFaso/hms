@@ -39,7 +39,22 @@ public final class DoseRange {
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PER = Pattern.compile("/");
     private static final Pattern SPACES = Pattern.compile("\\s++");
-    private static final Pattern WIDE_SPACE = Pattern.compile("[\\u00a0\\u202f]");
+    /**
+     * Every space that is not the plain one: the no-break and narrow no-break spaces French typography puts
+     * before a unit, the thin and figure spaces, a tab. Read as written, "1\u00a0mL/kg" had no unit.
+     */
+    private static final Pattern WIDE_SPACE = Pattern.compile("[\\p{Zs}\\t]");
+    /** Characters with no width, which split a number from its unit without showing. */
+    private static final Pattern NO_WIDTH = Pattern.compile("[\\u200b-\\u200d\\u2060\\ufeff]");
+
+    /** The dose with every space a plain one and no zero-width character; the same instance when it had none. */
+    static String plainSpaces(String dosage) {
+        if (dosage == null) {
+            return null;
+        }
+        String plain = NO_WIDTH.matcher(WIDE_SPACE.matcher(dosage).replaceAll(" ")).replaceAll("");
+        return plain.equals(dosage) ? dosage : plain;
+    }
 
     /** A weight unit, in mg. */
     private static final Map<String, Double> MG_PER_UNIT = Map.of(
@@ -99,10 +114,11 @@ public final class DoseRange {
         if (dosage == null) {
             return null;
         }
-        String wide = WIDE_SPACE.matcher(dosage).replaceAll(" ");
+        String wide = plainSpaces(dosage);
         String numbers = withPlainNumbers(wide);
-        // No rewrite and no range: the caller's own text, as it always was.
-        String unchanged = numbers.equals(wide) ? dosage : numbers;
+        // No rewrite and no range: the caller's own text, as it always was, with its spaces made plain: every
+        // reader after this one finds a unit behind a no-break space.
+        String unchanged = numbers.equals(wide) ? wide : numbers;
         Matcher m = RANGE.matcher(numbers);
         if (!m.find()) {
             return unchanged;

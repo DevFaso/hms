@@ -36,6 +36,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UrgentAlertController {
 
+    /** QA R117: and the blood bank, which reads its own urgent items (an emergency blood request), never the marks. */
+    static final String ALERT_READERS = "hasAnyAuthority('ROLE_DOCTOR','ROLE_PHYSICIAN','ROLE_SURGEON','ROLE_NURSE',"
+        + "'ROLE_MIDWIFE','ROLE_LAB_DIRECTOR','ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN','ROLE_LAB_MANAGER')";
     /** The roles an urgent alert of the ladder is filed to: each reads its own alerts and the patients' marks. */
     static final String CLINICIANS = "hasAnyAuthority('ROLE_DOCTOR','ROLE_PHYSICIAN','ROLE_SURGEON','ROLE_NURSE',"
         + "'ROLE_MIDWIFE','ROLE_LAB_DIRECTOR')";
@@ -48,12 +51,15 @@ public class UrgentAlertController {
     private final RoleValidator roleValidator;
 
     @GetMapping(value = "/mine", consumes = MediaType.ALL_VALUE)
-    @PreAuthorize(CLINICIANS)
+    @PreAuthorize(ALERT_READERS)
     @Operation(summary = "The caller's urgent alerts to acknowledge, and those the caller documented that still wait")
     public ResponseEntity<UrgentAlertsMineDTO> mine(Authentication auth) {
         UUID userId = requireUserId(auth);
         UUID hospitalId = requireHospital(auth);
-        requireClinicianAt(userId, hospitalId);
+        // The laboratory's staff at the acting hospital: a role held at another hospital reads nothing here.
+        if (!roleValidator.isLabStaff(userId, hospitalId)) {
+            requireClinicianAt(userId, hospitalId);
+        }
         return ResponseEntity.ok(overview.mine(userId, hospitalId));
     }
 

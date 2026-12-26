@@ -66,6 +66,8 @@ class PrescriptionNotificationPrivacyGuardTest {
             "the prescriber's own inbox rows (refill requests of their own prescriptions)")),
         Map.entry("service/allergy/CurrentAllergyRecheck.java", new Reader(Audience.REVIEWING_CLINICIAN,
             "the allergy conflict notice to the prescriber and the clinicians who must review that order")),
+        Map.entry("service/emar/StrengthConflictAtBedside.java", new Reader(Audience.REVIEWING_CLINICIAN,
+            "the notice of a dose given despite a strength conflict, to the prescriber and the clinicians of that order")),
         Map.entry("service/impl/OrderReviewHoldServiceImpl.java", new Reader(Audience.NOBODY,
             "the held-order notice names the patient only; the medicine's name is read for the hold's record")),
         Map.entry("service/impl/PatientPortalServiceImpl.java", new Reader(Audience.NOBODY,

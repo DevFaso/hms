@@ -15,7 +15,8 @@ import java.util.UUID;
 /**
  * Insurer claims plan PR 2 (QA D3983): a bordereau as staff read it: the payer, the period, its number and dates
  * once sent, its totals and how far the payer has settled it. {@code lines} is filled on the detail only.
- * Amounts are whole francs. {@code claimedTotal = paidTotal + rebilledTotal + writtenOffTotal + outstandingTotal}.
+ * Amounts are whole francs. {@code claimedTotal = paidTotal + rebilledTotal + writtenOffTotal + outstandingTotal},
+ * except once cancelled: it keeps what it asked, and nothing is due on it.
  */
 @Getter
 @Builder

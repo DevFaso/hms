@@ -461,6 +461,38 @@ describe('InBasketPanelComponent', () => {
     });
   });
 
+  it('QA R117-D-14: a signed imaging report opens from its notice, as a critical finding does', () => {
+    const signed = mockItem({ referenceType: 'IMAGING_REPORT_SIGNED', referenceId: 'rep-12' });
+    expect(component.workLink(signed)).toEqual({
+      path: ['/imaging'],
+      query: { report: 'rep-12' },
+      labelKey: 'inBasket.openImagingReport',
+    });
+    // With no report to open there is no link.
+    expect(
+      component.workLink(
+        mockItem({ referenceType: 'IMAGING_REPORT_SIGNED', referenceId: undefined }),
+      ),
+    ).toBeNull();
+  });
+
+  it('QA R117-D-03, I-08: a critical imaging finding opens its report; a handover opens the nurse station for a nurse', () => {
+    const critical = mockItem({ referenceType: 'IMAGING_CRITICAL_RESULT', referenceId: 'rep-9' });
+    expect(component.workLink(critical)).toEqual({
+      path: ['/imaging'],
+      query: { report: 'rep-9' },
+      labelKey: 'inBasket.openImagingReport',
+    });
+    const handover = mockItem({ referenceType: 'NURSE_HANDOFF', referenceId: 'ho-1' });
+    const roles = spyOn(TestBed.inject(RoleContextService), 'hasAnyActiveRoleExactly').and.callFake(
+      (wanted) => wanted.includes('ROLE_NURSE'),
+    );
+    expect(component.workLink(handover)?.path).toEqual(['/nurse-station']);
+    // The nurse station refuses a doctor: the notice is read without a dead link.
+    roles.and.returnValue(false);
+    expect(component.workLink(handover)).toBeNull();
+  });
+
   it('a birth waiting for registration opens the desk tab that completes it, for who registers patients', () => {
     inBasketSpy.getItems.and.returnValue(
       of(

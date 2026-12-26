@@ -35,6 +35,17 @@ describe('GoodsReceiptComponent', () => {
     },
   ];
 
+  it('QA r117: witnesses that could not be read are not « nobody can witness »', () => {
+    svc.listWitnessCandidates.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadWitnessCandidates();
+    expect(component.witnessLoadFailed()).toBeTrue();
+    expect(component.witnessCandidates()).toEqual([]);
+
+    svc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
+    component.loadWitnessCandidates();
+    expect(component.witnessLoadFailed()).toBeFalse();
+  });
+
   it('keeps lot medication search local to loaded rows', () => {
     component.inventoryItems.set(items as any);
     component.recentLots.set([
@@ -194,6 +205,23 @@ describe('GoodsReceiptComponent', () => {
     component.form.initialQuantity = 10;
     fixture.detectChanges();
   }
+
+  it('warns without blocking receipt of a medicine with no sale price', () => {
+    fillForm('inv-par');
+    const warning = () =>
+      fixture.nativeElement.querySelector('[data-testid="receipt-no-sale-price"]');
+    expect(warning()).not.toBeNull();
+    component.inventoryItems.update((rows) => rows.map((row) => ({ ...row, freeOfCharge: true })));
+    fixture.detectChanges();
+    expect(warning()).toBeNull();
+    component.inventoryItems.update((rows) =>
+      rows.map((row) => ({ ...row, freeOfCharge: false, unitPrice: 0 })),
+    );
+    fixture.detectChanges();
+    expect(warning()).not.toBeNull();
+    component.submitForm();
+    expect(svc.receiveStock).toHaveBeenCalled();
+  });
 
   it('QA D655: a controlled item shows the witness picker and is not received without one', () => {
     fillForm('inv-mor');

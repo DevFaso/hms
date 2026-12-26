@@ -18,7 +18,12 @@
       </div>
     } @else if (medications().length === 0) {
       <p class="active-medications__state" data-testid="active-medications-empty">
-        {{ 'PATIENTS.ACTIVE_MEDICATIONS_EMPTY' | translate }}
+        {{
+          (withheld
+            ? 'PATIENTS.ACTIVE_MEDICATIONS_EMPTY_WITHHELD'
+            : 'PATIENTS.ACTIVE_MEDICATIONS_EMPTY'
+          ) | translate
+        }}
       </p>
     } @else {
       <ul class="active-medications__list">

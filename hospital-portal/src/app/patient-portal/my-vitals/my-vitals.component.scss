@@ -67,9 +67,8 @@
 .ah-subtitle {
   font-size: 13px;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // QA R117-J-11: the hospital closes the line, and a phone cut its name off.
+  overflow-wrap: anywhere;
 }
 
 .ah-right {

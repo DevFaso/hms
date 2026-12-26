@@ -35,6 +35,8 @@ class NotificationTypeLabelCoverageTest {
     private static final Path MAIN = Path.of("src", "main", "java");
     private static final Path LOCALES = Path.of("..", "hospital-portal", "src", "assets", "i18n");
     private static final Pattern CALL = Pattern.compile("\\bcreateNotification\\(", Pattern.MULTILINE);
+    /** A {@code StaffNoticeDelivery.Notice} composed: its second argument is the bell's type. */
+    private static final Pattern STAFF_NOTICE = Pattern.compile("\\bnew\\s+(?:[\\w.]+\\.)?Notice\\(");
 
     @Test
     void everyEmittedNotificationTypeHasALabelInEveryLanguage() throws Exception {
@@ -46,14 +48,27 @@ class NotificationTypeLabelCoverageTest {
                 while (call.find()) {
                     List<String> args = arguments(src, call.end());
                     if ((args.size() != 4 && args.size() != 5) || isDeclaration(src, call.start())) continue;
+                    // QA R117: the staff notice's bell; its types are read below, where the notices are composed.
+                    if (args.get(3).trim().equals("notice.referenceType()")
+                        && file.endsWith("StaffNoticeDelivery.java")) continue;
                     String type = resolve(args.get(3), src);
                     if (type != null) emitted.put(type, file.getFileName().toString());
+                }
+                Matcher notice = STAFF_NOTICE.matcher(src);
+                while (src.contains("StaffNoticeDelivery") && notice.find()) {
+                    String type = resolve(arguments(src, notice.end()).get(1), src);
+                    // The imaging finding rings under its own type; this one names its In-Basket item only.
+                    if (!com.example.hms.service.ImagingCriticalNotificationService.IN_BASKET_REFERENCE_TYPE.equals(type)) {
+                        emitted.put(type, file.getFileName().toString());
+                    }
                 }
             }
         }
         assertThat(emitted).as("notification types found in %s", MAIN.toAbsolutePath())
             .containsKey("BREAK_GLASS_OPT_OUT_OVERRIDE")
-            .containsKey("APPOINTMENT_REMINDER");
+            .containsKey("APPOINTMENT_REMINDER")
+            .containsKey("NURSE_HANDOFF")
+            .containsKey("TRANSFUSION_EMERGENCY_REQUEST");
 
         List<String> missing = new ArrayList<>();
         for (String lang : new String[] {"en", "fr", "es"}) {

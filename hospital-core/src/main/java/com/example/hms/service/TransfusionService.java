@@ -77,7 +77,8 @@ public interface TransfusionService {
 
     BloodUnitResponseDTO receiveUnit(BloodUnitRequestDTO request);
 
-    List<com.example.hms.repository.BloodUnitRepository.StockLevel> stockLevels();
+    /** The stock of the acting hospital by product and blood group, with the low and near-expiry state of the stock alert. */
+    List<com.example.hms.payload.dto.transfusion.BloodStockLevelDTO> stockLevels();
 
     List<BloodUnitResponseDTO> listUnits(String status);
 

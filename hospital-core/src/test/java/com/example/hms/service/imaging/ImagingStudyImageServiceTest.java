@@ -927,4 +927,94 @@ class ImagingStudyImageServiceTest {
             assertThat(own.getCaption()).isEqualTo("corrigée");
         }
     }
+
+    /**
+     * QA R116-P5-01: the chart of hospital B listed hospital A's study (report and image count) while
+     * its key images answered 404. B's care team reads A's RELEASED images, read-only, on the
+     * patient's sharing rules, and every read is accounted; a closed sharing or a write is refused.
+     */
+    @Nested
+    class ReadAcrossHospitals {
+
+        private final com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            org.mockito.Mockito.mock(com.example.hms.service.recordaccess.RecordAccessPolicy.class);
+        private final com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            org.mockito.Mockito.mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        private final UUID hereId = UUID.randomUUID();
+
+        @BeforeEach
+        void readerAtAnotherHospital() {
+            service.setRecordAccessPolicy(policy);
+            service.setReachRecorder(recorder);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hereId);
+            // The scoped finder answers for the acting hospital only.
+            when(orderRepository.findById(order.getId())).thenReturn(Optional.empty());
+            when(orderRepository.findByIdUnscoped(order.getId())).thenReturn(Optional.of(order));
+            when(policy.withheldVisits(any(), any(), any())).thenReturn(List.of());
+        }
+
+        private void sharing(boolean open) {
+            when(policy.readableHospitalIds(callerId, patient.getId(), hereId))
+                .thenReturn(open ? java.util.Set.of(hereId, hospitalId) : java.util.Set.of(hereId));
+        }
+
+        @Test
+        void theCareTeamOfAnotherHospitalReadsTheReleasedImagesReadOnlyAndIsAccounted() {
+            sharing(true);
+            report(true, ImagingReportStatus.FINAL);
+            ImagingStudyImage onStudy = image(null, UUID.randomUUID());
+            ImagingReport draft = report(false, ImagingReportStatus.PRELIMINARY);
+            image(draft, UUID.randomUUID());
+
+            List<com.example.hms.payload.dto.imaging.ImagingStudyImageDTO> listed = service.list(order.getId());
+
+            assertThat(listed).singleElement().satisfies(dto -> {
+                assertThat(dto.id()).isEqualTo(onStudy.getId());
+                assertThat(dto.uploadedByUserId()).isNull();
+                assertThat(dto.deletable()).isFalse();
+                assertThat(dto.captionEditable()).isFalse();
+                assertThat(dto.withdrawable()).isFalse();
+            });
+            assertThat(service.readContent(onStudy.getId()).imageId()).isEqualTo(onStudy.getId());
+            verify(recorder, org.mockito.Mockito.atLeast(2)).recordReach(eq(patient.getId()), eq(hereId),
+                eq(callerId), org.mockito.ArgumentMatchers.isNull(), any(), anyString());
+        }
+
+        @Test
+        void aClosedSharingAnswersAsAMissingStudy() {
+            sharing(false);
+            report(true, ImagingReportStatus.FINAL);
+            ImagingStudyImage onStudy = image(null, UUID.randomUUID());
+
+            assertThatThrownBy(() -> service.list(order.getId())).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.readContent(onStudy.getId())).isInstanceOf(ResourceNotFoundException.class);
+            verify(recorder, never()).recordReach(any(), any(), any(), any(), any(), anyString());
+        }
+
+        @Test
+        void anAdministratorOfAnotherHospitalNeverReadsAcross() {
+            sharing(true);
+            as("ROLE_HOSPITAL_ADMIN");
+            report(true, ImagingReportStatus.FINAL);
+            image(null, UUID.randomUUID());
+
+            assertThatThrownBy(() -> service.list(order.getId())).isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        void readingAcrossIsNeverWritingAcross() throws IOException {
+            sharing(true);
+            report(true, ImagingReportStatus.FINAL);
+            ImagingStudyImage onStudy = image(null, callerId);
+            UUID imageId = onStudy.getId();
+
+            assertThatThrownBy(() -> service.upload(order.getId(), null, png(), "face"))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.updateCaption(imageId, "autre"))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.delete(imageId)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.withdraw(imageId, "erreur")).isInstanceOf(ResourceNotFoundException.class);
+            verify(fileUploadService, never()).uploadImagingImage(any());
+        }
+    }
 }

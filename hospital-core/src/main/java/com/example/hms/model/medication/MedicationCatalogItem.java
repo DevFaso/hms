@@ -202,6 +202,17 @@ public class MedicationCatalogItem extends BaseEntity {
     private boolean controlled = false;
 
     /**
+     * QA r117 (V779): whether the counter sells it freely or only against a recorded paper prescription.
+     * Unclassified until a pharmacist says; never seeded.
+     */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "dispensing_class", nullable = false, length = 32)
+    @Builder.Default
+    @ApprovedContent(MedicationCatalogVersionKind.FORMULARY)
+    private com.example.hms.enums.MedicationDispensingClass dispensingClass =
+        com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED;
+
+    /**
      * Policy 2026-11-20 (provisional): the sensitive category this medicine
      * reveals whatever visit prescribed it (an antiretroviral names HIV as
      * surely as the result does: Loi 030-2008, art. 14). NULL, the default,

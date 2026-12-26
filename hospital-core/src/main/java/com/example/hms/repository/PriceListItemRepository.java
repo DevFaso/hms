@@ -89,7 +89,9 @@ public interface PriceListItemRepository extends JpaRepository<PriceListItem, UU
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("""
         SELECT i FROM PriceListItem i
-        WHERE i.hospitalId = :hospitalId AND i.active = true AND i.linkType IS NOT NULL
+        WHERE i.hospitalId = :hospitalId AND i.active = true
+          AND (i.linkType IS NOT NULL OR (i.linkKey IS NULL
+               AND i.category = com.example.hms.enums.PriceListCategory.CONSULTATION))
         ORDER BY i.code
         """)
     List<PriceListItem> lockActiveLinkedForCheckout(@Param("hospitalId") UUID hospitalId);
@@ -136,4 +138,21 @@ public interface PriceListItemRepository extends JpaRepository<PriceListItem, UU
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT i FROM PriceListItem i WHERE i.id = :id AND i.hospitalId = :hospitalId AND i.active = true")
     Optional<PriceListItem> findActiveByIdForCharge(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    @Query("""
+        SELECT i FROM PriceListItem i
+        WHERE i.hospitalId = :hospitalId AND i.active = true AND i.code = :code
+          AND i.category = com.example.hms.enums.PriceListCategory.CONSULTATION
+          AND i.linkType IS NULL AND i.linkKey IS NULL
+        """)
+    List<PriceListItem> unlinkedConsultation(@Param("hospitalId") UUID hospitalId, @Param("code") String code);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+        SELECT i FROM PriceListItem i
+        WHERE i.hospitalId = :hospitalId AND i.active = true AND i.code = :code
+          AND i.category = com.example.hms.enums.PriceListCategory.CONSULTATION
+          AND i.linkType IS NULL AND i.linkKey IS NULL
+        """)
+    List<PriceListItem> unlinkedConsultationForCharge(@Param("hospitalId") UUID hospitalId, @Param("code") String code);
 }

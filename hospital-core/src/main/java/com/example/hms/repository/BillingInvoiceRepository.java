@@ -33,6 +33,32 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<BillingInvoice> findLockedById(@Param("id") UUID id);
 
+    /** The same at one hospital: another hospital's invoice answers like an unknown one, and is not locked. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND bi.hospital.id = :hospitalId")
+    Optional<BillingInvoice> findLockedAtHospital(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * The same for a staff request: at the hospital they act at, or any when {@code hospitalId} is null (a super-admin
+     * in global view alone).
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND (:hospitalId IS NULL OR bi.hospital.id = :hospitalId)")
+    Optional<BillingInvoice> findLockedForStaff(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /** The same for the patient it bills: another patient's invoice answers like an unknown one, and is not locked. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND bi.patient.id = :patientId")
+    Optional<BillingInvoice> findLockedOfPatient(@Param("id") UUID id, @Param("patientId") UUID patientId);
+
+    /** The visit an invoice bills, without loading the invoice: the visit is locked before it. */
+    @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id")
+    Optional<UUID> findEncounterIdOf(@Param("id") UUID id);
+
+    /** The same at one hospital: another hospital's invoice answers like an unknown one. */
+    @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id AND bi.hospital.id = :hospitalId")
+    Optional<UUID> findEncounterIdOf(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
     @EntityGraph(attributePaths = {"patient", "hospital"})
     Page<BillingInvoice> findByPatient_Id(UUID patientId, Pageable pageable);
 
@@ -50,10 +76,12 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     // Read through the patient's blind-index entry when patients are read through their indexes
     // (PatientIndexReads.on()), by comparing the column as before otherwise.
 
-    @Query("SELECT bi FROM BillingInvoice bi WHERE LOWER(bi.patient.email) = LOWER(CAST(:email AS string))")
+    @Query("SELECT bi FROM BillingInvoice bi JOIN bi.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + " AND " + PatientContactMatch.OF_OWN_ORGANISATION)
     List<BillingInvoice> plainFindByPatientEmail(@Param("email") String email);
 
-    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.patient.emailBidx IN :entries")
+    @Query("SELECT bi FROM BillingInvoice bi JOIN bi.patient p WHERE p.emailBidx IN :entries"
+        + " AND " + PatientContactMatch.OF_OWN_ORGANISATION)
     List<BillingInvoice> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
 
     /** The invoices of the patients at this e-mail address, in any letter case. */
@@ -84,6 +112,74 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     List<BillingInvoice> findOverdue(
         @Param("referenceDate") LocalDate referenceDate,
         @Param("eligibleStatuses") List<InvoiceStatus> eligibleStatuses
+    );
+
+    /** Busy screens: {@link #findOverdue} at one hospital, counted in the database. */
+    @Query("""
+           SELECT COUNT(bi)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+              AND bi.dueDate < :referenceDate
+              AND bi.status IN :eligibleStatuses
+           """)
+    long countOverdueAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("referenceDate") LocalDate referenceDate,
+        @Param("eligibleStatuses") List<InvoiceStatus> eligibleStatuses
+    );
+
+    /**
+     * Busy screens: the hospital admin's invoice aging, summed in the database instead of over every
+     * invoice of the hospital loaded with its patient. One row: for each bucket (not yet due, 1-30,
+     * 31-60, 61-90 and over 90 days past due) its count and what is still owed on it, the total less
+     * what the hospital keeps ({@code HospitalAdminDashboardServiceImpl.stillOwed}: paid less refunded,
+     * never below zero).
+     */
+    @Query("""
+           SELECT
+                   SUM(CASE WHEN bi.dueDate >= :today THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate >= :today THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :oneDayAgo AND bi.dueDate >= :thirtyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :oneDayAgo AND bi.dueDate >= :thirtyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :thirtyOneDaysAgo AND bi.dueDate >= :sixtyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :thirtyOneDaysAgo AND bi.dueDate >= :sixtyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :sixtyOneDaysAgo AND bi.dueDate >= :ninetyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :sixtyOneDaysAgo AND bi.dueDate >= :ninetyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate < :ninetyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate < :ninetyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+              AND bi.status IN :openStatuses
+           """)
+    List<Object[]> agingAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("openStatuses") List<InvoiceStatus> openStatuses,
+        @Param("today") LocalDate today,
+        @Param("oneDayAgo") LocalDate oneDayAgo,
+        @Param("thirtyDaysAgo") LocalDate thirtyDaysAgo,
+        @Param("thirtyOneDaysAgo") LocalDate thirtyOneDaysAgo,
+        @Param("sixtyDaysAgo") LocalDate sixtyDaysAgo,
+        @Param("sixtyOneDaysAgo") LocalDate sixtyOneDaysAgo,
+        @Param("ninetyDaysAgo") LocalDate ninetyDaysAgo
+    );
+
+    /**
+     * Busy screens: one row over every invoice of the hospital: its count, the sum of the totals and of the
+     * amounts paid (the collection rate), and the count and the sum of total less paid of the cancelled ones
+     * (the write-offs).
+     */
+    @Query("""
+           SELECT COUNT(bi),
+                  SUM(bi.totalAmount),
+                  SUM(bi.amountPaid),
+                  SUM(CASE WHEN bi.status = :cancelled THEN 1 ELSE 0 END),
+                  SUM(CASE WHEN bi.status = :cancelled THEN bi.totalAmount - bi.amountPaid ELSE 0 END)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+           """)
+    List<Object[]> collectionAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("cancelled") InvoiceStatus cancelled
     );
 
     @Query("""
@@ -127,6 +223,25 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         @Param("hospitalId") UUID hospitalId
     );
 
+    /** Busy screens: {@link #existsOutstandingBalance} for a set of patients in one statement: those it holds for. */
+    @Query("""
+           SELECT DISTINCT bi.patient.id
+           FROM BillingInvoice bi
+           WHERE bi.patient.id IN :patientIds
+             AND bi.hospital.id = :hospitalId
+             AND bi.status NOT IN ('PAID', 'CANCELLED', 'DRAFT')
+             AND bi.totalAmount > bi.amountPaid
+           """)
+    List<UUID> findPatientsWithOutstandingBalance(
+        @Param("patientIds") java.util.Collection<UUID> patientIds,
+        @Param("hospitalId") UUID hospitalId
+    );
+
+    /** Busy screens: {@link #findByPatient_IdAndHospital_Id} for a set of patients, every row, in {@code sort}. */
+    @EntityGraph(attributePaths = {"patient", "hospital"})
+    List<BillingInvoice> findByPatient_IdInAndHospital_Id(java.util.Collection<UUID> patientIds, UUID hospitalId,
+                                                         org.springframework.data.domain.Sort sort);
+
     /**
      * QA D1310 (round 28): the list's search box. A term matches the invoice
      * number, the visit code, the patient's name parts, MRN at the invoicing
@@ -142,15 +257,17 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                  AND CAST(:dob AS String) IS NULL AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
                 OR""" + " " + PatientRepository.NAME_MATCH_ESCAPED + """
-                OR LOWER(p.email) LIKE :query
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND LOWER(p.email) LIKE :query)
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
                            WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id AND LOWER(r.mrn) LIKE :query)
                 OR CAST(p.dateOfBirth AS string) = :dob
            """
         // Plain strings: a text block strips the trailing space of "OR ".
-        + " OR " + PatientRepository.PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
-        + " OR " + PatientRepository.SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)\n";
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION
+        + " AND (" + PatientRepository.PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
+        + " OR " + PatientRepository.SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)))\n";
 
     /**
      * {@link #TERM_MATCH} read through the patients' indexes ({@code :terms}, a
@@ -165,15 +282,17 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                  AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
                 OR """ + PatientSearchTerms.NAME_HELD_BY_P + """
-                OR p.emailBidx IN :#{#terms.emails}
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND p.emailBidx IN :#{#terms.emails})
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
                            WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id
                              AND (r.mrnBidx IN :#{#terms.mrns}
                                   OR (:#{#terms.mrnColumnReadable} = true AND LOWER(r.mrn) LIKE :query)))
                 OR CAST(p.dateOfBirth AS string) = :dob
-                OR p.phonePrimarySub8Bidx IN :#{#terms.phones}
-                OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND (p.phonePrimarySub8Bidx IN :#{#terms.phones}
+                         OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})))
            """;
 
     String FILTERED_SELECT = """
@@ -363,9 +482,14 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** QA D210: the paid check-in copays of a visit, still standing on their own. */
     List<BillingInvoice> findByEncounter_IdAndCheckInCopayTrueAndStatus(UUID encounterId, InvoiceStatus status);
 
-    /** QA D1165: the check-in copays of a visit in any of these statuses. */
-    List<BillingInvoice> findByEncounter_IdAndCheckInCopayTrueAndStatusIn(UUID encounterId,
-                                                                          java.util.Collection<InvoiceStatus> statuses);
+    /**
+     * QA D1165: a visit's standing check-in copays, locked: a payment taken while the visit is closed is waited for, and
+     * each is read as it is once locked.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.encounter.id = :encounterId AND bi.checkInCopay = true"
+        + " AND bi.status <> com.example.hms.enums.InvoiceStatus.CANCELLED ORDER BY bi.id")
+    List<BillingInvoice> findLockedStandingCopaysOf(@Param("encounterId") UUID encounterId);
 
 
     /** Review of #1276 (QA D2523): the check-in copays folded onto this visit invoice (QA D210/D428). */
@@ -381,4 +505,20 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** QA CX-002: invoices per status, by the database. */
     @org.springframework.data.jpa.repository.Query("SELECT CAST(i.status AS string) AS label, COUNT(i) AS total FROM BillingInvoice i GROUP BY i.status")
     java.util.List<PlatformCountRows.StatusCount> countPerStatus();
+
+    /** QA r115: this patient's unpaid drafts of the day that hold orders carried out without a visit, the oldest first. */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT b.id FROM BillingInvoice b
+            WHERE b.patient.id = :patientId AND b.hospital.id = :hospitalId
+              AND b.encounter IS NULL
+              AND b.status = com.example.hms.enums.InvoiceStatus.DRAFT
+              AND b.amountPaid = 0
+              AND b.notesCode = :notesCode
+              AND b.invoiceDate = :day
+            ORDER BY b.createdAt ASC, b.id ASC
+           """)
+    java.util.List<UUID> findOrderDraftIds(@org.springframework.data.repository.query.Param("patientId") UUID patientId,
+                                           @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                                           @org.springframework.data.repository.query.Param("notesCode") String notesCode,
+                                           @org.springframework.data.repository.query.Param("day") java.time.LocalDate day);
 }

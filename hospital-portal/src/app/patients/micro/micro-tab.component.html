@@ -105,6 +105,12 @@
               <span>
                 {{ 'MICRO.COLLECTED_AT' | translate }}{{ 'COMMON.COLON' | translate }}
                 {{ culture.collectedAt | serverTime | dateTime: 'dateTime' }}
+                @if (culture.collectedBeforeOrderReason) {
+                  <span data-testid="culture-before-order">{{
+                    'LAB.BEFORE_ORDER.SHOWN'
+                      | translate: { reason: culture.collectedBeforeOrderReason }
+                  }}</span>
+                }
               </span>
             }
             @if (culture.specimenAccessionNumber) {

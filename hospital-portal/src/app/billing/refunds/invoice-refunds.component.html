@@ -334,7 +334,7 @@
     >
       <div class="modal-header">
         <h2 id="refund-pay-title">
-          {{ 'BILLING.REFUNDS.HAND_OVER_TITLE' | translate: { amount: (h.amount | cfa) } }}
+          {{ 'BILLING.REFUNDS.HAND_OVER_TITLE' | translate: handOverParams(h) }}
         </h2>
         <button
           class="modal-close"

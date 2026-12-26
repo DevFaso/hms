@@ -70,6 +70,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -715,6 +716,118 @@ class IncompatibleReleaseDecisionsTest {
     }
 
     @Test
+    @DisplayName("a bag never hung is not « to monitor »: whatever its status, the reminder asks for the transfusion or the return")
+    void aBagWithNoTransfusionOnRecordIsRemindedToRecordItWhateverItsStatus() {
+        typed(AboGroup.A, RhFactor.POSITIVE);
+        var request = request();
+        var unit = incompatibleBag(request, "A-1", AboGroup.A, RhFactor.POSITIVE, null, null);
+        var decision = release(request, unit, naming(doctor));
+        decision.setNoticesFiledAt(NOW.minusHours(2));
+        var reminder = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
+        for (BloodUnitStatus status : BloodUnitStatus.values()) {
+            unit.setStatus(status);
+            decision.setMonitoringRemindedAt(NOW.minusHours(2));
+            org.mockito.Mockito.clearInvocations(fixture.inBasket);
+            assertThat(fixture.incompatibleNotices.remindMonitoring(decision.getId())).as(status.name()).isEqualTo(2);
+            verify(fixture.inBasket, times(2)).createRecurringItem(reminder.capture());
+            assertThat(reminder.getAllValues().subList(reminder.getAllValues().size() - 2, reminder.getAllValues().size()))
+                .as(status.name())
+                .allSatisfy(item -> {
+                    assertThat(item.getTitleKey()).isEqualTo(IncompatibleReleaseNotices.UNRECORDED_TITLE_KEY);
+                    assertThat(item.getBodyKey()).isEqualTo(IncompatibleReleaseNotices.UNRECORDED_BODY_KEY);
+                    // The stored copy says the same as the keys: never the « to monitor » checklist.
+                    assertThat(item.getTitle()).isEqualTo(com.example.hms.utility.MessageUtil.resolve(
+                        com.example.hms.service.i18n.NotificationLocales.STAFF,
+                        IncompatibleReleaseNotices.UNRECORDED_TITLE_KEY, new Object[] {"A-1"}));
+                    assertThat(item.getBody()).isEqualTo(com.example.hms.utility.MessageUtil.resolve(
+                        com.example.hms.service.i18n.NotificationLocales.STAFF,
+                        IncompatibleReleaseNotices.UNRECORDED_BODY_KEY, new Object[] {"A-1"}));
+                    assertThat(item.getBodyArgs()).containsExactly("A-1");
+                });
+        }
+    }
+
+    @Test
+    @DisplayName("the monitoring reminder comes every 60 minutes on the real schedule, never 60 plus a sweep")
+    void theMonitoringReminderKeepsItsIntervalOnTheRealSchedule() throws ReflectiveOperationException {
+        typed(AboGroup.A, RhFactor.POSITIVE);
+        var request = request();
+        var unit = incompatibleBag(request, "A-1", AboGroup.A, RhFactor.POSITIVE, null, null);
+        var decision = release(request, unit, naming(doctor));
+        when(fixture.incompatibleRows.countAdministrations(unit.getId(), request.getId())).thenReturn(1L);
+        var movingClock = new MovingClock(java.time.Instant.parse("2026-11-26T10:07:23Z"));
+        var notices = new IncompatibleReleaseNotices(fixture.incompatibleRows, assignmentRepository, userRepository,
+            fixture.onCallRepository, fixture.inBasket, fixture.audit, movingClock);
+        var scheduler = new com.example.hms.service.scheduled.OPositiveCountersignEscalationScheduler(fixture.notices, notices);
+        decision.setNoticesFiledAt(LocalDateTime.now(movingClock));
+        when(fixture.incompatibleRows.findDueMonitoringIds(any())).thenAnswer(call -> {
+            LocalDateTime cutoff = call.getArgument(0);
+            LocalDateTime last = decision.getMonitoringRemindedAt() != null ? decision.getMonitoringRemindedAt()
+                : decision.getNoticesFiledAt();
+            return decision.monitoringOwed() && !last.isAfter(cutoff) ? List.of(decision.getId()) : List.of();
+        });
+        List<LocalDateTime> sent = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(call -> {
+            sent.add(LocalDateTime.now(movingClock));
+            return null;
+        }).when(fixture.inBasket).createRecurringItem(any());
+
+        // The schedule the application runs: the default of the @Scheduled cron, each sweep starting 1 to 9 seconds
+        // late (the jitter of a real scheduler).
+        String cron = com.example.hms.service.scheduled.OPositiveCountersignEscalationScheduler.class
+            .getMethod("runMonitoring").getAnnotation(org.springframework.scheduling.annotation.Scheduled.class).cron();
+        var schedule = org.springframework.scheduling.support.CronExpression.parse(
+            cron.substring(cron.indexOf(':') + 1, cron.lastIndexOf('}')));
+        var tick = java.time.ZonedDateTime.ofInstant(movingClock.instant(), ZoneOffset.UTC);
+        var end = tick.plusHours(6);
+        int sweep = 0;
+        while (tick.isBefore(end)) {
+            tick = schedule.next(tick);
+            movingClock.set(tick.toInstant().plusSeconds(1 + (sweep++ * 7L) % 9));
+            scheduler.runMonitoring();
+        }
+
+        // The movingClock runs in UTC: each time is read there before measuring the interval.
+        List<java.time.Instant> reminders = sent.stream().distinct().map(at -> at.toInstant(ZoneOffset.UTC)).toList();
+        assertThat(reminders).as("six hours, six reminders").hasSize(6);
+        assertThat(java.time.Duration.between(decision.getNoticesFiledAt().toInstant(ZoneOffset.UTC), reminders.get(0)))
+            .isBetween(java.time.Duration.ofMinutes(60), java.time.Duration.ofMinutes(61).plusSeconds(10));
+        for (int i = 1; i < reminders.size(); i++) {
+            // 60 minutes, give or take the seconds of jitter; never a whole extra sweep.
+            assertThat(java.time.Duration.between(reminders.get(i - 1), reminders.get(i))).as("reminder " + i)
+                .isBetween(java.time.Duration.ofMinutes(60).minusSeconds(10), java.time.Duration.ofMinutes(60).plusSeconds(10));
+        }
+    }
+
+    /** A clock the test moves, as the scheduler's sweeps move through the day. */
+    private static final class MovingClock extends Clock {
+        private java.time.Instant now;
+
+        MovingClock(java.time.Instant now) {
+            this.now = now;
+        }
+
+        void set(java.time.Instant instant) {
+            now = instant;
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public java.time.Instant instant() {
+            return now;
+        }
+    }
+
+    @Test
     @DisplayName("monitoring: checks add up, the outcome closes it once the bag was hung, the patient told afterwards is recorded")
     void monitoring() {
         typed(AboGroup.A, RhFactor.POSITIVE);
@@ -784,7 +897,7 @@ class IncompatibleReleaseDecisionsTest {
         verify(fixture.inBasket, never()).removeOpenItemsForReference(any(), any());
         ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
             ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(fixture.audit, org.mockito.Mockito.times(2)).logEvent(audit.capture());
+        verify(fixture.audit, times(2)).logEvent(audit.capture());
         assertThat(audit.getAllValues()).allSatisfy(event -> {
             assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.INCOMPATIBLE_RELEASE_MONITORING_RECORDED);
             assertThat(event.getUserId()).isEqualTo(midwife);

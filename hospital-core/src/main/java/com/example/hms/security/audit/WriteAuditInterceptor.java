@@ -78,6 +78,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
     private static final String PATIENT_ID_VAR = "patientId";
     static final String RESOURCE_ID_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".resourceId";
     static final String PATIENT_ID_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".patientId";
+    static final String NOTHING_WRITTEN_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".nothingWritten";
     private static final String ID_VAR = "id";
 
     private final ObjectProvider<AuditEventLogService> auditServiceProvider;
@@ -134,6 +135,9 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
         if (annotation != null && annotation.skip()) {
             return;
         }
+        if (Boolean.TRUE.equals(request.getAttribute(NOTHING_WRITTEN_ATTRIBUTE))) {
+            return;
+        }
         String pattern = matchedPattern(request);
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         UUID actorId = resolveActorId(auth);
@@ -160,6 +164,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             resourceId = firstNonNull(detail.resourceId(), resourceId);
             patientId = firstNonNull(detail.patientId(), patientId);
         }
+        String target = PlatformAudit.target(request);
         UserRoleHospitalAssignment assignment = resolveAssignment(actorId, auth);
 
         auditService.logEvent(AuditEventRequestDTO.builder()
@@ -176,7 +181,9 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             .assignmentId(assignment != null ? assignment.getId() : null)
             .roleName(roleNameOf(assignment, auth))
             .ipAddress(com.example.hms.security.ClientAddress.of(request))
-            .eventDescription(request.getMethod().toUpperCase(Locale.ROOT) + " " + pattern)
+            .resourceName(target)
+            .eventDescription(target == null ? request.getMethod().toUpperCase(Locale.ROOT) + " " + pattern
+                : "Platform target: " + target)
             .details(detail != null ? detail.details() : null)
             .subjectUserId(detail != null ? detail.subjectUserId() : null)
             .build());
@@ -255,6 +262,19 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
         }
         if (patientId != null) {
             attributes.setAttribute(PATIENT_ID_ATTRIBUTE, patientId, RequestAttributes.SCOPE_REQUEST);
+        }
+    }
+
+    /**
+     * Review of #1751: a repeat that changed nothing (the patient was already checked in, the order
+     * already signed by this physician) answers 200 and wrote nothing. Its row would name a second
+     * arrival, or a second person for a step somebody else took. The service that found nothing to
+     * write says so here and the request leaves no row. Outside a request it does nothing.
+     */
+    public static void nothingWritten() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes != null) {
+            attributes.setAttribute(NOTHING_WRITTEN_ATTRIBUTE, Boolean.TRUE, RequestAttributes.SCOPE_REQUEST);
         }
     }
 

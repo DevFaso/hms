@@ -48,7 +48,9 @@ class InBasketRecipientGuardTest {
     private static final Path SHELL = Path.of("../hospital-portal/src/app/shell/shell.ts");
 
     private static final Pattern FILES_AN_ITEM = Pattern.compile(
-        "\\.createItem(?:InNewTransaction)?\\(|InBasketItem\\.builder\\(|inBasketItemRepository\\.save\\(");
+        "\\.createItem(?:InNewTransaction)?\\(|InBasketItem\\.builder\\(|inBasketItemRepository\\.save\\("
+            // QA R117: a notice handed to StaffNoticeDelivery is filed there, for the readers its sender picks.
+            + "|StaffNoticeDelivery\\.Notice[;(]");
     private static final Pattern QUOTED_ROLE = Pattern.compile("'(?:ROLE_)?([A-Z_]+)'");
 
     /** Every class that files an item, by file name, and whom. */
@@ -110,6 +112,11 @@ class InBasketRecipientGuardTest {
         Map.entry("CurrentAllergyRecheck.java", union(
             rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
             rolesOf(constant(TransfusionController.class, "BEDSIDE")))),
+        // Provisional rule 2026-12-24: a dose given despite a strength conflict, told to the same readers as the
+        // allergy conflict: the order's prescriber, its signer and the encounter's clinician.
+        Map.entry("StrengthConflictAtBedside.java", union(
+            rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
+            rolesOf(constant(TransfusionController.class, "BEDSIDE")))),
         // Provisional platform rule: a closed visit's unsigned note, for its author only, who wrote it as one
         // of the roles the note endpoint admits.
         Map.entry("UnsignedNoteFollowUp.java", noteAuthors()),
@@ -143,7 +150,20 @@ class InBasketRecipientGuardTest {
         // whole in-basket.
         Map.entry("ChatInBasketNotifier.java", codes(setConstant(
             com.example.hms.service.ChatInBasketNotifier.class, "INBOX_READER_ROLE_CODES"))),
-        // The store itself: every sender above reaches it through createItem.
+        // QA R117: an emergency blood request and a transfusion reaction, for the blood bank of the hospital, who
+        // asked for the blood and the doctor of the stay, or the doctor covering.
+        Map.entry("BloodBankNotices.java", union(
+            codes(com.example.hms.service.transfusion.BloodBankNotices.BLOOD_BANK_ROLE_CODES),
+            codes(com.example.hms.service.transfusion.BloodBankNotices.CLINICIAN_ROLE_CODES),
+            codes(com.example.hms.service.lab.CriticalResultRecipients.DOCTOR_ROLES))),
+        // QA R117: a critical imaging finding, for who ordered the study and who covers for them.
+        Map.entry("ImagingCriticalNotificationService.java", codes(setConstant(
+            com.example.hms.service.ImagingCriticalNotificationService.class, "IN_BASKET_ROLE_CODES"))),
+        // QA R117: a patient handed over, for the colleague who takes them.
+        Map.entry("NurseTaskServiceImpl.java", codes(setConstant(
+            com.example.hms.service.impl.NurseTaskServiceImpl.class, "HANDOFF_RECIPIENT_ROLE_CODES"))),
+        // The delivery and the store: every sender above reaches them.
+        Map.entry("StaffNoticeDelivery.java", Set.of()),
         Map.entry("InBasketServiceImpl.java", Set.of()));
 
     /**

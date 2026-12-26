@@ -101,15 +101,29 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
      * ROLE_PATIENT a patient registration attached to a staff account) never
      * counts as the user's working role there, and a user may hold several
      * roles at one hospital, so this is a list, never a unique lookup.
+     * Review of #1746: a patient role is excluded whether its code is stored as ROLE_PATIENT or PATIENT.
      */
     @Query("""
         SELECT a FROM UserRoleHospitalAssignment a
         WHERE a.user.id = :userId AND a.hospital.id = :hospitalId
-          AND a.active = true AND UPPER(a.role.code) <> 'ROLE_PATIENT'
+          AND a.active = true AND UPPER(a.role.code) NOT IN ('ROLE_PATIENT', 'PATIENT')
         ORDER BY a.createdAt ASC
         """)
     List<UserRoleHospitalAssignment> findActiveStaffAssignments(@Param("userId") UUID userId,
                                                                 @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * QA r111 P3-05: the live accounts that hold an active staff role (any role but ROLE_PATIENT) at the hospital:
+     * the ones a staff record there can be linked to. A patient account, a newborn's included, never appears.
+     * Review of #1746: a patient role is excluded whether its code is stored as ROLE_PATIENT or PATIENT.
+     */
+    @Query("""
+        SELECT DISTINCT a.user FROM UserRoleHospitalAssignment a
+        WHERE a.hospital.id = :hospitalId
+          AND a.active = true AND UPPER(a.role.code) NOT IN ('ROLE_PATIENT', 'PATIENT')
+          AND a.user.isActive = true AND a.user.isDeleted = false
+        """)
+    List<com.example.hms.model.User> findStaffEligibleUsers(@Param("hospitalId") UUID hospitalId);
 
     /** The first of {@link #findActiveStaffAssignments}: the role a staff member works under at a hospital. */
     default Optional<UserRoleHospitalAssignment> findActiveStaffAssignment(UUID userId, UUID hospitalId) {
@@ -218,6 +232,11 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
 
     /** Any assignment, active or not, whose role is not the given one (QA D24: is this a staff account?). */
     boolean existsByUserIdAndRole_CodeNot(UUID userId, String roleCode);
+
+    /** Locks one row, and nothing it points at, until the transaction ends; empty when it is gone. */
+    @Query(value = "SELECT CAST(a.id AS varchar) FROM security.user_role_hospital_assignment a WHERE a.id = :id FOR UPDATE",
+        nativeQuery = true)
+    Optional<String> lockRow(@Param("id") UUID id);
 
     boolean existsByUserIdAndHospitalIdAndRoleId(UUID userId, UUID hospitalId, UUID roleId);
 

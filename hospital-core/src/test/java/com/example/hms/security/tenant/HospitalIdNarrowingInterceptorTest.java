@@ -156,6 +156,30 @@ class HospitalIdNarrowingInterceptorTest {
     }
 
     @Test
+    @DisplayName("acting at A, a hospitalId naming B (held as well) is refused 403 OTHER_HOSPITAL; the scope stays A")
+    void actingAtOneHospitalAnotherOneHeldIsRefused() throws Exception {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(USER)
+            .permittedHospitalIds(Set.of(A, B))
+            .activeHospitalId(A)
+            .headerOverridden(true)
+            .build());
+        MockHttpServletRequest request = pathRequest(B);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        HandlerMethod byPath = handler("byPath");
+
+        assertThatThrownBy(() -> interceptor.preHandle(request, response, byPath))
+            .isInstanceOf(HospitalScopeRefusedException.class)
+            .extracting(e -> ((HospitalScopeRefusedException) e).getReason())
+            .isEqualTo("OTHER_HOSPITAL");
+        verify(audit).recordRefusal(USER, null, B, ActingScope.Reason.OTHER_HOSPITAL, ActingScope.Source.REQUESTED);
+        assertThat(HospitalContextHolder.getContextOrEmpty().pinnedHospitalId()).as("unchanged").isEqualTo(A);
+
+        // The hospital acted at, named again, is a no-op.
+        assertThat(interceptor.preHandle(pathRequest(A), new MockHttpServletResponse(), handler("byPath"))).isTrue();
+    }
+
+    @Test
     @DisplayName("a super-admin naming a hospital is pinned to it: filtered and audited as that hospital")
     void superAdminIsPinned() throws Exception {
         ActingScopeTestSupport.globalSuperAdmin(USER);
@@ -203,12 +227,13 @@ class HospitalIdNarrowingInterceptorTest {
         assertThat(HospitalContextHolder.getContext()).as("no context is not invented").isEmpty();
     }
 
+    /** A caller of A and B who selected neither: the id the request carries names the hospital. */
     private static void holdsAAndB() {
+        HospitalContextHolder.clear();
         HospitalContextHolder.setContext(HospitalContext.builder()
             .principalUserId(USER)
             .permittedHospitalIds(Set.of(A, B))
-            .activeHospitalId(A)
-            .headerOverridden(true)
+            .scopeRefusal(ActingScope.Reason.AMBIGUOUS)
             .build());
     }
 

@@ -84,6 +84,15 @@ export class AuditLogsComponent implements OnInit {
     return auditRowDetail(log.details);
   }
 
+  /** QA r111 P3-06: a changed field's name, and its old or new value, in the reader's language. */
+  fieldLabel(field: string): string {
+    return this.descriptions.fieldLabel(field);
+  }
+
+  fieldValue(field: string, value: string | null): string {
+    return this.descriptions.fieldValue(field, value);
+  }
+
   /** The row whose detail is open, by its place in the page; null when none. */
   openDetail = signal<number | null>(null);
 

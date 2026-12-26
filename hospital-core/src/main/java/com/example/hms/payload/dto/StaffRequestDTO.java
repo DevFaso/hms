@@ -29,8 +29,13 @@ public class StaffRequestDTO {
     // QA D1349 (round 30): the create handler validates the OnCreate group only, so
     // these three are named at the edge with a malformed value (the other
     // constraints here stay unapplied, as before: see RequiredRequestIdGuardTest).
-    @NotBlank(groups = com.example.hms.validation.OnCreate.class, message = "{staff.user.required}")
-    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "User email linked to this staff profile")
+    // Review of #1734 (privacy): the picker names the account by its id in userId, so no
+    // login or address travels; userEmail stays for callers that name it by e-mail or
+    // username. One of the two is required, checked in the service with the other fields.
+    @Schema(description = "Id of the account linked to this staff profile (the picker sends this)")
+    private java.util.UUID userId;
+
+    @Schema(description = "E-mail or username of the account, when userId is not given")
     private String userEmail;
 
     @NotBlank(groups = com.example.hms.validation.OnCreate.class, message = "{staff.hospital.required}")
@@ -85,4 +90,13 @@ public class StaffRequestDTO {
 
     @Schema(description = "Role to assign (provide roleName)")
     private String roleName;
+
+    /**
+     * QA r117 (RT-J): an update that names another hospital than the record's MOVES the person: they
+     * stop working at the hospital they leave. It is refused unless the caller states it, here.
+     * Ignored on a create and on an update that keeps the hospital.
+     */
+    @Schema(description = "Update only: true to confirm that the record moves to another hospital "
+        + "(the person stops working at the one it leaves). A second hospital is a role assignment, not a move.")
+    private Boolean confirmHospitalMove;
 }

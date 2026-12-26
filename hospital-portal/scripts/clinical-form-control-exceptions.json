@@ -185,11 +185,6 @@
     "evidence": [".line-edit-input"],
     "control": "line-edit-override-reason"
   },
-  "src/app/billing/billing.html::input::206be6acd594998db33b::0": {
-    "reason": "Existing module-specific control styling supplies padding via .line-edit-input. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".line-edit-input"],
-    "control": "line-remove-reason"
-  },
   "src/app/billing/cash-session/cash-session.component.html::input::4b2056ecb018a438cd55::0": {
     "reason": "Existing module-specific control styling supplies padding via .cash-session-day__input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cash-session-day__input"],
@@ -492,7 +487,7 @@
     ],
     "control": "pacs-password"
   },
-  "src/app/imaging/pacs-settings/pacs-settings.component.html::input::5dde6423753c40608d68::0": {
+  "src/app/imaging/pacs-settings/pacs-settings.component.html::input::da97c213fc5afee73e35::0": {
     "reason": "Existing module-specific control styling supplies padding via .pacs-field input[type=url],\n.pacs-field input[type=text],\n.pacs-field input[type=password],\n.pacs-field select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".pacs-field input[type=url],\n.pacs-field input[type=text],\n.pacs-field input[type=password],\n.pacs-field select"
@@ -758,6 +753,11 @@
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "create-notes"
   },
+  "src/app/micro/microbiology.html::textarea::bce1f2dd0e954ead4d91::0": {
+    "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
+    "control": "create-before-order"
+  },
   "src/app/micro/microbiology.html::input::a8570f71a90a5224afd2::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
@@ -863,52 +863,52 @@
     "evidence": [".reason-input"],
     "control": "mar-reason-input"
   },
-  "src/app/nurse-station/nurse-station.html::input::feaeab657cebe2014608::0": {
+  "src/app/nurse-station/nurse-station.html::input::964a6ee64f54a81bb172::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-temp"
   },
-  "src/app/nurse-station/nurse-station.html::input::079e6056a72a812e11b7::0": {
+  "src/app/nurse-station/nurse-station.html::input::63f7638c892e88180088::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-hr"
   },
-  "src/app/nurse-station/nurse-station.html::input::25277d09f8db5c13d399::0": {
+  "src/app/nurse-station/nurse-station.html::input::66bc009810d9c1b54a59::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-rr"
   },
-  "src/app/nurse-station/nurse-station.html::input::627e37b7ce2d892ee809::0": {
+  "src/app/nurse-station/nurse-station.html::input::63a8b3e0e323403af48e::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-sbp"
   },
-  "src/app/nurse-station/nurse-station.html::input::8811a7296c607efb6343::0": {
+  "src/app/nurse-station/nurse-station.html::input::f4cc05765557c1f6b96b::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-dbp"
   },
-  "src/app/nurse-station/nurse-station.html::input::ace863196740adab9ae5::0": {
+  "src/app/nurse-station/nurse-station.html::input::16fc9328b0e3de110d54::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-spo2"
   },
-  "src/app/nurse-station/nurse-station.html::input::e09e2d70a5ebfdb7d646::0": {
+  "src/app/nurse-station/nurse-station.html::input::9a450b46168a056c9a73::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-weight"
   },
-  "src/app/nurse-station/nurse-station.html::input::915afe74e30d17692298::0": {
+  "src/app/nurse-station/nurse-station.html::input::61e2f2abf5c98e99bfaa::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-height"
   },
-  "src/app/nurse-station/nurse-station.html::input::8eb00b2cd34a3f545e51::0": {
+  "src/app/nurse-station/nurse-station.html::input::471e74275aa1821aa806::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-head-circumference"
   },
-  "src/app/nurse-station/nurse-station.html::input::cec6c7cbbb800db77853::0": {
+  "src/app/nurse-station/nurse-station.html::input::b8de7dbb86e79f26cfb8::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],
     "control": "vf-pain"
@@ -1166,7 +1166,7 @@
     "evidence": [".form-row input, .form-row textarea, .form-row select"],
     "control": "input"
   },
-  "src/app/patient-portal/my-appointments/pre-checkin-form/pre-checkin-form.component.html::input::767d327492f9a81a1278::0": {
+  "src/app/patient-portal/my-appointments/pre-checkin-form/pre-checkin-form.component.html::input::36fbe744cff0770c5b08::0": {
     "reason": "Existing field-group input/select/textarea rules supply full-width padding, border, radius and focus styling within the pre-check-in card; another control skin would duplicate the field layout.",
     "evidence": [".form-row input, .form-row textarea, .form-row select"],
     "control": "input"
@@ -1361,7 +1361,7 @@
     "evidence": [".restriction-card input"],
     "control": "restriction-reason"
   },
-  "src/app/patients/patient-list.html::select::428fcd1f1a0012080aed::0": {
+  "src/app/patients/patient-list.html::select::6ee67e55df226c35f89f::0": {
     "reason": "Existing module-specific control styling supplies padding via select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": ["select"],
     "control": "directoryHospital"
@@ -1581,7 +1581,7 @@
     "evidence": ["input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea"],
     "control": "dispenseId"
   },
-  "src/app/pharmacy/pharmacy-checkout.html::input::7a4971978f79008f6353::0": {
+  "src/app/pharmacy/pharmacy-checkout.html::input::6fb6709d66c2b4985c2c::0": {
     "reason": "Existing module-specific control styling supplies padding via .pharmacy-checkout .form-row input,\n.pharmacy-checkout .form-row textarea, input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".pharmacy-checkout .form-row input,\n.pharmacy-checkout .form-row textarea",

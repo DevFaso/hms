@@ -57,6 +57,8 @@ class Hl7InboundControllerTenancyTest {
     @Mock private LabResultService labResultService;
     @Mock private MllpAllowedSenderService mllpAllowedSenderService;
 
+    @Mock private com.example.hms.service.integration.message.IntegrationMessageRecorder recorder;
+
     @InjectMocks private Hl7InboundController controller;
 
     private UUID labOrderId;
@@ -85,6 +87,8 @@ class Hl7InboundControllerTenancyTest {
             .thenReturn(LabResultResponseDTO.builder().build());
 
         controller.inbound(ORU, labOrderId, assignmentId, Locale.ENGLISH);
+        verify(recorder).recordMessage(eq("MLLP:ANALYZER/LAB-A"), any(), any(), eq("ORU^R01 (REST)"),
+            any(), eq(com.example.hms.enums.integration.IntegrationMessageStatus.RECEIVED), any(), any());
 
         ArgumentCaptor<LabResultRequestDTO> sent = ArgumentCaptor.forClass(LabResultRequestDTO.class);
         verify(labResultService).createIngestedLabResult(
@@ -129,6 +133,8 @@ class Hl7InboundControllerTenancyTest {
         assertThatThrownBy(() -> controller.inbound(ORU, labOrderId, assignmentId, Locale.ENGLISH))
             .isInstanceOf(ResourceNotFoundException.class);
 
+        verify(recorder).recordMessage(any(), any(), any(), eq("ORU^R01 (REST)"),
+            any(), eq(com.example.hms.enums.integration.IntegrationMessageStatus.FAILED), any(), any());
         verify(labResultService, never()).createIngestedLabResult(any(), any(), any());
     }
 

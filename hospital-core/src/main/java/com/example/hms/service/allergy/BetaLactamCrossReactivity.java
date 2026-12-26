@@ -71,7 +71,7 @@ public final class BetaLactamCrossReactivity {
             return Optional.empty();
         }
         for (PatientAllergy allergy : allergies) {
-            if (allergy == null || !allergy.isActive()) {
+            if (allergy == null || !allergy.countsAsCurrent()) {
                 continue;
             }
             String allergen = allergy.getAllergenDisplay() != null && !allergy.getAllergenDisplay().isBlank()
@@ -96,7 +96,7 @@ public final class BetaLactamCrossReactivity {
         }
         String med = normalize(medicationName);
         for (PatientAllergy allergy : allergies) {
-            if (allergy == null || !allergy.isActive() || allergy.getAllergenDisplay() == null) {
+            if (allergy == null || !allergy.countsAsCurrent() || allergy.getAllergenDisplay() == null) {
                 continue;
             }
             // QA D1149: every class the allergy check knows (penicillins, sulfonamides).

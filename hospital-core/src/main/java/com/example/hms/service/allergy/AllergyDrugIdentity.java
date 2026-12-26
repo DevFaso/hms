@@ -2,12 +2,16 @@ package com.example.hms.service.allergy;
 
 import com.example.hms.model.PatientAllergy;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.service.pharmacy.InteractingDrug;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * QA D1183 / D1149 (round 23): what the allergy check knows about an ordered
@@ -36,14 +40,38 @@ import java.util.Optional;
  */
 public final class AllergyDrugIdentity {
 
+    /**
+     * QA R117-D-08: words of a medicine's name that say nothing of the drug itself: its form, its salt, who takes it,
+     * who makes it. "Ibuprofène comprimé" on the allergy list is not an allergy to every tablet.
+     */
+    private static final Set<String> NOT_THE_DRUG = InteractingDrug.wordsOf(
+        "comprime comprimes gelule gelules capsule capsules sirop suspension solution injectable injection perfusion "
+        + "ampoule ampoules sachet sachets poudre pommade creme gouttes collyre suppositoire suppositoires ovule ovules "
+        + "spray aerosol inhalateur patch oral orale buvable sterile effervescent dispersible pellicule flacon tube "
+        + "adulte enfant nourrisson bebe pediatrique forte retard simple rapide lente prolongee liberation "
+        + "tablet tablets syrup powder ointment cream drops eye suppository child children infant adult vial "
+        + "comprimido comprimidos tableta tabletas jarabe capsula capsulas polvo pomada crema gotas inyectable adulto nino "
+        + "sodium sodique sodico potassium potassique potasico calcium calcique calcico magnesium chlorure chloride "
+        + "cloruro chlorhydrate hydrochloride clorhidrato sulfate sulfato phosphate fosfato acetate acetato citrate citrato "
+        + "gluconate gluconato tartrate tartrato maleate maleato mesylate mesilate besylate besilate fumarate fumarato "
+        + "succinate succinato nitrate nitrato bromure bromide bromuro carbonate carbonato bicarbonate lactate lactato "
+        + "trihydrate monohydrate anhydre hydrate "
+        + "serum vaccin vaccine vacuna vitamine vitamin vitamina medicament medicine medicamento pour avec sans with para "
+        + "sandoz mylan viatris biogaran teva arrow zydus denk cipla sanofi pfizer");
+
+    private static final int SHORTEST_DRUG_WORD = 4;
+
     private final String typed;
     private final String text;
+    private final Set<String> drugWords;
     private final List<String> atcCodes;
     private final boolean resolved;
 
-    private AllergyDrugIdentity(String typed, String text, List<String> atcCodes, boolean resolved) {
+    private AllergyDrugIdentity(String typed, String text, Set<String> drugWords, List<String> atcCodes,
+                                boolean resolved) {
         this.typed = typed;
         this.text = text;
+        this.drugWords = drugWords;
         this.atcCodes = atcCodes;
         this.resolved = resolved;
     }
@@ -83,7 +111,15 @@ public final class AllergyDrugIdentity {
         boolean resolved = catalogued
             || DrugClassAllergy.carriesBrand(typedName)
             || DrugClassAllergy.namesClassMember(DrugClassAllergy.withGenericNames(resolving.toString()));
-        return new AllergyDrugIdentity(DrugClassAllergy.normalize(typedName), text, List.copyOf(atc), resolved);
+        return new AllergyDrugIdentity(DrugClassAllergy.normalize(typedName), text, drugWordsOf(raw.toString()),
+            List.copyOf(atc), resolved);
+    }
+
+    /** The words that name the drug, whichever language or brand wrote it. */
+    private static Set<String> drugWordsOf(String names) {
+        return InteractingDrug.wordsOf(names).stream()
+            .filter(word -> word.length() >= SHORTEST_DRUG_WORD && !NOT_THE_DRUG.contains(word))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     private static void appendNames(StringBuilder out, MedicationCatalogItem item) {
@@ -121,7 +157,9 @@ public final class AllergyDrugIdentity {
 
     /**
      * Whether the allergy (its display text) covers this drug: the names
-     * overlap, or the allergy names the drug's class (by INN stem, a cited
+     * overlap, one of the drug's own words stands anywhere in the allergy's
+     * text (QA R117-D-08: "Paracétamol (urticaire)" was read as no allergy to
+     * paracetamol), or the allergy names the drug's class (by INN stem, a cited
      * brand's INN, or a catalogue item's ATC group).
      */
     public boolean matches(String allergenDisplay) {
@@ -129,7 +167,8 @@ public final class AllergyDrugIdentity {
         if (allergen.isEmpty() || text.isEmpty()) {
             return false;
         }
-        if ((!typed.isEmpty() && allergen.contains(typed)) || text.contains(allergen)) {
+        if ((!typed.isEmpty() && allergen.contains(typed)) || text.contains(allergen)
+                || !Collections.disjoint(drugWords, InteractingDrug.wordsOf(allergen))) {
             return true;
         }
         if (DrugClassAllergy.covers(allergen, text, null)) {
@@ -144,7 +183,7 @@ public final class AllergyDrugIdentity {
             return List.of();
         }
         return allergies.stream()
-            .filter(a -> a != null && a.isActive())
+            .filter(a -> a != null && a.countsAsCurrent())
             .filter(a -> matches(displayOf(a)))
             .toList();
     }
@@ -152,7 +191,7 @@ public final class AllergyDrugIdentity {
     /**
      * THE SAFETY NET: when this drug resolved to no active ingredient, the
      * first active allergy that names a drug class (penicillins, sulfonamides,
-     * other beta-lactams, or a member of one); empty when the drug is
+     * other beta-lactams, NSAIDs, or a member of one); empty when the drug is
      * resolved or the patient has no such allergy.
      */
     public Optional<PatientAllergy> unverifiableClassAllergy(List<PatientAllergy> allergies) {
@@ -160,7 +199,7 @@ public final class AllergyDrugIdentity {
             return Optional.empty();
         }
         return allergies.stream()
-            .filter(a -> a != null && a.isActive())
+            .filter(a -> a != null && a.countsAsCurrent())
             .filter(a -> DrugClassAllergy.namesDrugClass(displayOf(a)))
             .findFirst();
     }

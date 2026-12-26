@@ -22,6 +22,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** The dialog's inputs its submit may refuse. */
 const DDI_FIELD_IDS = [
@@ -44,6 +45,7 @@ const DDI_FIELD_IDS = [
   selector: 'app-drug-interactions',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     SubmitGuardDirective,
     ModalDialogDirective,
@@ -80,14 +82,19 @@ export class DrugInteractionsComponent implements OnInit {
     'UNKNOWN',
   ];
 
-  /** Mirrors DrugInteractionAdminController.WRITE_ROLES. */
-  canManage = computed(() =>
-    this.roleContext.hasAnyActiveRole([
-      'ROLE_PHARMACIST',
-      'ROLE_HOSPITAL_ADMIN',
-      'ROLE_SUPER_ADMIN',
-    ]),
-  );
+  /**
+   * The server refused a write with 403 on this page: the controls go away, so
+   * a role the client thought could write is not offered a button that can only fail.
+   */
+  private readonly writeRefused = signal(false);
+
+  /**
+   * Mirrors DrugInteractionAdminController.WRITE_ROLES: the list is shared by
+   * every hospital, so only the platform administrator maintains it. Hospital
+   * roles read it. ROLE_SUPER_ADMIN is platform-level (held whatever role is
+   * active), as the server sees it.
+   */
+  canManage = computed(() => !this.writeRefused() && this.roleContext.isSuperAdmin());
 
   filtered = computed(() => {
     const term = this.searchTerm().trim();
@@ -234,6 +241,11 @@ export class DrugInteractionsComponent implements OnInit {
         this.load();
       },
       error: (err) => {
+        if (this.refusedAsReadOnly(err)) {
+          this.saving.set(false);
+          this.closeModal();
+          return;
+        }
         // "exists but was retired; reactivate it instead" is actionable —
         // surface the backend refusal verbatim.
         this.toast.error(
@@ -266,6 +278,11 @@ export class DrugInteractionsComponent implements OnInit {
         this.load();
       },
       error: (err) => {
+        if (this.refusedAsReadOnly(err)) {
+          this.deactivating.set(false);
+          this.deactivateTarget.set(null);
+          return;
+        }
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('DRUG_INTERACTIONS.DEACTIVATE_ERROR'),
         );
@@ -287,12 +304,30 @@ export class DrugInteractionsComponent implements OnInit {
         this.load();
       },
       error: (err) => {
+        if (this.refusedAsReadOnly(err)) {
+          this.reactivatingId.set(null);
+          return;
+        }
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('DRUG_INTERACTIONS.REACTIVATE_ERROR'),
         );
         this.reactivatingId.set(null);
       },
     });
+  }
+
+  /**
+   * A 403 on a write: the caller may read the shared list but not change it
+   * (a role changed since sign-in, or a stale client). Say so in the caller's
+   * language, drop the controls, and report the refusal as handled.
+   */
+  private refusedAsReadOnly(err: unknown): boolean {
+    if ((err as { status?: unknown } | null)?.status !== 403) {
+      return false;
+    }
+    this.writeRefused.set(true);
+    this.toast.error(this.translate.instant('DRUG_INTERACTIONS.PLATFORM_ONLY'));
+    return true;
   }
 
   private emptyForm(): DrugInteractionEntry {

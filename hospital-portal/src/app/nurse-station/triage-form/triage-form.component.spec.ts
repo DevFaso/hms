@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TriageFormComponent } from './triage-form.component';
+import { typeKeys } from '../../shared/forms/number-entry.testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -108,6 +109,29 @@ describe('TriageFormComponent', () => {
       expect(said).toContain('TRIAGE.VITAL_REQUIRED');
       expect(el.querySelector('#esiScore')?.getAttribute('aria-invalid')).toBe('true');
       expect(el.querySelector('#temperature')?.getAttribute('aria-invalid')).toBe('true');
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('QA R110: a temperature that is not a number is refused as such, not as "no vital sign" as well', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      component.esiScore.set(3);
+      fixture.detectChanges();
+      const temp = el.querySelector<HTMLInputElement>('#temperature')!;
+      typeKeys(temp, ['37', 'e'], () => fixture.detectChanges());
+      expect(temp.validity.badInput).toBeTrue();
+      el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      fixture.detectChanges();
+      expect(mockEncounterService.submitTriage).not.toHaveBeenCalled();
+      const said = el.querySelector('[data-testid="submit-guard-reason"]')?.textContent ?? '';
+      expect(said).toContain('COMMON.NUMBER_INVALID');
+      expect(said).not.toContain('TRIAGE.VITAL_REQUIRED');
+      expect(el.querySelector('#temperature-invalid-msg')?.textContent).toBe(
+        'COMMON.NUMBER_INVALID',
+      );
     } finally {
       el.remove();
     }

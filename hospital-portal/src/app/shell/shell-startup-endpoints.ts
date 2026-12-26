@@ -21,6 +21,7 @@ export const ANY_AUTHENTICATED = 'ANY_AUTHENTICATED';
 export const SHELL_STARTUP_ENDPOINTS: Readonly<
   Record<string, typeof ANY_AUTHENTICATED | readonly string[]>
 > = {
+  'GET /me/hospital-plan': ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
   'GET /me/dashboard-config': ANY_AUTHENTICATED,
   'GET /notifications': ANY_AUTHENTICATED,
   'GET /chat/unread-count': ANY_AUTHENTICATED,
@@ -28,6 +29,8 @@ export const SHELL_STARTUP_ENDPOINTS: Readonly<
   'GET /downtime/status': ANY_AUTHENTICATED,
   // r96 (PR1/T3): the hospital's time zone and the caller's write groups, once a hospital is acted at.
   'GET /me/hospital': ANY_AUTHENTICATED,
+  // V755: the banner of invitations from another facility, on every staff page (not the patient view).
+  'GET /me/staff-invitations': ANY_AUTHENTICATED,
   // QA D6403: the read-only banner of a minor's account reads the age band of the patient's own profile.
   'GET /me/patient/profile': ['ROLE_PATIENT'],
   // QA D6007 (r94): whether the urgent-alert register opens for a doctor (the médecin-chef only).

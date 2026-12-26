@@ -311,6 +311,72 @@ class ImagingRoleScopeTest {
         return order;
     }
 
+    // ── QA R115: a draft is the working copy of who interprets at its hospital ──
+
+    private static com.example.hms.model.ImagingReport reportAt(UUID hospitalId,
+            com.example.hms.enums.ImagingReportStatus status) {
+        ImagingOrder order = orderAt(hospitalId);
+        com.example.hms.model.ImagingReport report = new com.example.hms.model.ImagingReport();
+        report.setImagingOrder(order);
+        report.setHospital(order.getHospital());
+        report.setReportStatus(status);
+        return report;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.ImagingReportStatus.class,
+        mode = org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE, names = "DRAFT")
+    void r115_everyStatusButADraftIsNotThisRulesToHide(com.example.hms.enums.ImagingReportStatus status) {
+        // Nobody at all here: the rule says nothing of a report that is not a draft.
+        assertThat(scope.careTeamReads(reportAt(HOSPITAL_A, status))).isTrue();
+    }
+
+    @Test
+    void r115_aDraftIsReadByWhoInterpretsAtItsHospital_notByARoleHeldElsewhere() {
+        com.example.hms.model.ImagingReport draftAtA = reportAt(HOSPITAL_A, com.example.hms.enums.ImagingReportStatus.DRAFT);
+        com.example.hms.model.ImagingReport draftAtB = reportAt(HOSPITAL_B, com.example.hms.enums.ImagingReportStatus.DRAFT);
+        // A nurse at A (the care team there), a radiologist at B; the token names the radiologist's role.
+        token(RADIOLOGIST);
+        when(roleValidator.readsImagingClinically(CALLER, HOSPITAL_A)).thenReturn(true);
+        radiologistAt(HOSPITAL_B);
+
+        assertThat(scope.careTeamReads(draftAtA)).isFalse();
+        assertThat(scope.careTeamReads(draftAtB)).isTrue();
+    }
+
+    @Test
+    void r115_aDraftWithNoHospitalOfItsOwnIsJudgedAtItsOrdersHospital() {
+        com.example.hms.model.ImagingReport draft = reportAt(HOSPITAL_A, com.example.hms.enums.ImagingReportStatus.DRAFT);
+        draft.setHospital(null);
+        radiologistAt(HOSPITAL_A);
+
+        assertThat(scope.careTeamReads(draft)).isTrue();
+    }
+
+    @Test
+    void r115_nobodyReadsADraftWithoutASessionUser() {
+        com.example.hms.model.ImagingReport draft = reportAt(HOSPITAL_A, com.example.hms.enums.ImagingReportStatus.DRAFT);
+        draft.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        radiologistAt(HOSPITAL_A);
+        when(roleValidator.getCurrentUserId()).thenReturn(null);
+
+        assertThat(scope.careTeamReads(draft)).isFalse();
+    }
+
+    @Test
+    void r115_theOrderingProviderReadsADraftOnlyWhenItCarriesACriticalFinding() {
+        com.example.hms.model.ImagingReport draft = reportAt(HOSPITAL_A, com.example.hms.enums.ImagingReportStatus.DRAFT);
+        draft.getImagingOrder().setOrderingProviderUserId(CALLER);
+
+        assertThat(scope.careTeamReads(draft)).as("their order, nothing critical").isFalse();
+
+        draft.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        assertThat(scope.careTeamReads(draft)).as("the alert names them").isTrue();
+
+        draft.getImagingOrder().setOrderingProviderUserId(UUID.randomUUID());
+        assertThat(scope.careTeamReads(draft)).as("somebody else's order").isFalse();
+    }
+
     @Test
     void anUltrasoundIsATechniciansOnlyWhereTheHospitalSaysSo() {
         // The default keeps ultrasound with physicians.

@@ -49,7 +49,7 @@ import java.util.Objects;
 @Builder
 @ToString(exclude = {"patient", "staff", "hospital", "createdBy", "assignment"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class Appointment extends BaseEntity {
+public class Appointment extends WorkOfStaff {
     public Department getDepartment() {
         return department;
     }
@@ -74,13 +74,40 @@ public class Appointment extends BaseEntity {
         this.startTime = startTime;
     }
 
+    /**
+     * QA r111 P3-01: the visits still to come that a deactivated practitioner hands over, and the only ones the
+     * « à réaffecter » list shows.
+     */
+    public static final java.util.Set<AppointmentStatus> REASSIGNABLE = java.util.Collections.unmodifiableSet(
+        java.util.EnumSet.of(AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING,
+            AppointmentStatus.RESCHEDULED));
+
     public void setStatus(AppointmentStatus status) {
         // Closing a legacy booking releases its intent permanently, including if
         // the visit is later reinstated after a replacement has been booked.
         if (AppointmentStatus.holdsSlot(this.status) != AppointmentStatus.holdsSlot(status)) {
             releaseLegacyBookingIdentity();
         }
+        // QA r111 P3-01 (review): a visit cancelled, missed, started or completed has nobody left to reassign,
+        // whichever service closed it (desk, patient portal, a death record, the encounter).
+        if (status != null && !REASSIGNABLE.contains(status)) {
+            this.needsReassignment = false;
+            this.reassignmentFlaggedAt = null;
+        }
         this.status = status;
+    }
+
+    /**
+     * The time a booking takes on {@code day} and nothing else of it: no patient, place, clinician or id. For a caller
+     * who may know the time is taken but not by whom (review of #1788). Never saved: it has no row of its own.
+     */
+    public static Appointment timeTaken(LocalDate day, LocalTime start, LocalTime end, AppointmentStatus status) {
+        Appointment time = new Appointment();
+        time.appointmentDate = day;
+        time.startTime = start;
+        time.endTime = end;
+        time.status = status;
+        return time;
     }
 
     private static java.util.UUID entityId(BaseEntity entity) {
@@ -166,6 +193,28 @@ public class Appointment extends BaseEntity {
     @Column(name = "overbook_reason", length = 500)
     private String overbookReason;
 
+    /**
+     * QA r111 P3-01 (V710): the practitioner was deactivated after this visit was booked. The visit keeps its
+     * status; reception reassigns or cancels it from the "to reassign" list, which clears the flag.
+     */
+    @Builder.Default
+    @Column(name = "needs_reassignment", nullable = false)
+    private boolean needsReassignment = false;
+
+    @Column(name = "reassignment_flagged_at")
+    private java.time.LocalDateTime reassignmentFlaggedAt;
+
+    /**
+     * Optimistic lock (V711, review of #1732): a deactivation flags the visit with a conditional statement that
+     * bumps this. An edit that read the visit before (a confirmation, a reschedule, any save of the whole row)
+     * then fails with 409 instead of writing the old flag back and taking the visit off reception's list.
+     * The {@code AppointmentSlot} @Version precedent.
+     */
+    @jakarta.persistence.Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private long version = 0L;
+
     /** Timestamp when the patient was checked in by the receptionist (MVP 1). */
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;
@@ -205,8 +254,7 @@ public class Appointment extends BaseEntity {
             throw new IllegalStateException("Appointment end_time must be after start_time");
         }
         // Staff must belong to the selected hospital
-        if (staff == null || staff.getHospital() == null || hospital == null
-            || !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Staff does not belong to selected hospital");
         }
         // Assignment must be hospital-scoped and match appointment hospital
@@ -215,5 +263,15 @@ public class Appointment extends BaseEntity {
             throw new IllegalStateException("Appointment assignment.hospital must match hospital");
         }
         if (status == null) status = AppointmentStatus.SCHEDULED;
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

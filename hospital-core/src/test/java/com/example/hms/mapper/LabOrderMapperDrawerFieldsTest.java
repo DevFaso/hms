@@ -90,4 +90,43 @@ class LabOrderMapperDrawerFieldsTest {
         assertThat(dto.getOrderingStaffName()).isNull();
         assertThat(dto.getPatientMrn()).isNull();
     }
+
+    @Test
+    void r116p202_aReflexOrderIsLabelledWithItsParentsNumberNeverItsId() {
+        UUID parentId = UUID.randomUUID();
+        UUID ruleId = UUID.randomUUID();
+        order.setReflexParentOrderId(parentId);
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setReflexRuleId(ruleId);
+
+        LabOrderResponseDTO dto = mapper.toLabOrderResponseDTO(order);
+
+        assertThat(dto.isReflexOrder()).isTrue();
+        assertThat(dto.getReflexParentOrderCode()).isEqualTo("LAB-000037");
+        assertThat(dto.getReflexParentOrderId()).isEqualTo(parentId.toString());
+        assertThat(dto.getReflexRuleId()).isEqualTo(ruleId.toString());
+        // The prescriber stays the responsible clinician.
+        assertThat(dto.getOrderingStaffName()).contains("Traoré");
+    }
+
+    /** QA R116 RT2-L1: « validé » only for a reflex order added on a validated result; V725's legacy rows not. */
+    @Test
+    void r116rt2_onlyAReflexOrderAddedOnAValidatedResultSaysSo() {
+        order.setReflexParentOrderId(UUID.randomUUID());
+        order.setReflexParentOrderNumber("LAB-000020");
+
+        assertThat(mapper.toLabOrderResponseDTO(order).isReflexAfterValidatedResult())
+            .as("a legacy reflex order (column NULL)").isFalse();
+
+        order.setReflexAfterValidation(Boolean.TRUE);
+        assertThat(mapper.toLabOrderResponseDTO(order).isReflexAfterValidatedResult()).isTrue();
+    }
+
+    @Test
+    void r116p202_anOrderAPersonPlacedIsNotAReflexOrder() {
+        LabOrderResponseDTO dto = mapper.toLabOrderResponseDTO(order);
+
+        assertThat(dto.isReflexOrder()).isFalse();
+        assertThat(dto.getReflexParentOrderCode()).isNull();
+    }
 }

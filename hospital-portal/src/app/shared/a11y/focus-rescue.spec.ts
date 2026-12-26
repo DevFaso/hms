@@ -1,4 +1,4 @@
-import { installFocusRescue, uninstallFocusRescue } from './focus-rescue';
+import { installFocusRescue, rescueFocus, uninstallFocusRescue } from './focus-rescue';
 
 /**
  * QA D1202 / D1198 / D1199 / D1197 (round 22): focus fell to the page body
@@ -114,5 +114,79 @@ describe('focus rescue (QA D1202 class)', () => {
     page.querySelector<HTMLButtonElement>('#save')!.focus();
     await settle();
     expect(document.activeElement).toBe(page.querySelector('#save'));
+  });
+
+  // QA r117 RT-G defect 1 (the refused admission date): a field that changes
+  // the page as it is LEFT (it draws its message on blur) woke the observer
+  // between the blur and the focus of the next field, with the body as the
+  // active element, and the rescue put focus back in the field being left.
+  // The browser runs the observer right after the blur handler; a scripted
+  // `focus()` does not, so the blur handler runs the rescue itself.
+  describe('a control the reader leaves is not a lost control (QA r117)', () => {
+    let field: HTMLInputElement;
+    let next: HTMLInputElement;
+
+    beforeEach(() => {
+      const main = page.querySelector('main')!;
+      field = document.createElement('input');
+      next = document.createElement('input');
+      main.append(field, next);
+    });
+
+    it('a blur handler that draws a message: focus goes on to the next field', async () => {
+      field.addEventListener('blur', () => {
+        field.insertAdjacentHTML('afterend', '<small role="alert">Date trop éloignée</small>');
+        expect(document.activeElement).toBe(document.body);
+        rescueFocus(document);
+      });
+      field.focus();
+      next.focus();
+      await settle();
+      expect(document.activeElement).toBe(next);
+    });
+
+    it('a blur handler that draws a message, left to the page background: focus is not pulled back', async () => {
+      field.addEventListener('blur', () => {
+        field.insertAdjacentHTML('afterend', '<small role="alert">Date trop éloignée</small>');
+        rescueFocus(document);
+      });
+      field.focus();
+      field.blur();
+      await settle();
+      page.querySelector('#row-1')!.remove();
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('a field that removes itself as it is left for another: the other keeps focus', async () => {
+      field.addEventListener('blur', () => {
+        field.remove();
+        rescueFocus(document);
+      });
+      field.focus();
+      next.focus();
+      await settle();
+      expect(document.activeElement).toBe(next);
+    });
+
+    it('a field that removes itself as it is left for the page: focus is still rescued', async () => {
+      field.addEventListener('blur', () => field.remove());
+      field.focus();
+      field.blur();
+      await settle();
+      await settle();
+      expect(document.activeElement).toBe(page.querySelector('main'));
+    });
+
+    it('a control disabled after the reader left it does not take focus back', async () => {
+      const save = page.querySelector<HTMLButtonElement>('#save')!;
+      save.focus();
+      next.focus();
+      save.disabled = true;
+      await settle();
+      save.disabled = false;
+      await settle();
+      expect(document.activeElement).toBe(next);
+    });
   });
 });

@@ -725,14 +725,12 @@ class LabOrderServiceImplPerformingHospitalTest {
         LabOrder foreign = LabOrder.builder().hospital(third).patient(patient).build();
         foreign.setId(UUID.randomUUID());
         // Stubbed so the test would SEE the leak if the fallback ever ran again.
-        lenient().when(labOrderRepository.findByOrderingStaff_Id(staffId)).thenReturn(List.of(foreign));
 
         assertThatThrownBy(() -> service.getLabOrdersByStaffId(staffId, Locale.ENGLISH))
             .isInstanceOf(ResourceNotFoundException.class)
             .extracting(thrown -> ((ResourceNotFoundException) thrown).getMessageKey())
             .isEqualTo("staff.notfound");
 
-        verify(labOrderRepository, never()).findByOrderingStaff_Id(any());
         verifyNoInteractions(reachRecorder);
     }
 

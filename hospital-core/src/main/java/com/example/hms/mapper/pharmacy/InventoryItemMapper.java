@@ -26,6 +26,8 @@ public class InventoryItemMapper {
             .medicationName(med != null ? med.getNameFr() : null)
             .medicationCode(med != null ? med.getCode() : null)
             .controlled(med != null && med.isControlled())
+            .dispensingClass(com.example.hms.enums.MedicationDispensingClass.orUnclassified(
+                med != null ? med.getDispensingClass() : null))
             .quantityOnHand(entity.getQuantityOnHand())
             .stockRevision(entity.getStockRevision())
             .reorderThreshold(entity.getReorderThreshold())

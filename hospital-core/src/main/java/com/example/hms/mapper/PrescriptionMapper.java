@@ -84,7 +84,79 @@ public class PrescriptionMapper {
         return toResponseDTO(p, ticked(p)
             || catalogControlled(resolveHospitalId(hospital, enc),
                 p.getMedicationCatalogItemId(), p.getMedicationCode()), new java.util.HashMap<>(),
-            formsOf(java.util.List.of(p)));
+            formsOf(java.util.List.of(p)), strengthConflictsOf(java.util.List.of(p)));
+    }
+
+    /**
+     * Owner decision 2026-12-24: the orders whose name states another strength than their catalogue item, by
+     * order id. Only the orders whose name reads as a strength are looked up; none in the usual case, where the
+     * name is the item's own.
+     *
+     * <p>Review: the item is the one the pharmacy's gate refuses on ({@code DispenseVerificationService}): the
+     * linked item, else the one the order's formulary code names, each at the order's own hospital. A legacy
+     * order identified by its code alone showed no warning here and was then refused at the hand-over. Two
+     * statements per hospital of the page at most (ids, codes), and never an item of another hospital.
+     */
+    private java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> strengthConflictsOf(
+            java.util.List<Prescription> rows) {
+        java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
+            new java.util.HashMap<>();
+        if (catalogRepository == null) {
+            return conflicts;
+        }
+        java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> idsAt = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, java.util.Set<String>> codesAt = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, java.util.UUID> hospitalOf = new java.util.HashMap<>();
+        for (Prescription p : rows) {
+            if (!com.example.hms.service.pharmacy.ProductStrength.statesStrength(p.getMedicationName())) {
+                continue;
+            }
+            java.util.UUID hospitalId = hospitalIdOf(p);
+            if (hospitalId == null) {
+                continue;
+            }
+            hospitalOf.put(p.getId(), hospitalId);
+            if (p.getMedicationCatalogItemId() != null) {
+                idsAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(p.getMedicationCatalogItemId());
+            } else if (p.getMedicationCode() != null && !p.getMedicationCode().isBlank()) {
+                codesAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(p.getMedicationCode().trim());
+            }
+        }
+        java.util.Map<String, com.example.hms.model.medication.MedicationCatalogItem> items = new java.util.HashMap<>();
+        for (java.util.Map.Entry<java.util.UUID, java.util.Set<java.util.UUID>> at : idsAt.entrySet()) {
+            java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read =
+                catalogRepository.findByHospital_IdAndIdIn(at.getKey(), at.getValue());
+            if (read != null) {
+                for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
+                    items.put(at.getKey() + "|id|" + item.getId(), item);
+                }
+            }
+        }
+        for (java.util.Map.Entry<java.util.UUID, java.util.Set<String>> at : codesAt.entrySet()) {
+            java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read =
+                catalogRepository.findByHospitalIdAndCodeIn(at.getKey(), at.getValue());
+            if (read != null) {
+                for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
+                    if (item.getCode() != null) {
+                        items.put(at.getKey() + "|code|" + item.getCode().trim(), item);
+                    }
+                }
+            }
+        }
+        for (Prescription p : rows) {
+            java.util.UUID hospitalId = hospitalOf.get(p.getId());
+            if (hospitalId == null) {
+                continue;
+            }
+            com.example.hms.model.medication.MedicationCatalogItem item = p.getMedicationCatalogItemId() != null
+                ? items.get(hospitalId + "|id|" + p.getMedicationCatalogItemId())
+                : items.get(hospitalId + "|code|" + (p.getMedicationCode() == null ? "" : p.getMedicationCode().trim()));
+            if (item != null && !com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(p.getMedicationName(), item)) {
+                com.example.hms.service.pharmacy.ProductStrength.disagreement(p.getMedicationName(), item)
+                    .ifPresent(conflict -> conflicts.put(p.getId(), conflict));
+            }
+        }
+        return conflicts;
     }
 
     /**
@@ -129,10 +201,12 @@ public class PrescriptionMapper {
             ? CatalogControlledIndex.EMPTY : CatalogControlledIndex.read(catalogRepository, keys);
         java.util.Map<String, Boolean> drafters = new java.util.HashMap<>();
         java.util.Map<java.util.UUID, String> forms = formsOf(rows);
+        java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
+            strengthConflictsOf(rows);
         return rows.stream()
             .map(p -> toResponseDTO(p, ticked(p)
                 || index.controlled(hospitalIdOf(p), p.getMedicationCatalogItemId(), p.getMedicationCode()), drafters,
-                forms))
+                forms, conflicts))
             .toList();
     }
 
@@ -147,8 +221,10 @@ public class PrescriptionMapper {
 
     private PrescriptionResponseDTO toResponseDTO(Prescription p, boolean controlled,
                                                   java.util.Map<String, Boolean> drafters,
-                                                  java.util.Map<java.util.UUID, String> forms) {
+                                                  java.util.Map<java.util.UUID, String> forms,
+                                                  java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts) {
         String form = p.getMedicationCatalogItemId() == null ? null : forms.get(p.getMedicationCatalogItemId());
+        com.example.hms.service.pharmacy.ProductStrength.Disagreement conflict = conflicts.get(p.getId());
         // Defensive: if a parent row was hard-deleted while a Prescription
         // still references it (dangling FK), `safeInit` returns null instead
         // of letting the lazy proxy throw EntityNotFoundException — which
@@ -169,6 +245,7 @@ public class PrescriptionMapper {
 
             .staffId(staff != null ? staff.getId() : null)
             .staffFullName(resolveStaffFullName(staff))
+            .writtenByCaller(com.example.hms.security.CallerIdentity.isCaller(staff))
 
             .encounterId(enc != null ? enc.getId() : null)
             .hospitalId(resolveHospitalId(hospital, enc))
@@ -188,6 +265,8 @@ public class PrescriptionMapper {
             .route(p.getRoute())
             .medicationForm(form)
             .routeFormMismatch(com.example.hms.cdshooks.rules.OrderedRoute.of(p.getRoute(), form).contradictsFormulation())
+            .strengthInName(conflict == null ? null : conflict.named())
+            .strengthOfCatalogItem(conflict == null ? null : conflict.ofItem())
             .instructions(p.getInstructions())
             .notes(p.getNotes())
 
@@ -223,6 +302,7 @@ public class PrescriptionMapper {
             .signatureAlgorithm(p.getSignatureAlgorithm())
             .signedAt(p.getSignedAt())
             .signedByStaffId(p.getSignedBy() != null ? p.getSignedBy().getId() : null)
+            .signedByCaller(com.example.hms.security.CallerIdentity.isCaller(p.getSignedBy()))
 
             .pharmacyId(p.getPharmacyId())
             .pharmacyName(p.getPharmacyName())
@@ -238,6 +318,7 @@ public class PrescriptionMapper {
             .clarificationResponse(p.getClarificationResponse())
             .clarificationResolvedAt(p.getClarificationResolvedAt())
             .withdrawalReason(p.getWithdrawalReason())
+            .stoppedAfterAllergyReview(p.getAllergyReviewDecision() == com.example.hms.enums.AllergyReviewDecision.STOP)
             // QA D1101: the override reason the prescriber gave, for the
             // pharmacist, the co-signer and the chart.
             .overrideReason(p.getOverrideReason())

@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -20,7 +21,8 @@ import org.springframework.web.servlet.HandlerMapping;
  * page that never consults it (a profile, a notification count keyed on the
  * user) is not a cross-tenant read. A failed request (4xx/5xx) returned no
  * rows and writes none. A request whose view already wrote its own labelled
- * row ({@link CrossTenantReadAudit#recordCrossTenantRead}) writes no second one.
+ * row ({@link CrossTenantReadAudit#recordCrossTenantRead}) writes no second one,
+ * and a {@link PolledView} writes one per super-admin and hour, not one per refresh.
  *
  * <p>Ids only, never an entity: this runs outside any persistence context.
  */
@@ -35,6 +37,9 @@ public class GlobalViewAuditInterceptor implements HandlerInterceptor {
      * {@code HandlerInterceptor} and would otherwise need the audit service.
      */
     private final ObjectProvider<CrossTenantReadAudit> auditProvider;
+
+    /** Per instance, in memory: a restart or a second instance over-records, never under-records. */
+    private final PatientAccessDedupe polledDedupe = new PatientAccessDedupe(60, 1_000);
 
     public GlobalViewAuditInterceptor(ObjectProvider<CrossTenantReadAudit> auditProvider) {
         this.auditProvider = auditProvider;
@@ -54,7 +59,17 @@ public class GlobalViewAuditInterceptor implements HandlerInterceptor {
             return;
         }
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(),
-            request.getMethod(), pattern != null ? pattern.toString() : com.example.hms.security.SensitivePaths.redact(request.getRequestURI()));
+        String path = pattern != null ? pattern.toString() : com.example.hms.security.SensitivePaths.redact(request.getRequestURI());
+        if (!(handler instanceof HandlerMethod method) || !method.hasMethodAnnotation(PolledView.class)) {
+            audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(), request.getMethod(), path);
+            return;
+        }
+        String visit = context.getPrincipalUserId() + ":" + context.getPrincipalUsername() + ":" + path;
+        if (polledDedupe.shouldRecord(visit, System.currentTimeMillis())
+            && !audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(),
+                request.getMethod(), path)) {
+            // Not written: the next refresh tries again instead of leaving the visit out for an hour.
+            polledDedupe.release(visit);
+        }
     }
 }

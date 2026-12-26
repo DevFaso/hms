@@ -127,4 +127,14 @@ describe('MyVisitsComponent', () => {
     fixture.detectChanges();
     expect(texts('.detail-panel .dl')).toContain('Service');
   });
+
+  it('QA R116-P5-08: lists the visits newest first, whatever hospital each was at', () => {
+    create([
+      visit({ id: 'a', date: '2026-12-12T09:00:00', hospitalName: 'Clinique A' }),
+      visit({ id: 'b', date: '2026-12-14T09:00:00', hospitalName: 'Clinique A' }),
+      visit({ id: 'c', date: '2026-12-23T09:00:00', hospitalName: 'Centre B' }),
+    ]);
+    expect(texts('.pli-hospital')).toEqual(['Centre B', 'Clinique A', 'Clinique A']);
+    expect(fixture.componentInstance.encounters().map((v) => v.id)).toEqual(['c', 'b', 'a']);
+  });
 });

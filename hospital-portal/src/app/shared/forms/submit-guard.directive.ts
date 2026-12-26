@@ -11,6 +11,11 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { invalidMessageId, refuseFields } from './invalid-fields';
 import { invalidPhoneInputs, refuseInvalidPhones } from './phone-field.directive';
+import {
+  holdsUnreadableNumber,
+  invalidNumberInputs,
+  refuseUnreadableNumbers,
+} from './number-entry';
 
 /** Under each blank field the guard marks. */
 const FIELD_KEY = 'COMMON.FIELD_REQUIRED';
@@ -20,6 +25,8 @@ const MISSING_FIELDS_KEY = 'COMMON.MISSING_REQUIRED_FIELDS';
 const BLOCKED_KEY = 'COMMON.SUBMIT_BLOCKED_REQUIRED';
 /** Next to the button when a phone field holds a number the server refuses (QA D1289). */
 const PHONE_KEY = 'USERS.PHONE_INVALID';
+/** Under a number field, and next to the button, when its text is not a number (number-entry.ts). */
+const NUMBER_KEY = 'COMMON.NUMBER_INVALID';
 
 /**
  * QA D1124 / D1089 (NOT_FIXED in rounds 18–20): a submit button is never
@@ -157,9 +164,13 @@ export class SubmitGuardDirective {
     // non-submit button of a form that has its own submit) reads only the
     // phone fields it lists; the form's submit, and a dialog's, read them all.
     const wholeForm = this.submitGuardRequired() || !this.isSecondaryAction();
-    const phones = invalidPhoneInputs(root).filter((el) => wholeForm || all.includes(el.id));
+    const phones = invalidPhoneInputs(root).filter((el) => this.reads(root, el, wholeForm, all));
     const badPhones = phones.length > 0;
-    if (!reason && !badPhones) {
+    // A number field whose text the browser cannot read reports an empty value
+    // (number-entry.ts): it is refused, never sent as a missing reading.
+    const numbers = invalidNumberInputs(root).filter((el) => this.reads(root, el, wholeForm, all));
+    const badNumbers = numbers.length > 0;
+    if (!reason && !badPhones && !badNumbers) {
       // Every required field is filled now: an earlier refusal goes away (a
       // phone-only refusal marked no listed field, but left its message).
       this.clear();
@@ -175,9 +186,19 @@ export class SubmitGuardDirective {
     }
     // After refuseFields, which clears the marks of the fields it does not refuse.
     if (badPhones) refuseInvalidPhones(root, phones);
+    // A blank required field keeps the focus a refusal gives it first.
+    if (badNumbers) {
+      refuseUnreadableNumbers(
+        root,
+        this.translate.instant(NUMBER_KEY),
+        numbers,
+        blank.length === 0 && !badPhones,
+      );
+    }
     const said = [
       reason ? this.messageFor(reason, root, blank) : '',
       badPhones ? this.translate.instant(PHONE_KEY) : '',
+      badNumbers ? this.translate.instant(NUMBER_KEY) : '',
     ].filter((t) => t !== '');
     this.showMessage(said.join(' '));
     this.watch(root);
@@ -215,14 +236,17 @@ export class SubmitGuardDirective {
     if (!reason && blank.some((f) => this.requiredById(root, f))) reason = true;
     const wholeForm = this.submitGuardRequired() || !this.isSecondaryAction();
     const badPhones =
-      invalidPhoneInputs(root).filter((el) => wholeForm || all.includes(el.id)).length > 0;
-    if (!reason && !badPhones) {
+      invalidPhoneInputs(root).filter((el) => this.reads(root, el, wholeForm, all)).length > 0;
+    const badNumbers =
+      invalidNumberInputs(root).filter((el) => this.reads(root, el, wholeForm, all)).length > 0;
+    if (!reason && !badPhones && !badNumbers) {
       this.clear();
       return;
     }
     const said = [
       reason ? this.messageFor(reason, root, blank) : '',
       badPhones ? this.translate.instant(PHONE_KEY) : '',
+      badNumbers ? this.translate.instant(NUMBER_KEY) : '',
     ].filter((t) => t !== '');
     msg.textContent = said.join(' ');
   }
@@ -239,11 +263,36 @@ export class SubmitGuardDirective {
     return ids.sort((a, b) => documentOrder(at(a), at(b)));
   }
 
-  /** A non-submit button inside a form that has a submit of its own. */
+  /**
+   * Whether this action reads field `el` of its root: a listed field always;
+   * with the whole form, every field the root owns, but not one inside a
+   * `data-submit-scope` (or dialog) nested in it — that scope has its own
+   * action (a lot row's Save), and the item's Save does not send its fields
+   * (PR #1714 review).
+   */
+  private reads(
+    root: HTMLElement,
+    el: HTMLElement,
+    wholeForm: boolean,
+    all: readonly string[],
+  ): boolean {
+    if (all.includes(el.id)) return true;
+    if (!wholeForm) return false;
+    const owner = el.parentElement?.closest<HTMLElement>(SCOPE_SELECTOR) ?? null;
+    return owner === null || owner === root || !root.contains(owner);
+  }
+
+  /**
+   * A non-submit button inside a form that has a submit of its own. A button
+   * in a `data-submit-scope` of its own inside the form (a lot row's Save)
+   * acts for that scope: it reads the fields of that scope, as a dialog's
+   * button does.
+   */
   private isSecondaryAction(): boolean {
     const button = this.host.nativeElement as HTMLButtonElement;
     const form = button.closest('form');
     if (button.type === 'submit' || form === null) return false;
+    if (this.root() !== form) return false;
     return Array.from(
       form.querySelectorAll<HTMLButtonElement>('button, input[type="submit"]'),
     ).some((b) => b.type === 'submit');
@@ -290,9 +339,7 @@ export class SubmitGuardDirective {
   private root(): HTMLElement {
     const button = this.host.nativeElement as HTMLElement;
     return (
-      button.closest<HTMLElement>(
-        'form, [role="dialog"], [role="alertdialog"], dialog, .modal, [data-submit-scope]',
-      ) ??
+      button.closest<HTMLElement>(SCOPE_SELECTOR) ??
       button.parentElement?.parentElement ??
       button.ownerDocument.body
     );
@@ -370,6 +417,10 @@ export class SubmitGuardDirective {
   }
 }
 
+/** The elements a guard reads its fields in (the closest to the button is its root). */
+const SCOPE_SELECTOR =
+  'form, [role="dialog"], [role="alertdialog"], dialog, .modal, [data-submit-scope]';
+
 const REQUIRED_CONTROLS = [
   'input[required]',
   'select[required]',
@@ -420,6 +471,9 @@ export function isBlank(el: Element | null): boolean {
   }
   if (el instanceof HTMLInputElement) {
     if (el.type === 'checkbox' || el.type === 'radio') return !el.checked;
+    // Text the browser cannot read as a number is an answer, refused as such
+    // (number-entry.ts), not a field left empty.
+    if (holdsUnreadableNumber(el)) return false;
     return el.value.trim() === '';
   }
   if (el instanceof HTMLSelectElement) {

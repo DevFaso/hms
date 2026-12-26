@@ -139,6 +139,9 @@ public class EncounterController {
         }
 
         EncounterResponseDTO created = encounterService.createEncounter(dto, locale);
+        if (dto.getEncounterType() == com.example.hms.enums.EncounterType.EMERGENCY) {
+            com.example.hms.config.PlanModuleInterceptor.noteUse(created.getHospitalId(), "emergency");
+        }
         return ResponseEntity
             .created(URI.create("/encounters/" + created.getId()))
             .body(created);
@@ -310,13 +313,14 @@ public class EncounterController {
     }
 
     // ----------------------------------------------------------
-    // Start Encounter — Doctor picks up a WAITING_FOR_PHYSICIAN patient
+    // Start Encounter — the clinician picks up a patient who is here and not yet seen
     // ----------------------------------------------------------
     @PostMapping("/{encounterId}/start")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','MIDWIFE')")
     @Operation(
         summary = "Start an encounter (the assigned clinician picks up the patient)",
-        description = "Transitions a WAITING_FOR_PHYSICIAN encounter to IN_PROGRESS. A doctor may "
+        description = "Transitions an ARRIVED, TRIAGE or WAITING_FOR_PHYSICIAN encounter to IN_PROGRESS "
+            + "(a visit started before its triage records none). A doctor may "
             + "start an unassigned visit; a midwife starts only the visits booked with her (QA D1015)."
     )
     public ResponseEntity<EncounterResponseDTO> startEncounter(

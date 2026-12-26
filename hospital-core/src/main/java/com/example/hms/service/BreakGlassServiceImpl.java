@@ -399,6 +399,10 @@ public class BreakGlassServiceImpl implements BreakGlassService {
     }
 
     private boolean hasAnyRoleAtHospital(User caller, UUID hospitalId, Set<String> roleCodes) {
+        // The role is held at the session's hospital AND the request acts there.
+        if (com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)) {
+            return false;
+        }
         return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
             caller.getId(), hospitalId, roleCodes);
     }
@@ -461,6 +465,9 @@ public class BreakGlassServiceImpl implements BreakGlassService {
     }
 
     private BreakGlassSessionResponseDTO toDto(BreakGlassSession s) {
+        // QA r111 P3-11: the reviewer is named like the declarant, by their name; the username stays for the record.
+        User reviewer = s.getReviewedByUserId() == null ? null
+            : userRepository.findById(s.getReviewedByUserId()).orElse(null);
         return BreakGlassSessionResponseDTO.builder()
             .id(s.getId())
             .userId(s.getUser() != null ? s.getUser().getId() : null)
@@ -482,8 +489,8 @@ public class BreakGlassServiceImpl implements BreakGlassService {
             .live(s.isLiveAt(LocalDateTime.now(clock)))
             .reviewedAt(withServerOffset(s.getReviewedAt()))
             .reviewedByUserId(s.getReviewedByUserId())
-            .reviewedByUserName(s.getReviewedByUserId() == null ? null
-                : userRepository.findById(s.getReviewedByUserId()).map(User::getUsername).orElse(null))
+            .reviewedByUserName(reviewer != null ? reviewer.getUsername() : null)
+            .reviewedByDisplayName(displayName(reviewer))
             .reviewOutcome(s.getReviewOutcome())
             .reviewNote(s.getReviewNote())
             .reviewed(s.isReviewed())

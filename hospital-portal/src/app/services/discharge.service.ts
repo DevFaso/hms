@@ -20,7 +20,22 @@ export interface DischargeApprovalDecision {
   doctorNote?: string;
   rejectionReason?: string;
   dischargeDiagnosis?: string;
+  /** QA R117: the keys of the open urgent alerts the doctor was shown, and discharges with all the same. */
+  confirmedOpenAlerts?: readonly string[];
 }
+
+/** QA R117: an urgent alert of the patient nobody has acknowledged, worded by the server. */
+export interface DischargeOpenAlert {
+  /** Names the alert as it reads now; a worse reading of the same alert has another key. */
+  key: string;
+  /** The kind of alert, in the reader's language. */
+  label: string | null;
+  message: string | null;
+  raisedAt: string | null;
+}
+
+/** What the dialog discharges: the stay itself, or a nurse's request the doctor approves. */
+export type DischargeOpenAlertsSource = 'stay' | 'approval';
 
 export interface DischargeApproval {
   id: string;
@@ -159,6 +174,8 @@ export interface DischargeSummary {
   isFinalized: boolean;
   /** Review of #971 (D930): whether the signed-in user may update or delete this draft, as the server decides. */
   editableByCaller?: boolean | null;
+  /** The signed-in user is its discharging provider, under any of their staff records. */
+  writtenByCaller?: boolean | null;
   finalizedAt?: string;
   additionalNotes?: string;
   createdAt?: string;
@@ -184,6 +201,12 @@ export class DischargeService {
 
   requestApproval(req: DischargeApprovalRequest): Observable<DischargeApproval> {
     return this.http.post<DischargeApproval>(this.approvalsUrl, req);
+  }
+
+  /** QA R117: the open urgent alerts of the patient about to be discharged. */
+  openAlerts(source: DischargeOpenAlertsSource, id: string): Observable<DischargeOpenAlert[]> {
+    const base = source === 'stay' ? '/admissions' : this.approvalsUrl;
+    return this.http.get<DischargeOpenAlert[]>(`${base}/${id}/open-alerts`);
   }
 
   approve(id: string, decision: DischargeApprovalDecision): Observable<DischargeApproval> {
@@ -247,14 +270,9 @@ export class DischargeService {
     return this.http.put<DischargeSummary>(`${this.summariesUrl}/${id}`, req);
   }
 
-  finalizeSummary(
-    id: string,
-    providerSignature: string,
-    providerId: string,
-  ): Observable<DischargeSummary> {
-    const params = new HttpParams()
-      .set('providerSignature', providerSignature)
-      .set('providerId', providerId);
+  /** The server knows who signs: the signed-in user, under whichever of their staff records. */
+  finalizeSummary(id: string, providerSignature: string): Observable<DischargeSummary> {
+    const params = new HttpParams().set('providerSignature', providerSignature);
     return this.http.post<DischargeSummary>(`${this.summariesUrl}/${id}/finalize`, null, {
       params,
     });

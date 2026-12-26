@@ -64,9 +64,7 @@ class AuditDescriptionCoverageTest {
         "com/example/hms/service/AuditEventLogServiceImpl.java",
         "the writer every emitter goes through: it copies the request's description",
         "com/example/hms/mapper/AuditEventLogMapper.java", "copies a stored row into the response",
-        "com/example/hms/service/SuperAdminDashboardServiceImpl.java", "copies a stored row into the dashboard",
-        "com/example/hms/security/audit/WriteAuditInterceptor.java",
-        "\"METHOD /route\": read by WRITE_DESCRIPTION in AuditDescriptionService, with the entity");
+        "com/example/hms/service/SuperAdminDashboardServiceImpl.java", "copies a stored row into the dashboard");
 
     /**
      * A declaration starts at the beginning of the text or right after a

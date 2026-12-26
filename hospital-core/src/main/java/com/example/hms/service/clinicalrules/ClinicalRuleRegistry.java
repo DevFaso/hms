@@ -133,7 +133,8 @@ public final class ClinicalRuleRegistry {
             "service.billing.ConsultationFeeDecision"),
         // 2026-12-12 (.1), QA R97-31 (owner decision): the episode also begins at a walk-in or an outpatient
         // consultation still open when the patient is admitted; its fee is not repeated on the stay.
-        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-12.1",
+        // 2026-12-23, R116-P1-01: or at one of that day already closed, when its live invoice carries the fee.
+        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-23",
             "service.billing.EmergencyEpisodeConsultation", "service.billing.ConsultationFeeDecision"),
         // 2026-12-14, QA R101-04 (owner decision): a newborn is billed bed days only for the days in a cot of
         // their own; rooming in with the mother, none. Every other stay is billed as before.
@@ -231,7 +232,10 @@ public final class ClinicalRuleRegistry {
             "service.imaging.ImagingAuthorisationRequestFollowUp"),
         // Go-live C1 (2026-12-05): the advisories, order checks and nurse-station rules that alerted or blocked
         // without an entry here, so no approver could read or sign them. Registered as they are enforced.
-        rule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, DATE_2026_12_05,
+        // 2026-12-24 (QA R117-J-10, .1): an order still waiting for its medicine counts as treatment only once
+        // the pharmacy handed some over or released a refill, so the advisory fires where it kept silent. The
+        // behaviour changed: a sign-off of 2026-12-05.1 is not one of this version.
+        rule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, "2026-12-24.1",
             "cdshooks.bpa.MalariaFeverProtocolRule"),
         rule(ClinicalRuleSetKey.NEWS2_SCORE, DATE_2026_12_05,
             "cdshooks.bpa.NewsScoreProtocolRule", "utility.NewsScoreCalculator"),
@@ -247,6 +251,11 @@ public final class ClinicalRuleRegistry {
             "cdshooks.rules.DuplicateMedicationOrderRule"),
         rule(ClinicalRuleSetKey.ORDERED_DRUG_IDENTITY, DATE_2026_12_05,
             "cdshooks.rules.OrderedDrugIdentityRule"),
+        // 2026-12-24 (.2): the same conflict at the bedside. A dose of such an order is given only on the nurse's
+        // documented reason and the strength given, audited and told to the prescriber for each dose. A controlled
+        // or co-signed order still waits for a pharmacist's verification, which the conflict prevents.
+        rule(ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.2",
+            "cdshooks.rules.OrderedStrengthAgreementRule", "service.emar.StrengthConflictAtBedside"),
         rule(ClinicalRuleSetKey.ROUTE_FORM_CONSISTENCY, "2026-12-14.1",
             "cdshooks.rules.RouteFormConsistencyRule"),
         rule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS, DATE_2026_12_05,
@@ -267,7 +276,16 @@ public final class ClinicalRuleRegistry {
         // catalogue marks point-of-care (V550 seeds the bedside rapid tests); cultures, grouping and compatibility
         // are always the laboratory's. Each hospital's laboratory director confirms the list.
         rule(ClinicalRuleSetKey.LAB_RESULT_ENTRY_POINT_OF_CARE, "2026-12-06.1",
-            "service.lab.LabResultEntryGuard"));
+            "service.lab.LabResultEntryGuard"),
+        // QA r115 (platform decision 2026-12-23): sedation, regional or general anaesthesia, or surgery starts with a
+        // recorded consent or a documented reason; every other act is unchanged.
+        rule(ClinicalRuleSetKey.PROCEDURE_CONSENT_TO_START, "2026-12-23.1",
+            "service.support.ProcedureConsentToStart"),
+        // QA r117 (platform decision 2026-12-24): a medicine classified prescription-only is sold at the counter
+        // only against the paper prescription the seller records; unclassified and over-the-counter medicines are
+        // sold as before, controlled ones never. Which medicines are which is each pharmacist's classification.
+        rule(ClinicalRuleSetKey.COUNTER_SALE_PAPER_PRESCRIPTION, "2026-12-24.1",
+            "service.pharmacy.CounterSalePaperPrescription"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

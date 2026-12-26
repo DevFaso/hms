@@ -6,7 +6,11 @@
         ><span>{{ 'PHARMACY_DASH.WORKSPACE' | translate }}</span>
       </p>
       <h1 class="page-title">{{ 'PHARMACY_SALE.TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY_SALE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle" data-testid="sale-subtitle">
+        {{
+          (readsOnly() ? 'PHARMACY_SALE.SUBTITLE_READ_ONLY' : 'PHARMACY_SALE.SUBTITLE') | translate
+        }}
+      </p>
     </div>
     <div class="header-actions">
       @if (pharmaciesLoaded() && pharmacies().length === 0) {
@@ -84,6 +88,19 @@
           <dt>{{ 'PHARMACY_SALE.REFERENCE' | translate }}</dt>
           <dd>{{ r.referenceNumber }}</dd>
         }
+        <!-- QA r117: the paper prescription the sale was made against. -->
+        @if (r.paperPrescriberName) {
+          <dt>{{ 'PHARMACY_SALE.PAPER_RX.RECEIPT_LABEL' | translate }}</dt>
+          <dd data-testid="receipt-paper-prescription">
+            {{ r.paperPrescriberName }}
+            @if (r.paperPrescriptionDate) {
+              — {{ r.paperPrescriptionDate | serverTime | dateTime: 'date' }}
+            }
+            @if (r.paperPrescriberReference) {
+              — {{ r.paperPrescriberReference }}
+            }
+          </dd>
+        }
       </dl>
       <div class="table-wrapper">
         <table class="data-table receipt-lines">
@@ -140,7 +157,7 @@
         </button>
       </div>
     </section>
-  } @else if (selectedPharmacyId) {
+  } @else if (selectedPharmacyId && canSell()) {
     <!-- ===== The sale form ===== -->
     <form class="sale-layout" novalidate data-submit-scope (ngSubmit)="submit()">
       <section
@@ -189,6 +206,13 @@
               <li class="item-result" [attr.data-testid]="'item-' + item.id">
                 <div class="item-info">
                   <span class="item-name">{{ itemName(item) }}</span>
+                  <!-- QA r117: sold only against a paper prescription recorded on the sale. -->
+                  @if (prescriptionOnly(item)) {
+                    {{ ' '
+                    }}<span class="item-rx" data-testid="item-rx-only">{{
+                      'PHARMACY_SALE.PAPER_RX.BADGE' | translate
+                    }}</span>
+                  }
                   {{ ' '
                   }}<span class="item-meta">
                     {{
@@ -262,7 +286,20 @@
           @for (line of lines(); track line.key; let i = $index) {
             <li class="basket-line" [attr.data-testid]="'line-' + line.item.id">
               <div class="line-head">
-                <span class="item-name">{{ itemName(line.item) }}</span>
+                <span class="item-name"
+                  >{{ itemName(line.item) }}
+                  @if (prescriptionOnly(line.item)) {
+                    {{ ' '
+                    }}<span class="item-rx" data-testid="line-rx-only">{{
+                      'PHARMACY_SALE.PAPER_RX.BADGE' | translate
+                    }}</span>
+                  } @else if (unclassified(line.item)) {
+                    {{ ' '
+                    }}<span class="item-unclassified" data-testid="line-unclassified">{{
+                      'PHARMACY_SALE.PAPER_RX.UNCLASSIFIED' | translate
+                    }}</span>
+                  }
+                </span>
                 <button
                   type="button"
                   class="btn-text btn-remove"
@@ -439,6 +476,74 @@
           <strong data-testid="sale-total">{{ total() | cfa }}</strong>
         </p>
         <p class="field-hint">{{ 'PHARMACY_SALE.PRICED_BY_SERVER' | translate }}</p>
+
+        <!-- QA r117: the paper prescription a prescription-only medicine is sold against. -->
+        @if (paperPrescriptionOffered()) {
+          @let rxRequired = paperPrescriptionRequired();
+          <fieldset
+            class="payment paper-prescription"
+            data-testid="paper-prescription"
+            [attr.inert]="unsettledRequest() ? '' : null"
+          >
+            <legend>{{ 'PHARMACY_SALE.PAPER_RX.TITLE' | translate }}</legend>
+            <p class="field-hint" [attr.role]="rxRequired ? 'alert' : null">
+              {{
+                (rxRequired
+                  ? 'PHARMACY_SALE.PAPER_RX.REQUIRED_HINT'
+                  : 'PHARMACY_SALE.PAPER_RX.OPTIONAL_HINT'
+                ) | translate
+              }}
+              {{ 'PHARMACY_SALE.PAPER_RX.ONE_PER_SALE' | translate }}
+            </p>
+            <div class="form-row">
+              <div class="field">
+                <label for="salePaperPrescriber"
+                  >{{ 'PHARMACY_SALE.PAPER_RX.PRESCRIBER' | translate
+                  }}{{ rxRequired ? ' *' : '' }}</label
+                >
+                <input
+                  id="salePaperPrescriber"
+                  name="salePaperPrescriber"
+                  type="text"
+                  maxlength="200"
+                  autocomplete="off"
+                  data-server-field="paperPrescriberName"
+                  [required]="rxRequired"
+                  [(ngModel)]="paperPrescriberName"
+                />
+              </div>
+              <div class="field">
+                <label for="salePaperDate"
+                  >{{ 'PHARMACY_SALE.PAPER_RX.DATE' | translate
+                  }}{{ rxRequired ? ' *' : '' }}</label
+                >
+                <input
+                  id="salePaperDate"
+                  name="salePaperDate"
+                  appDateField
+                  data-server-field="paperPrescriptionDate"
+                  [max]="today"
+                  [required]="rxRequired"
+                  [(ngModel)]="paperPrescriptionDate"
+                />
+              </div>
+            </div>
+            <div class="field">
+              <label for="salePaperReference">{{
+                'PHARMACY_SALE.PAPER_RX.REFERENCE' | translate
+              }}</label>
+              <input
+                id="salePaperReference"
+                name="salePaperReference"
+                type="text"
+                maxlength="120"
+                autocomplete="off"
+                data-server-field="paperPrescriberReference"
+                [(ngModel)]="paperPrescriberReference"
+              />
+            </div>
+          </fieldset>
+        }
 
         <fieldset class="payment" [attr.inert]="unsettledRequest() ? '' : null">
           <legend>{{ 'PHARMACY_SALE.PAYMENT' | translate }}</legend>

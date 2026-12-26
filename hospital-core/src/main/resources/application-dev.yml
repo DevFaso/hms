@@ -74,6 +74,9 @@ logging:
 # (V4__seed_roles.sql, V5__seed_default_organization_security.sql).
 # Java-based seeders are disabled — Liquibase handles reference data.
 app:
+  # The watch agents run on dev only (docs/watch-agents.md).
+  watch:
+    enabled: ${WATCH_AGENTS_ENABLED:true}
   seed:
     enabled: false
     synthetic:

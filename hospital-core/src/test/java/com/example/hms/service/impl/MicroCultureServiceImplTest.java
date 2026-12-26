@@ -218,6 +218,88 @@ class MicroCultureServiceImplTest {
         sequence.verify(labOrderRepository).updateStatusFromInHospital(orderId, hospitalId, LabOrderStatus.COMPLETED, LabOrderStatus.RESULTED);
     }
 
+    /** R117-D-06: the rule of a result entered by hand; the report made a never-collected order « resulted ». */
+    @Test
+    void r117_noCultureReportOnAnOrderWhoseSpecimenWasNeverCollected() {
+        MicroCultureRequestDTO request = MicroCultureRequestDTO.builder().labOrderId(orderId).build();
+        for (LabOrderStatus waiting : List.of(LabOrderStatus.ORDERED, LabOrderStatus.PENDING)) {
+            order.setStatus(waiting);
+            assertThatThrownBy(() -> service.createCulture(hospitalId, null, request))
+                .extracting("messageKey").isEqualTo("labresult.specimen.required");
+        }
+        com.example.hms.model.LabSpecimen rejected = new com.example.hms.model.LabSpecimen();
+        rejected.setStatus(com.example.hms.enums.LabSpecimenStatus.REJECTED);
+        when(specimenRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(rejected));
+        assertThatThrownBy(() -> service.createCulture(hospitalId, null, request))
+            .extracting("messageKey").isEqualTo("labresult.specimen.rejected");
+        verify(cultureRepository, never()).save(any());
+        verify(labOrderRepository, never()).updateStatusFromInHospital(any(), any(), any(), any());
+
+        order.setStatus(LabOrderStatus.COLLECTED);
+        assertThat(service.createCulture(hospitalId, null, request).getLabOrderId()).isEqualTo(orderId);
+    }
+
+    /** R116 RT2-L5 class: a culture specimen is not collected before its order, on create or on update. */
+    @Test
+    void r116_aCollectionBeforeTheOrderIsRefused() {
+        java.time.LocalDateTime orderedAt = java.time.LocalDateTime.now().withSecond(0).withNano(0).minusHours(2);
+        order.setOrderDatetime(orderedAt);
+        MicroCultureRequestDTO request = MicroCultureRequestDTO.builder()
+            .labOrderId(orderId).collectedAt(orderedAt.minusMinutes(1)).build();
+        assertThatThrownBy(() -> service.createCulture(hospitalId, null, request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("collectedAt");
+
+        com.example.hms.payload.dto.MicroCultureUpdateDTO update =
+            new com.example.hms.payload.dto.MicroCultureUpdateDTO();
+        update.setCollectedAt(orderedAt.minusMinutes(30));
+        assertThatThrownBy(() -> service.updateCulture(cultureId, hospitalId, update))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("collectedAt");
+        verify(cultureRepository, never()).save(any());
+
+        // The same minute as the order is not « before » it: a form time carries no seconds.
+        MicroCultureRequestDTO sameMinute = MicroCultureRequestDTO.builder()
+            .labOrderId(orderId).collectedAt(orderedAt).build();
+        order.setOrderDatetime(orderedAt.plusSeconds(42));
+        assertThat(service.createCulture(hospitalId, null, sameMinute).getLabOrderId()).isEqualTo(orderId);
+    }
+
+    /** Owner decision: accepted with a reason, kept with the time, dropped with it, and said on the audit row. */
+    @Test
+    void aCollectionBeforeTheOrderIsAcceptedWithItsReason() {
+        java.time.LocalDateTime orderedAt = java.time.LocalDateTime.now().withSecond(0).withNano(0).minusHours(2);
+        order.setOrderDatetime(orderedAt);
+        var web = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(web));
+        try {
+            MicroCultureResponseDTO created = service.createCulture(hospitalId, null, MicroCultureRequestDTO.builder()
+                .labOrderId(orderId).collectedAt(orderedAt.minusMinutes(20))
+                .collectedBeforeOrderReason(" Drawn on arrival ").build());
+            assertThat(created.getCollectedBeforeOrderReason()).isEqualTo("Drawn on arrival");
+            var audited = (com.example.hms.security.audit.WriteAuditDetail.Detail)
+                web.getAttribute(com.example.hms.security.audit.WriteAuditDetail.class.getName());
+            assertThat(audited.details()).containsEntry("collectedBeforeOrder", true)
+                .containsEntry("reason", "Drawn on arrival");
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+
+        com.example.hms.payload.dto.MicroCultureUpdateDTO update =
+            new com.example.hms.payload.dto.MicroCultureUpdateDTO();
+        update.setCollectedAt(orderedAt.minusMinutes(30));
+        update.setCollectedBeforeOrderReason("Ward round");
+        assertThat(service.updateCulture(cultureId, hospitalId, update).getCollectedBeforeOrderReason())
+            .isEqualTo("Ward round");
+        // The same time sent again needs no second reason; an ordinary time takes the reason away.
+        update.setCollectedBeforeOrderReason(null);
+        assertThat(service.updateCulture(cultureId, hospitalId, update).getCollectedBeforeOrderReason())
+            .isEqualTo("Ward round");
+        update.setCollectedAt(orderedAt.plusMinutes(5));
+        assertThat(service.updateCulture(cultureId, hospitalId, update).getCollectedBeforeOrderReason()).isNull();
+    }
+
     @Test
     void createAttachesTheCultureToTheOrder() {
         MicroCultureRequestDTO request = MicroCultureRequestDTO.builder()

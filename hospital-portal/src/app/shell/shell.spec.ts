@@ -6,11 +6,12 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { MOBILE_SIDEBAR_QUERY, ShellComponent } from './shell';
 import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { HOSPITAL_SWITCH_PAGE } from '../core/hospital-switch.service';
 import { RoleContextService } from '../core/role-context.service';
 import { NotificationService } from '../services/notification.service';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
@@ -219,6 +220,84 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'locked' } });
   });
 
+  describe('review of #1742: ending a support session at the lock', () => {
+    let component: ShellComponent;
+    let auth: jasmine.SpyObj<AuthService>;
+    let stopAnswer: Subject<unknown>;
+    let forceStop: jasmine.Spy;
+    let session: number | null;
+    const lock = () =>
+      (component as unknown as { endSupportSessionAtLock: () => void }).endSupportSessionAtLock();
+
+    beforeEach(() => {
+      ({ component } = createComponent({
+        activeRole: 'ROLE_SUPER_ADMIN',
+        roles: ['ROLE_SUPER_ADMIN'],
+        wildcardPermission: true,
+      }));
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+      Object.assign(TestBed.inject(PermissionService), { clear: jasmine.createSpy('clear') });
+      stopAnswer = new Subject<unknown>();
+      forceStop = jasmine.createSpy('forceStop');
+      session = 1;
+      Object.assign(TestBed.inject(ImpersonationService), {
+        stop: () => stopAnswer.asObservable(),
+        forceStop,
+        currentSupportSession: () => session,
+      });
+    });
+
+    it('an expiry during the pending stop, then success: the locked session is signed out once', () => {
+      lock();
+      session = null; // the countdown expired and restored the super-admin
+      stopAnswer.next({ impersonating: false });
+      stopAnswer.complete();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(forceStop).not.toHaveBeenCalled();
+    });
+
+    it('an expiry during the pending stop, then an error: the forced stop names the old session, and the sign-out runs once', () => {
+      lock();
+      session = null;
+      stopAnswer.error(new Error('offline'));
+      expect(forceStop).toHaveBeenCalledOnceWith(1);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('a stop that ends with no answer (a sign-out ended it) tears nothing down again', () => {
+      lock();
+      stopAnswer.complete();
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(forceStop).not.toHaveBeenCalled();
+    });
+
+    it('a sign-out raised inside the tear-down does not run the tear-down twice', () => {
+      auth.logout.and.callFake(() => stopAnswer.complete());
+      lock();
+      stopAnswer.next({ impersonating: false });
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('the same session is ended once; a newer session is still ended at its own lock', () => {
+      lock();
+      lock();
+      let calls = 0;
+      const second = new Subject<unknown>();
+      Object.assign(TestBed.inject(ImpersonationService), {
+        stop: () => {
+          calls++;
+          return second.asObservable();
+        },
+      });
+      lock();
+      expect(calls).toBe(0);
+      session = 2;
+      lock();
+      expect(calls).toBe(1);
+    });
+  });
+
   describe('sidebar width controls', () => {
     let previousWidth: string | null;
     const make = () =>
@@ -301,6 +380,36 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       component.startSidebarResize(event(350));
       expect(component.sidebarResizing()).toBeFalse();
     });
+  });
+
+  it('QA r118 (Y-1): a doctor at two hospitals owes a choice, then is offered the other one in the profile menu', () => {
+    const a = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const b = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    sessionStorage.removeItem('hms.chosenHospital');
+    const { component } = createComponent({
+      activeRole: 'ROLE_DOCTOR',
+      roles: ['ROLE_DOCTOR'],
+      wildcardPermission: false,
+    });
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.forgetChosenHospital();
+    roleContext.setWorkHospitals([a, b]);
+    roleContext.activeHospitalId = a.id;
+    const shell = component as unknown as {
+      hospitalChoicePending: () => boolean;
+      otherHospitals: () => { id: string; name: string }[];
+      activeHospitalName: () => string | null;
+      chooseHospital: (id: string) => void;
+    };
+
+    expect(shell.hospitalChoicePending()).toBeTrue();
+
+    shell.chooseHospital(a.id);
+
+    expect(shell.hospitalChoicePending()).toBeFalse();
+    expect(shell.activeHospitalName()).toBe('Hospital A');
+    expect(shell.otherHospitals()).toEqual([b]);
+    sessionStorage.removeItem('hms.chosenHospital');
   });
 
   it('starts with the drawer closed on a phone, so it does not cover the topbar (D116)', () => {
@@ -1542,6 +1651,66 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     TestBed.inject(RoleContextService).markSessionResolved();
     fixture.detectChanges();
     expect(broadcastSpy().connect).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of #1837: the chooser was only tested through the component's signals.
+  it('QA r118 (Y-1): rendered, the hospital choice stands in place of the page until one is picked', () => {
+    const a = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const b = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    sessionStorage.removeItem('hms.chosenHospital');
+    const fixture = build(['ROLE_DOCTOR'], 'ROLE_DOCTOR');
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.forgetChosenHospital();
+    roleContext.setWorkHospitals([a, b]);
+    roleContext.setPermittedHospitalIds([a.id, b.id]);
+    roleContext.activeHospitalId = a.id;
+    const reload = spyOn(HOSPITAL_SWITCH_PAGE, 'open');
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    const chooser = host.querySelector('[data-testid="hospital-choice"]');
+    expect(chooser).withContext('the chooser is shown').not.toBeNull();
+    expect(host.querySelector('router-outlet')).withContext('and no page behind it').toBeNull();
+    const options = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-testid="hospital-choice-option"]'),
+    );
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Hospital A', 'Hospital B']);
+    expect(host.querySelector('[data-testid="shell-switch-hospital"]'))
+      .withContext('no switch entry before a first choice')
+      .toBeNull();
+
+    expect(host.querySelector('[data-testid="shell-topbar-hospital"]'))
+      .withContext('no hospital is named before one is chosen')
+      .toBeNull();
+
+    options[1].click();
+    fixture.detectChanges();
+
+    const inUse = host.querySelector<HTMLElement>('[data-testid="shell-topbar-hospital"]');
+    expect(inUse?.querySelector('.topbar-hospital__name')?.textContent?.trim())
+      .withContext('the top bar names the hospital in use')
+      .toBe('Hospital B');
+    expect(inUse?.title).toBe('Hospital B');
+
+    expect(roleContext.effectiveHospitalIdForRequest()).toBe(b.id);
+    expect(reload)
+      .withContext('the page is loaded afresh at the chosen hospital')
+      .toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="hospital-choice"]')).toBeNull();
+    expect(host.querySelector('router-outlet')).withContext('the page is back').not.toBeNull();
+    sessionStorage.removeItem('hms.chosenHospital');
+  });
+
+  it('QA r119 (L-3): names no hospital in the top bar for somebody with one', () => {
+    const fixture = build(['ROLE_DOCTOR'], 'ROLE_DOCTOR');
+    const roleContext = TestBed.inject(RoleContextService);
+    const only = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    roleContext.setWorkHospitals([only]);
+    roleContext.activeHospitalId = only.id;
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="shell-topbar-hospital"]')).toBeNull();
   });
 
   // r81 D4262: while the screen is locked, the shell's page is not in the document.

@@ -21,13 +21,26 @@
   </div>
 
   <!-- List -->
-  @if (loading()) {
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not « no recall »; over rows it says they may be out of date. -->
+    <app-list-load-failed
+      data-testid="recalls-load-failed"
+      [stale]="recalls().length > 0"
+      [retrying]="loading()"
+      (retry)="loadRecalls()"
+    />
+  }
+  @if (loadFailed() && recalls().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (loading()) {
     <div class="loading-row">
       <span class="material-symbols-outlined spin">progress_activity</span>
       {{ 'COMMON.LOADING' | translate }}
     </div>
   } @else if (recalls().length === 0) {
-    <div class="empty-state">{{ 'RECEPTION.NO_RECALLS' | translate }}</div>
+    <div class="empty-state" data-testid="recalls-empty">
+      {{ 'RECEPTION.NO_RECALLS' | translate }}
+    </div>
   } @else {
     <table class="recalls-table">
       <thead>

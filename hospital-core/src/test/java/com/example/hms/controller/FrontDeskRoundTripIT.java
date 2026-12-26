@@ -1156,6 +1156,67 @@ class FrontDeskRoundTripIT extends BaseIT {
             Integer.class, "Consultation fee not repeated: already billed on visit " + code)).isEqualTo(1);
     }
 
+    /** R116-P1-01: what stood between the desk visit's bill and the admission. */
+    enum ClosedVisit { SAME_DAY, DAY_BEFORE, INVOICE_CANCELLED }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(ClosedVisit.class)
+    @DisplayName("R116-P1-01: a visit billed and closed, then an admission: one fee the same day, else one each")
+    void aClosedVisitThenAnAdmission(ClosedVisit before) throws Exception {
+        org.springframework.jdbc.core.JdbcTemplate jdbc =
+            applicationContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        assignmentRepository.save(assignment(userRepository.save(user("bill")), role("ROLE_BILLING_SPECIALIST")));
+        User doctorUser = doctor.getUser();
+        UUID visitId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post(API + "/encounters")
+                .contextPath(API).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"patientId":"%s","hospitalId":"%s","staffId":"%s","departmentId":"%s","encounterType":"CONSULTATION",
+                     "status":"ARRIVED","chiefComplaint":"Douleur abdominale"}
+                    """.formatted(aicha.getId(), hospital.getId(), doctor.getId(), department.getId()))
+                .with(asReceptionist()))
+            .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString(), "$.id"));
+        // The doctor has examined the patient; the check-out closes the visit and bills it.
+        jdbc.update("UPDATE clinical.encounters SET status = 'READY_FOR_DISCHARGE' WHERE id = ?", visitId);
+        mockMvc.perform(post(API + "/encounters/{id}/checkout", visitId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"dischargeDiagnoses\":[\"Colique\"]}")
+                .with(as(doctorUser, ROLE_DOCTOR)))
+            .andExpect(status().is2xxSuccessful());
+        assertThat(consultationLinesOf(jdbc, visitId)).as("the visit's consultation").isEqualTo(1);
+        if (before == ClosedVisit.DAY_BEFORE) {
+            jdbc.update("UPDATE clinical.encounters SET encounter_date = ?, checkout_timestamp = ? WHERE id = ?",
+                LocalDateTime.now().minusDays(1), LocalDateTime.now().minusDays(1), visitId);
+        } else if (before == ClosedVisit.INVOICE_CANCELLED) {
+            jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE encounter_id = ?", visitId);
+        }
+
+        String admissionJson = mockMvc.perform(post(API + "/admissions").contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"patientId":"%s","hospitalId":"%s","admittingProviderId":"%s","departmentId":"%s",
+                     "admissionType":"EMERGENCY","acuityLevel":"LEVEL_3_MAJOR","admissionDateTime":"%s",
+                     "chiefComplaint":"Douleur abdominale"}
+                    """.formatted(aicha.getId(), hospital.getId(), doctor.getId(), department.getId(),
+                        LocalDateTime.now().withNano(0)))
+                .with(as(doctorUser, ROLE_DOCTOR)))
+            .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        UUID admissionId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(admissionJson, "$.id"));
+        UUID stayVisitId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(admissionJson, "$.encounterId"));
+        // As above: the H2 database cannot read back the empty JSON lists.
+        jdbc.update("UPDATE public.admissions SET secondary_diagnoses = NULL, custom_orders = NULL, "
+            + "consulting_physicians = NULL, follow_up_appointments = NULL, metadata = NULL WHERE id = ?", admissionId);
+        mockMvc.perform(post(API + "/admissions/{id}/discharge", admissionId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"dischargeDisposition":"HOME","dischargeSummary":"Sortie sans complication",
+                     "dischargeDiagnosis":"Colique","dischargingProviderId":"%s"}
+                    """.formatted(doctor.getId()))
+                .with(as(doctorUser, ROLE_DOCTOR)))
+            .andExpect(status().is2xxSuccessful());
+
+        assertThat(consultationLinesOf(jdbc, stayVisitId)).as("consultations on the stay")
+            .isEqualTo(before == ClosedVisit.SAME_DAY ? 0 : 1);
+    }
+
     private static Integer consultationLinesOf(org.springframework.jdbc.core.JdbcTemplate jdbc, UUID visitId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM billing.invoice_items i JOIN billing.billing_invoices b "
             + "ON b.id = i.billing_invoice_id WHERE b.encounter_id = ? AND i.coverage_category = 'CONSULTATION'",
@@ -1322,5 +1383,21 @@ class FrontDeskRoundTripIT extends BaseIT {
 
     private String nextId() {
         return String.format("%06d", sequence.incrementAndGet());
+    }
+
+    @Test
+    void quoteRequiresBothFieldsAndRejectsFreeText() throws Exception {
+        String path = API + "/reception/patients/{id}/check-in-quote";
+        mockMvc.perform(post(path, aicha.getId()).contextPath(API).with(asReceptionist())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.appointmentId").exists())
+            .andExpect(jsonPath("$.fieldErrors.visitType").exists());
+        String request = """
+            {"appointmentId":"%s","visitType":"CPN","chiefComplaint":"unexpected"}
+            """.formatted(UUID.randomUUID());
+        mockMvc.perform(post(path, aicha.getId()).contextPath(API).with(asReceptionist())
+                .contentType(MediaType.APPLICATION_JSON).content(request))
+            .andExpect(status().isBadRequest());
     }
 }

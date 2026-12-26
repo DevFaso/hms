@@ -717,7 +717,7 @@ public class CurrentAllergyRecheck {
                              List<PatientAllergy> allergies) {
         // Bind the whole active allergy state, not just the most severe displayed row.
         // A second allergy may be added or edited while that row remains the same.
-        String state = allergies.stream().filter(Objects::nonNull).filter(PatientAllergy::isActive)
+        String state = allergies.stream().filter(Objects::nonNull).filter(PatientAllergy::countsAsCurrent)
             .map(a -> digest(key(kind, a))).sorted().collect(java.util.stream.Collectors.joining("|"));
         String drug = items == null ? "" : items.stream().filter(Objects::nonNull)
             .map(item -> digest(String.join("|", String.valueOf(item.getId()),

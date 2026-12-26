@@ -57,9 +57,10 @@ import java.util.UUID;
  *
  * <p>QA D4087 (r82): the period is a month or an ISO week; the codes of one listed disease
  * ({@link SurveillanceDiseases}, rule set SURVEILLANCE_DISEASES) are counted as that disease and flagged when it is
- * reported immediately, any other code once whatever spelling it was typed with; and a caller who
- * administers several hospitals may narrow the page to one of THEIR hospitals (a hospital they do
- * not administer answers as unknown, 404). Still counts only, never a patient row.
+ * reported immediately, any other code once whatever spelling it was typed with. A scoped caller reads
+ * the hospital the request acts at and is offered no other: a {@code hospitalId} naming any other
+ * hospital answers as unknown (404), one they also administer included. Only a super-admin in
+ * global view narrows to a hospital of their choice. Still counts only, never a patient row.
  */
 @Service
 @RequiredArgsConstructor
@@ -83,7 +84,7 @@ public class MorbidityAnalyticsServiceImpl implements MorbidityAnalyticsService 
         if (hospitalFilter == null) {
             return acting == null
                 ? networkView(period, limit)
-                : hospitalView(acting, period, limit, optionsFor());
+                : hospitalView(acting, period, limit, List.of());
         }
         if (acting == null) {
             // A verified super-admin in global view reaches every hospital; an unknown id is not found.
@@ -92,30 +93,12 @@ public class MorbidityAnalyticsServiceImpl implements MorbidityAnalyticsService 
             }
             return hospitalView(hospitalFilter, period, limit, List.of());
         }
-        List<HospitalOption> options = optionsFor();
-        boolean mine = hospitalFilter.equals(acting)
-            || options.stream().anyMatch(o -> o.hospitalId().equals(hospitalFilter));
-        if (!mine) {
-            // Another hospital answers exactly as one that does not exist.
+        if (!hospitalFilter.equals(acting)) {
+            // Another hospital answers exactly as one that does not exist, whether or not the
+            // caller works there too: its page is read after switching to it.
             throw new ResourceNotFoundException("morbidity.hospital.notFound");
         }
-        return hospitalView(hospitalFilter, period, limit, options);
-    }
-
-    /**
-     * The hospitals a scoped caller may choose: those they administer, offered only when there are
-     * at least two (one hospital is no choice).
-     */
-    private List<HospitalOption> optionsFor() {
-        UUID callerId = roleValidator.getCurrentUserId();
-        Map<UUID, HospitalOption> byId = new LinkedHashMap<>();
-        for (var held : roleValidator.hospitalsAdministeredBy(callerId)) {
-            byId.putIfAbsent(held.getHospitalId(), new HospitalOption(held.getHospitalId(), held.getHospitalName()));
-        }
-        if (byId.size() < 2) {
-            return List.of();
-        }
-        return byId.values().stream().sorted(Comparator.comparing(MorbidityAnalyticsServiceImpl::nameOf)).toList();
+        return hospitalView(acting, period, limit, List.of());
     }
 
     private static String nameOf(HospitalOption option) {

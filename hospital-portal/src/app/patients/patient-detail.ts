@@ -1,4 +1,6 @@
 import { FrontDeskVisitHistoryComponent } from './front-desk-visit-history/front-desk-visit-history.component';
+import { finalize } from 'rxjs';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { glucoseFromMgDl, glucoseMgDlToMmol } from '../shared/glucose-units';
@@ -23,9 +25,11 @@ import { OrderReviewPanelComponent } from './order-review-panel/order-review-pan
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PatientService, PatientResponse } from '../services/patient.service';
+import { contactsWithheld } from './contacts-withheld';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
+import { blobRefusalReason } from '../shared/blob-refusal';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -52,7 +56,7 @@ import { GrowthChartTabComponent } from './growth-chart/growth-chart-tab.compone
 import { FluidBalanceTabComponent } from './fluid-balance/fluid-balance-tab.component';
 import { MicroTabComponent } from './micro/micro-tab.component';
 import { PatientPhotoComponent } from './patient-photo/patient-photo.component';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { PatientChannelPreferencesComponent } from './channel-preferences/patient-channel-preferences.component';
 import { GuardianAccessComponent } from './guardian-access/guardian-access.component';
 import { CoverageTabComponent } from './coverage-tab/coverage-tab.component';
@@ -83,7 +87,9 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
+import { ChartReview, ChartReviewService } from '../services/chart-review.service';
 import { NurseStationRecordAction, PatientRecordTab, RECORD_TAB_CREATE } from './record-tab-create';
+import { isRecordAbsent } from '../shared/load-failure';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
 const RESTRICTION_REASON_FIELD = 'restriction-reason';
@@ -96,6 +102,7 @@ type TabKey = PatientRecordTab;
   selector: 'app-patient-detail',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     FrontDeskVisitHistoryComponent,
     BloodGroupStatusComponent,
     PatientPortalActivationComponent,
@@ -149,6 +156,7 @@ export class PatientDetailComponent implements OnInit {
   private readonly patientService = inject(PatientService);
   private readonly vitalService = inject(VitalSignService);
   private readonly encounterService = inject(EncounterService);
+  private readonly chartReviewService = inject(ChartReviewService);
   private readonly appointmentService = inject(AppointmentService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -170,6 +178,12 @@ export class PatientDetailComponent implements OnInit {
   private tabAwaitingPatient = false;
   loading = signal(true);
   activeTab = signal<TabKey>('overview');
+  /** QA R109-05: the tab a link named (`?tab=`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<TabKey | null>(null);
+  /** The section button stands for the link's tab when its section shows no sub-tabs. */
+  readonly arrivalSection = computed<SectionKey | null>(() =>
+    this.arrivalTab() !== null && this.sectionTabs().length <= 1 ? this.activeSection() : null,
+  );
   /**
    * Arrival from « Vérifier les coordonnées du patient » (/patient-notifications):
    * ?tab=administration&focus=verify&channel=SMS opens the recipient-verification card,
@@ -298,6 +312,11 @@ export class PatientDetailComponent implements OnInit {
   encountersLoading = signal(false);
   /** QA D504 — other hospitals' encounters are held back by the patient's opt-out. */
   encountersWithheld = signal(false);
+  /**
+   * QA R116-P5-10: with no visit at this hospital, the visits other hospitals share (the chart review's count),
+   * so « Aucune consultation » points to them instead of reading as « never seen ». 0 when none or not readable.
+   */
+  otherHospitalEncounters = signal(0);
   appointments = signal<AppointmentResponse[]>([]);
   appointmentsLoading = signal(false);
 
@@ -334,6 +353,8 @@ export class PatientDetailComponent implements OnInit {
     if (tab && this.navigationTabs().some((t) => t.key === tab)) {
       if (tab === 'administration') this.readVerifyArrival();
       this.setTab(tab as TabKey);
+      // The verification card a link points at takes the focus itself.
+      if (!this.verifyOnArrival()) this.arrivalTab.set(tab as TabKey);
     }
   }
 
@@ -440,6 +461,14 @@ export class PatientDetailComponent implements OnInit {
    * the list with no word on why.
    */
   readonly unavailable = signal(false);
+  /**
+   * QA r121 S-1: the chart could not be read (no connection, a timeout, a server error, a refusal).
+   * Nothing is known about the record, so nothing is said about registering: the page offers to
+   * try again. Only the server's 404 means "not at this hospital" ({@link unavailable}).
+   */
+  readonly loadFailed = signal(false);
+  /** The server's own reason when it refused the read (a 4xx with a message); else the general text. */
+  readonly loadFailureReason = signal<string | null>(null);
 
   /** The urgent dispute of a recorded death: a doctor here; the server asks the role at this hospital. */
   showDeathDispute = signal(false);
@@ -457,6 +486,8 @@ export class PatientDetailComponent implements OnInit {
     this.loading.set(true);
     this.restricted.set(false);
     this.unavailable.set(false);
+    this.loadFailed.set(false);
+    this.loadFailureReason.set(null);
     const hospitalId = this.scopedHospitalId() ?? undefined;
     const scopeRevision = this.roleContext.scopeRevision;
     this.patientService.getById(id, hospitalId).subscribe({
@@ -499,9 +530,19 @@ export class PatientDetailComponent implements OnInit {
           this.restricted.set(true);
           return;
         }
-        this.unavailable.set(true);
+        if (isRecordAbsent(err)) {
+          this.unavailable.set(true);
+          return;
+        }
+        this.loadFailureReason.set(refusalReason(err));
+        this.loadFailed.set(true);
       },
     });
+  }
+
+  /** QA r121 S-1: the same read again, from the "could not load" state. */
+  retryLoadPatient(): void {
+    this.loadPatient(this.patientId);
   }
 
   /** Restricting a chart is the hospital administrator's act (E8 #54). */
@@ -691,17 +732,21 @@ export class PatientDetailComponent implements OnInit {
   downloadRecord(): void {
     if (this.recordDownloadLoading()) return;
     this.recordDownloadLoading.set(true);
-    this.patientService.downloadRecordPdf(this.patientId).subscribe({
-      next: (blob) => {
-        this.recordDownloadLoading.set(false);
-        // QA D1009: named by the MRN the user can read, not the patient's database id.
-        saveBlob(blob, `patient-record-${this.patient()?.mrn || 'export'}.pdf`);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.recordDownloadLoading.set(false);
-        this.reportDownloadFailure(err);
-      },
-    });
+    this.patientService
+      .downloadRecordPdf(this.patientId)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.recordDownloadLoading.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.recordDownloadLoading.set(false);
+          // QA D1009: named by the MRN the user can read, not the patient's database id.
+          saveBlob(blob, `patient-record-${this.patient()?.mrn || 'export'}.pdf`);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.recordDownloadLoading.set(false);
+          this.reportDownloadFailure(err);
+        },
+      });
   }
 
   /**
@@ -718,24 +763,10 @@ export class PatientDetailComponent implements OnInit {
       err.status === 404
         ? 'PATIENTS.DOWNLOAD_RECORD_WRONG_HOSPITAL'
         : 'PATIENTS.DOWNLOAD_RECORD_FAILED';
-    if (!(err.error instanceof Blob)) {
-      this.toast.error(this.translate.instant(fallback));
-      return;
-    }
-    err.error
-      .text()
-      .then((text) => {
-        // Show the server's own wording when it sent one; it names the
-        // remedy. Anything unparseable falls back to the translated key.
-        let message: string;
-        try {
-          message = (JSON.parse(text) as { message?: string }).message ?? '';
-        } catch {
-          message = '';
-        }
-        this.toast.error(message || this.translate.instant(fallback));
-      })
-      .catch(() => this.toast.error(this.translate.instant(fallback)));
+    // The server's own wording when it sent one: it names the remedy.
+    void blobRefusalReason(err).then((reason) =>
+      this.toast.error(reason ?? this.translate.instant(fallback)),
+    );
   }
 
   /* ── Wristband printing (P3 #23b) ── */
@@ -756,16 +787,24 @@ export class PatientDetailComponent implements OnInit {
   printWristband(): void {
     if (this.wristbandLoading()) return;
     this.wristbandLoading.set(true);
-    this.printService.getWristbandPdf(this.patientId).subscribe({
-      next: (blob) => {
-        this.wristbandLoading.set(false);
-        this.printService.openForPrint(blob);
-      },
-      error: (err: unknown) => {
-        this.wristbandLoading.set(false);
-        this.toast.error(refusalReason(err) ?? this.translate.instant('PATIENTS.WRISTBAND_FAILED'));
-      },
-    });
+    this.printService
+      .printPdf(
+        this.printService.getWristbandPdf(this.patientId),
+        printFileName('bracelet', this.patientId),
+      )
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.wristbandLoading.set(false)))
+      .subscribe({
+        next: () => {
+          this.wristbandLoading.set(false);
+        },
+        error: (err: unknown) => {
+          this.wristbandLoading.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PATIENTS.WRISTBAND_FAILED'),
+          );
+        },
+      });
   }
 
   /** QA D926: the demographics edit dialog is open. */
@@ -807,6 +846,8 @@ export class PatientDetailComponent implements OnInit {
   /** Mirrors PatientPhotoController.WRITE_ROLES exactly (P3 #21). */
   canEditPhoto(): boolean {
     if (!this.capabilities.canWrite('patientRecordWrite')) return false;
+    // The photo belongs to the identity, which only the home organisation of the record changes.
+    if (this.patient()?.demographicsEditable === false) return false;
     return this.roleContext.hasAnyActiveRole([
       'ROLE_HOSPITAL_ADMIN',
       'ROLE_RECEPTIONIST',
@@ -906,6 +947,8 @@ export class PatientDetailComponent implements OnInit {
    * and its `scopeChange` output is no longer needed here.
    */
   readonly documentsScope = computed(() => this.scopedHospitalId());
+  /** QA R109-03: the emergency contact is held by the patient's home facility, not missing. */
+  readonly contactsWithheld = computed(() => contactsWithheld(this.patient()));
 
   /** Mirrors PatientDocumentStaffController.READ_ROLES: the roles that read every
    *  type of upload, no lab roles, no pharmacy (QA D112), never ROLE_PATIENT
@@ -994,12 +1037,24 @@ export class PatientDetailComponent implements OnInit {
         this.encounters.set(result.items);
         this.encountersWithheld.set(result.withheld);
         this.encountersLoading.set(false);
+        this.otherHospitalEncounters.set(0);
+        if (result.items.length === 0 && this.canViewChartReview()) this.countSharedEncounters();
       },
       error: () => {
         this.toast.error(this.translate.instant('PATIENTS.ENCOUNTERS_LOAD_FAILED'));
         this.encountersLoading.set(false);
       },
     });
+  }
+
+  /** QA R116-P5-10: how many of the visits the chart review lists were recorded at another hospital. */
+  private countSharedEncounters(): void {
+    this.chartReviewService
+      .getChartReview(this.patientId, this.recordHospitalId(), 100, 'ENCOUNTERS')
+      .subscribe({
+        next: (chart) => this.otherHospitalEncounters.set(sharedEncounterCount(chart)),
+        error: () => this.otherHospitalEncounters.set(0),
+      });
   }
 
   private loadAppointments(): void {
@@ -1120,4 +1175,23 @@ export class PatientDetailComponent implements OnInit {
         return 'status-badge';
     }
   }
+}
+
+/**
+ * QA R116-P5-10 (Rex review of #1778): how many visits the chart review holds from other hospitals. The page
+ * carries at most its first rows, so the count is the server's total less the reader's own rows on the page
+ * (called when this hospital lists no visit, so none of its own lies beyond the page).
+ */
+export function sharedEncounterCount(chart: ChartReview | null | undefined): number {
+  if (!chart?.hospitalId) return 0;
+  const rows = chart.encounters ?? [];
+  const foreignOnPage = rows.filter(
+    (e) => !!e.hospitalId && e.hospitalId !== chart.hospitalId,
+  ).length;
+  // The reader's own rows, and any row naming no hospital, are never counted as another hospital's.
+  const notForeignOnPage = rows.length - foreignOnPage;
+  const total = chart.totals?.encounters;
+  return typeof total === 'number'
+    ? Math.max(foreignOnPage, total - notForeignOnPage)
+    : foreignOnPage;
 }

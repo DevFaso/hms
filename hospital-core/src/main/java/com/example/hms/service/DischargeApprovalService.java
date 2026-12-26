@@ -14,6 +14,9 @@ public interface DischargeApprovalService {
     @Transactional
     DischargeApprovalResponseDTO requestDischarge(DischargeApprovalRequestDTO request);
 
+    /** QA R117: the urgent alerts of the patient nobody has acknowledged, for the doctor who decides. */
+    java.util.List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO> getOpenAlerts(UUID approvalId);
+
     @Transactional
     DischargeApprovalResponseDTO approve(UUID approvalId, DischargeApprovalDecisionDTO decision);
 

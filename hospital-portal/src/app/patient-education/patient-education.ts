@@ -37,6 +37,8 @@ import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { refusalReason } from '../shared/refusal-reason';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * Patient-education workspace (Phase 3 task 18): resource library + assign/
  * progress views against /patient-education. Backend role quirks honored:
@@ -49,6 +51,7 @@ import { refusalReason } from '../shared/refusal-reason';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     HospitalScopeChipComponent,
     SubmitGuardDirective,
@@ -64,6 +67,8 @@ import { refusalReason } from '../shared/refusal-reason';
   styleUrl: './patient-education.scss',
 })
 export class PatientEducationComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly educationService = inject(EducationService);
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
@@ -504,6 +509,9 @@ export class PatientEducationComponent implements OnInit {
 
   submitProgressUpdate(): void {
     if (!this.hasScope()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     const scopeVersion = this.scopeVersion;
     const entry = this.editingProgress();

@@ -65,15 +65,25 @@ class MessageDisclosureGuardTest {
      */
     private static final Map<String, Integer> SMS_ARGUMENTS = new TreeMap<>(Map.ofEntries(
         Map.entry("sms.activation.hospital", 2),
+        Map.entry("sms.activation.hospital.byEmail", 2),
+        Map.entry("sms.activation.hospital.notSent", 2),
+        Map.entry("sms.activation.hospital.unconfirmed", 2),
         Map.entry("sms.activation.patient", 2),
         Map.entry("sms.activation.registrar", 3),
+        Map.entry("sms.activation.registrar.byEmail", 3),
+        Map.entry("sms.activation.registrar.notSent", 3),
         Map.entry("sms.activation.registrar.platform", 2),
+        Map.entry("sms.activation.registrar.platform.byEmail", 2),
+        Map.entry("sms.activation.registrar.platform.notSent", 2),
+        Map.entry("sms.activation.registrar.platform.unconfirmed", 2),
+        Map.entry("sms.activation.registrar.unconfirmed", 3),
         Map.entry("sms.activation.staff", 3),
         Map.entry("sms.activation.staff.platform", 2),
         Map.entry("sms.appointment.confirmation", 2),
         Map.entry("sms.appointment.reminder", 2),
         Map.entry("sms.message.required", -1),
         Map.entry("sms.partner.autoRejected", 0),
+        Map.entry("sms.staffInvitation", 1),
         Map.entry("sms.partner.heldForReview", 0),
         Map.entry("sms.partner.medicationFallback", -1),
         // K4-M3 rule (c): the reference and the line (medicine, strength, form, quantity), nothing about the
@@ -258,6 +268,12 @@ class MessageDisclosureGuardTest {
     private static final List<String> STAFF_COPY_KEYS = List.of("sms.activation.registrar",
         "sms.activation.registrar.platform", "sms.activation.hospital");
 
+    /**
+     * QA r117: the same copies when the person's message did NOT go out, or when the provider never said.
+     * The service picks one by the real outcome of the send, so no copy claims a delivery that did not happen.
+     */
+    private static final List<String> STAFF_COPY_OUTCOMES = List.of(".notSent", ".unconfirmed", ".byEmail");
+
     @Test
     @DisplayName("the registrar's and the hospital's copies of an activation never carry the code")
     void staffCopiesOfAnActivationCarryNoCode() throws IOException {
@@ -294,6 +310,57 @@ class MessageDisclosureGuardTest {
                 }
             }
         }
+    }
+
+    @Test
+    @DisplayName("QA r117: a copy says « sent » only when the message went out; the other outcomes have their own words")
+    void staffCopiesStateTheRealOutcome() throws IOException {
+        Pattern sent = Pattern.compile("(?i)\\bcode sent to|\\bCode d'activation envoy[ée] à|activacion enviado a");
+        Pattern notSent = Pattern.compile("NOT sent|NON envoy[ée]|NO enviado");
+        Pattern unconfirmed = Pattern.compile("(?i)not confirmed|non confirm[ée]|no confirmado");
+        for (Path bundle : bundles()) {
+            Properties properties = load(bundle);
+            if (properties.getProperty(STAFF_COPY_KEYS.get(0)) == null) {
+                continue;
+            }
+            for (String key : STAFF_COPY_KEYS) {
+                String refused = properties.getProperty(key + ".notSent");
+                String unknown = properties.getProperty(key + ".unconfirmed");
+                assertThat(refused).as(bundle.getFileName() + " " + key + ".notSent").isNotNull()
+                    .containsPattern(notSent).doesNotContainPattern(sent).doesNotContainPattern("\\d{4,}");
+                assertThat(properties.getProperty(key + ".byEmail")).as(bundle.getFileName() + " " + key + ".byEmail")
+                    .isNotNull().containsPattern("(?i)e-?mail|correo").doesNotContainPattern(sent)
+                    .doesNotContainPattern("\\d{4,}");
+                assertThat(unknown).as(bundle.getFileName() + " " + key + ".unconfirmed").isNotNull()
+                    .containsPattern(unconfirmed).doesNotContainPattern(sent).doesNotContainPattern("\\d{4,}");
+            }
+        }
+        // The service: the outcome of the person's own message picks the copy, and every writer takes it.
+        String source = SourceScan.stripComments(Files.readString(
+            SERVICES.resolve("UserRoleHospitalAssignmentServiceImpl.java"), StandardCharsets.UTF_8));
+        for (String writer : List.of("notifyRegistrarBySms", "notifyHospitalBySms")) {
+            String body = SourceScan.methodBody(source, writer);
+            assertThat(body).as(writer + " is gone (update this guard)").isNotNull();
+            assertThat(body).as(writer + " words its copy without the outcome of the person's message: the copy "
+                + "would say « sent » whatever the gateway answered").containsPattern(
+                    "\"sms\\.activation\\.(?:registrar|hospital)(?:\\.platform)?\"\\s*\\+\\s*outcome");
+        }
+        for (String suffix : STAFF_COPY_OUTCOMES) {
+            assertThat(source).as("the copy outcome " + suffix + " is no longer chosen by the service")
+                .contains("\"" + suffix + "\"");
+        }
+        // Wherever else a copy is composed, it is not composed as a bare « sent » either.
+        Pattern bareCopy = Pattern.compile("\"sms\\.activation\\.(?:registrar|hospital)(?:\\.platform)?\"(?!\\s*\\+)");
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java/com/example/hms"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")
+                    && !f.endsWith("FrenchMessageSource.java")).sorted().toList()) {
+                if (bareCopy.matcher(SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8))).find()) {
+                    offenders.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(offenders).as("an activation copy composed without the outcome of the send").isEmpty();
     }
 
     @Test

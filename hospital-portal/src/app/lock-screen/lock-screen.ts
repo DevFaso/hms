@@ -11,10 +11,11 @@ import {
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Observable, of, tap } from 'rxjs';
+import { Observable, of, takeUntil, tap } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
 import { IdleService } from '../core/idle.service';
+import { SessionEndService } from '../core/session-end.service';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { refreshWithSupersededRetry } from '../interceptors/error.interceptor';
 import { isAccountChanged } from '../auth/session-lifetime';
@@ -41,6 +42,7 @@ export class LockScreenComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly idle = inject(IdleService);
+  private readonly sessionEnd = inject(SessionEndService);
   private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
 
@@ -167,6 +169,8 @@ export class LockScreenComponent implements OnInit {
     // The same 409 "superseded" retry as the interceptor: another tab may
     // have rotated the shared refresh cookie a moment earlier.
     return refreshWithSupersededRetry(this.auth).pipe(
+      // A sign-out cancels a pending renewal: a late answer installs no token.
+      takeUntil(this.sessionEnd.sessionEnded$),
       tap((tokens) => {
         this.auth.setToken(tokens.accessToken);
         if (tokens.refreshToken) {

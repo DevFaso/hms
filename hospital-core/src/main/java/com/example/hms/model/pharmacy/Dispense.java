@@ -118,6 +118,18 @@ public class Dispense extends BaseEntity {
     @Column(name = "unit", length = 60)
     private String unit;
 
+    /**
+     * R116-P5-03 (V735): what this fill gives of an order written in packs (« 3 » « plaquette ») when the stock
+     * counts units, so quantityDispensed is 30 tablets. The order's own count reads these; null on every other fill,
+     * whose quantity is already in the order's unit.
+     */
+    @Column(name = "order_quantity", precision = 12, scale = 2)
+    private BigDecimal orderQuantity;
+
+    @Size(max = 60)
+    @Column(name = "order_unit", length = 60)
+    private String orderUnit;
+
     @Column(name = "substitution", nullable = false)
     @Builder.Default
     private boolean substitution = false;

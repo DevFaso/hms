@@ -218,6 +218,20 @@ class PatientLabResultServiceImplTest {
     }
 
     /** B3 — patient path: the row is there so the patient knows a result is expected, but nothing of it. */
+    @Test void returnedResultDoesNotEvenLeaveAPendingRowForThePatient() {
+        LabResult result = unreleasedGlucoseWithEverything();
+        result.setReturnReason("Verify units");
+        givenTheOnlyRowIs(result);
+        assertThat(service.getLabResultsForPatientPortal(patientId, hospitalId, 10)).isEmpty();
+    }
+
+    @Test void returnedResultIsAbsentFromTheClinicalChart() {
+        LabResult result = unreleasedGlucoseWithEverything();
+        result.setReturnReason("Verify units");
+        givenTheOnlyStaffRowIs(result);
+        assertThat(service.getLabResultsForPatient(patientId, hospitalId, 10)).isEmpty();
+    }
+
     @Test void portalView_unreleasedRow_isPendingWithoutValue() {
         LabResult lr = unreleasedGlucoseWithEverything();
         LabResultResponseDTO mapped = new LabResultResponseDTO();

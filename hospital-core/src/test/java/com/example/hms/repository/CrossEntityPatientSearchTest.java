@@ -855,4 +855,155 @@ class CrossEntityPatientSearchTest {
         assertThat(appointmentIds(appointments.findByPatientEmailAndHospitalId(AWA_EMAIL, here.getId())))
             .containsExactly(awaAppointmentHere);
     }
+
+    // ── Another organisation's record: never found by a phone number or an e-mail address ──
+
+    /** Staff acting at one hospital, as a request pinned to it. */
+    private void actingAt(Hospital hospital) {
+        HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(UUID.randomUUID())
+            .activeHospitalId(hospital.getId()).permittedHospitalIds(java.util.Set.of(hospital.getId())).build());
+    }
+
+    /** Awa, whose home is this hospital, is also registered at the other one, and has an invoice there. */
+    private UUID awaAlsoAtTheOtherHospital() {
+        Patient patient = patients.findByIdUnscoped(awa).orElseThrow();
+        registrations.save(com.example.hms.model.PatientHospitalRegistration.builder().patient(patient)
+            .hospital(elsewhere).mrn(elsewhere.getCode() + "-90001").registrationDate(LocalDate.of(2026, 10, 1))
+            .active(true).build());
+        UUID[] invoice = new UUID[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            invoice[0] = invoice(elsewhere, awa));
+        return invoice[0];
+    }
+
+    private List<UUID> patientSearch(Hospital hospital, String name, String phone, String email) {
+        Page<Patient> page = patients.searchPatientsExtended(null, PatientMatchKeys.nameContainsPattern(name), null,
+            PatientMatchKeys.phoneContainsPattern(phone), email == null ? null : "%" + email.toLowerCase() + "%",
+            hospital.getId(), null, FIRST_PAGE);
+        assertThat(page.getTotalElements()).as("the count agrees").isEqualTo(page.getContent().size());
+        return page.getContent().stream().map(Patient::getId).toList();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a hospital of another organisation finds the record by name and record number, never by its phone "
+        + "number or its e-mail address, whole or in part: patient search, lookups, appointments, invoices")
+    void anotherOrganisationNeverFindsARecordByItsContact(State state) {
+        given(state);
+        UUID awaInvoiceElsewhere = awaAlsoAtTheOtherHospital();
+        String digits = "%" + PatientMatchKeys.phoneKey(AWA_PHONE);
+
+        // The other hospital belongs to no organisation of Awa's home: an organisation of its own.
+        actingAt(elsewhere);
+
+        assertThat(patientSearch(elsewhere, "Awa", null, null)).as("by name, as before").containsExactly(awa);
+        assertThat(patientSearch(elsewhere, null, AWA_PHONE, null)).as("by the whole number").isEmpty();
+        assertThat(patientSearch(elsewhere, null, null, AWA_EMAIL)).as("by the whole address").isEmpty();
+        assertThat(patientSearch(elsewhere, null, "7000", null)).as("by a part of the number").isEmpty();
+        assertThat(patientSearch(elsewhere, null, null, "awa.kab")).as("by a part of the address").isEmpty();
+        assertThat(patientSearch(elsewhere, "Awa", AWA_PHONE, null)).as("the name with the number").isEmpty();
+        assertThat(patientSearch(elsewhere, null, "75000005", null)).as("its own patient, by the number")
+            .containsExactly(aminata);
+
+        assertThat(patients.findByUsernameOrEmail(AWA_EMAIL)).as("named by the address").isEmpty();
+        assertThat(patients.findByUsernameOrEmail(fixture.username(awa))).as("named by the account").isPresent();
+        assertThat(registrations.findActiveByHospitalIdAndIdentifier(elsewhere.getId(), AWA_EMAIL)).isEmpty();
+        assertThat(registrations.findActiveByHospitalIdAndIdentifier(elsewhere.getId(), elsewhere.getCode() + "-90001"))
+            .as("by the record number here, as before").hasSize(1);
+
+        assertThat(appointments.findByPatientEmailAndHospitalId(AWA_EMAIL, elsewhere.getId())).isEmpty();
+        assertThat(appointments.findByPatientEmail(AWA_EMAIL)).isEmpty();
+        assertThat(appointments.findByPatientPhoneNumberAndHospitalId(digits, elsewhere.getId())).isEmpty();
+        assertThat(appointments.findByPatientPhoneNumber(digits)).isEmpty();
+        assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder().search("Awa")))
+            .as("the appointment list by name, as before").containsExactly(awaAppointmentElsewhere);
+        assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder().search(AWA_EMAIL))).isEmpty();
+        assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder().search(AWA_PHONE))).isEmpty();
+        assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder().search(fixture.username(awa) + "@search.test")))
+            .as("the address of the patient's account").isEmpty();
+        assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder()
+            .patientEmail(fixture.username(awa) + "@search.test"))).isEmpty();
+
+        assertThat(invoiceSearch(elsewhere, "Awa")).as("the invoice list by name, as before")
+            .containsExactly(awaInvoiceElsewhere);
+        assertThat(invoiceSearch(elsewhere, AWA_EMAIL)).isEmpty();
+        assertThat(invoiceSearch(elsewhere, AWA_PHONE)).isEmpty();
+        assertThat(invoiceSearch(elsewhere, "awa.kab")).as("a part of the address").isEmpty();
+        assertThat(invoices.findByPatientEmail(AWA_EMAIL)).isEmpty();
+
+        // Her home hospital finds her as it always did.
+        actingAt(here);
+
+        assertThat(patientSearch(here, null, AWA_PHONE, null)).containsExactly(awa);
+        assertThat(patientSearch(here, null, null, AWA_EMAIL)).containsExactly(awa);
+        assertThat(patients.findByUsernameOrEmail(AWA_EMAIL)).isPresent();
+        assertThat(registrations.findActiveByHospitalIdAndIdentifier(here.getId(), AWA_EMAIL)).hasSize(1);
+        assertThat(appointmentIds(appointments.findByPatientEmailAndHospitalId(AWA_EMAIL, here.getId())))
+            .containsExactly(awaAppointmentHere);
+        assertThat(appointmentIds(appointments.findByPatientPhoneNumberAndHospitalId(digits, here.getId())))
+            .containsExactly(awaAppointmentHere);
+        assertThat(appointmentSearch(AWA_EMAIL)).containsExactly(awaAppointmentHere);
+        assertThat(appointmentSearch(AWA_PHONE)).containsExactly(awaAppointmentHere);
+        assertThat(invoiceSearch(here, AWA_EMAIL)).containsExactly(awaInvoice);
+        assertThat(invoiceSearch(here, AWA_PHONE)).containsExactly(awaInvoice);
+        assertThat(invoices.findByPatientEmail(AWA_EMAIL)).extracting(BillingInvoice::getId)
+            .containsExactlyInAnyOrder(awaInvoice, awaInvoiceElsewhere);
+        if (!throughTheIndexes(state)) {
+            assertThat(patientSearch(here, null, "7000", null)).as("a part of the number, at home").contains(awa);
+            assertThat(patientSearch(here, null, null, "awa.kab")).containsExactly(awa);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a second hospital of the patient's own organisation finds the record by its contact, as before; "
+        + "with no hospital to act at, no contact finds anybody")
+    void theSameOrganisationFindsByContact(State state) {
+        given(state);
+        awaAlsoAtTheOtherHospital();
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        UUID organisation = new TransactionTemplate(transactionManager).execute(status -> {
+            com.example.hms.model.Organization row = com.example.hms.model.Organization.builder()
+                .name("Organisation fictive " + tag).code("ORG-" + tag)
+                .type(com.example.hms.enums.OrganizationType.HOSPITAL_CHAIN).active(true).build();
+            em.persist(row);
+            em.flush();
+            return row.getId();
+        });
+        try {
+            jdbc.update("UPDATE hospital.hospitals SET organization_id = ? WHERE id IN (?, ?)", organisation,
+                here.getId(), elsewhere.getId());
+            String digits = "%" + PatientMatchKeys.phoneKey(AWA_PHONE);
+
+            actingAt(elsewhere);
+
+            assertThat(patientSearch(elsewhere, null, AWA_PHONE, null)).containsExactly(awa);
+            assertThat(patientSearch(elsewhere, null, null, AWA_EMAIL)).containsExactly(awa);
+            assertThat(appointmentIds(appointments.findByPatientEmailAndHospitalId(AWA_EMAIL, elsewhere.getId())))
+                .containsExactly(awaAppointmentElsewhere);
+            assertThat(appointmentIds(appointments.findByPatientPhoneNumberAndHospitalId(digits, elsewhere.getId())))
+                .containsExactly(awaAppointmentElsewhere);
+            assertThat(appointmentsAt(elsewhere, AppointmentFilterDTO.builder().search(AWA_EMAIL)))
+                .containsExactly(awaAppointmentElsewhere);
+            assertThat(invoiceSearch(elsewhere, AWA_EMAIL)).hasSize(1);
+
+            // A record with no home hospital is its stamped organisation's.
+            jdbc.update("UPDATE clinical.patients SET hospital_id = NULL, organization_id = ? WHERE id = ?",
+                organisation, awa);
+            assertThat(patientSearch(elsewhere, null, null, AWA_EMAIL)).containsExactly(awa);
+            jdbc.update("UPDATE clinical.patients SET organization_id = ? WHERE id = ?", UUID.randomUUID(), awa);
+            assertThat(patientSearch(elsewhere, null, null, AWA_EMAIL)).isEmpty();
+            assertThat(patientSearch(elsewhere, "Awa", null, null)).containsExactly(awa);
+
+            // Staff holding several hospitals who named none act at no hospital: nothing is confirmed.
+            HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(UUID.randomUUID())
+                .permittedHospitalIds(java.util.Set.of(here.getId(), elsewhere.getId())).build());
+            assertThat(patientSearch(here, null, "76 11 12 13", null)).isEmpty();
+            assertThat(patientSearch(here, "Salif", null, null)).containsExactly(salif);
+        } finally {
+            jdbc.update("UPDATE hospital.hospitals SET organization_id = NULL WHERE id IN (?, ?)", here.getId(),
+                elsewhere.getId());
+            jdbc.update("DELETE FROM hospital.organizations WHERE id = ?", organisation);
+        }
+    }
 }

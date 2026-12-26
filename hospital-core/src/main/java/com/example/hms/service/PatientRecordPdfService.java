@@ -71,6 +71,8 @@ public class PatientRecordPdfService {
     private final AuditEventLogService auditEventLogService;
     private final UserRepository userRepository;
     private final MessageSource messageSource;
+    private final com.example.hms.repository.PatientAllergyRepository allergyRepository;
+    private final com.example.hms.service.allergy.LegacyAllergyImportLedger allergyImportLedger;
 
     public byte[] render(UUID patientId) {
         return render(patientId, null, null, false);
@@ -110,8 +112,23 @@ public class PatientRecordPdfService {
             : selfService ? chartReviewService.getPatientReleaseChart(patientId, hospitalId)
             : chartReviewService.getHospitalReleaseChart(patientId, hospitalId);
 
-        byte[] pdf = write(storyboard, chart, requestId == null ? patient.getAllergies() : null, labels, requestId != null,
-            printedByName());
+        // QA r117 (RT-N): patients.allergies is the registration's free text while the patient has no allergy
+        // row, or while the legacy import has not processed it yet: it is then the only record of the allergens
+        // it names and is printed, beside any row. Otherwise it is the rows' derived summary, rewritten at each
+        // allergy write, and can still name a row since refuted or entered in error: the rows decide then.
+        // Review of #1833: no ledger entry does not by itself make the text registration text. An allergy
+        // recorded on the chart rewrites the column from the rows, and only the start-up import writes the
+        // ledger: until then the text is the rows' own summary. It is recognised as exactly what the rows
+        // derive now; anything else that awaits the import is printed, never dropped.
+        String registrationText = requestId == null ? patient.getAllergies() : null;
+        if (registrationText != null) {
+            List<com.example.hms.model.PatientAllergy> rows = allergyRepository.findByPatient_Id(patientId);
+            if (!rows.isEmpty() && (com.example.hms.service.allergy.PatientAllergySummarySync.isDerivedFrom(registrationText, rows)
+                || !allergyImportLedger.awaitsImport(patientId, registrationText))) {
+                registrationText = null;
+            }
+        }
+        byte[] pdf = write(storyboard, chart, registrationText, labels, requestId != null, printedByName());
         emitAudit(patient, hospitalId, chart, requestId);
         return pdf;
     }
@@ -212,14 +229,28 @@ public class PatientRecordPdfService {
                                        PdfLabels t) throws IOException {
         pages.heading(t.get("pdf.record.section.allergies"));
         boolean noStructured = storyboard.getAllergies() == null || storyboard.getAllergies().isEmpty();
-        if (noStructured && allergySummary != null && !allergySummary.isBlank()) {
-            // D85: a record whose allergies exist only as the registration
-            // summary text (not yet backfilled into rows) must not print "none".
+        // QA r117 (review of #1833): the patient declined record sharing and another hospital's allergy rows
+        // are withheld here. That is never "none recorded": the notice is printed, alone when nothing else is.
+        boolean withheld = storyboard.isAllergiesWithheld();
+        if (withheld) {
+            pages.wrapped(t.get("pdf.record.allergies.withheld"));
+        }
+        // The registration's text is the patient's, not one hospital's: under the opt-out it stays
+        // withheld with the other hospitals' rows, and the notice above stands for it.
+        boolean text = !withheld && allergySummary != null && !allergySummary.isBlank();
+        if (noStructured && (withheld || text)) {
+            // Withheld, or D85: allergies known only as the registration text, must not print "none".
+            if (text) {
+                pages.wrapped(t.get("pdf.record.allergies.summary", allergySummary.trim()));
+            }
+            return;
+        }
+        pages.rows(storyboard.getAllergies(), a -> join(SEPARATOR,
+            a.getAllergenDisplay(), severityLabel(t, a.getSeverity()), a.getReaction(),
+            label(t, a.getVerificationStatus())));
+        if (text) {
+            // Review of #1833: text the import has not turned into rows yet, printed beside the rows.
             pages.wrapped(t.get("pdf.record.allergies.summary", allergySummary.trim()));
-        } else {
-            pages.rows(storyboard.getAllergies(), a -> join(SEPARATOR,
-                a.getAllergenDisplay(), severityLabel(t, a.getSeverity()), a.getReaction(),
-                label(t, a.getVerificationStatus())));
         }
     }
 
@@ -274,7 +305,8 @@ public class PatientRecordPdfService {
         pages.heading(t.get("pdf.record.section.medications"));
         pages.rows(chart.getMedications(), m -> join(SEPARATOR, t.fmt(m.getCreatedAt()), m.getMedicationName(),
             m.getDosage(), join(" / ", m.getFrequency(),
-                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute(), t.locale()), m.getDuration()), label(t, m.getStatus()),
+                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute(), t.locale()),
+                com.example.hms.service.support.TreatmentDurations.label(m.getDuration(), t.locale())), label(t, m.getStatus()),
             m.getPrescriberName(), m.isControlledSubstance() ? t.get("pdf.record.medication.controlled") : null));
 
         pages.heading(t.get("pdf.record.section.imaging"));

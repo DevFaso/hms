@@ -5,6 +5,14 @@ import XCTest
 /// a payload without it decodes unchanged.
 final class MedicationModelsTests: XCTestCase {
 
+    func testAllergyStopIsShownOnBothMedicationAndPrescription() throws {
+        let data = Data(#"{"id":"test","status":"DISCONTINUED","stoppedAfterAllergyReview":true}"#.utf8)
+        let medication = try JSONDecoder().decode(MedicationDTO.self, from: data)
+        let prescription = try JSONDecoder().decode(PrescriptionDTO.self, from: data)
+        XCTAssertEqual(medication.displayStatus, "medication_allergy_stopped".localized)
+        XCTAssertEqual(prescription.displayStatus, medication.displayStatus)
+    }
+
     func testPrescriptionDecodesReadiness() throws {
         let json = """
         {"id": "rx-1", "medicationName": "Amoxicillin", "status": "SIGNED",

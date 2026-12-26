@@ -24,11 +24,21 @@
     />
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'COMMON.LOADING' | translate }}</p>
     </div>
+  }
+
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not « no pharmacy ». -->
+    <app-list-load-failed
+      data-testid="pharmacies-load-failed"
+      [stale]="pharmacies().length > 0"
+      [retrying]="loading()"
+      (retry)="loadPharmacies()"
+    />
   }
 
   @if (!loading() && pharmacies().length > 0) {
@@ -121,8 +131,8 @@
     }
   }
 
-  @if (!loading() && pharmacies().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !loadFailed() && pharmacies().length === 0) {
+    <div class="empty-state" data-testid="pharmacies-empty">
       <span class="material-symbols-outlined empty-icon">local_pharmacy</span>
       <h3>{{ 'PHARMACY.NO_PHARMACIES' | translate }}</h3>
       <p>

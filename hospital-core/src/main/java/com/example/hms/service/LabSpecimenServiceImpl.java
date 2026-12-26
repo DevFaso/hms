@@ -85,13 +85,12 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_LAB_ORDER_ID, "lab.specimen.orderClosed");
         }
 
-        // QA D637: a specimen cannot be collected before the test was ordered
-        // (a few minutes of clock skew between devices are tolerated).
+        // QA D637 / R116 RT2-L5: a specimen cannot be collected before the test was ordered. The
+        // five minutes once tolerated here let « Prélevée 09:09 » stand under « Demandée 09:10 ».
+        // Owner decision: one drawn first is accepted with the reason, kept and shown beside the time.
         LocalDateTime collectedAt = request.getCollectedAt() != null ? request.getCollectedAt() : LocalDateTime.now(ZoneId.systemDefault());
-        LocalDateTime orderedAt = labOrder.getOrderDatetime();
-        if (orderedAt != null && collectedAt.isBefore(orderedAt.minus(COLLECTION_SKEW))) {
-            throw new com.example.hms.exception.FieldBusinessException("collectedAt", "lab.specimen.collectedBeforeOrder");
-        }
+        String beforeOrderReason = com.example.hms.service.support.OrderTimeline.reasonBeforeOrder(collectedAt,
+            labOrder.getOrderDatetime(), request.getCollectedBeforeOrderReason());
         // QA D649: nor in the future - a collection 48 h ahead was accepted and
         // then blocked every result on the order (a result cannot predate it).
         if (collectedAt.isAfter(LocalDateTime.now(ZoneId.systemDefault()).plus(COLLECTION_SKEW))) {
@@ -109,6 +108,7 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
             .specimenType(request.getSpecimenType())
             .currentLocation(request.getCurrentLocation())
             .collectedAt(collectedAt)
+            .collectedBeforeOrderReason(beforeOrderReason)
             .collectedById(roleValidator.getCurrentUserId())
             .status(LabSpecimenStatus.COLLECTED)
             .notes(request.getNotes())
@@ -118,7 +118,12 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
         // A collected specimen IS the order's COLLECTED state (B2): nothing
         // else records it, and the transition endpoint has no callers.
         advanceOrder(labOrder, LabOrderStatus.COLLECTED);
-        return labSpecimenMapper.toResponseDTO(saved);
+        LabSpecimenResponseDTO response = labSpecimenMapper.toResponseDTO(saved);
+        if (response != null) {
+            response.setRecollection(labSpecimenRepository.findByLabOrder_Id(labOrder.getId()).stream()
+                .anyMatch(previous -> previous.getStatus() == LabSpecimenStatus.REJECTED));
+        }
+        return response;
     }
 
     @Override

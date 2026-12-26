@@ -32,6 +32,7 @@ public class LabSpecimenMapper {
             .barcodeValue(specimen.getBarcodeValue())
             .specimenType(specimen.getSpecimenType())
             .collectedAt(specimen.getCollectedAt())
+            .collectedBeforeOrderReason(specimen.getCollectedBeforeOrderReason())
             .collectedById(specimen.getCollectedById())
             .collectedByName(names.get(specimen.getCollectedById()))
             .receivedAt(specimen.getReceivedAt())

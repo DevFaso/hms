@@ -440,6 +440,60 @@ dialog[data-testid='mfa-reset-dialog'] {
   }
 }
 
+/* R115: the support-session dialog is a house modal. It never grows past the
+   viewport: the body scrolls and the actions stay on screen, down to a phone. */
+.support-session-dialog {
+  max-width: 520px;
+  max-height: calc(100dvh - 40px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .modal-header,
+  .modal-actions {
+    flex: 0 0 auto;
+  }
+  .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .delete-warning .warning-icon {
+    font-size: 36px;
+    color: var(--primary);
+  }
+  .modal-label {
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--text-primary, #0f172a);
+    margin: 0.25rem 0 0;
+  }
+  .modal-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 8px;
+    font: inherit;
+    background: #fff;
+  }
+  textarea.modal-input {
+    resize: vertical;
+  }
+  .modal-error {
+    margin: 0.25rem 0 0;
+    color: var(--danger, #c62828);
+    font-weight: 500;
+  }
+  .modal-actions {
+    flex-wrap: wrap;
+  }
+}
+
 .access-hint {
   display: block;
   margin-top: 0.375rem;

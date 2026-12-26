@@ -33,7 +33,7 @@ public interface VisitChargeSource {
     List<VisitCharge> charges(Visit visit);
 
     /**
-     * The visit being billed, when it was closed, the hospital's priced services (matched by name, the fallback) and
+     * The visit being billed (null when one order is priced on its own, {@link OrderChargeSource}), when it was closed, the hospital's priced services (matched by name, the fallback) and
      * its price list on the service day (billing-money plan PR 3).
      */
     record Visit(Encounter encounter, LocalDateTime checkedOutAt, VisitPriceList prices,
@@ -78,6 +78,12 @@ public interface VisitChargeSource {
                            BigDecimal unitPrice, Treatment service, TariffResolver.Tariff tariff,
                            PriceListCategory coverageCategory) {
             this(description, text, category, quantity, unitPrice, service, tariff, coverageCategory, null, null);
+        }
+
+        /** The same line for another quantity (QA r115: what is left to bill of an order partly billed). */
+        public VisitCharge withQuantity(int units) {
+            return new VisitCharge(description, text, category, units, unitPrice, service, tariff, coverageCategory,
+                sourceOrderId, preAuthorisationNumber);
         }
 
         /** A line priced by a service, or not at all (no price-list tariff). */

@@ -53,12 +53,11 @@ public class PatientFlowServiceImpl implements PatientFlowService {
     public Map<String, List<PatientFlowItemDTO>> getPatientFlow(UUID userId) {
         log.debug("Building patient-flow board for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
-        if (staffOpt.isEmpty()) {
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty()) {
             return Collections.emptyMap();
         }
-        Staff staff = staffOpt.get();
-        UUID staffId = staff.getId();
+        com.example.hms.service.support.StaffRecords.Work work = workOpt.get();
 
         // Initialise columns in display order
         Map<String, List<PatientFlowItemDTO>> flow = new LinkedHashMap<>();
@@ -67,10 +66,10 @@ public class PatientFlowServiceImpl implements PatientFlowService {
         }
 
         // Populate from outpatient encounters (ENCOUNTER source)
-        addEncounterItems(flow, staffId);
+        addEncounterItems(flow, work);
 
         // Populate from inpatient admissions (ADMISSION source)
-        for (Admission adm : admissionRepository.findActiveByAdmittingProvider(staffId)) {
+        for (Admission adm : admissionRepository.findActiveByAdmittingProvider(work.staffId(), work.hospitalId())) {
             String column = ADMISSION_STATUS_TO_COLUMN.get(adm.getStatus().name());
             if (column == null) continue;
             PatientFlowItemDTO item = buildAdmissionFlowItem(adm, column);
@@ -82,11 +81,12 @@ public class PatientFlowServiceImpl implements PatientFlowService {
         return flow;
     }
 
-    private void addEncounterItems(Map<String, List<PatientFlowItemDTO>> flow, UUID staffId) {
+    private void addEncounterItems(Map<String, List<PatientFlowItemDTO>> flow,
+                                   com.example.hms.service.support.StaffRecords.Work work) {
         for (EncounterStatus es : EncounterStatus.values()) {
             String column = es.name();
             List<PatientFlowItemDTO> lane = flow.computeIfAbsent(column, k -> new ArrayList<>());
-            for (Encounter enc : encounterRepository.findByStaff_IdAndStatus(staffId, es)) {
+            for (Encounter enc : encounterRepository.findByStaff_IdAndStatus(work.staffId(), work.hospitalId(), es)) {
                 // QA D791: a prescription's anchor (COMPLETED) is not a visit on the board.
                 if (enc.isPrescriptionAnchor()) {
                     continue;

@@ -130,6 +130,8 @@
       <button
         class="tab-btn"
         [class.active]="activeTab() === 'overview'"
+        [appRevealOnArrival]="arrivalTab() === 'overview'"
+        (revealed)="arrivalTab.set(null)"
         (click)="switchTab('overview')"
         type="button"
         [attr.aria-label]="'PROFILE.OVERVIEW' | translate"
@@ -142,6 +144,8 @@
       <button
         class="tab-btn"
         [class.active]="activeTab() === 'edit'"
+        [appRevealOnArrival]="arrivalTab() === 'edit'"
+        (revealed)="arrivalTab.set(null)"
         (click)="switchTab('edit')"
         type="button"
         [attr.aria-label]="'PROFILE.EDIT_PROFILE' | translate"
@@ -154,6 +158,8 @@
       <button
         class="tab-btn"
         [class.active]="activeTab() === 'security'"
+        [appRevealOnArrival]="arrivalTab() === 'security'"
+        (revealed)="arrivalTab.set(null)"
         (click)="switchTab('security')"
         type="button"
         [attr.aria-label]="'PROFILE.SECURITY' | translate"
@@ -166,6 +172,8 @@
       <button
         class="tab-btn"
         [class.active]="activeTab() === 'activity'"
+        [appRevealOnArrival]="arrivalTab() === 'activity'"
+        (revealed)="arrivalTab.set(null)"
         (click)="switchTab('activity')"
         type="button"
         [attr.aria-label]="'PROFILE.ACTIVITY' | translate"

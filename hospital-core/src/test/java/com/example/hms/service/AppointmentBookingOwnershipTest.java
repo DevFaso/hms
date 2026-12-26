@@ -66,6 +66,11 @@ class AppointmentBookingOwnershipTest {
     private User patientUser;
     private User receptionist;
 
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+    }
+
     @BeforeEach
     void setUp() {
         com.example.hms.testsupport.SlotPolicyStubs.defaultLength(slotPolicy);
@@ -180,6 +185,7 @@ class AppointmentBookingOwnershipTest {
     @DisplayName("QA D401: staff booking for a patient not registered at the hospital answers 404 and saves nothing")
     void staffBookingForUnregisteredPatientIsRefused() {
         User admin = user("platform.admin", "ROLE_SUPER_ADMIN");
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(admin.getId());
         when(userRepository.findByUsername(admin.getUsername())).thenReturn(Optional.of(admin));
         Patient onlyAtA = new Patient();
         onlyAtA.setId(UUID.randomUUID());

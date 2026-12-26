@@ -72,6 +72,11 @@ export interface FamilyReleaseOverview {
   adolescentAgeIsDefault: boolean;
   guardians: FamilyReleaseGuardian[];
   results: FamilyHiddenResult[];
+  /**
+   * The acting hospital is of the patient's home organisation, which alone confirms a parent or guardian. When false
+   * the server refuses the confirmation, alone or with a release: a guardian already verified still receives a result.
+   */
+  guardianVerifiable?: boolean;
 }
 
 export interface FamilyReleaseRequest {

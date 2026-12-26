@@ -34,7 +34,10 @@ import { ToastService } from '../core/toast.service';
 import { deliveryWarningKeys, hasActivationSent } from '../shared/delivery-warnings';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import {
+  ImpersonationIdentityChangedError,
+  ImpersonationService,
+} from '../services/impersonation.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -283,6 +286,12 @@ export class UserListComponent implements OnInit, OnDestroy {
   impersonateTarget = signal<UserSummary | null>(null);
   impersonateReason = '';
   impersonateMfaCode = '';
+  /**
+   * The target's roles a support session may act through (as at their
+   * sign-in); `null` while they load. The session acts through ONE of them.
+   */
+  impersonateRoles = signal<string[] | null>(null);
+  impersonateRole = '';
   impersonating = signal(false);
   impersonateError = signal<string | null>(null);
 
@@ -986,6 +995,22 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.impersonateReason = '';
     this.impersonateMfaCode = '';
     this.impersonateError.set(null);
+    this.impersonateRoles.set(null);
+    this.impersonateRole = '';
+    // As at sign-in: a target with several roles is acted as through ONE of
+    // them, which the super admin chooses; a single role needs no choice.
+    this.impersonation.selectableRoles(user.id).subscribe({
+      next: (roles) => {
+        if (this.impersonateTarget()?.id !== user.id) return;
+        this.impersonateRoles.set(roles);
+        this.impersonateRole = roles.length === 1 ? roles[0] : '';
+      },
+      error: () => {
+        if (this.impersonateTarget()?.id !== user.id) return;
+        this.impersonateRoles.set([]);
+        this.impersonateError.set(this.translate.instant('IMPERSONATION.ROLES_FAILED'));
+      },
+    });
   }
 
   closeImpersonate(): void {
@@ -993,6 +1018,8 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.impersonateReason = '';
     this.impersonateMfaCode = '';
     this.impersonateError.set(null);
+    this.impersonateRoles.set(null);
+    this.impersonateRole = '';
   }
 
   submitImpersonate(): void {
@@ -1009,10 +1036,28 @@ export class UserListComponent implements OnInit, OnDestroy {
       );
       return;
     }
+    const roles = this.impersonateRoles();
+    if (roles === null) {
+      // The target's roles are not known yet: the session cannot be told which one to act as.
+      this.impersonateError.set(this.translate.instant('IMPERSONATION.ROLES_LOADING'));
+      return;
+    }
+    if (roles.length > 1 && !roles.includes(this.impersonateRole)) {
+      refuseFields(
+        this.host.nativeElement,
+        ['impersonate-role'],
+        ['impersonate-role'],
+        this.translate.instant('IMPERSONATION.ROLE_REQUIRED'),
+      );
+      return;
+    }
     this.impersonating.set(true);
     this.impersonateError.set(null);
     this.impersonation
-      .start({ targetUserId: target.id, reason }, this.impersonateMfaCode.trim() || undefined)
+      .start(
+        { targetUserId: target.id, reason, role: this.impersonateRole || undefined },
+        this.impersonateMfaCode.trim() || undefined,
+      )
       .subscribe({
         next: () => {
           this.impersonating.set(false);
@@ -1025,11 +1070,15 @@ export class UserListComponent implements OnInit, OnDestroy {
         error: (err) => {
           this.impersonating.set(false);
           this.impersonateError.set(
-            err instanceof HttpErrorResponse && isStepUpRefusal(err)
-              ? this.translate.instant(stepUpRefusalKey(err))
-              : (err?.error?.message ?? this.translate.instant('USERS.TOAST.IMPERSONATE_FAILED')),
+            err instanceof ImpersonationIdentityChangedError
+              ? this.translate.instant('IMPERSONATION.IDENTITY_CHANGED')
+              : err instanceof HttpErrorResponse && isStepUpRefusal(err)
+                ? this.translate.instant(stepUpRefusalKey(err))
+                : (err?.error?.message ?? this.translate.instant('USERS.TOAST.IMPERSONATE_FAILED')),
           );
         },
+        // Review of #1742: a sign-out ends the start quietly; the dialog stops waiting, with no error shown.
+        complete: () => this.impersonating.set(false),
       });
   }
 

@@ -17,6 +17,15 @@ describe('PharmacyService', () => {
 
   afterEach(() => http.verify());
 
+  it('sends the inventory cursor only when resuming a scan', () => {
+    service.listInventoryByPharmacy('store', 1, 20).subscribe();
+    http.expectOne((r) => !r.params.has('afterId') && r.params.get('page') === '1').flush({});
+    service.listInventoryByPharmacy('store', 0, 200, 'last-item').subscribe();
+    http
+      .expectOne((r) => r.params.get('afterId') === 'last-item' && r.params.get('page') === '0')
+      .flush({});
+  });
+
   it('sends each routing-history sort key as its own parameter, tiebreaker included', () => {
     service
       .listRoutingDecisionsByPrescription('rx-1', 1, 10, ['decidedAt,desc', 'id,desc'])

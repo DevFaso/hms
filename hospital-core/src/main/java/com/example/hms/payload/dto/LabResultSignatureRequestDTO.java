@@ -16,6 +16,9 @@ import lombok.Setter;
 @Builder
 public class LabResultSignatureRequestDTO {
 
+    /** The version of the result the signer was shown; a result changed since is refused (409). */
+    private Long workflowVersion;
+
     private String signature;
 
     private String notes;

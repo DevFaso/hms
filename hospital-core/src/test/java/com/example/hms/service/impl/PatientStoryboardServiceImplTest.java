@@ -109,8 +109,10 @@ class PatientStoryboardServiceImplTest {
         com.example.hms.model.PatientVitalSign weighing = new com.example.hms.model.PatientVitalSign();
         weighing.setWeightKg(12.0);
         weighing.setRecordedAt(weighedAt);
-        when(vitalSignRepo.findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
-            PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.of(weighing));
+        weighing.setHospital(hospital);
+        // QA R116-P5-07: the weight is read across the hospitals the vitals tab reads.
+        when(vitalSignRepo.findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            eq(PATIENT_ID), eq(Set.of(HOSPITAL_ID)), any())).thenReturn(List.of(weighing));
 
         PatientStoryboardDTO dto = service.getStoryboard(PATIENT_ID, HOSPITAL_ID);
 
@@ -119,10 +121,90 @@ class PatientStoryboardServiceImplTest {
         assertThat(dto.getPatient().getLatestWeightRecordedAt()).isEqualTo(weighedAt);
     }
 
+    /** R116-RT1-M1: the dispense form's strip, under the summary's own access and sharing rules. */
+    @Test
+    void dispenseStripCarriesWeightAndActiveAllergiesOnly() {
+        LocalDateTime weighedAt = LocalDateTime.now().minusDays(2);
+        com.example.hms.model.PatientVitalSign weighing = new com.example.hms.model.PatientVitalSign();
+        weighing.setWeightKg(12.0);
+        weighing.setRecordedAt(weighedAt);
+        weighing.setHospital(hospital);
+        // QA R116-P5-07: the weight is read across the hospitals the vitals tab reads.
+        when(vitalSignRepo.findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            eq(PATIENT_ID), eq(Set.of(HOSPITAL_ID)), any())).thenReturn(List.of(weighing));
+        UUID elsewhere = UUID.randomUUID();
+        PatientAllergy foreign = allergy("Penicillin", AllergySeverity.LIFE_THREATENING, true);
+        Hospital other = Hospital.builder().name("Autre").build();
+        other.setId(elsewhere);
+        foreign.setHospital(other);
+        when(allergyRepo.findVisibleAt(eq(PATIENT_ID), any())).thenReturn(List.of(
+            allergy("Sulfa", AllergySeverity.MILD, true), foreign, allergy("Latex", AllergySeverity.SEVERE, false)));
+
+        com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO strip =
+            service.getDispenseStrip(PATIENT_ID, HOSPITAL_ID);
+
+        verify(patientChartAccess).require(PATIENT_ID, HOSPITAL_ID);
+        assertThat(strip.ageYears()).isPositive();
+        assertThat(strip.gender()).isEqualTo(patient.getGender());
+        assertThat(strip.latestWeightKg()).isEqualTo(12.0);
+        assertThat(strip.latestWeightRecordedAt()).isEqualTo(weighedAt);
+        assertThat(strip.latestWeightHospitalName()).as("a weight taken here names no hospital").isNull();
+        assertThat(strip.allergies())
+            .extracting(com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO.Allergy::allergenDisplay)
+            .containsExactly("Penicillin", "Sulfa");
+        assertThat(strip.allergies().get(0).severity()).isEqualTo("LIFE_THREATENING");
+        // The allergy recorded elsewhere is accounted, as the summary accounts it.
+        verify(reachRecorder).recordReach(eq(PATIENT_ID), eq(HOSPITAL_ID), any(), any(),
+            eq(Map.of(elsewhere.toString(), 1L)), anyString());
+        org.mockito.Mockito.verifyNoInteractions(problemRepo, encounterRepo, directiveRepo);
+    }
+
+    @Test
+    void dispenseStripIsRefusedWithTheChart() {
+        when(patientChartAccess.require(PATIENT_ID, HOSPITAL_ID))
+            .thenThrow(new ResourceNotFoundException("patient.notFound", PATIENT_ID));
+        assertThatThrownBy(() -> service.getDispenseStrip(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(allergyRepo, vitalSignRepo);
+    }
+
+    /**
+     * QA R116-P5-07: the visit and dispensing panels said « Aucun poids enregistré » while the vitals tab showed
+     * the weight taken at another hospital. The header and the strip read the same set, name the hospital that
+     * weighed, account the read, and leave out a weighing on a withheld visit's day.
+     */
+    @Test
+    void theWeightTakenAtAnotherHospitalFollowsThePatientAndNamesIt() {
+        UUID elsewhere = UUID.randomUUID();
+        Hospital other = Hospital.builder().name("Clinique Test Nongr-Maasem").build();
+        other.setId(elsewhere);
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(PATIENT_ID), eq(HOSPITAL_ID)))
+            .thenReturn(Set.of(HOSPITAL_ID, elsewhere));
+        com.example.hms.model.PatientVitalSign weighing = new com.example.hms.model.PatientVitalSign();
+        weighing.setWeightKg(62.0);
+        weighing.setRecordedAt(LocalDateTime.now().minusDays(6));
+        weighing.setHospital(other);
+        when(vitalSignRepo.findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            eq(PATIENT_ID), eq(Set.of(HOSPITAL_ID, elsewhere)), any())).thenReturn(List.of(weighing));
+
+        PatientStoryboardDTO dto = service.getStoryboard(PATIENT_ID, HOSPITAL_ID);
+        com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO strip =
+            service.getDispenseStrip(PATIENT_ID, HOSPITAL_ID);
+
+        assertThat(dto.getPatient().getLatestWeightKg()).isEqualTo(62.0);
+        assertThat(dto.getPatient().getLatestWeightHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
+        assertThat(strip.latestWeightKg()).isEqualTo(62.0);
+        // Rex review of #1778: the dispense strip names the hospital the weight comes from, as the header does.
+        assertThat(strip.latestWeightHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
+        org.mockito.Mockito.verify(reachRecorder, org.mockito.Mockito.atLeastOnce()).recordReach(eq(PATIENT_ID),
+            eq(HOSPITAL_ID), any(), org.mockito.ArgumentMatchers.isNull(),
+            eq(java.util.Map.of(elsewhere.toString(), 1L)), org.mockito.ArgumentMatchers.contains("weight"));
+    }
+
     @Test
     void headerWithoutAWeighingHasNoWeight() {
-        when(vitalSignRepo.findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
-            PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.empty());
+        when(vitalSignRepo.findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            eq(PATIENT_ID), any(), any())).thenReturn(List.of());
 
         PatientStoryboardDTO dto = service.getStoryboard(PATIENT_ID, HOSPITAL_ID);
 
@@ -289,6 +371,24 @@ class PatientStoryboardServiceImplTest {
         regs.add(reg);
         p.setHospitalRegistrations(regs);
         return p;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = AllergyVerificationStatus.class, names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: a refuted or entered-in-error allergy is not on the banner and raises no severe flag")
+    void anAllergyThatIsNotCurrentIsOffTheBanner(AllergyVerificationStatus status) {
+        PatientAllergy mild = allergy("Sulfa", AllergySeverity.MILD, true);
+        PatientAllergy notCurrent = allergy("Penicillin", AllergySeverity.LIFE_THREATENING, true);
+        notCurrent.setVerificationStatus(status);
+        when(allergyRepo.findVisibleAt(eq(PATIENT_ID), any())).thenReturn(List.of(mild, notCurrent));
+
+        PatientStoryboardDTO dto = service.getStoryboard(PATIENT_ID, HOSPITAL_ID);
+
+        assertThat(dto.getAllergies()).extracting(a -> a.getAllergenDisplay()).containsExactly("Sulfa");
+
+        notCurrent.setVerificationStatus(AllergyVerificationStatus.CONFIRMED);
+        assertThat(service.getStoryboard(PATIENT_ID, HOSPITAL_ID).getAllergies())
+            .extracting(a -> a.getAllergenDisplay()).containsExactly("Penicillin", "Sulfa");
     }
 
     private PatientAllergy allergy(String display, AllergySeverity severity, boolean active) {

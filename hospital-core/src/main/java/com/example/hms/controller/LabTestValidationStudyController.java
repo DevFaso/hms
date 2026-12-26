@@ -36,6 +36,7 @@ public class LabTestValidationStudyController {
     // ── Nested resource (definition-scoped) ──────────────────────────────────
 
     @PostMapping("/lab-test-definitions/{definitionId}/validation-studies")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_STUDY_CREATED)
     @PreAuthorize(LAB_ROLES)
     @Operation(summary = "Add a validation study to a lab test definition")
     public ResponseEntity<ApiResponseWrapper<LabTestValidationStudyResponseDTO>> create(
@@ -72,6 +73,7 @@ public class LabTestValidationStudyController {
     }
 
     @PutMapping("/lab-test-validation-studies/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_STUDY_UPDATED)
     @PreAuthorize(LAB_ROLES)
     @Operation(summary = "Update a validation study")
     public ResponseEntity<ApiResponseWrapper<LabTestValidationStudyResponseDTO>> update(
@@ -81,6 +83,7 @@ public class LabTestValidationStudyController {
     }
 
     @DeleteMapping("/lab-test-validation-studies/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_STUDY_DELETED)
     @PreAuthorize(LAB_ROLES)
     @Operation(summary = "Delete a validation study")
     public ResponseEntity<ApiResponseWrapper<String>> delete(@PathVariable UUID id) {

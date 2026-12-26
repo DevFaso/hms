@@ -107,6 +107,10 @@ class RequestBodyScopeGuardTest {
         + " caller's reach (UserAccountAccess.holderReach) and the grant passes requireMayGrant";
     private static final String STAFF_OF_THE_HOSPITAL = "r81: the service resolves only a staff member of the acting"
         + " hospital; any other answers 404 as an unknown id";
+    private static final String ACCOUNT_ASSIGNED_HERE = "review of #1734: StaffServiceImpl resolves the account by"
+        + " id, then requires its active assignment at the request's hospital; an unknown or out-of-scope account gets"
+        + " one generic 404 naming nothing (staff.user.unavailable); an edit"
+        + " keeps the record's own account (staff.user.unchangeable)";
     /** Fields whose rule is a follow-up of the r81 review; this list only shrinks. */
     private static final String FOLLOW_UP = "follow-up of the r81 review: its rule is being settled";
 
@@ -207,6 +211,7 @@ class RequestBodyScopeGuardTest {
         entry("SmartPhraseRequestDTO#ownerUserId", "SmartPhraseServiceImpl.applyOwnershipDefaults: the caller for a"
             + " personal phrase, none for a hospital or global one"),
         entry("StaffRequestDTO#userEmail", FOLLOW_UP),
+        entry("StaffRequestDTO#userId", ACCOUNT_ASSIGNED_HERE),
         entry("TransfusionAdministrationRequestDTO#verifiedByUserId", "TransfusionServiceImpl: an active staff member"
             + " of the transfusion's hospital"),
         entry("UserRoleAssignmentBulkImportRequestDTO#registeredByUserId", IGNORED_REGISTRAR),

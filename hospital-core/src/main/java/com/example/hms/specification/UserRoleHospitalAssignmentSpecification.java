@@ -162,6 +162,7 @@ public final class UserRoleHospitalAssignmentSpecification {
     private static final String ROLE = "role";
     private static final String CODE = "code";
     private static final String VERIFIED_AT = "confirmationVerifiedAt";
+    private static final String VERIFIED_BEFORE_AT = "previouslyVerifiedAt";
     private static final List<String> PATIENT_CODES = List.of("PATIENT", "ROLE_PATIENT");
 
     /** The SQL form of {@code HolderReach.knowsHolderOf} for the row at {@code root}. */
@@ -176,7 +177,8 @@ public final class UserRoleHospitalAssignmentSpecification {
             cb.notEqual(a.get("id"), root.get("id")),
             in(cb, a.join(HOSPITAL, JoinType.LEFT).get("id"), reach),
             cb.not(cb.upper(a.join(ROLE, JoinType.LEFT).get(CODE)).in(PATIENT_CODES)),
-            cb.or(cb.isNotNull(a.get(VERIFIED_AT)), cb.isTrue(a.get("active"))));
+            cb.or(cb.isNotNull(a.get(VERIFIED_AT)), cb.isNotNull(a.get(VERIFIED_BEFORE_AT)),
+                cb.isTrue(a.get("active"))));
         // A patient row of the same holder at a hospital the caller administers.
         Subquery<UUID> ownPatient = query.subquery(UUID.class);
         Root<UserRoleHospitalAssignment> p = ownPatient.from(UserRoleHospitalAssignment.class);
@@ -195,6 +197,7 @@ public final class UserRoleHospitalAssignmentSpecification {
             cb.or(cb.isNull(outsideHospital), cb.not(in(cb, outsideHospital, reach))));
         return cb.or(
             cb.isNotNull(root.get(VERIFIED_AT)),
+            cb.isNotNull(root.get(VERIFIED_BEFORE_AT)),
             cb.upper(roleJoin.get(CODE)).in(PATIENT_CODES),
             cb.exists(accepted),
             cb.exists(ownPatient),
@@ -204,6 +207,40 @@ public final class UserRoleHospitalAssignmentSpecification {
     /** {@code path IN ids}; an empty set matches nothing (never "no filter"). */
     private static Predicate in(CriteriaBuilder cb, Path<UUID> path, Set<UUID> ids) {
         return ids == null || ids.isEmpty() ? cb.disjunction() : path.in(ids);
+    }
+
+    /**
+     * R112-K3-02, the « Messages d'activation » filter: invitations still waiting for their code whose last
+     * activation message on some channel did not reach the person (FAILED, UNKNOWN, or SKIPPED for any reason
+     * but « no contact on this channel ») and that nothing has resolved since (code shown in person, or a later
+     * attempt). The hospital scope is the listing's: this only narrows rows the caller already sees.
+     */
+    @Nullable
+    public static Specification<UserRoleHospitalAssignment> hasActivationDeliveryProblem(@Nullable Boolean wanted) {
+        if (!Boolean.TRUE.equals(wanted)) {
+            return null;
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> problem = query.subquery(UUID.class);
+            Root<com.example.hms.model.ActivationDeliveryState> d =
+                problem.from(com.example.hms.model.ActivationDeliveryState.class);
+            Predicate failedOrUnknown = d.get("outcome").in(
+                com.example.hms.model.ActivationDeliveryState.OUTCOME_FAILED,
+                com.example.hms.model.ActivationDeliveryState.OUTCOME_UNKNOWN);
+            Predicate skipped = cb.and(
+                cb.equal(d.get("outcome"), com.example.hms.model.ActivationDeliveryState.OUTCOME_SKIPPED),
+                cb.or(cb.isNull(d.get("reasonCode")),
+                    cb.notEqual(d.get("reasonCode"),
+                        com.example.hms.service.activation.ActivationDeliveryLedger.REASON_NO_CONTACT)));
+            problem.select(d.get("id")).where(
+                cb.equal(d.get("assignmentId"), root.get("id")),
+                cb.isNull(d.get("resolvedAt")),
+                cb.or(failedOrUnknown, skipped));
+            return cb.and(
+                cb.isNull(root.get("confirmationVerifiedAt")),
+                cb.isFalse(root.get("active")),
+                cb.exists(problem));
+        };
     }
 
     @Nullable

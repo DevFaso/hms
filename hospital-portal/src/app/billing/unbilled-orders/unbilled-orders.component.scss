@@ -1,0 +1,42 @@
+.unbilled {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.1rem;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  th,
+  td {
+    padding: 0.5rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-color, #e5e7eb);
+  }
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.hint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.kinds,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

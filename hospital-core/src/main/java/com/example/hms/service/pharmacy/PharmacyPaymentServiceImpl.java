@@ -305,13 +305,13 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
         entity.setPreviouslyPaid(heldOn(dispense).max(BigDecimal.ZERO));
         PharmacyPayment saved = saveKeyed(entity);
 
-        support.logAudit(AuditEventType.PAYMENT_POSTED,
-                (topUp[0] ? "Pharmacy top-up payment " : "Pharmacy payment ")
-                        + saved.getPaymentMethod() + " " + saved.getAmount() + " "
-                        + saved.getCurrency() + " for dispense " + dispense.getId()
-                        + (topUp[0] ? " (the patient's share grew after an earlier payment)" : ""),
-                saved.getId().toString(),
-                AUDIT_ENTITY);
+        String received = saved.getPaymentMethod() + " " + saved.getAmount() + " " + saved.getCurrency()
+                + " for dispense " + dispense.getId();
+        support.logPaymentPostedAfterCommit(
+                topUp[0] ? "Pharmacy top-up payment " + received
+                        + " (the patient's share grew after an earlier payment)"
+                        : "Pharmacy payment " + received,
+                saved.getId(), AUDIT_ENTITY, hospitalId);
 
         return toReceiptResponse(saved, true);
     }
@@ -495,7 +495,8 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
     @Override
     @Transactional(readOnly = true)
     public Page<PharmacyPaymentResponseDTO> listByPatientForSelf(UUID patientId, Pageable pageable) {
-        return paymentRepository.findByPatientId(patientId, pageable).map(this::toResponse);
+        return paymentRepository.findByPatientId(patientId, pageable).map(this::toResponse)
+            .map(com.example.hms.service.support.PatientSafeView::pharmacyPayment);
     }
 
     /**

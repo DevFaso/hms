@@ -61,6 +61,10 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
     private final com.example.hms.repository.DeliveryRecordRepository deliveryRecordRepository;
     private final RecordAccessPolicy recordAccessPolicy;
     private final CrossHospitalReachRecorder reachRecorder;
+    /** The hospital check of the reads by id and by version. */
+    private final com.example.hms.service.support.RecordReadScope recordReadScope;
+
+    private static final String REACH_DESCRIPTION = "Cross-hospital maternal history read on the treatment relationship";
 
     @Override
     public MaternalHistoryResponseDTO createMaternalHistory(MaternalHistoryRequestDTO request, String username) {
@@ -188,6 +192,11 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
         
         MaternalHistory maternalHistory = maternalHistoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(MATERNAL_HISTORY_NOT_FOUND_WITH_ID, id));
+        // Read at the hospital that recorded it, or under the sharing rule as the version list is;
+        // any other caller gets the unknown id's answer.
+        if (!readableAtActingHospital(maternalHistory)) {
+            throw new ResourceNotFoundException(MATERNAL_HISTORY_NOT_FOUND_WITH_ID, id);
+        }
         
         return toDto(maternalHistory);
     }
@@ -200,7 +209,8 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
         // E9 #59d — the current history across the readable hospitals when the
         // caller acts in one; a super-admin in global view keeps the unscoped read.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             // QA D1082: no history yet is an answer (204), not an error.
             return maternalHistoryRepository.findCurrentByPatientId(patientId).map(this::toDto).orElse(null);
@@ -227,7 +237,8 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
         
         // E9 #59d — every version across the readable hospitals when the caller acts in one.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return maternalHistoryRepository.findAllVersionsByPatientId(patientId).stream()
                 .map(this::toDto)
@@ -255,6 +266,10 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
                 .findByPatientIdAndVersion(patientId, versionNumber)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         MATERNAL_HISTORY_VERSION_NOT_FOUND, versionNumber, patientId));
+        // The same rule as the read by id: a version another hospital recorded opens only under the sharing rule.
+        if (!readableAtActingHospital(maternalHistory)) {
+            throw new ResourceNotFoundException(MATERNAL_HISTORY_VERSION_NOT_FOUND, versionNumber, patientId);
+        }
         
         return toDto(maternalHistory);
     }
@@ -269,6 +284,7 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
                 .findByPatientIdAndDateRange(patientId, startDate, endDate);
         
         return histories.stream()
+                .filter(this::readableAtActingHospital)
                 .map(this::toDto)
                 .toList();
     }
@@ -472,6 +488,14 @@ public class MaternalHistoryServiceImpl implements MaternalHistoryService {
                 .ifPresent(delivery -> dto.setDeliveredAt(delivery.getBirthDateTime()));
         }
         return dto;
+    }
+
+    /** Whether the caller reads this history: at its own hospital, or under the sharing rule (accounted). */
+    private boolean readableAtActingHospital(MaternalHistory history) {
+        return recordReadScope.admits(
+            history.getHospital() != null ? history.getHospital().getId() : null,
+            history.getPatient() != null ? history.getPatient().getId() : null,
+            REACH_DESCRIPTION);
     }
 
     private static LocalDateTime pregnancyStart(MaternalHistory history) {

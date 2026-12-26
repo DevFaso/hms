@@ -106,6 +106,13 @@
           </div>
         </div>
         <!-- QA D3401 (r70): an item with a pack size is received in packs or in units, said every time. -->
+        @if (selectedItem(); as selected) {
+          @if (needsSalePrice(selected)) {
+            <p class="field-hint" role="status" data-testid="receipt-no-sale-price">
+              {{ 'PHARMACY_SALE.NO_PRICE' | translate }}
+            </p>
+          }
+        }
         @if (hasPackSize() && selectedItem(); as item) {
           <div class="form-row">
             <div class="field received-in">
@@ -168,8 +175,18 @@
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
               />
-              @if (witnessCandidates().length === 0) {
-                <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
+              @if (witnessLoadFailed()) {
+                <!-- QA r117: a failed read is not « nobody can witness ». -->
+                <app-list-load-failed
+                  data-testid="witness-load-failed"
+                  [compact]="true"
+                  [retrying]="witnessLoading()"
+                  (retry)="loadWitnessCandidates()"
+                />
+              } @else if (witnessCandidates().length === 0) {
+                <small class="field-hint" data-testid="no-witness-hint">{{
+                  'PHARMACY.NO_WITNESS_HINT' | translate
+                }}</small>
               }
             </div>
           </div>

@@ -31,10 +31,120 @@ describe('AuditDescriptionService (QA D894)', () => {
     service = TestBed.inject(AuditDescriptionService);
   });
 
+  it('names each specimen and correction event in all three languages', () => {
+    for (const [lang, messages] of Object.entries({ en, fr, es })) {
+      translate.use(lang);
+      const names = messages.PORTAL.ENUM.AUDIT_EVENT_TYPE;
+      const labels = [
+        'LAB_SPECIMEN_COLLECTED',
+        'LAB_SPECIMEN_RECOLLECTED',
+        'LAB_SPECIMEN_RECEIVED',
+        'LAB_SPECIMEN_REJECTED',
+        'LAB_RESULT_RETURNED',
+        'LAB_RETURN_REASON',
+        'LAB_RESULT_CORRECTED',
+        'LAB_RESULT_RESUBMITTED',
+      ] as const;
+      for (const eventType of labels) {
+        expect(service.describe({ eventType, eventDescription: 'POST /lab-results' })).toBe(
+          names[eventType],
+        );
+      }
+      expect(new Set(labels.map((k) => names[k])).size).toBe(labels.length);
+      expect(
+        service.describe({
+          eventType: 'LAB_RESULT_CORRECTED',
+          eventDescription: 'LAB_RESULT_CORRECTED',
+          details: JSON.stringify({ oldValue: '35', newValue: '34' }),
+        }),
+      ).toContain('35 → 34');
+      expect(messages.LAB_RELEASE.RETURN_REASON).toContain('500');
+      expect(messages.LAB_RELEASE.RETURN).toBeTruthy();
+    }
+    expect(auditRowDetail(JSON.stringify({ reason: 'Check specimen' }))?.reason).toBe(
+      'Check specimen',
+    );
+  });
+
   const describeIn = (lang: string, eventDescription: string, entityType?: string) => {
     translate.use(lang);
     return service.describe({ eventDescription, entityType });
   };
+
+  it('QA R115: names each imaging write in all three languages, never « created: imaging order »', () => {
+    const writes: [string, string][] = [
+      ['IMAGING_PATIENT_CHECKED_IN', 'POST /imaging/orders/{orderId}/check-in'],
+      ['IMAGING_REPORT_CREATED', 'POST /imaging/results'],
+      ['IMAGING_REPORT_UPDATED', 'PUT /imaging/results/{reportId}'],
+      ['IMAGING_REPORT_SIGNED', 'POST /imaging/results/{reportId}/sign'],
+      ['IMAGING_REPORT_VOIDED', 'PUT /imaging/results/{reportId}/status'],
+      ['IMAGING_ORDER_UPDATED', 'PUT /imaging/orders/{orderId}'],
+      ['IMAGING_ORDER_SCHEDULED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_EXAM_STARTED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_EXAM_COMPLETED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_CANCELLED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_STATUS_UPDATED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_WITHDRAWN', 'POST /imaging/orders/{orderId}/withdrawal'],
+      ['IMAGING_ORDER_SIGNED', 'POST /imaging/orders/{orderId}/signature'],
+      ['IMAGING_AUTHORIZATION_RECORDED', 'PUT /imaging/orders/{orderId}/authorization'],
+      ['IMAGING_CRITICAL_ESCALATION_RUN', 'POST /imaging/results/critical-escalation/run'],
+    ];
+    for (const [lang, messages] of Object.entries({ en, fr, es })) {
+      translate.use(lang);
+      const names = messages.PORTAL.ENUM.AUDIT_EVENT_TYPE as Record<string, string>;
+      const generic = service.describe({
+        eventType: 'DATA_CREATE',
+        eventDescription: 'POST /imaging/results',
+        entityType: 'IMAGING',
+      });
+      const read = writes.map(([eventType, eventDescription]) =>
+        service.describe({ eventType, eventDescription, entityType: 'IMAGING_ORDER' }),
+      );
+      writes.forEach(([eventType], i) => {
+        expect(read[i]).withContext(`${lang} ${eventType}`).toBe(names[eventType]);
+        expect(read[i]).withContext(`${lang} ${eventType}`).not.toBe(generic);
+      });
+      expect(new Set(read).size).withContext(lang).toBe(writes.length);
+    }
+    translate.use('fr');
+    expect(
+      service.describe({
+        eventType: 'IMAGING_REPORT_SIGNED',
+        eventDescription: 'POST /imaging/results/{reportId}/sign',
+      }),
+    ).toBe('Compte rendu d’imagerie signé');
+    // The acknowledgement keeps its route's sentence, on the rows written before and after it was named.
+    for (const eventType of ['IMAGING_RESULT_UPDATED', 'IMAGING_CRITICAL_ACKNOWLEDGED']) {
+      expect(
+        service.describe({
+          eventType,
+          eventDescription: 'PUT /imaging/results/{reportId}/acknowledge-critical',
+        }),
+      ).toBe(fr.AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED);
+    }
+    // A service-written imaging row (a sentence, not a route) is still read from its sentence.
+    expect(
+      service.describe({
+        eventType: 'IMAGING_EXAM_RECORD_UPDATED',
+        eventDescription: 'Imaging exam record updated',
+      }),
+    ).not.toContain('Imaging exam record updated');
+  });
+
+  it('S1753-6: reads the counted payment and release rows in every reader language', () => {
+    const id = '0b9f1c52-6a1e-4a57-9a55-0d8f6f0f7a10';
+    const rows = [
+      'Pharmacy counter sale CASH 1500.00 XOF',
+      `Pharmacy top-up payment CASH 625.00 XOF for dispense ${id} (the patient's share grew after an earlier payment)`,
+      'Autoverification on entry',
+      'Laboratory order completed: its results were already released',
+    ];
+    for (const lang of ['fr', 'es']) {
+      for (const row of rows) expect(describeIn(lang, row)).not.toBe(row);
+    }
+    expect(describeIn('fr', rows[0])).toContain('Vente au comptoir');
+    expect(describeIn('fr', rows[2])).toBe('Validation automatique à la saisie du résultat');
+  });
 
   it('distinguishes a recorded repeat charge from an avoided automatic fee', () => {
     const event =
@@ -51,6 +161,25 @@ describe('AuditDescriptionService (QA D894)', () => {
           'Consultation fee not repeated on admission adm-1: already billed on visit visit-2',
         ),
       );
+    }
+  });
+
+  it('shortens billing references after translation without changing the stored description', () => {
+    const source = '01234567-89ab-cdef-0123-456789abcdef';
+    const target = 'fedcba98-7654-3210-fedc-ba9876543210';
+    for (const lang of ['en', 'fr', 'es']) {
+      for (const event of [
+        `Recorded consultation billed on admission ${source} although visit ${target} of the episode already carries one`,
+        `Draft line ${source} of invoice ${target} deleted`,
+        `Payer plan ${source} of payer ${target} created`,
+        `Payment reversal requested: refund ${source} on invoice ${target}`,
+      ]) {
+        const result = describeIn(lang, event);
+        expect(result).not.toContain(source);
+        expect(result).not.toContain(target);
+        expect(result).toContain('01234567…');
+        expect(result).toContain('fedcba98…');
+      }
     }
   });
 
@@ -208,6 +337,12 @@ describe('AuditDescriptionService (QA D894)', () => {
       describeIn('es', 'Super-admin cross-tenant read: hospitals/search?q=Wend (2 rows)'),
     ).toBe(
       'Búsqueda de hospitales del superadministrador en todos los hospitales «Wend» (2 filas)',
+    );
+  });
+
+  it('R116-RT1-M1: reads the allergies seen while dispensing', () => {
+    expect(describeIn('fr', 'Cross-hospital allergies read while dispensing')).toBe(
+      'Allergies d’un autre hôpital consultées lors d’une dispensation',
     );
   });
 
@@ -396,6 +531,55 @@ describe('AuditDescriptionService (QA D894)', () => {
     );
     expect(describeIn('fr', 'Login failed: account not active')).toBe(
       fr.AUDIT.DESC.LOGIN_FAILED_INACTIVE,
+    );
+  });
+
+  it("R115: a support session ended without its own stop reads in the reader's language, reason included", () => {
+    const reasons = [
+      'the super admin signed in again',
+      'the portal was reloaded',
+      'the super admin signed out',
+      'the support session was interrupted',
+    ];
+    for (const reason of reasons) {
+      const french = describeIn('fr', `Ended impersonation of amina.kone (${reason})`);
+      expect(french).withContext(reason).toContain('Session de support en tant que amina.kone');
+      expect(french).withContext(reason).not.toContain(reason);
+      expect(french)
+        .withContext(reason)
+        .not.toMatch(/\b(the|super admin|signed|portal|was)\b/);
+      const spanish = describeIn('es', `Ended impersonation of amina.kone (${reason})`);
+      expect(spanish).withContext(reason).not.toContain(reason);
+    }
+    expect(describeIn('fr', 'Ended impersonation of amina.kone (the super admin signed out)')).toBe(
+      'Session de support en tant que amina.kone terminée (le super administrateur s’est déconnecté)',
+    );
+    // The plain stop, and an account name that itself ends with a bracket, still read as before.
+    expect(describeIn('fr', 'Ended impersonation of amina.kone')).toBe(
+      'Session de support en tant que amina.kone terminée',
+    );
+    expect(describeIn('en', 'Ended impersonation of amina.kone (the portal was reloaded)')).toBe(
+      'Support session as amina.kone ended (the page was reloaded)',
+    );
+  });
+
+  it('R115: one name for a support session in the French audit log', () => {
+    const audit = fr.AUDIT as unknown as Record<string, unknown>;
+    const text = JSON.stringify(audit);
+    expect(text).not.toMatch(/Emprunt d’identité|Identité empruntée|emprunté l’identité/);
+    expect(text).not.toContain('session d’assistance');
+    expect(JSON.stringify(fr.IMPERSONATION)).not.toContain('session d’assistance');
+  });
+
+  it("R115: a discharge made in the application reads in the reader's language", () => {
+    expect(describeIn('fr', 'Stay discharged')).toBe(fr.AUDIT.DESC.ADMISSION_DISCHARGED);
+    expect(describeIn('fr', 'Stay discharged')).not.toContain('discharged');
+    expect(describeIn('es', 'Stay discharged')).toBe(es.AUDIT.DESC.ADMISSION_DISCHARGED);
+    // R117: with urgent alerts still open, confirmed by the physician.
+    const open =
+      'Stay discharged with urgent alerts not acknowledged (2), confirmed by the discharging physician';
+    expect(describeIn('fr', open)).toBe(
+      fr.AUDIT.DESC.ADMISSION_DISCHARGED_ALERTS_OPEN.replace('{{count}}', '2'),
     );
   });
 
@@ -713,6 +897,181 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
           .RECIPIENT_KIND;
         expect(kinds[kind]).withContext(kind).toBeTruthy();
       }
+    }
+  });
+});
+
+describe('AuditDescriptionService: administration writes name their target (QA r111 P3-06/07)', () => {
+  let service: AuditDescriptionService;
+  let translate: TranslateService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', en);
+    translate.setTranslation('fr', fr);
+    translate.setTranslation('es', es);
+    service = TestBed.inject(AuditDescriptionService);
+  });
+
+  const row = (eventDescription: string, details?: object, entityType = 'STAFF') => ({
+    eventDescription,
+    entityType,
+    details: details ? JSON.stringify(details) : null,
+  });
+
+  it('reads a staff deactivation as « Désactivation », naming the person, never « Suppression »', () => {
+    const r = row('DELETE /staff/{id}', {
+      target: 'Essai FICTIF',
+      changes: [{ field: 'active', from: 'true', to: 'false' }],
+    });
+    const expected: Record<string, string> = {
+      en: 'Deactivation: Essai FICTIF',
+      fr: 'Désactivation : Essai FICTIF',
+      es: 'Desactivación: Essai FICTIF',
+    };
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      expect(service.describe(r)).toBe(expected[lang]);
+      expect(service.describe(r)).not.toMatch(/Suppression|Deleted|Eliminad/);
+    }
+  });
+
+  it('names a template by its day in the reader’s language and its hours', () => {
+    const r = row(
+      'POST /session-templates',
+      { target: 'Essai FICTIF · 08:00–11:00', day: 'SUNDAY' },
+      'SESSION_TEMPLATE',
+    );
+    translate.use('fr');
+    expect(service.describe(r)).toBe('Modèle de séance créé : Dimanche Essai FICTIF · 08:00–11:00');
+    translate.use('es');
+    expect(service.describe(r)).toContain('Domingo');
+    translate.use('en');
+    expect(service.describe(r)).toContain('Sunday');
+  });
+
+  it('says how many slots a generation made, a run that made none included', () => {
+    const r = row(
+      'POST /slots/generate',
+      {
+        slotsCreated: 0,
+        skippedExisting: 16,
+        templatesApplied: 3,
+        from: '2026-12-20',
+        to: '2026-12-27',
+      },
+      'SLOT',
+    );
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      const text = service.describe(r);
+      expect(text).toContain('0');
+      expect(text).toContain('16');
+      expect(text).not.toContain('{{');
+      expect(text).not.toContain('AUDIT.');
+    }
+    // A row written before the counts were kept still reads as the action.
+    translate.use('fr');
+    expect(service.describe(row('POST /slots/generate', undefined, 'SLOT'))).toBe(
+      'Génération de créneaux',
+    );
+  });
+
+  it('R115-P3-08: says how many slots a generation reopened', () => {
+    const r = row(
+      'POST /slots/generate',
+      {
+        slotsCreated: 0,
+        skippedExisting: 4,
+        slotsReopened: 20,
+        templatesApplied: 3,
+        from: '2026-12-21',
+        to: '2026-12-30',
+      },
+      'SLOT',
+    );
+    translate.use('fr');
+    expect(service.describe(r)).toContain(
+      'Génération de créneaux : 0 créés, 20 rouverts, 4 déjà existants (',
+    );
+    for (const lang of ['en', 'es']) {
+      translate.use(lang);
+      const text = service.describe(r);
+      expect(text).toContain('20');
+      expect(text).toContain('4');
+      expect(text).not.toContain('{{');
+      expect(text).not.toContain('AUDIT.');
+    }
+    // A run that reopened none still says so; a row written before the count was kept does not invent one.
+    translate.use('fr');
+    expect(
+      service.describe(
+        row(
+          'POST /slots/generate',
+          { slotsCreated: 2, skippedExisting: 1, slotsReopened: 0 },
+          'SLOT',
+        ),
+      ),
+    ).toContain('0 rouverts');
+    expect(
+      service.describe(
+        row('POST /slots/generate', { slotsCreated: 2, skippedExisting: 1 }, 'SLOT'),
+      ),
+    ).not.toContain('rouvert');
+  });
+
+  it('falls back to the entity on a row written before targets were kept', () => {
+    translate.use('fr');
+    const text = service.describe(row('DELETE /staff/{id}'));
+    expect(text.startsWith('Désactivation : ')).toBeTrue();
+    expect(text).not.toContain('{{');
+  });
+
+  it('shows the field changes, old → new, in the reader’s language', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        target: 'Consultation FICTIF',
+        changes: [
+          { field: 'active', from: 'true', to: 'false' },
+          { field: 'dayOfWeek', from: 'SUNDAY', to: 'MONDAY' },
+          { field: 'bedCapacity', from: '4', to: '6' },
+        ],
+      }),
+    );
+    expect(detail?.changes?.length).toBe(3);
+    translate.use('fr');
+    expect(service.fieldLabel('active')).toBe('État');
+    expect(service.fieldValue('active', 'false')).toBe('Inactif');
+    expect(service.fieldValue('dayOfWeek', 'MONDAY')).toBe('Lundi');
+    expect(service.fieldLabel('bedCapacity')).toBe('Lits');
+    expect(service.fieldValue('endDate', null)).toBe('—');
+    // QA r117 RT-N: an allergy edit's verification status, before and after.
+    expect(service.fieldLabel('verificationStatus')).toBe('Vérification');
+    expect(service.fieldValue('verificationStatus', 'ENTERED_IN_ERROR')).toBe('Saisie par erreur');
+    expect(service.fieldValue('verificationStatus', 'CONFIRMED')).toBe('Confirmée');
+    translate.use('es');
+    expect(service.fieldValue('active', 'true')).toBe('Activo');
+    translate.use('en');
+    expect(service.fieldLabel('dayOfWeek')).toBe('Day');
+  });
+
+  it('reads a break-glass review outcome as its label, never the raw code (P3-07)', () => {
+    const expected: Record<string, string> = {
+      en: 'Emergency access reviewed: Justified — test note (FICTIF).',
+      fr: 'Accès d’urgence revu : Justifié — test note (FICTIF).',
+      es: 'Acceso de emergencia revisado: Justificado — test note (FICTIF).',
+    };
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      const text = service.describe({
+        eventDescription: 'Break-the-glass session reviewed: JUSTIFIED — test note (FICTIF).',
+      });
+      expect(text).toBe(expected[lang]);
+      expect(text).not.toContain('JUSTIFIED');
+      expect(
+        service.describe({ eventDescription: 'Break-the-glass session reviewed: NOT_JUSTIFIED' }),
+      ).not.toContain('NOT_JUSTIFIED');
     }
   });
 });

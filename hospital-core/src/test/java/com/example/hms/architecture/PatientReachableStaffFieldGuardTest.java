@@ -125,8 +125,9 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("PatientResponseDTO$VitalSnapshot", Rule.patients(
             "the patient's own last vitals, as /me/patient/vitals sends them")),
         Map.entry("PrescriptionResponseDTO", Rule.projected("G7/D1101/D1960: the patient's copy of a prescription",
-            site("service/impl/PatientPortalServiceImpl.java#getMyPrescriptions", "withoutClarificationExchange"),
-            site("controller/PrescriptionController.java#getById", "withoutClarificationExchange()"))),
+            site("service/impl/PatientPortalServiceImpl.java#getMyPrescriptions", "PatientSafeView::prescription"),
+            site("controller/PrescriptionController.java#getById", "PatientSafeView.prescription("),
+            site("service/support/PatientSafeView.java#prescription", "withoutClarificationExchange()"))),
         Map.entry("EncounterResponseDTO", Rule.projected("D1910/D1960: the patient's visit, signed note only",
             site("service/EncounterServiceImpl.java#getEncountersForPortalPatient", "toPatientPortalEncounterResponseDTO"),
             site("service/EncounterServiceImpl.java#getEncounterById", "toPatientPortalEncounterResponseDTO("),
@@ -151,8 +152,12 @@ class PatientReachableStaffFieldGuardTest {
                 "PatientSafeView.dischargeSummary("))),
         Map.entry("MedicationReconciliationDTO", Rule.projected("the summary's medicines, without the prescriber's notes",
             site("service/support/PatientSafeView.java#dischargeSummary", "PatientSafeView::dischargeMedication"))),
-        Map.entry("AppointmentResponseDTO", Rule.projected("D1429: the overbooking reason comes off on the way out",
-            site("controller/support/PatientResponseShaping.java#shape", "setOverbookReason(null)"))),
+        Map.entry("AppointmentResponseDTO", Rule.projected(
+            "D1429 + R117: on the /appointments reads a patient gets the patient's type in its place",
+            site("controller/support/PatientResponseShaping.java#shape", "PatientSafeView.appointment(appointment)"),
+            site("controller/support/PatientResponseShaping.java#beforeBodyWrite", "return shape(body)"))),
+        // R117: the portal's own appointment reads answer with the patient's type.
+        Map.entry("PortalAppointmentDTO", Rule.patients("why the patient is coming, as given at booking")),
         // ── The patient's by design ──
         Map.entry("AppointmentSummaryDTO", Rule.patients("the booking's own notes, as the patient or desk wrote them")),
         Map.entry("BirthPlanResponseDTO", Rule.patients("the patient's own birth plan")),
@@ -182,7 +187,12 @@ class PatientReachableStaffFieldGuardTest {
             "the shared care plan (tasklist, D1960 follow-up)")),
         Map.entry("HighRiskPregnancyCarePlanResponseDTO$MedicationLogDTO", Rule.patients("the patient's own log")),
         Map.entry("HighRiskPregnancyCarePlanResponseDTO$SupportResourceDTO", Rule.patients("resources for the patient")),
-        Map.entry("BillingInvoiceResponseDTO", Rule.patients(BILLING_OPEN)),
+        Map.entry("BillingInvoiceResponseDTO", Rule.projected(
+            "R117: the patient's invoice header, without the desk's notes or why it was cancelled",
+            site("service/BillingInvoiceServiceImpl.java#toPatientResponse", "PatientSafeView.invoice("),
+            site("service/BillingInvoiceServiceImpl.java#getInvoicesForPortalPatient", "this::toPatientResponse"),
+            site("service/BillingInvoiceServiceImpl.java#getPortalInvoiceDetail", "toPatientResponse(invoice)"),
+            site("service/BillingInvoiceServiceImpl.java#recordPatientPayment", "PatientSafeView.invoice("))),
         Map.entry("InvoicePayerShareDTO", Rule.patients(
             "billing-money plan PR 7: the insurer's own reason for refusing its share, told to the patient, who now owes"
                 + " the amount (plan AC: \"Refusé par l'assureur : motif\")")),
@@ -194,26 +204,35 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("PharmacyPaymentResponseDTO", Rule.patients(BILLING_OPEN)));
 
     /** Per view input type: staff-only-named fields the patient's copy keeps on purpose. */
-    private static final Map<Class<?>, Set<String>> KEPT_ON_PURPOSE = Map.of(
-        com.example.hms.payload.dto.GeneralReferralResponseDTO.class, Set.of("referralReason"),
+    private static final Map<Class<?>, Set<String>> KEPT_ON_PURPOSE = Map.ofEntries(
+        Map.entry(com.example.hms.payload.dto.GeneralReferralResponseDTO.class, Set.of("referralReason")),
         // Why the visit was booked, and the signed note (its own fields are still checked), as the visits page shows them.
-        com.example.hms.payload.dto.EncounterResponseDTO.class, Set.of("appointmentReason", "note"),
+        Map.entry(com.example.hms.payload.dto.EncounterResponseDTO.class, Set.of("appointmentReason", "note")),
         // The additional notes are written for the patient and shown on every patient screen (web and both apps).
-        com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, Set.of("additionalNotes"),
+        Map.entry(com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, Set.of("additionalNotes")),
         // D1910: the consultant's opinion once the consultation is completed (asReadByPatient withholds it before).
-        com.example.hms.payload.dto.consultation.ConsultationResponseDTO.class, Set.of("consultantNote"),
+        Map.entry(com.example.hms.payload.dto.consultation.ConsultationResponseDTO.class, Set.of("consultantNote")),
         // The prescriber's directions and why a signed order was withdrawn are told to the patient (D660);
         // the signature value is the prescriber's attestation on the patient's own prescription.
-        PrescriptionResponseDTO.class, Set.of("notes", "withdrawalReason", "signatureValue"),
-        com.example.hms.payload.dto.PatientConsentResponseDTO.class, Set.of("notes"),
+        Map.entry(PrescriptionResponseDTO.class, Set.of("notes", "withdrawalReason", "signatureValue")),
+        // Why the patient is coming, as given at booking: the web portal and both apps show it.
+        Map.entry(com.example.hms.payload.dto.AppointmentResponseDTO.class, Set.of("reason")),
+        // The insurer's own reason for refusing its share, told to the patient who now owes it (REGISTRY).
+        Map.entry(com.example.hms.payload.dto.BillingInvoiceResponseDTO.class, Set.of("rejectionReason")),
+        Map.entry(com.example.hms.payload.dto.PatientConsentResponseDTO.class, Set.of("notes")),
+        // R117: these views take off staff record ids only. The dose's notes and reasons are the patient's own
+        // immunisation record (REGISTRY); the payment's free text is the open billing question (BILLING_OPEN).
+        Map.entry(com.example.hms.payload.dto.medicalhistory.ImmunizationResponseDTO.class,
+            Set.of("notes", "statusReason", "contraindicationReason")),
+        Map.entry(com.example.hms.payload.dto.pharmacy.PharmacyPaymentResponseDTO.class, Set.of("notes", "voidReason")),
         // The claim's own free text is the open billing question (BILLING_OPEN); the view withholds only the D5041 trail.
-        com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO.class, Set.of("rejectionReason", "notes"),
+        Map.entry(com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO.class, Set.of("rejectionReason", "notes")),
         // 2026-12-16 Lows: these views take off the recorder's ids only; the notes are the patient's own
         // history and measurements (REGISTRY: "the patient's own history" / "the patient's own measurements").
-        com.example.hms.payload.dto.PatientVitalSignResponseDTO.class, Set.of("notes"),
-        com.example.hms.payload.dto.medicalhistory.FamilyHistoryResponseDTO.class, Set.of("notes"),
-        com.example.hms.payload.dto.medicalhistory.SocialHistoryResponseDTO.class, Set.of("tobaccoNotes",
-            "alcoholNotes", "substanceNotes", "sexualHealthNotes", "additionalNotes"));
+        Map.entry(com.example.hms.payload.dto.PatientVitalSignResponseDTO.class, Set.of("notes")),
+        Map.entry(com.example.hms.payload.dto.medicalhistory.FamilyHistoryResponseDTO.class, Set.of("notes")),
+        Map.entry(com.example.hms.payload.dto.medicalhistory.SocialHistoryResponseDTO.class, Set.of("tobaccoNotes",
+            "alcoholNotes", "substanceNotes", "sexualHealthNotes", "additionalNotes")));
 
     @Test
     @DisplayName("every patient-reachable type with a staff-only field is projected for the patient or theirs by design")
@@ -332,6 +351,7 @@ class PatientReachableStaffFieldGuardTest {
         assertThat(summary.getProviderSignature()).isNull();
         assertThat(summary.getPatientOrCaregiverSignature()).isNull();
         assertThat(summary.getEditableByCaller()).isNull();
+        assertThat(summary.getWrittenByCaller()).isNull();
         assertThat(summary.getVersion()).isNull();
         assertThat(summary.getPendingTestResults()).isNotEmpty().allSatisfy(test -> {
             assertThat(test.getNotificationInstructions()).isNull();
@@ -388,7 +408,10 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("ultrasoundReport", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
         Map.entry("referral", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
         Map.entry("consultation", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
-        Map.entry("consent", "follow-up (2026-12-16 Lows hunt): the embedded chart has no NON_NULL on its withheld fields"));
+        Map.entry("consent", "follow-up (2026-12-16 Lows hunt): the embedded chart has no NON_NULL on its withheld fields"),
+        Map.entry("invoice", "R117: the type is the staff read's too, and its JSON keeps every key; the withheld ones are null"),
+        Map.entry("immunization", "R117: the type is the staff read's too, and its JSON keeps every key; the withheld id is null"),
+        Map.entry("treatmentPlan", "R117: the type is the staff read's too, and its JSON keeps every key; the withheld ones are null"));
 
     @Test
     @DisplayName("QA 2026-12-16 Lows: a patient view leaves the keys it withholds out of the JSON, as the visits read does")
@@ -516,7 +539,7 @@ class PatientReachableStaffFieldGuardTest {
 
     // ── Filling a DTO and reading what came out ──
 
-    private static Object filled(Class<?> type, int depth) throws Exception {
+    static Object filled(Class<?> type, int depth) throws Exception {
         if (type.isRecord() || Arrays.stream(type.getDeclaredConstructors()).noneMatch(k -> k.getParameterCount() == 0)) {
             return null;
         }

@@ -69,6 +69,16 @@ public class ImagingCriticalNotificationService {
 
     private static final String NOTIFICATION_TYPE = "CRITICAL_IMAGING_FINDING";
     private static final String ESCALATION_TYPE = "CRITICAL_IMAGING_FINDING_ESCALATION";
+    /**
+     * QA R117: the finding in the In-Basket of everybody told, as a critical laboratory result is. Its reference is
+     * the report; acknowledging the finding on the report closes every copy.
+     */
+    public static final String IN_BASKET_REFERENCE_TYPE = "IMAGING_CRITICAL_RESULT";
+    static final String IN_BASKET_TITLE_KEY = "imaging.critical.inBasketTitle";
+    static final String IN_BASKET_BODY_KEY = "imaging.critical.notification";
+    /** Who orders imaging or covers for it: an item is filed to them only while they hold such a role here. */
+    static final Set<String> IN_BASKET_ROLE_CODES = Set.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON",
+        "ROLE_NURSE", "ROLE_MIDWIFE");
 
     /** The notice of the last step of the ladder and of every reminder after it: {3} the minutes unacknowledged. */
     static final String UNRESOLVED_KEY = "imaging.critical.unresolved";
@@ -87,6 +97,123 @@ public class ImagingCriticalNotificationService {
     private final MessageSource messageSource;
     /** Scorecard K4: the one escalation ladder (when a step is due, who it adds, the incident). */
     private final UrgentEscalationSupport ladder;
+
+    /** QA R117: files the In-Basket items after the commit; null in a hand-built unit test. */
+    private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
+    private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository;
+    /** Reads who still works at the hospital apart from the clinical write, which a failed read never undoes. */
+    private com.example.hms.service.support.IsolatedReads isolatedReads;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices,
+                                com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository,
+                                com.example.hms.service.support.IsolatedReads isolatedReads) {
+        this.staffNotices = staffNotices;
+        this.isolatedReads = isolatedReads;
+        this.assignmentRepository = assignmentRepository;
+    }
+
+    /**
+     * The finding in the In-Basket of the clinicians told, each while they hold a clinical role at the hospital of
+     * the report. One item per reader and report, however many steps the ladder takes. Never fails its caller.
+     */
+    private void fileInBasket(ImagingReport report, java.util.Collection<User> readers) {
+        UUID hospitalId = report.getHospital() != null ? report.getHospital().getId() : null;
+        if (staffNotices == null || hospitalId == null || report.getId() == null) {
+            return;
+        }
+        List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = new java.util.ArrayList<>();
+        isolatedReads.attempt("clinicians told of a critical imaging finding", () -> readers.stream()
+            .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
+            .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).forEach(here::add));
+        try {
+            ImagingOrder order = report.getImagingOrder();
+            com.example.hms.model.Patient patient = order != null ? order.getPatient() : null;
+            staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(hospitalId,
+                IN_BASKET_REFERENCE_TYPE, report.getId(), com.example.hms.enums.InBasketItemType.RESULT,
+                com.example.hms.enums.InBasketPriority.CRITICAL, IN_BASKET_TITLE_KEY, IN_BASKET_BODY_KEY,
+                List.of(buildMessage(report, false).args()),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(patient != null ? patient.getId() : null,
+                    patient != null ? patient.getFullName() : null, order != null ? order.getEncounterId() : null)),
+                here, List.of());
+        } catch (RuntimeException ex) {
+            log.warn("Critical-imaging in-basket items not composed for report {}: {}", report.getId(),
+                ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * QA R117-D-14: a report signed without a critical finding, in the In-Basket and the bell of the clinician who
+     * ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
+     * again. Acknowledged in the In-Basket as any result is: nothing escalates.
+     */
+    public static final String SIGNED_REFERENCE_TYPE = "IMAGING_REPORT_SIGNED";
+    static final String SIGNED_TITLE_KEY = "imaging.signed.inBasketTitle";
+    static final String SIGNED_BODY_KEY = "imaging.signed.inBasketBody";
+    static final String SIGNED_ADDENDUM_TITLE_KEY = "imaging.signed.addendum.inBasketTitle";
+    static final String SIGNED_ADDENDUM_BODY_KEY = "imaging.signed.addendum.inBasketBody";
+    /** The kinds of report that revise one signed before: named as such to the clinician who read the first. */
+    private static final Set<com.example.hms.enums.ImagingReportStatus> REVISIONS = Set.of(
+        com.example.hms.enums.ImagingReportStatus.ADDENDUM, com.example.hms.enums.ImagingReportStatus.CORRECTED,
+        com.example.hms.enums.ImagingReportStatus.AMENDED);
+
+    /**
+     * QA R117-D-14: tells the ordering clinician that the report of their study is signed. A signed report with no
+     * critical finding was signalled to nobody: the doctor who asked for the study learnt of the read only by
+     * opening the order again.
+     *
+     * <p>Not for a critical finding, which has its own notice and its ladder ({@link #notifyIfCritical}); not to
+     * the author of the report when they ordered the study themselves; and only to an orderer who still holds a
+     * clinical role at the hospital of the order. In the application only, after the signature commits: no SMS,
+     * no e-mail, and nothing of the report's text. Never fails the signature.
+     *
+     * @param signedByUserId the user who signed the report
+     */
+    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId) {
+        if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
+                // A critical finding has its own notice: that is the one the clinician acknowledges.
+                || report.isCriticalFlagged()) {
+            return;
+        }
+        ImagingOrder order = report.getImagingOrder();
+        UUID ordererId = order != null ? order.getOrderingProviderUserId() : null;
+        UUID hospitalId = hospitalOfOrder(report);
+        if (ordererId == null || hospitalId == null || ordererId.equals(signedByUserId)) {
+            return;
+        }
+        // Read apart from the signature: a failed read tells nobody and undoes nothing.
+        List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = new java.util.ArrayList<>();
+        isolatedReads.attempt("clinician who ordered a signed imaging study", () -> userRepository.findById(ordererId)
+            .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
+            .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).ifPresent(here::add));
+        if (here.isEmpty()) {
+            return;
+        }
+        try {
+            boolean revision = REVISIONS.contains(report.getReportStatus());
+            com.example.hms.model.Patient patient = order.getPatient();
+            staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(hospitalId,
+                SIGNED_REFERENCE_TYPE, report.getId(), com.example.hms.enums.InBasketItemType.RESULT,
+                com.example.hms.enums.InBasketPriority.NORMAL,
+                revision ? SIGNED_ADDENDUM_TITLE_KEY : SIGNED_TITLE_KEY,
+                revision ? SIGNED_ADDENDUM_BODY_KEY : SIGNED_BODY_KEY,
+                List.of(studyLabel(report, order), patientLabel(order)),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(patient != null ? patient.getId() : null,
+                    patient != null ? patient.getFullName() : null, order.getEncounterId())), here);
+        } catch (RuntimeException ex) {
+            log.warn("Signed-imaging-report notice not composed for report {}: {}", report.getId(),
+                ex.getClass().getSimpleName());
+        }
+    }
+
+    /** The hospital the study was ordered at; the report's own when the order states none. */
+    private static UUID hospitalOfOrder(ImagingReport report) {
+        ImagingOrder order = report.getImagingOrder();
+        if (order != null && order.getHospital() != null && order.getHospital().getId() != null) {
+            return order.getHospital().getId();
+        }
+        return report.getHospital() != null ? report.getHospital().getId() : null;
+    }
 
     /**
      * Notify the ordering provider that a report carries a critical finding.
@@ -139,6 +266,7 @@ public class ImagingCriticalNotificationService {
             log.warn("Critical-imaging notification failed for report {}; stamping anyway so the "
                 + "escalation sweep still owns it: {}", report.getId(), ex.getMessage(), ex);
         }
+        resolveOrderingUser(report).ifPresent(orderer -> fileInBasket(report, List.of(orderer)));
         sendSmsBestEffort(report, false);
     }
 
@@ -184,7 +312,9 @@ public class ImagingCriticalNotificationService {
     /** The incident of a finding a clinician has since acknowledged is closed, with that clinician's name on it. */
     private void closeAnsweredIncidents() {
         for (UrgentAlertIncident incident : ladder.openIncidents(UrgentAlertIncident.SOURCE_IMAGING_REPORT)) {
-            Optional<ImagingReport> source = imagingReportRepository.findById(incident.getSourceId());
+            // R117-D-09: the sweep has no hospital context, and findById of a tenant-scoped entity then answers
+            // nothing: no incident was ever closed. The report is read by the id the incident stored.
+            Optional<ImagingReport> source = imagingReportRepository.findByIdUnscoped(incident.getSourceId());
             if (source.filter(this::handedOverToANewerVersion).isPresent()
                     && source.get().getCriticalResultAcknowledgedAt() == null) {
                 // QA D4157 (r81): a newer signed version carries the critical finding on its own ladder.
@@ -194,14 +324,23 @@ public class ImagingCriticalNotificationService {
             }
             source
                 .filter(report -> report.getCriticalResultAcknowledgedAt() != null)
-                .ifPresent(report -> {
-                    User by = report.getCriticalResultAcknowledgedBy() == null
-                        ? null : report.getCriticalResultAcknowledgedBy().getUser();
-                    ladder.closeIncident(UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
-                        UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, by == null ? null : by.getId(),
-                        report.getCriticalResultAcknowledgedAt());
-                });
+                .ifPresent(this::closeAcknowledgedIncident);
         }
+    }
+
+    /**
+     * R117-D-09: closes the open incident of a finding just acknowledged, with the acknowledging clinician on it, in
+     * the transaction of the acknowledgement, as a critical laboratory result does. The sweep stays the safety net.
+     */
+    public void closeAcknowledgedIncident(ImagingReport report) {
+        if (report.getCriticalResultAcknowledgedAt() == null) {
+            return;
+        }
+        User by = report.getCriticalResultAcknowledgedBy() == null
+            ? null : report.getCriticalResultAcknowledgedBy().getUser();
+        ladder.closeIncident(UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
+            UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, by == null ? null : by.getId(),
+            report.getCriticalResultAcknowledgedAt());
     }
 
     /**
@@ -248,6 +387,10 @@ public class ImagingCriticalNotificationService {
 
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
+            if (staffNotices != null) {
+                // The newer version has its own item: the reader is not asked to acknowledge one finding twice.
+                staffNotices.withdraw(report.getId(), IN_BASKET_REFERENCE_TYPE);
+            }
             return false;
         }
         int level = report.getCriticalEscalationLevel() == null ? 0 : report.getCriticalEscalationLevel();
@@ -272,6 +415,10 @@ public class ImagingCriticalNotificationService {
         for (String recipient : chain) {
             NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
             notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
+        }
+        if (!chain.isEmpty() && staffNotices != null) {
+            fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
+                chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
         }
         if (step != CriticalResultEscalationLadder.Step.REMINDER) {
             // One SMS to the ordering provider at each step that widens the circle, and one to the clinicians

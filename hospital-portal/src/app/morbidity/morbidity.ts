@@ -28,8 +28,8 @@ import { LocalDayService } from '../shared/local-day.service';
  * Disease surveillance: the diagnoses recorded most in a given month.
  *
  * <p>Scope comes from the BACKEND. QA D4087 (r82): the hospital selector
- * only lists what the server offers (`hospitalOptions`: the caller's own
- * hospitals), and the server refuses any other; a week view (ISO week)
+ * only lists what the server offers (`hospitalOptions`: none for a
+ * scoped caller, who reads the hospital acted at), and the server refuses any other; a week view (ISO week)
  * sits beside the month; listed diseases are grouped and the ones reported
  * immediately are flagged; « Exporter » downloads the counts shown (CSV,
  * aggregate only, never a patient row). A hospital admin gets their own facility;

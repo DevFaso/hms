@@ -67,7 +67,9 @@ export type OnboardingStep =
   | 'PRICE_LIST'
   | 'PAYERS'
   // V356: every provisional rule set signed off by the hospital's approver (count of total).
-  | 'CLINICAL_RULES';
+  | 'CLINICAL_RULES'
+  // QA r117: every active medicine classified over the counter or prescription only (count of total).
+  | 'MEDICINE_CLASSES';
 
 /** QA r65 D2731: what a hospital still needs, and whether a patient can book online yet. */
 export interface HospitalOnboardingReadiness {

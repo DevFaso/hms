@@ -80,6 +80,9 @@ class RefillApprovalServiceImplTest {
 
     @Spy private java.time.Clock clock = java.time.Clock.systemDefaultZone();
 
+    /** QA R117 RT-K: the checks of an approval, and the order shown to the prescriber. */
+    @Mock private com.example.hms.service.pharmacy.RenewalSafetyChecks renewalChecks;
+
     @InjectMocks private RefillApprovalServiceImpl service;
 
     private UUID userId;
@@ -151,8 +154,74 @@ class RefillApprovalServiceImplTest {
     }
 
     private void stubStaffResolution() {
+        com.example.hms.model.Hospital here = new com.example.hms.model.Hospital();
+        here.setId(prescribingHospitalId);
+        prescriber.setHospital(here);
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(prescriber));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(prescriber));
+    }
+
+    @Test
+    @DisplayName("review of #1788: a prescriber answers what they prescribed here under a record since moved; nobody else does")
+    void thePersonWhoPrescribedAnswersWhicheverRecordDid() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        Staff moved = new Staff();
+        moved.setId(UUID.randomUUID());
+        moved.setUser(account);
+        prescription.setStaff(moved);
+        stubStaffResolution();
+        RefillRequest refill = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(refill));
+        lenient().when(refillRequestRepository.save(any())).thenAnswer(saved -> saved.getArgument(0));
+        RefillDecisionRequestDTO decision = new RefillDecisionRequestDTO();
+        decision.setProviderNotes("Vu en consultation");
+
+        service.reject(auth, refillId, decision);
+        assertThat(refill.getStatus()).isEqualTo(RefillStatus.DENIED);
+
+        refill.setStatus(RefillStatus.REQUESTED);
+        com.example.hms.model.User colleague = new com.example.hms.model.User();
+        colleague.setId(UUID.randomUUID());
+        moved.setUser(colleague);
+        assertThatThrownBy(() -> service.reject(auth, refillId, decision))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
+    @DisplayName("review of #1807: with no staff record at the hospital acted at, the list, the count and the decision are of that hospital")
+    void withoutARecordHereTheirRequestsHereAreStillTheirs() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        prescriber.setUser(account);
+        prescriber.setHospital(elsewhere);
+        stubStaffResolution();
+        when(staffRepository.findByUserIdAndHospitalId(userId, prescribingHospitalId)).thenReturn(Optional.empty());
+        Pageable pageable = PageRequest.of(0, 10);
+        RefillRequest refill = pendingRefill();
+        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, prescribingHospitalId, pageable))
+            .thenReturn(new PageImpl<>(List.of(refill)));
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, prescribingHospitalId, RefillStatus.REQUESTED))
+            .thenReturn(1L);
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(refill));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(saved -> saved.getArgument(0));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(userId, prescribingHospitalId);
+        try {
+            assertThat(service.listForProvider(auth, null, pageable).getContent()).hasSize(1);
+            assertThat(service.countPendingForProvider(auth)).isEqualTo(1L);
+            service.approve(auth, refillId, null);
+            assertThat(refill.getStatus()).isEqualTo(RefillStatus.APPROVED);
+
+            refill.setStatus(RefillStatus.REQUESTED);
+            when(roleValidator.canApproveRenewal(eq(userId), eq(prescribingHospitalId), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(false);
+            assertThatThrownBy(() -> service.approve(auth, refillId, null)).as("no prescribing role here")
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
     }
 
     @Test
@@ -172,6 +241,87 @@ class RefillApprovalServiceImplTest {
         assertThat(result.getStatus()).isEqualTo("APPROVED");
         assertThat(result.getProviderNotes()).isEqualTo("Approved — pick up by Friday");
         verify(notificationService).created(anyString(), eq("alice.patient"), eq("MEDICATION_REFILL"));
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: an approval runs the prescribing checks, with what the prescriber sent back, before any fill is released")
+    void anApprovalRunsThePrescribingChecksFirst() {
+        stubStaffResolution();
+        RefillRequest pending = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        RefillDecisionRequestDTO decision = RefillDecisionRequestDTO.builder()
+                .checksToken("renewal:abc").checksReason("Bénéfice supérieur au risque, surveillance prévue").build();
+
+        service.approve(auth, refillId, decision);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(renewalChecks, prescriptionRepository);
+        order.verify(renewalChecks).requirePassed(refillId, prescription, userId, "renewal:abc",
+                "Bénéfice supérieur au risque, surveillance prévue");
+        order.verify(prescriptionRepository).save(prescription);
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: findings not acknowledged refuse the approval: the request stays open and no fill is released")
+    void findingsNotAcknowledgedLeaveTheRequestOpen() {
+        stubStaffResolution();
+        RefillRequest pending = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
+        org.mockito.Mockito.doThrow(new com.example.hms.cdshooks.CdsCriticalBlockException("read these first", List.of(),
+                com.example.hms.service.pharmacy.RenewalSafetyChecks.FIELD))
+            .when(renewalChecks).requirePassed(eq(refillId), eq(prescription), eq(userId), any(), any());
+
+        assertThatThrownBy(() -> service.approve(auth, refillId, new RefillDecisionRequestDTO()))
+                .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
+
+        assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
+        assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+        assertThat(prescription.getRefillsUsed()).isZero();
+        verify(prescriptionRepository, never()).save(any());
+        verify(refillRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: a refusal or a hold runs no prescribing check")
+    void aRefusalOrAHoldRunsNoCheck() {
+        stubStaffResolution();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        RefillDecisionRequestDTO decision = RefillDecisionRequestDTO.builder().providerNotes("À revoir en consultation").build();
+
+        service.pause(auth, refillId, decision);
+        service.reject(auth, refillId, decision);
+
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: the prescriber's open request carries the original order; a decided one and the pharmacy's view do not")
+    void theOriginalOrderIsShownToThePrescriberOfAnOpenRequestOnly() {
+        stubStaffResolution();
+        com.example.hms.payload.dto.prescription.RenewalOrderContextDTO context =
+            com.example.hms.payload.dto.prescription.RenewalOrderContextDTO.builder()
+                .dosage("500 mg").frequency("2 fois par jour").otherActiveOrders(1).build();
+        when(renewalChecks.contextOf(eq(prescription), any())).thenReturn(context);
+        RefillRequest open = pendingRefill();
+        RefillRequest decided = pendingRefill();
+        decided.setStatus(RefillStatus.DENIED);
+        Pageable pageable = PageRequest.of(0, 10);
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(open, decided)));
+
+        List<MedicationRefillResponseDTO> rows = service.listForProvider(auth, null, pageable).getContent();
+        assertThat(rows.get(0).getOrder()).isSameAs(context);
+        assertThat(rows.get(1).getOrder()).as("a decided request").isNull();
+
+        when(roleValidator.hasAnyAuthority("PHARMACIST")).thenReturn(true);
+        when(roleValidator.hasAnyAuthority("DOCTOR", "NURSE", "MIDWIFE")).thenReturn(false);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(prescribingHospitalId);
+        when(refillRequestRepository.findByPrescription_Hospital_Id(prescribingHospitalId, pageable))
+                .thenReturn(new PageImpl<>(List.of(open)));
+        assertThat(service.listForProvider(auth, null, pageable).getContent().get(0).getOrder())
+                .as("the pharmacy's view of the queue").isNull();
+        verify(renewalChecks, org.mockito.Mockito.times(1)).contextOf(any(), any());
     }
 
     @Test
@@ -245,7 +395,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         // QA D4904 (r82): the second doctor reads who may decide, never a bare « Accès refusé ».
@@ -274,7 +424,7 @@ class RefillApprovalServiceImplTest {
         department.setHeadOfDepartment(cover);
         prescriber.setDepartment(department);
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(cover));
         // The caller acts at the prescribing hospital, where this staff record is theirs.
         lenient().when(roleValidator.getCurrentHospitalId()).thenReturn(prescribingHospitalId);
         lenient().when(staffRepository.findByUserIdAndHospitalId(userId, prescribingHospitalId))
@@ -337,7 +487,7 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findInDepartmentsHeadedBy(cover.getId(), prescribingHospitalId))
                 .thenReturn(List.of(prescriber));
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findAnsweredBy(any(), any(), eq(pageable)))
+        when(refillRequestRepository.findAnsweredBy(any(), any(), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         assertThat(service.listForProvider(auth, RefillStatus.REQUESTED, pageable).getContent()).hasSize(1);
@@ -346,10 +496,10 @@ class RefillApprovalServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
         org.mockito.ArgumentCaptor<java.util.Collection<RefillStatus>> statuses =
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), statuses.capture(), eq(pageable));
+        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), eq(prescribingHospitalId), statuses.capture(), eq(pageable));
         assertThat(prescribers.getValue()).containsExactlyInAnyOrder(cover.getId(), prescriber.getId());
         assertThat(statuses.getValue()).containsExactly(RefillStatus.REQUESTED);
-        verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any());
+        verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any(), any());
     }
 
     @Test
@@ -359,12 +509,12 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findInDepartmentsHeadedBy(cover.getId(), prescribingHospitalId))
                 .thenReturn(List.of(prescriber));
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(cover.getId(), RefillStatus.REQUESTED, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(eq(cover.getId()), eq(prescribingHospitalId), eq(RefillStatus.REQUESTED), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         service.listForProvider(auth, RefillStatus.REQUESTED, pageable);
 
-        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any());
+        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any(), any());
     }
 
     @Test
@@ -391,7 +541,7 @@ class RefillApprovalServiceImplTest {
         // The account's first staff row is at another hospital; the head's row is the second.
         Staff elsewhere = new Staff();
         elsewhere.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(elsewhere, cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(elsewhere));
         RefillRequest pending = pendingRefill();
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
         when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -413,7 +563,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
         UUID unknown = UUID.randomUUID();
         when(refillRequestRepository.findById(unknown)).thenReturn(Optional.empty());
@@ -447,7 +597,7 @@ class RefillApprovalServiceImplTest {
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
         Page<RefillRequest> page = new PageImpl<>(List.of(pendingRefill()));
-        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(eq(staffId), eq(prescribingHospitalId), eq(RefillStatus.REQUESTED), eq(pageable)))
                 .thenReturn(page);
 
         Page<MedicationRefillResponseDTO> result =
@@ -462,7 +612,7 @@ class RefillApprovalServiceImplTest {
     void listForProvider_all() {
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), eq(prescribingHospitalId), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         Page<MedicationRefillResponseDTO> result = service.listForProvider(auth, null, pageable);
@@ -474,7 +624,7 @@ class RefillApprovalServiceImplTest {
     @DisplayName("countPendingForProvider — sums REQUESTED count")
     void count_pending() {
         stubStaffResolution();
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED))
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), eq(prescribingHospitalId), eq(RefillStatus.REQUESTED)))
                 .thenReturn(7L);
 
         assertThat(service.countPendingForProvider(auth)).isEqualTo(7L);
@@ -632,7 +782,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         assertThatThrownBy(() -> service.pause(auth, refillId,
@@ -644,12 +794,12 @@ class RefillApprovalServiceImplTest {
     @DisplayName("countPendingForProvider — a paused refill is no longer pending")
     void count_pendingExcludesPaused() {
         stubStaffResolution();
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED))
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), eq(prescribingHospitalId), eq(RefillStatus.REQUESTED)))
                 .thenReturn(2L);
 
         assertThat(service.countPendingForProvider(auth)).isEqualTo(2L);
         verify(refillRequestRepository, never())
-                .countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.PAUSED);
+                .countByPrescription_Staff_IdAndStatus(eq(staffId), eq(prescribingHospitalId), eq(RefillStatus.PAUSED));
     }
 
     // ── Approval must produce something the pharmacy can dispense ──────
@@ -722,6 +872,8 @@ class RefillApprovalServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .matches(e -> "patient.refill.approveNotRefillable".equals(((com.example.hms.exception.BusinessException) e).getMessageKey()));
 
+        // Review of #1814: no alert is shown, and no reason asked, for an order refused whatever the answer.
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
         // The whole point: never leave a request APPROVED with nothing behind it.
         assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).save(any(RefillRequest.class));
@@ -860,7 +1012,7 @@ class RefillApprovalServiceImplTest {
         // The staff-scoped query would have returned nothing — a pharmacist is
         // never the prescriber, which is why this endpoint was empty for them.
         verify(refillRequestRepository, never())
-                .findByPrescription_Staff_IdAndStatus(any(), any(), any());
+                .findByPrescription_Staff_IdAndStatus(any(), any(), any(), any());
     }
 
     @Test
@@ -870,7 +1022,7 @@ class RefillApprovalServiceImplTest {
         when(roleValidator.hasAnyAuthority("DOCTOR", "NURSE", "MIDWIFE")).thenReturn(true);
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), eq(prescribingHospitalId), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         assertThat(service.listForProvider(auth, null, pageable).getContent()).hasSize(1);
@@ -893,7 +1045,7 @@ class RefillApprovalServiceImplTest {
     @DisplayName("resolveStaffId — fails when user has no staff record")
     void resolveStaffId_missing() {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of());
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.countPendingForProvider(auth))
                 .isInstanceOf(BusinessException.class)

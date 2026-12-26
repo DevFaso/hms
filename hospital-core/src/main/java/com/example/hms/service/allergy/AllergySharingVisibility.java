@@ -41,6 +41,18 @@ public final class AllergySharingVisibility {
         return !optOutOverridden(policy, actorUserId, patientId, hospitalId);
     }
 
+    /**
+     * {@link #foreignRowsWithheld} with the opt-out already read (a list reads it for all its patients
+     * at once, {@link PatientAllergyRepository#findPatientsWithActiveSharingOptOut}).
+     */
+    public static boolean foreignRowsWithheld(boolean optedOut, RecordAccessPolicy policy,
+                                              UUID actorUserId, UUID patientId, UUID hospitalId) {
+        if (patientId == null || hospitalId == null || !optedOut) {
+            return false;
+        }
+        return !optOutOverridden(policy, actorUserId, patientId, hospitalId);
+    }
+
     /** Every row the reader may see: all rows unless {@link #foreignRowsWithheld}. */
     public static List<PatientAllergy> rowsVisibleAt(PatientAllergyRepository repository, RecordAccessPolicy policy,
                                                      UUID actorUserId, UUID patientId, UUID hospitalId) {

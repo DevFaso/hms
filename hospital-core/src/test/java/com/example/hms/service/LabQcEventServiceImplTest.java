@@ -72,10 +72,24 @@ class LabQcEventServiceImplTest {
 
     // ── recordQcEvent ─────────────────────────────────────────────────────────
 
+    /** A target of 100 +/- 10 at the level: what the legacy +/-10 % computation is read against. */
+    private void legacyTarget(LabQcEventLevel level) {
+        LabTestDefinition testDef = new LabTestDefinition();
+        testDef.setId(testDefId);
+        when(labTestDefinitionRepository.findById(testDefId)).thenReturn(Optional.of(testDef));
+        when(qcTargetRepository.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testDefId, level))
+            .thenReturn(Optional.of(com.example.hms.model.LabQcTarget.builder()
+                .hospitalId(hospitalId).testDefinition(testDef).qcLevel(level)
+                .targetMean(new BigDecimal("100")).targetSd(new BigDecimal("10")).build()));
+    }
+
     @Test
     void recordQcEvent_success_passed() {
+        // QA r117: the legacy computation judges a control only against a target; with none it is not evaluable.
+        legacyTarget(LabQcEventLevel.LOW_CONTROL);
         LabQcEventRequestDTO request = LabQcEventRequestDTO.builder()
             .hospitalId(hospitalId)
+            .testDefinitionId(testDefId)
             .qcLevel("LOW_CONTROL")
             .measuredValue(new BigDecimal("100.0"))
             .expectedValue(new BigDecimal("100.0"))
@@ -96,8 +110,10 @@ class LabQcEventServiceImplTest {
 
     @Test
     void recordQcEvent_success_failedWhenDeviationExceedsTenPercent() {
+        legacyTarget(LabQcEventLevel.HIGH_CONTROL);
         LabQcEventRequestDTO request = LabQcEventRequestDTO.builder()
             .hospitalId(hospitalId)
+            .testDefinitionId(testDefId)
             .qcLevel("HIGH_CONTROL")
             .measuredValue(new BigDecimal("90.0"))
             .expectedValue(new BigDecimal("100.0")) // 10% deviation — boundary: should fail (>0.10)
@@ -816,5 +832,111 @@ class LabQcEventServiceImplTest {
         verify(qcEventRepository).save(captor.capture());
         assertThat(captor.getValue().getWestgardRule()).isEqualTo("1_2S");
         assertThat(captor.getValue().isPassed()).isTrue();
+    }
+
+    // ── QA r117: a control with no target cannot be judged; a control of another lot is flagged ──
+
+    private LabQcEvent recorded(LabQcEventRequestDTO request) {
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        service.recordQcEvent(request, Locale.ENGLISH);
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void r117_anAcceptedControlWithNoTargetIsNotEvaluable_neitherPassedNorAConformingControl() {
+        LabTestDefinition testDef = new LabTestDefinition();
+        testDef.setId(testDefId);
+        when(labTestDefinitionRepository.findById(testDefId)).thenReturn(Optional.of(testDef));
+        when(qcTargetRepository.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testDefId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.empty());
+
+        // The QA case: 90 measured against an expected 40, « Accepter ».
+        LabQcEvent run = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).testDefinitionId(testDefId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("90")).expectedValue(new BigDecimal("40")).accepted(true).build());
+
+        assertThat(run.isEvaluable()).isFalse();
+        assertThat(run.isPassed()).isFalse();
+    }
+
+    @Test
+    void r117_theOperatorsRejectionNeedsNoTarget_itStandsAndHolds() {
+        LabQcEvent run = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("90")).expectedValue(new BigDecimal("40")).accepted(false).build());
+
+        assertThat(run.isEvaluable()).isTrue();
+        assertThat(run.isPassed()).isFalse();
+    }
+
+    /**
+     * Review of #1813: with no verdict given and no target, the legacy computation still rejects a value more
+     * than 10 % off the expected one (it held results before, it still does); a value within 10 % would have
+     * counted as conforming, and that is what cannot be said without a target.
+     */
+    @Test
+    void r117_withNoVerdictAndNoTarget_aValueFarOffIsStillARejectionThatHolds() {
+        LabQcEvent farOff = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("90")).expectedValue(new BigDecimal("40")).build());
+
+        assertThat(farOff.isEvaluable()).isTrue();
+        assertThat(farOff.isPassed()).isFalse();
+    }
+
+    @Test
+    void r117_withNoVerdictAndNoTarget_aValueCloseToTheExpectedOneIsNotEvaluable() {
+        LabQcEvent close = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("41")).expectedValue(new BigDecimal("40")).build());
+
+        assertThat(close.isEvaluable()).isFalse();
+        assertThat(close.isPassed()).isFalse();
+    }
+
+    @Test
+    void r117_aControlWithATargetIsEvaluable_andALotOtherThanTheTargetsIsFlaggedNotRefused() {
+        LabTestDefinition testDef = new LabTestDefinition();
+        testDef.setId(testDefId);
+        when(labTestDefinitionRepository.findById(testDefId)).thenReturn(Optional.of(testDef));
+        when(qcTargetRepository.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testDefId,
+            LabQcEventLevel.HIGH_CONTROL)).thenReturn(Optional.of(com.example.hms.model.LabQcTarget.builder()
+                .hospitalId(hospitalId).testDefinition(testDef).qcLevel(LabQcEventLevel.HIGH_CONTROL)
+                .targetMean(new BigDecimal("5.0")).targetSd(new BigDecimal("0.2")).lotNumber("LOT-A").build()));
+
+        LabQcEvent other = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).testDefinitionId(testDefId).qcLevel("HIGH_CONTROL")
+            .measuredValue(new BigDecimal("5.1")).lotNumber("LOT-B").accepted(true).build());
+        assertThat(other.isEvaluable()).isTrue();
+        assertThat(other.isPassed()).isTrue();
+        assertThat(other.getTargetLotNumber()).isEqualTo("LOT-A");
+        assertThat(other.isLotMismatch()).isTrue();
+        assertThat(new LabQcEventMapper().toResponseDTO(other).isLotMismatch()).isTrue();
+
+        LabQcEvent same = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).testDefinitionId(testDefId).qcLevel("HIGH_CONTROL")
+            .measuredValue(new BigDecimal("5.1")).lotNumber(" lot-a ").accepted(true).build());
+        assertThat(same.isLotMismatch()).isFalse();
+        LabQcEvent unnamed = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).testDefinitionId(testDefId).qcLevel("HIGH_CONTROL")
+            .measuredValue(new BigDecimal("5.1")).accepted(true).build());
+        assertThat(unnamed.isLotMismatch()).isFalse();
+    }
+
+    @Test
+    void r117_theSummaryCountsANonEvaluableControlAsNeitherPassedNorFailed() {
+        Object[] row = {UUID.randomUUID(), "ALT", 10L, 6L, 2L, null, 2L};
+        List<Object[]> rows = new java.util.ArrayList<>();
+        rows.add(row);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(qcEventRepository.findQcSummaryByHospitalId(hospitalId)).thenReturn(rows);
+
+        LabQcSummaryDTO dto = service.getQcSummary(Locale.ENGLISH).get(0);
+
+        assertThat(dto.getNotEvaluableEvents()).isEqualTo(2L);
+        assertThat(dto.getFailedEvents()).isEqualTo(2L);
+        assertThat(dto.getPassRate()).isEqualTo(75.0);
     }
 }

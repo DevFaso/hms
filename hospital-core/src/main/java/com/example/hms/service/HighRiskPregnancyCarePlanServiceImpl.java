@@ -154,7 +154,8 @@ public class HighRiskPregnancyCarePlanServiceImpl implements HighRiskPregnancyCa
         // E9 #59d — high-risk care plans follow the patient across the
         // readable hospitals when the caller acts in one.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return carePlanRepository.findByPatient_IdOrderByCreatedAtDesc(patientId).stream()
                 .map(plan -> mapper.toResponse(plan, computeAlerts(plan)))
@@ -180,7 +181,8 @@ public class HighRiskPregnancyCarePlanServiceImpl implements HighRiskPregnancyCa
 
         // E9 #59d — the active plan across the readable hospitals.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return carePlanRepository.findFirstByPatient_IdAndActiveTrueOrderByCreatedAtDesc(patientId)
                 .map(plan -> mapper.toResponse(plan, computeAlerts(plan)))

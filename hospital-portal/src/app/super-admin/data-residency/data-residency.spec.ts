@@ -163,10 +163,14 @@ describe('DataResidencyComponent (MVP-9)', () => {
     cmp.patchEdit('region', 'EU');
     cmp.patchEdit('reason', 'GDPR migration');
     cmp.submitEdit();
+    expect(service.updateRegion).not.toHaveBeenCalled();
+    cmp.patchEdit('regionConfirmed', true);
+    cmp.submitEdit();
 
     expect(service.updateRegion).toHaveBeenCalledWith('o1', {
       region: 'EU',
       reason: 'GDPR migration',
+      regionConfirmed: true,
     });
     expect(cmp.editing()).toBeNull();
     expect(cmp.rows().find((r) => r.organizationId === 'o1')!.region).toBe('EU');
@@ -179,6 +183,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
     cmp.startEdit(cmp.rows()[0]);
     cmp.patchEdit('region', 'EU');
     cmp.patchEdit('reason', 'GDPR migration');
+    cmp.patchEdit('regionConfirmed', true);
     cmp.submitEdit();
 
     const state = cmp.editing();
@@ -211,6 +216,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
       cmp.startEdit(cmp.rows()[0]);
       cmp.patchEdit('region', 'CI');
       cmp.patchEdit('reason', '   ');
+      cmp.patchEdit('regionConfirmed', true);
       cmp.submitEdit();
 
       expect(service.updateRegion).not.toHaveBeenCalled();
@@ -235,6 +241,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
       const cmp = setup();
       cmp.startEdit(cmp.rows()[0]);
       cmp.patchEdit('reason', 'x');
+      cmp.patchEdit('regionConfirmed', true);
       cmp.submitEdit();
 
       expect(cmp.editing()!.reasonError).toBe('Le motif est obligatoire.');
@@ -253,6 +260,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
       cmp.startEdit(cmp.rows()[0]);
       cmp.patchEdit('region', 'CI');
       cmp.patchEdit('reason', 'Siège transféré');
+      cmp.patchEdit('regionConfirmed', true);
       cmp.submitEdit();
 
       expect(toast.success).toHaveBeenCalledTimes(1);

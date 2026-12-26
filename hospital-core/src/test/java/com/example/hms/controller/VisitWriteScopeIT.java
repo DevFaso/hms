@@ -72,9 +72,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * doctor of hospital B who names hospital A (by id or by code), a patient of A or a clinician of
  * A is refused (403 for a hospital not held, 404 for the patient and the clinician, as for an
  * unknown id), the answer carries nothing about the patient, and no visit exists afterwards. At
- * their own hospital both doctors still open a visit, and a doctor who holds both hospitals opens
- * one at the hospital the body names (not the one selected), recorded and audited there. A doctor
- * who is only a patient at the other hospital cannot write there either.
+ * their own hospital both doctors still open a visit. A doctor who holds both hospitals acts at
+ * the one selected: a visit naming the other one is refused (403), and the other hospital's
+ * patient is read as by a doctor of the selected hospital alone; with none selected, the body
+ * names the hospital. A doctor who is only a patient at the other hospital cannot write there either.
  */
 @AutoConfigureMockMvc(addFilters = false)
 @DisplayName("r81 D4260: a visit is created only at the caller's own hospital")
@@ -212,13 +213,27 @@ class VisitWriteScopeIT extends BaseIT {
     }
 
     @Test
-    @DisplayName("a doctor holding both hospitals opens the visit at the hospital the body names; it is audited there")
-    void aDoctorOfBothHospitalsActsAtTheHospitalNamed() throws Exception {
-        // B's doctor also holds a role at A and has A selected; the visit names B, where they practise.
-        alsoAssign(doctorB.user(), hospitalA);
+    @DisplayName("a doctor holding both hospitals who selected A cannot open a visit at B by naming B: 403, nothing created")
+    void aDoctorOfBothHospitalsActsAtTheHospitalSelected() throws Exception {
+        // B's doctor also works at A and has A selected; the visit names B, where they practise too.
+        assign(doctorB.user(), hospitalA);
 
+        MvcResult refused = mockMvc.perform(post(API + "/encounters")
+                .with(actingLive(doctorB.user(), hospitalA.getId()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    visit(hospitalB.getId(), patientB, doctorB, departmentB))))
+            .andReturn();
+
+        assertThat(refused.getResponse().getStatus()).as(refused.getResponse().getContentAsString()).isEqualTo(403);
+        assertThat(objectMapper.readTree(refused.getResponse().getContentAsString()).path("reason").asText())
+            .isEqualTo("OTHER_HOSPITAL");
+        assertSaysNothingOf(refused, patientB);
+        assertThat(encounterRepository.count()).isZero();
+
+        // Having selected B, the same visit is created, and audited at B.
         MvcResult created = mockMvc.perform(post(API + "/encounters")
-                .with(acting(doctorB.user(), hospitalA.getId(), Set.of(hospitalA.getId(), hospitalB.getId())))
+                .with(actingLive(doctorB.user(), hospitalB.getId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
                     visit(hospitalB.getId(), patientB, doctorB, departmentB))))
@@ -229,6 +244,68 @@ class VisitWriteScopeIT extends BaseIT {
         assertThat(writeAuditHospitals(doctorB.user()))
             .as("the write is audited at the hospital it was made at")
             .containsOnly(hospitalB.getId());
+    }
+
+    @Test
+    @DisplayName("a doctor holding both hospitals who selected none opens the visit at the hospital the body names")
+    void withNoHospitalSelectedTheBodyNamesTheHospital() throws Exception {
+        assign(doctorB.user(), hospitalA);
+
+        MvcResult created = mockMvc.perform(post(API + "/encounters")
+                .with(actingLive(doctorB.user()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    visit(hospitalB.getId(), patientB, doctorB, departmentB))))
+            .andReturn();
+
+        assertThat(created.getResponse().getStatus()).as(created.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(visitsOf(patientB, hospitalB)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a doctor holding both hospitals, acting at B, reads A's patient exactly as a doctor of B alone does")
+    void actingAtBTheOtherHospitalsPatientIsReadAsByADoctorOfBAlone() throws Exception {
+        Actor doctorOfBAlone = actor("vsDoctorB2", hospitalB);
+        assign(doctorB.user(), hospitalA);
+        String chart = API + "/patients/" + patientA.getId();
+
+        MvcResult alone = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(chart)
+            .with(actingLive(doctorOfBAlone.user(), hospitalB.getId()))).andReturn();
+        MvcResult atB = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(chart)
+            .with(actingLive(doctorB.user(), hospitalB.getId()))).andReturn();
+        MvcResult atBNamingA = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(chart)
+            .param("hospitalId", hospitalA.getId().toString())
+            .with(actingLive(doctorB.user(), hospitalB.getId()))).andReturn();
+        MvcResult atA = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(chart)
+            .with(actingLive(doctorB.user(), hospitalA.getId()))).andReturn();
+
+        assertThat(alone.getResponse().getStatus()).as(alone.getResponse().getContentAsString()).isEqualTo(404);
+        assertThat(atB.getResponse().getStatus()).as(atB.getResponse().getContentAsString()).isEqualTo(404);
+        assertThat(message(atB)).isEqualTo(message(alone));
+        assertSaysNothingOf(atB, patientA);
+        assertThat(atBNamingA.getResponse().getStatus()).as(atBNamingA.getResponse().getContentAsString()).isEqualTo(403);
+        assertSaysNothingOf(atBNamingA, patientA);
+        assertThat(atA.getResponse().getStatus()).as(atA.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(atA.getResponse().getContentAsString()).contains(patientA.getLastName());
+    }
+
+    @Test
+    @DisplayName("review of #1772: a doctor with a record at each hospital opens a visit at both, each under its own record")
+    void aDoctorWithARecordAtEachHospitalWorksAtBoth() throws Exception {
+        Staff recordAtA = assign(doctorB.user(), hospitalA);
+        Actor doctorBAtA = new Actor(doctorB.user(), recordAtA, recordAtA.getAssignment(), hospitalA);
+
+        // At A, their second hospital, named by their address and not by a record: the record at A is the one written.
+        Map<String, Object> byAddress = visit(hospitalA.getId(), patientA, doctorBAtA, departmentA);
+        byAddress.remove("staffId");
+        byAddress.put("staffEmail", doctorB.user().getEmail());
+        MvcResult atA = send(doctorBAtA, hospitalA, byAddress);
+        MvcResult atB = send(doctorB, hospitalB, visit(hospitalB.getId(), patientB, doctorB, departmentB));
+
+        assertThat(atA.getResponse().getStatus()).as(atA.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(atB.getResponse().getStatus()).as(atB.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(encounterRepository.findByStaff_Id(recordAtA.getId())).hasSize(1);
+        assertThat(encounterRepository.findByStaff_Id(doctorB.staff().getId())).hasSize(1);
     }
 
     @Test

@@ -1,0 +1,95 @@
+/* QA r117 RT-G defect 5 / RT-H Low 5: at 1280 px the pinned « Actions » column sat over « Statut »
+   on the admissions, invoice and prescription lists. One class, two causes:
+
+   1. The desktop-fit rules of r64 (compact cells, wrapping headers, each page's own squeeze)
+      stopped at 1279 px, written for « a 1024 laptop ». The room a list gets does not change at
+      1280: the sidebar leaves ~899 px there, and ~985 px at 1366. Those rules now run up to
+      1439 px, through `compact` below, so no page states the width on its own again.
+   2. A list kept a floor (`table { min-width: 980px }`) at every width, wider than the room a
+      laptop gives it. A floor is for the widths where a list scrolls under its pinned last
+      column (below 1024 px, styles.scss r65/r82); `scroll-floor` keeps it to those.
+
+   scripts/lib/desktop-fit.test.mjs fails the build when a stylesheet writes the old breakpoint
+   or a table floor without these mixins. */
+
+/// The widest screen whose lists are laid out compact (a 1440 px screen leaves ~1059 px).
+$compact-max: 1439px;
+/// Below the desktop width a wide list scrolls in place under its pinned last column.
+$scroll-max: 1023px;
+
+/// Desktop-fit rules: what a page squeezes so that every column of a list is on screen.
+@mixin compact {
+  @media (max-width: $compact-max) {
+    @content;
+  }
+}
+
+/// A 1024-class laptop (~714 px beside the sidebar): what a list gives up only there (an
+/// identifier or a day on two lines), on top of `compact`.
+$tight-max: 1279px;
+@mixin tight {
+  @media (max-width: $tight-max) {
+    @content;
+  }
+}
+
+/// The first screens past `compact` (1440 and 1536 px wide: ~1057 and ~1153 px for a list).
+/// A list is no longer compact there (its actions are back on one line, its cells have their
+/// full insets) and has the least room to spare of all widths. Since a word is never cut
+/// (`absorb`), what a list gives up there is the inset of its cells, nothing else.
+$snug-max: 1599px;
+@mixin snug {
+  @media (min-width: #{$compact-max + 1px}) and (max-width: $snug-max) {
+    @content;
+  }
+}
+
+/// A table's minimum width, only where it scrolls in place; at a desktop width it fits its box.
+@mixin scroll-floor($width) {
+  @media (max-width: $scroll-max) {
+    min-width: $width;
+  }
+}
+
+/// A row's icon buttons (32 px each, 8 px between two: styles.scss), `$per-line` to a line: the
+/// group wraps inside its own cell, so a row with more buttons grows down, not sideways.
+/// A cap without the wrap pushed the fourth and fifth button of an admission out of the cell,
+/// over « Statut » (review of #1808); the two go together, here. A list that keeps its buttons
+/// on one line on purpose (the prescriptions' icon strip, r94) does not use this: its columns
+/// give way instead (`absorb`).
+@mixin action-rows($per-line) {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(#{$per-line} * 32px + #{$per-line - 1} * 8px);
+}
+
+/// A column that gives way: its text wraps at its spaces (and after a hyphen or a slash), down
+/// to `$floor` or to its longest word, whichever is wider. A WORD IS NEVER CUT to make room.
+/// QA r117 (dev, 1440 px): with `overflow-wrap: anywhere` a column could be given less than its
+/// longest word although the list had the room, and the prescriptions list showed
+/// « Paracétamo / l 500 mg » (a lone « l » before a strength reads as a 1), the admissions list
+/// « Modéré / e ». `break-word` cuts a word only when the word alone is wider than its column,
+/// which a table column never is (a column is at least as wide as its longest word).
+/// The price: the least width of a list follows the reader's font again. In a font much wider
+/// than the page's a list may scroll under its pinned last column; it never misstates a word.
+/// Choose a floor that holds the column's usual longest word in the page font.
+/// Guarded by scripts/table-cell-word-break.test.mjs and the lists' layout specs.
+@mixin absorb($floor) {
+  // The floor is the room for the text: the cell's padding comes on top of it.
+  box-sizing: content-box;
+  min-width: $floor;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/// The same for a column that holds ONE TOKEN with no place to wrap: a reference or a number
+/// made of letters, digits and hyphens (« TNM-2026-000154 »). It may be cut anywhere, down to
+/// `$floor`: no reading of it changes with the line it is on. Never for a name, a medicine, a
+/// dose or any text a person reads as words.
+@mixin absorb-token($floor) {
+  box-sizing: content-box;
+  min-width: $floor;
+  white-space: normal;
+  // word-break-excused: a reference is one token, not a word; see the mixin's note.
+  overflow-wrap: anywhere;
+}

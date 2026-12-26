@@ -170,6 +170,9 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         if (!com.example.hms.service.lab.LabDefinitionEligibility.canResultOrderedVersion(order.getLabTestDefinition())) {
             throw new FieldBusinessException(FIELD_LAB_ORDER_ID, "micro.culture.orderDefinitionUnapproved");
         }
+        // R117-D-06: as any other result entered by hand. A report on an order never collected made it « resulted »,
+        // and the specimen was then refused.
+        com.example.hms.service.LabResultServiceImpl.requireSpecimenTaken(committed, order, specimenRepository);
         Patient patient = order.getPatient();
         if (patient == null) {
             throw new BusinessException("micro.culture.orderWithoutPatient");
@@ -185,6 +188,9 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             }
         }
 
+        // R116 RT2-L5 class: a culture's specimen is not collected before its order, unless the reason is given.
+        String beforeOrderReason = com.example.hms.service.support.OrderTimeline.reasonBeforeOrder(
+            request.getCollectedAt(), order.getOrderDatetime(), request.getCollectedBeforeOrderReason());
         MicroCultureResult culture = MicroCultureResult.builder()
             .labOrder(order)
             .specimen(specimen)
@@ -192,6 +198,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             .hospital(order.getHospital())
             .specimenSource(request.getSpecimenSource())
             .collectedAt(request.getCollectedAt())
+            .collectedBeforeOrderReason(beforeOrderReason)
             .gramStain(request.getGramStain())
             .growthResult(request.getGrowthResult())
             .notes(request.getNotes())
@@ -207,6 +214,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         if (target != null) {
             labOrderRepository.updateStatusFromInHospital(order.getId(), hospitalId, committed, target);
         }
+        auditCollectedBeforeOrder(saved, beforeOrderReason);
         return toDto(saved);
     }
 
@@ -251,7 +259,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             culture.setSpecimenSource(request.getSpecimenSource());
         }
         if (request.getCollectedAt() != null) {
-            culture.setCollectedAt(request.getCollectedAt());
+            applyCollection(culture, request);
         }
         if (request.getGramStain() != null) {
             culture.setGramStain(request.getGramStain());
@@ -265,6 +273,30 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         MicroCultureResult saved = saveCulture(culture, hospitalId);
         notifyIfCorrectionChangedOutcome(saved, outcomeBefore);
         return toDto(saved);
+    }
+
+    /** The collection time of an update; the same time sent again keeps the reason already given for it. */
+    private static void applyCollection(MicroCultureResult culture, MicroCultureUpdateDTO request) {
+        String reason = request.getCollectedBeforeOrderReason();
+        if ((reason == null || reason.isBlank()) && request.getCollectedAt().equals(culture.getCollectedAt())) {
+            reason = culture.getCollectedBeforeOrderReason();
+        }
+        String kept = com.example.hms.service.support.OrderTimeline.reasonBeforeOrder(request.getCollectedAt(),
+            culture.getLabOrder() != null ? culture.getLabOrder().getOrderDatetime() : null, reason);
+        if (!Objects.equals(kept, culture.getCollectedBeforeOrderReason())) {
+            auditCollectedBeforeOrder(culture, kept);
+        }
+        culture.setCollectedAt(request.getCollectedAt());
+        culture.setCollectedBeforeOrderReason(kept);
+    }
+
+    /** The audit row of the write says a sample older than its order was accepted, and on what reason. */
+    private static void auditCollectedBeforeOrder(MicroCultureResult culture, String reason) {
+        if (reason != null) {
+            com.example.hms.security.audit.WriteAuditDetail.describe((com.example.hms.enums.AuditEventType) null,
+                culture.getId(), culture.getPatient() != null ? culture.getPatient().getId() : null,
+                Map.of("collectedBeforeOrder", true, "reason", reason));
+        }
     }
 
     @Override
@@ -743,6 +775,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                 ? culture.getSpecimen().getAccessionNumber() : null)
             .specimenSource(culture.getSpecimenSource())
             .collectedAt(culture.getCollectedAt())
+            .collectedBeforeOrderReason(culture.getCollectedBeforeOrderReason())
             .status(culture.getStatus())
             .growthResult(culture.getGrowthResult())
             .gramStain(culture.getGramStain())

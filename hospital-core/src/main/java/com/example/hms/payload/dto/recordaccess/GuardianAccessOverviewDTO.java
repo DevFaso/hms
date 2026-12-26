@@ -20,6 +20,8 @@ import java.util.UUID;
  * @param sharingClosed the patient's cross-hospital sharing is closed (an opt-out is in force)
  * @param grants        the family-access grants that are active (expired ones are marked)
  * @param withdrawals   the family accesses staff withdrew, the most recent first
+ * @param homeOrganisation the acting hospital is of the patient's home organisation: it may give an access and
+ *                      re-open sharing; another organisation's hospital reads this and may withdraw an access
  */
 public record GuardianAccessOverviewDTO(
     UUID patientId,
@@ -27,7 +29,8 @@ public record GuardianAccessOverviewDTO(
     String ageBand,
     boolean sharingClosed,
     List<GrantResponse> grants,
-    List<GuardianAccessWithdrawalDTO> withdrawals
+    List<GuardianAccessWithdrawalDTO> withdrawals,
+    boolean homeOrganisation
 ) {
     /**
      * One family-access grant.

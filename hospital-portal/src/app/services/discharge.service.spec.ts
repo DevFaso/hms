@@ -121,14 +121,14 @@ describe('DischargeService', () => {
     req.flush(summary);
   });
 
-  it('finalizes a summary with signature and provider as query params', () => {
-    service.finalizeSummary('s-1', 'Dr. Who', 'd-1').subscribe();
+  it('finalizes a summary with the signature alone: the server knows who signs', () => {
+    service.finalizeSummary('s-1', 'Dr. Who').subscribe();
 
     const req = httpMock.expectOne(
       (r) => r.url === '/discharge-summaries/s-1/finalize' && r.method === 'POST',
     );
     expect(req.request.params.get('providerSignature')).toBe('Dr. Who');
-    expect(req.request.params.get('providerId')).toBe('d-1');
+    expect(req.request.params.has('providerId')).toBeFalse();
     req.flush({ ...summary, isFinalized: true });
   });
 

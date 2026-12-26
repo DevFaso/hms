@@ -135,7 +135,7 @@ public class OnCallScheduleServiceImpl implements OnCallScheduleService {
         }
         // The rota is who answers a clinical page: a departed or deactivated
         // member, or a desk / back-office role, is not cover (QA D117).
-        if (!staff.isActive() || staff.getUser() == null || !staff.getUser().isActive()
+        if (!com.example.hms.service.support.ActivePractitionerGuard.isActive(staff) || staff.getUser() == null || !staff.getUser().isActive()
             || staff.getUser().isDeleted()) {
             throw new com.example.hms.exception.FieldBusinessException("staffId", MessageUtil.resolve("onCall.staff.inactive"));
         }

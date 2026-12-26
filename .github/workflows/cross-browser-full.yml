@@ -1,0 +1,99 @@
+name: Cross-browser portal suites
+
+# The mocked main-journey, form and accessibility suites of the portal in
+# Chromium, Firefox and WebKit at 360 / 390 / 768 / 1440 px, one job per
+# engine and width (hospital-portal/playwright.cross-browser.config.ts).
+# Nightly and on demand only; every pull request runs the short smoke subset
+# (frontend-ci.yml, job cross-browser-smoke).
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      browsers:
+        description: "Comma list of chromium, firefox, webkit"
+        required: false
+        default: "chromium,firefox,webkit"
+      scope:
+        description: "full (every suite) or smoke (the main forms)"
+        required: false
+        default: "full"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-browser-full-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: hospital-portal
+
+jobs:
+  suites:
+    name: ${{ matrix.browser }} at ${{ matrix.width }}px
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        width: [360, 390, 768, 1440]
+
+    steps:
+      - name: Skip an engine not asked for
+        id: wanted
+        working-directory: .
+        env:
+          ASKED: ${{ github.event.inputs.browsers || 'chromium,firefox,webkit' }}
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          case ",${ASKED// /}," in
+            *",${BROWSER},"*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - uses: actions/checkout@v7
+        if: steps.wanted.outputs.run == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        if: steps.wanted.outputs.run == 'true'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: hospital-portal/package-lock.json
+
+      - name: Install dependencies
+        if: steps.wanted.outputs.run == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Install the Playwright browser
+        if: steps.wanted.outputs.run == 'true'
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: ./node_modules/.bin/playwright install --with-deps "$BROWSER"
+
+      - name: Build production SPA
+        if: steps.wanted.outputs.run == 'true'
+        run: npm run build
+
+      - name: Suites in ${{ matrix.browser }} at ${{ matrix.width }}px
+        if: steps.wanted.outputs.run == 'true'
+        env:
+          PLAYWRIGHT_PREBUILT: "1"
+          XB_SCOPE: ${{ github.event.inputs.scope || 'full' }}
+          XB_BROWSERS: ${{ matrix.browser }}
+          XB_WIDTHS: ${{ matrix.width }}
+        run: npm run e2e:cross-browser -- --workers=2
+
+      - name: Upload Playwright report on failure
+        if: failure() && steps.wanted.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-cross-browser-${{ matrix.browser }}-${{ matrix.width }}
+          path: hospital-portal/playwright-report/
+          retention-days: 7

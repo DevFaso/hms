@@ -25,13 +25,31 @@ public class BillingInvoiceMapper {
     }
 
     public BillingInvoiceResponseDTO toBillingInvoiceResponseDTO(BillingInvoice invoice) {
+        return toBillingInvoiceResponseDTO(invoice, hospitalId -> billingPolicy.taxAttachment(hospitalId));
+    }
+
+    /**
+     * Busy screens: the mapping of a list of invoices. Each invoice is mapped as
+     * {@link #toBillingInvoiceResponseDTO(BillingInvoice)} maps it, but its hospital's tax attachment is
+     * read once per hospital of the list instead of once per invoice (a statement a row: 25 000 for the
+     * overdue list of a busy hospital). Use a new function for each list.
+     */
+    public java.util.function.Function<BillingInvoice, BillingInvoiceResponseDTO> listMapping() {
+        java.util.Map<java.util.UUID, com.example.hms.enums.TaxAttachment> byHospital = new java.util.HashMap<>();
+        return invoice -> toBillingInvoiceResponseDTO(invoice,
+            hospitalId -> byHospital.computeIfAbsent(hospitalId, id -> billingPolicy.taxAttachment(id)));
+    }
+
+    private BillingInvoiceResponseDTO toBillingInvoiceResponseDTO(
+            BillingInvoice invoice,
+            java.util.function.Function<java.util.UUID, com.example.hms.enums.TaxAttachment> taxAttachment) {
         if (invoice == null) return null;
 
         BillingInvoiceResponseDTO dto = new BillingInvoiceResponseDTO();
         dto.setId(invoice.getId() != null ? invoice.getId().toString() : null);
         // Scorecard M6: the screen prints « not a certified invoice » from this, as the PDF does.
         dto.setTaxAttachment(billingPolicy != null && invoice.getHospital() != null
-            ? billingPolicy.taxAttachment(invoice.getHospital().getId())
+            ? taxAttachment.apply(invoice.getHospital().getId())
             : com.example.hms.enums.TaxAttachment.UNKNOWN);
 
         // Patient info

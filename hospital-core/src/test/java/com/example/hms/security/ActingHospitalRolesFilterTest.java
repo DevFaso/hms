@@ -268,16 +268,19 @@ class ActingHospitalRolesFilterTest {
     }
 
     @Test
-    @DisplayName("header A, then the controller narrows to B: B's roles from the session's, not the empty set")
-    void aSecondHospitalStartsFromTheSessionsRoles() throws Exception {
+    @DisplayName("header A, then the controller names B: refused, and the roles stay those held at A")
+    void aSecondHospitalIsNotActedAtFromTheFirst() throws Exception {
         linkKeycloakAccount();
+        AtomicReference<com.example.hms.security.tenant.ActingScope> answer = new AtomicReference<>();
 
         Outcome narrowed = throughKeycloakFilter(HOSPITAL_A.toString(), ignored -> {
             assertThat(authoritiesNow()).contains(ROLE_DOCTOR).doesNotContain(ROLE_HOSPITAL_ADMIN);
-            resolver.narrowTo(HOSPITAL_B);
+            answer.set(resolver.narrowTo(HOSPITAL_B));
         });
 
-        assertThat(narrowed.authorities()).contains(ROLE_HOSPITAL_ADMIN).doesNotContain(ROLE_DOCTOR);
+        assertThat(answer.get()).isEqualTo(new com.example.hms.security.tenant.ActingScope.Refused(
+            com.example.hms.security.tenant.ActingScope.Reason.OTHER_HOSPITAL));
+        assertThat(narrowed.authorities()).contains(ROLE_DOCTOR).doesNotContain(ROLE_HOSPITAL_ADMIN);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.hms.controller;
 
+import com.example.hms.exception.SupportSessionNotEndedException;
 import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
@@ -376,7 +377,20 @@ public class MfaController {
                     .body(new MessageResponse(message("mfa.login.invalidCode")));
         }
 
-        // The code is right. Claim the challenge atomically BEFORE anything is
+        // The code is right. A super admin signing in again leaves any
+        // impersonation of the previous session behind: end it (audited) so the
+        // new session works. Before the challenge is claimed or the code spent:
+        // a support session that cannot be ended answers 503 and costs nothing,
+        // not even the attempt reserved for this right code.
+        try {
+            supportImpersonation.ifAvailable(
+                    service -> service.endForImpersonator(user.getId(), "the super admin signed in again"));
+        } catch (SupportSessionNotEndedException ex) {
+            mfaService.releaseCodeAttempt(user.getId());
+            throw ex;
+        }
+
+        // Claim the challenge atomically BEFORE anything is
         // spent or issued: of two concurrent verifies of one challenge, only
         // the one that claims it records the TOTP use, spends the backup code
         // and gets a session; the other spends nothing.
@@ -413,10 +427,6 @@ public class MfaController {
         String refreshToken = jwtTokenProvider.generateRefreshToken(descriptor, verifiedAt, sessionId);
 
         userCredentialLifecycleService.recordSuccessfulLogin(user.getId());
-        // A super admin signing in again leaves any impersonation of the
-        // previous session behind: end it (audited) so the new session works.
-        supportImpersonation.ifAvailable(
-                service -> service.endForImpersonator(user.getId(), "the super admin signed in again"));
         // The sign-in is complete only now: clear the password-failure count
         // here, as the password-only sign-in does, or a challenged user stays
         // one typo from the lockout.

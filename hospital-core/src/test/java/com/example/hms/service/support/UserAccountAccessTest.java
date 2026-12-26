@@ -136,6 +136,61 @@ class UserAccountAccessTest {
     // ------------------------------------------------------------------ tests
 
     @Nested
+    @DisplayName("a caller of two hospitals acting at one of them")
+    class ActingAtOneOfTwoHospitals {
+
+        private void actingAt(Hospital acting, String... authorities) {
+            signIn(false, authorities);
+            HospitalContextHolder.setContext(HospitalContext.builder()
+                .principalUserId(callerId)
+                .permittedHospitalIds(Set.of(hospitalA.getId(), hospitalB.getId()))
+                .activeHospitalId(acting.getId())
+                .headerOverridden(true)
+                .build());
+        }
+
+        @Test
+        @DisplayName("an administrator of both administers the accounts of the hospital acted at, not the other's")
+        void administersWhereTheRequestActs() {
+            callerHolds(assignment("ROLE_HOSPITAL_ADMIN", hospitalA, true), assignment("ROLE_HOSPITAL_ADMIN", hospitalB, true));
+            User nurseOfA = targetWith(assignment("ROLE_NURSE", hospitalA, true));
+
+            actingAt(hospitalB, "ROLE_HOSPITAL_ADMIN");
+            assertThat(access.canView(nurseOfA)).isFalse();
+            assertThat(access.canAdminister(nurseOfA)).isFalse();
+            assertThat(access.canViewStaffDetailsAt(nurseOfA, hospitalA.getId())).isFalse();
+            assertThat(access.readableAssignmentHospitals(nurseOfA)).contains(Set.of(hospitalB.getId()));
+            assertThat(access.requireDirectoryAccess().hospitalIds()).containsExactly(hospitalB.getId());
+            assertThat(access.requireColleagueDirectoryAccess().hospitalIds()).containsExactly(hospitalB.getId());
+
+            actingAt(hospitalA, "ROLE_HOSPITAL_ADMIN");
+            assertThat(access.canView(nurseOfA)).isTrue();
+            assertThat(access.canAdminister(nurseOfA)).isTrue();
+            assertThat(access.requireDirectoryAccess().hospitalIds()).containsExactly(hospitalA.getId());
+        }
+
+        @Test
+        @DisplayName("with no hospital selected, the hospitals held are all kept")
+        void noneSelectedKeepsEveryHospitalHeld() {
+            callerHolds(assignment("ROLE_HOSPITAL_ADMIN", hospitalA, true), assignment("ROLE_HOSPITAL_ADMIN", hospitalB, true));
+            signIn(false, "ROLE_HOSPITAL_ADMIN");
+
+            assertThat(access.requireDirectoryAccess().hospitalIds())
+                .containsExactlyInAnyOrder(hospitalA.getId(), hospitalB.getId());
+        }
+
+        @Test
+        @DisplayName("an organisation administrator's role is kept whatever the hospital acted at")
+        void theOrganisationAdministratorKeepsTheOrganisation() {
+            callerHolds(assignment("ROLE_ADMIN", hospitalA, true), assignment("ROLE_ADMIN", hospitalB, true));
+
+            actingAt(hospitalB, "ROLE_ADMIN");
+            assertThat(access.requireDirectoryAccess().hospitalIds())
+                .containsExactlyInAnyOrder(hospitalA.getId(), hospitalB.getId());
+        }
+    }
+
+    @Nested
     @DisplayName("administering another account")
     class Administer {
 

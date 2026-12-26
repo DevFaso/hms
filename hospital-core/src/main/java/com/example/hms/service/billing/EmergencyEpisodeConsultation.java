@@ -10,6 +10,7 @@ import com.example.hms.model.Admission;
 import com.example.hms.model.Encounter;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
+import com.example.hms.utility.HospitalCalendar;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -46,6 +47,14 @@ public class EmergencyEpisodeConsultation {
 
     private final EncounterRepository encounterRepository;
     private final BillingInvoiceRepository invoiceRepository;
+
+    /** Setter-injected; null only in a hand-built unit test. */
+    private com.example.hms.repository.AdmissionRepository admissionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdmissionRepository(com.example.hms.repository.AdmissionRepository admissionRepository) {
+        this.admissionRepository = admissionRepository;
+    }
 
     /** Whether the consultation of this stay's episode was already billed on the emergency visit that led to it. */
     public boolean alreadyBilledOnTheEmergencyVisit(Admission stay) {
@@ -84,6 +93,7 @@ public class EmergencyEpisodeConsultation {
             // Owner decision 2026-12-12: a visit entered after the admission was recorded never led to it.
             .filter(visit -> EpisodeOrigin.enteredBy(visit, stay.recordedAt()))
             .filter(visit -> ledToTheStay(visit, admittedAt, cutoff))
+            .filter(visit -> !EpisodeOrigin.ofAnotherAdmission(visit, stay, admissionRepository))
             .toList();
     }
 
@@ -101,8 +111,10 @@ public class EmergencyEpisodeConsultation {
         if (began == null || ended == null || began.isAfter(cutoff)) {
             return false;
         }
-        LocalDate day = ended.toLocalDate();
-        return day.equals(admittedAt.toLocalDate()) || day.equals(cutoff.toLocalDate());
+        // The hospital's day, as for every visit of the episode (R116-P1-01).
+        LocalDate day = HospitalCalendar.dayOf(ended, visit.getHospital());
+        return day.equals(HospitalCalendar.dayOf(admittedAt, visit.getHospital()))
+            || day.equals(HospitalCalendar.dayOf(cutoff, visit.getHospital()));
     }
 
     /** Whether the visit has a visit invoice that is not cancelled (its check-in copay alone is not one). */

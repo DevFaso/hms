@@ -172,7 +172,7 @@ class SubscriptionServiceImplTest {
     @Test
     @DisplayName("QA CX-005: a tier code another plan holds is refused on its field, whatever its case")
     void createPlanDuplicateTierCode() {
-        SubscriptionPlanRequestDTO req = new SubscriptionPlanRequestDTO();
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().currency("USD").includedSeats(1).build();
         req.setName("Clinic");
         req.setTierCode("CLINIC");
         when(planRepository.existsByTierCodeIgnoreCase("CLINIC")).thenReturn(true);
@@ -190,14 +190,14 @@ class SubscriptionServiceImplTest {
         SubscriptionPlan plan = SubscriptionPlan.builder().name("Clinic").tierCode("CLINIC").currency("USD").active(true).build();
         when(planRepository.findByIdForUpdate(id)).thenReturn(Optional.of(plan));
 
-        SubscriptionPlanRequestDTO own = new SubscriptionPlanRequestDTO();
+        SubscriptionPlanRequestDTO own = SubscriptionPlanRequestDTO.builder().currency("USD").includedSeats(1).build();
         own.setName("Clinic renamed");
         own.setTierCode("clinic");
         when(planRepository.save(any(SubscriptionPlan.class))).thenAnswer(inv -> inv.getArgument(0));
         service.updatePlan(id, own);
         verify(planRepository, never()).existsByTierCodeIgnoreCase(any());
 
-        SubscriptionPlanRequestDTO taken = new SubscriptionPlanRequestDTO();
+        SubscriptionPlanRequestDTO taken = SubscriptionPlanRequestDTO.builder().currency("USD").includedSeats(1).build();
         taken.setName("Clinic");
         taken.setTierCode("HOSPITAL");
         when(planRepository.existsByTierCodeIgnoreCase("HOSPITAL")).thenReturn(true);
@@ -209,7 +209,7 @@ class SubscriptionServiceImplTest {
     @Test
     @DisplayName("createPlan persists with defaults applied")
     void createPlanDefaults() {
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().currency("USD")
             .name("Pro")
             .tierCode("PRO")
             .monthlyPriceCents(2000L)
@@ -267,7 +267,7 @@ class SubscriptionServiceImplTest {
         SubscriptionPlan existing = plan("PRO", true);
         when(planRepository.findByIdForUpdate(existing.getId())).thenReturn(Optional.of(existing));
 
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().currency("USD")
             .name("Pro v2")
             .tierCode("PRO")
             .monthlyPriceCents(1500L)
@@ -344,7 +344,7 @@ class SubscriptionServiceImplTest {
 
         service.assignPlan(o.getId(), OrganizationSubscriptionRequestDTO.builder()
             .planId(p.getId()).seatLimit(5).build());
-        service.updatePlan(p.getId(), SubscriptionPlanRequestDTO.builder()
+        service.updatePlan(p.getId(), SubscriptionPlanRequestDTO.builder().currency("USD")
             .name("Essentiel").tierCode("ESS81562").monthlyPriceCents(1000L).includedSeats(5).build());
         service.deactivatePlan(p.getId());
 
@@ -361,7 +361,7 @@ class SubscriptionServiceImplTest {
         when(planRepository.findByIdForUpdate(p.getId())).thenReturn(Optional.of(p));
         when(subscriptionRepository.countByPlanIdAndStatus(p.getId(), OrganizationSubscription.Status.ACTIVE))
             .thenReturn(2L);
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().currency("USD")
             .name("Essentiel").tierCode("ESS81562").monthlyPriceCents(1000L).includedSeats(5)
             .active(false).build();
         UUID planId = p.getId();
@@ -377,7 +377,7 @@ class SubscriptionServiceImplTest {
     void updatePlanKeepingActiveIsAllowedWhileInUse() {
         SubscriptionPlan p = plan("PRO", true);
         when(planRepository.findByIdForUpdate(p.getId())).thenReturn(Optional.of(p));
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().currency("USD")
             .name("Pro v3").tierCode("PRO").monthlyPriceCents(1000L).includedSeats(5).active(true).build();
 
         assertThat(service.updatePlan(p.getId(), req).getName()).isEqualTo("Pro v3");
@@ -390,7 +390,7 @@ class SubscriptionServiceImplTest {
     @DisplayName("QA D865: currency 'ZZZZ' is refused on the currency field")
     void unknownCurrencyIsRefused() {
         for (String bad : new String[]{"ZZZZ", "ZZZ", "F CFA", "12"}) {
-            SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+            SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().includedSeats(1)
                 .name("Devise bizarre").tierCode("CUR").monthlyPriceCents(100L).currency(bad).build();
             assertThatThrownBy(() -> service.createPlan(req))
                 .as(bad)
@@ -404,7 +404,7 @@ class SubscriptionServiceImplTest {
     @Test
     @DisplayName("QA D865: a lower-case ISO code is stored upper-case")
     void currencyIsNormalised() {
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().includedSeats(1)
             .name("Essentiel").tierCode("ESS").monthlyPriceCents(2_500_000L).currency(" xof ").build();
 
         assertThat(service.createPlan(req).getCurrency()).isEqualTo("XOF");
@@ -413,14 +413,14 @@ class SubscriptionServiceImplTest {
     @Test
     @DisplayName("QA D865: F CFA has no centimes, so a fractional franc price is refused")
     void xofPriceMustBeWholeFrancs() {
-        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO req = SubscriptionPlanRequestDTO.builder().includedSeats(1)
             .name("Essentiel").tierCode("ESS").monthlyPriceCents(2_500_050L).currency("XOF").build();
 
         assertThatThrownBy(() -> service.createPlan(req))
             .isInstanceOf(FieldBusinessException.class)
             .extracting(ex -> ((FieldBusinessException) ex).getField())
             .isEqualTo("monthlyPriceCents");
-        SubscriptionPlanRequestDTO euro = SubscriptionPlanRequestDTO.builder()
+        SubscriptionPlanRequestDTO euro = SubscriptionPlanRequestDTO.builder().includedSeats(1)
             .name("Euro").tierCode("EUR1").monthlyPriceCents(4_999L).currency("EUR").build();
         assertThat(service.createPlan(euro).getMonthlyPriceCents()).isEqualTo(4_999L);
     }
@@ -733,5 +733,14 @@ class SubscriptionServiceImplTest {
 
         assertThat(out).isNotNull();
         assertThat(out.getOrganizationId()).isEqualTo(o.getId());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"-1,1,XOF,monthlyPriceCents","0,0,XOF,includedSeats","0,2,,currency"})
+    void refusesInvalidPlanValues(long price, int seats, String currency, String field) {
+        var request = SubscriptionPlanRequestDTO.builder().monthlyPriceCents(price).includedSeats(seats)
+            .currency(currency).build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createPlan(request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class).hasFieldOrPropertyWithValue("field", field);
     }
 }

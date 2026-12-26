@@ -1,12 +1,27 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import {
+  MonoTypeOperatorFunction,
+  EMPTY,
+  Observable,
+  catchError,
+  defer,
+  filter,
+  map,
+  mergeMap,
+  of,
+  takeUntil,
+  tap,
+  throwError,
+} from 'rxjs';
 
 import { AuthService, JwtPayload, LoginUserProfile } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
+import { SessionEndService } from '../core/session-end.service';
 import {
   ImpersonationActiveResponse,
+  ImpersonationRolesResponse,
   ImpersonationStartRequest,
   ImpersonationStartResponse,
 } from './impersonation.model';
@@ -43,6 +58,23 @@ import { stepUpRequestOptions } from './step-up';
  * than waiting for the next user request to surface a 401.
  */
 const COUNTDOWN_TICK_MS = 1_000;
+/**
+ * Review of #1742: the support session a stop request was sent for. The error interceptor reads it, so a stop that
+ * answers 401 after a newer support session started never ends that newer one.
+ */
+export const SUPPORT_SESSION = new HttpContextToken<number | null>(() => null);
+
+/**
+ * Review of #1742: a start answered after the signed-in identity changed. Nothing was installed; the caller shows
+ * its own translated message (the key stays in the lazily loaded screen, out of the sign-in bundle).
+ */
+export class ImpersonationIdentityChangedError extends Error {
+  constructor() {
+    super('The signed-in identity changed while the support session was starting.');
+    this.name = 'ImpersonationIdentityChangedError';
+  }
+}
+
 /** Threshold (ms) below which the banner switches to "warning" styling. */
 const COUNTDOWN_WARN_MS = 2 * 60 * 1000;
 
@@ -76,17 +108,61 @@ export class ImpersonationService {
   });
 
   private countdownHandle: ReturnType<typeof setInterval> | null = null;
+  private readonly sessionEnd = inject(SessionEndService);
+  /**
+   * Review of #1742: bumped each time the identity on screen changes (a sign-out, a support session starting or
+   * stopping). Every impersonation request remembers the value it was sent under, and its answer is dropped once
+   * the identity has changed since: a late "not impersonating" never takes the banner and countdown away from a
+   * support session that started meanwhile, and a late start or stop never replaces a newer identity.
+   */
+  private identityGeneration = 0;
+  /**
+   * Review of #1742: the support session on screen, bumped each time a start installs a token. A stop or a forced
+   * stop meant for one support session never touches the next one.
+   */
+  private supportSession = 0;
 
   constructor() {
     // Clean up the interval on destroy (e.g. test teardown). The service
     // is `providedIn: 'root'` so DestroyRef fires on root-injector shutdown.
     this.destroyRef.onDestroy(() => this.stopCountdown());
+    // Review of #1729: a sign-out during a support session lets it go: the
+    // target account's name leaves the banner, and the countdown stops, so it
+    // never fires a stop into the next person's session.
+    const subscription = this.sessionEnd.sessionEnded$.subscribe(() => {
+      this.stopCountdown();
+      this.active.set(null);
+    });
+    this.destroyRef.onDestroy(() => subscription.unsubscribe());
+    const identity = this.sessionEnd.identityEnded$.subscribe(() => this.identityGeneration++);
+    this.destroyRef.onDestroy(() => identity.unsubscribe());
   }
 
   /** True while an impersonation token is active. The 401 interceptor checks
    *  this before letting itself trigger a refresh — see Copilot review #4. */
   isActive(): boolean {
     return this.active()?.impersonating === true;
+  }
+
+  /** Review of #1742: the support session on screen, or null when none is. Callers keep it to end that one only. */
+  currentSupportSession(): number | null {
+    return this.isActive() ? this.supportSession : null;
+  }
+
+  /**
+   * The roles a support session as `targetUserId` may act through, as the
+   * target is offered them at sign-in: the session acts through one of them.
+   */
+  selectableRoles(targetUserId: string): Observable<string[]> {
+    return this.http
+      .get<ImpersonationRolesResponse>('/super-admin/impersonation/roles', {
+        params: { targetUserId },
+      })
+      .pipe(
+        // Review of #1742: a picker opened under another identity is not filled by a late answer.
+        takeUntil(this.sessionEnd.identityEnded$),
+        map((response) => response?.roles ?? []),
+      );
   }
 
   start(
@@ -100,7 +176,14 @@ export class ImpersonationService {
         stepUpRequestOptions(mfaToken),
       )
       .pipe(
+        // A sign-out cancels a pending start: an answer that arrives after it installs nothing.
+        takeUntil(this.sessionEnd.sessionEnded$),
+        // Review of #1742: nor does one that arrives after another identity change. It fails instead, so the
+        // caller's dialog stops waiting.
+        this.failIfIdentityChanged(),
         tap((response) => {
+          // A new support session: a stop or forced stop meant for the previous one leaves it alone.
+          this.supportSession++;
           // 1. Save original session state so stop() can restore it.
           this.preserveOriginalSession();
 
@@ -135,18 +218,57 @@ export class ImpersonationService {
   }
 
   stop(): Observable<ImpersonationActiveResponse> {
-    return this.http
-      .post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {})
-      .pipe(tap((response) => this.restoreOriginalSession(response)));
+    return defer(() => {
+      const identityAtSend = this.identityGeneration;
+      const sessionAtSend = this.supportSession;
+      return this.http
+        .post<ImpersonationActiveResponse>(
+          '/super-admin/impersonation/stop',
+          {},
+          { context: new HttpContext().set(SUPPORT_SESSION, sessionAtSend) },
+        )
+        .pipe(
+          // After a sign-out there is nothing to restore and nothing to end: the answer is dropped and the stop
+          // completes quietly, so a caller never tears down the next person's session at this workstation.
+          takeUntil(this.sessionEnd.sessionEnded$),
+          // Review of #1742: a support session started since; this answer, success or failure, is not about it and
+          // is dropped too, so a caller neither ends nor navigates away from the newer session.
+          catchError((err: unknown) =>
+            this.supportSession === sessionAtSend ? throwError(() => err) : EMPTY,
+          ),
+          filter(() => this.supportSession === sessionAtSend),
+          // An expiry that forced the stop already restored the original session: it is not restored twice, and
+          // the answer still reaches the caller, which ends what it set out to end.
+          tap((response) => {
+            if (identityAtSend === this.identityGeneration) this.restoreOriginalSession(response);
+          }),
+        );
+    });
   }
 
-  /** Discards the impersonation token without calling the server. Used on 401 / expiry. */
-  forceStop(): void {
+  /**
+   * Discards the impersonation token without calling the server. Used on 401 / expiry, and by a failed stop.
+   * Review of #1742: does nothing when no support session is on screen (an expiry already ended it; a second
+   * restore would clear the restored token), or when `session` names an earlier support session than the one on
+   * screen now.
+   */
+  forceStop(session?: number | null): void {
+    if (!this.isActive()) return;
+    if (session !== undefined && session !== this.supportSession) return;
+    // The support session's own token, read before the super-admin's replaces it: it names the session dropped.
+    const supportToken = this.auth.getToken();
     this.restoreOriginalSession({ impersonating: false });
+    // R115: the server was not told. The super-admin's token of before the support session was revoked when it
+    // started, so the next request refreshes; that refresh says the support session was dropped, and the server
+    // ends it (audited) instead of refusing the refresh, which used to end on the sign-in page.
+    this.auth.noteSupportSessionDropped(supportToken);
   }
 
   refreshActive(): Observable<ImpersonationActiveResponse> {
     return this.http.get<ImpersonationActiveResponse>('/super-admin/impersonation/active').pipe(
+      // A sign-out cancels a pending check: a late answer arms no banner and no countdown. Review of #1742: so
+      // does a support session starting or stopping meanwhile; this check raises no identity change itself.
+      takeUntil(this.sessionEnd.identityEnded$),
       tap((response) => {
         this.active.set(response);
         // MVP-4b: re-arm countdown after a page refresh so the banner
@@ -161,6 +283,25 @@ export class ImpersonationService {
         }
       }),
     );
+  }
+
+  /**
+   * Review of #1742: passes the answer only if the identity is the one the request was sent under, and fails
+   * otherwise. Not takeUntil: start raises the identity change itself, inside its own handler, and must still
+   * deliver its answer to the caller.
+   */
+  private failIfIdentityChanged<T>(): MonoTypeOperatorFunction<T> {
+    return (source) =>
+      defer(() => {
+        const sentUnder = this.identityGeneration;
+        return source.pipe(
+          mergeMap((value) =>
+            sentUnder === this.identityGeneration
+              ? of(value)
+              : throwError(() => new ImpersonationIdentityChangedError()),
+          ),
+        );
+      });
   }
 
   // ── MVP-4b: countdown helpers ─────────────────────────────────────
@@ -229,6 +370,9 @@ export class ImpersonationService {
     this.expiresAt.set(null);
     this.remainingMs.set(null);
 
+    // Review of #1729: the target's patient data (a blocked PDF, toasts, alerts) and
+    // the documents still on their way leave before the original profile returns.
+    this.sessionEnd.changeIdentity();
     const held = this.auth.releaseOriginalSession();
     const original = held.token;
 
@@ -260,6 +404,8 @@ export class ImpersonationService {
     accessToken: string,
     response: ImpersonationStartResponse,
   ): void {
+    // Review of #1729: the super-admin's patient data leaves before the target's profile is shown.
+    this.sessionEnd.changeIdentity();
     const claims = this.decodeJwt(accessToken);
     const roles = this.normalizeRoles(claims?.roles);
     this.roleContext.setRoles(roles);

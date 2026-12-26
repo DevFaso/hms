@@ -42,11 +42,17 @@ public interface AppointmentRepository
     // (PatientIndexReads.on()), by comparing the columns as before otherwise: the queries named
     // plain…, which nothing but the default method next to each one calls (BlindIndexQueryGuardTest).
     // The hospital condition is part of each statement, and nothing is capped.
+    // A patient of another organisation than the caller's is never found by a number or an address
+    // (PatientContactMatch): its appointments are not among the answers.
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string))")
+    /** The patient {@code p} of the appointment is of the caller's own organisation. */
+    String OF_OWN_ORGANISATION = " AND " + PatientContactMatch.OF_OWN_ORGANISATION;
+
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientEmail(@Param("email") String email);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.emailBidx IN :entries" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
 
     /** The appointments of the patients at this e-mail address, in any letter case. */
@@ -58,10 +64,12 @@ public interface AppointmentRepository
         return plainFindByPatientEmail(email);
     }
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string)) AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientEmailAndHospitalId(@Param("email") String email, @Param("hospitalId") UUID hospitalId);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.emailBidx IN :entries AND a.hospital.id = :hospitalId"
+        + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientEmailAndHospitalId(@Param("entries") Collection<String> entries,
                                                              @Param("hospitalId") UUID hospitalId);
 
@@ -80,12 +88,13 @@ public interface AppointmentRepository
      * caller binds {@code :phonePattern} from PatientMatchKeys.
      */
     String PATIENT_PHONE_DIGITS = com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_OPEN
-        + "a.patient.phoneNumberPrimary" + com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_CLOSE;
+        + "p.phoneNumberPrimary" + com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_CLOSE;
 
-    @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
+        + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientPhoneNumber(@Param("phonePattern") String phonePattern);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.phonePrimarySub8Bidx IN :entries" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientPhoneNumber(@Param("entries") Collection<String> entries);
 
     /**
@@ -104,13 +113,13 @@ public interface AppointmentRepository
         return plainFindByPatientPhoneNumber(phonePattern);
     }
 
-    @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
-        + " AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientPhoneNumberAndHospitalId(@Param("phonePattern") String phonePattern,
                                                                  @Param("hospitalId") UUID hospitalId);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries"
-        + " AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.phonePrimarySub8Bidx IN :entries"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientPhoneNumberAndHospitalId(@Param("entries") Collection<String> entries,
                                                                    @Param("hospitalId") UUID hospitalId);
 
@@ -123,10 +132,10 @@ public interface AppointmentRepository
         return plainFindByPatientPhoneNumberAndHospitalId(phonePattern, hospitalId);
     }
 
-    /** The entries of the digits of {@code "%" + digits}; none for no pattern. */
+    /** The entries of the key in {@code "%" + key}, hashed as it is (QA R109-01); none for no pattern. */
     private static List<String> phoneEntries(String phonePattern) {
         return phonePattern == null ? List.of()
-            : BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
+            : BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
     }
 
     /**
@@ -203,8 +212,8 @@ public interface AppointmentRepository
     @Query("SELECT a FROM Appointment a WHERE a.staff.id = :id")
     List<Appointment> findByStaffId(@Param("id") UUID id);
 
-    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :id AND a.hospital.id = :hospitalId")
-    List<Appointment> findByStaffIdAndHospitalId(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+    @Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON + " AND a.hospital.id = :hospitalId")
+    List<Appointment> findByStaffIdAndHospitalId(@Param("staffId") UUID id, @Param("hospitalId") UUID hospitalId);
 
     List<Appointment> findByPatient_Id(UUID patientId);
 
@@ -218,11 +227,105 @@ public interface AppointmentRepository
 
     List<Appointment> findByPatient_IdAndAppointmentDateAfter(UUID patientId, LocalDate date);
 
-    List<Appointment> findByStaff_IdAndAppointmentDateAfter(UUID staffId, LocalDate date); // ✅ Fixed
 
-    List<Appointment> findByStaff_IdAndAppointmentDate(UUID staffId, LocalDate date); // ✅ Fixed
+    /** The clinician's visits of the day at {@code hospitalId}, under any of their records: for their lists. */
+    @Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId AND a.appointmentDate = :date")
+    List<Appointment> findOfPersonAtHospitalOn(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                               @Param("date") LocalDate date);
 
-    List<Appointment> findByHospital_IdAndStaff_Id(UUID hospitalId, UUID staffId); // ✅ Fixed
+    /**
+     * The same at the record's own hospital, for {@code ClinicianBookings} alone: with
+     * {@link #findOfSamePersonElsewhere}, the two halves of when the person is taken.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = (SELECT own.hospital.id FROM Staff own WHERE own.id = :staffId)"
+            + " AND a.appointmentDate = :date")
+    List<Appointment> findByStaff_IdAndAppointmentDate(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("date") LocalDate date); // ✅ Fixed
+
+    /**
+     * Review of #1788: what the same person is booked for under their other staff records, in a period:
+     * {@code [id, day, start, end, status, its hospital, the hospital of staffId]}. For {@code ClinicianBookings} alone,
+     * which keeps only the time: the rows are of other hospitals, and no patient of theirs is read.
+     */
+    @Query("SELECT a.id, a.appointmentDate, a.startTime, a.endTime, a.status, there, own.hospital"
+        + " FROM Appointment a JOIN a.hospital there, Staff own"
+        + " WHERE own.id = :staffId AND a.staff.user = own.user AND a.hospital <> own.hospital"
+        + " AND a.appointmentDate BETWEEN :from AND :to")
+    List<Object[]> findOfSamePersonElsewhere(@Param("staffId") UUID staffId, @Param("from") LocalDate from,
+                                             @Param("to") LocalDate to);
+
+    /** QA r111 P3-01: the practitioner's visits still to come, in the statuses a deactivation hands over. */
+    /**
+     * QA r111 P3-01 (review of #1732): flags the practitioner's open future visits « à réaffecter » in one
+     * statement that writes only the two flag columns, on the rows as they are when it runs. A visit cancelled
+     * meanwhile is no longer open and is left alone, and no other column is written back from an older copy.
+     * It bumps the optimistic version, so an edit that read the visit before fails instead of clearing the flag.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE Appointment a SET a.needsReassignment = true, a.reassignmentFlaggedAt = :flaggedAt,"
+        + " a.version = a.version + 1"
+        + " WHERE a.staff.id = :staffId AND a.hospital.id = :hospitalId AND a.status IN :statuses"
+        + " AND a.needsReassignment = false" + UPCOMING)
+    int flagForReassignment(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                            @Param("today") java.time.LocalDate today,
+                            @Param("nowTime") java.time.LocalTime nowTime,
+                            @Param("statuses") java.util.Collection<com.example.hms.enums.AppointmentStatus> statuses,
+                            @Param("flaggedAt") java.time.LocalDateTime flaggedAt);
+
+    /**
+     * Review of #1732, round 13: a visit is still to come when its day is after today, or it is today and has not
+     * started yet, both at the hospital's wall clock. The deactivation preview, the flagging and reception's list
+     * all use this one rule, so a visit whose time has passed is neither handed over nor left in the list.
+     */
+    String UPCOMING = " AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND (a.startTime IS NULL OR a.startTime >= :nowTime)))";
+
+    /** QA r111 P3-01: the practitioner's open visits still to come (round 13: not ones already started today). */
+    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :staffId AND a.hospital.id = :hospitalId"
+        + " AND a.status IN :statuses" + UPCOMING + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC")
+    List<Appointment> findUpcomingForStaff(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                           @Param("today") LocalDate today,
+                                           @Param("nowTime") java.time.LocalTime nowTime,
+                                           @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses);
+
+    /**
+     * Review of #1732: the practitioner of the visit {@code a} (joined as {@code s}, {@code u}, {@code asg}) can no
+     * longer take it at the visit's hospital: the staff record is off, its account disabled or deleted, its
+     * assignment retired, or the record moved to another hospital. The rule of {@code StaffRepository
+     * .isActivePractitionerNow}, read for every row.
+     */
+    String PRACTITIONER_GONE = " (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true))"
+        + " OR (asg IS NOT NULL AND asg.active = false) OR s.hospital.id <> a.hospital.id)";
+
+    /**
+     * QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first, visits still to come only
+     * (round 13: one whose time has passed leaves the list). The id breaks ties (review of #1732, round 12): two
+     * practitioners' visits at the same time would otherwise sort differently from one page to the next.
+     *
+     * <p>Review of #1732: a visit is listed when its practitioner is gone, flagged by a deactivation or not (rows
+     * from before this list existed were never flagged). R112-11: the flag alone no longer lists a visit, so one
+     * whose practitioner serves here again, or that another practitioner took, leaves the list.
+     */
+    @Query(value = "SELECT a FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+        + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
+        + " AND" + PRACTITIONER_GONE + UPCOMING
+        + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC",
+        countQuery = "SELECT COUNT(a) FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+            + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
+            + " AND" + PRACTITIONER_GONE + UPCOMING)
+    org.springframework.data.domain.Page<Appointment> findToReassign(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses,
+        @Param("today") LocalDate today, @Param("nowTime") java.time.LocalTime nowTime,
+        org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId")
+    List<Appointment> findByHospital_IdAndStaff_Id(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId); // ✅ Fixed
 
     List<Appointment> findByHospital_IdAndPatient_Id(UUID hospitalId, UUID patientId);
 
@@ -265,8 +368,13 @@ public interface AppointmentRepository
 
     /** Same range query, additionally filtered by provider. */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff"})
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId AND a.appointmentDate BETWEEN :startDate AND :endDate")
     java.util.List<com.example.hms.model.Appointment> findByHospital_IdAndStaff_IdAndAppointmentDateBetween(
-        java.util.UUID hospitalId, java.util.UUID staffId, java.time.LocalDate startDate, java.time.LocalDate endDate);
+        @org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId,
+        @org.springframework.data.repository.query.Param("staffId") java.util.UUID staffId,
+        @org.springframework.data.repository.query.Param("startDate") java.time.LocalDate startDate,
+        @org.springframework.data.repository.query.Param("endDate") java.time.LocalDate endDate);
 
     /**
      * Reminder-sweep feed (P1 #7): un-reminded appointments in the given

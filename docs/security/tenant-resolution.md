@@ -21,8 +21,7 @@ there.
 - **Section 1** inventories the mechanisms.
 - **Section 2** lists where they disagree and what each disagreement cost. It
   also records two findings that go beyond disagreement:
-  - D13, a repository filter that reads across a whole organisation;
-  - D14, tenant suspension that only one auth path enforces.
+  - D13 and D14, two follow-ups tracked privately (refs S-25, S-26).
 - **Section 3** proposes one service, `ActingScopeResolver`, with one explicit
   result type, and states exactly what it does and does not deliver.
 - **Section 4** is a migration plan that keeps the change to one reviewable PR,
@@ -75,11 +74,9 @@ replaces `activeHospitalId` and sets `headerOverridden=true`:
 - A rejected or malformed header is **ignored, not refused**. The request runs
   at the default hospital.
 
-**The lifecycle gate.** Only the password filter enforces tenant lifecycle
-(`JwtAuthenticationFilter.java:443-469`). It answers 423 when **any** permitted
-hospital or organisation is suspended (`containsAny`). It runs before any
-controller-supplied hospital is known. `KeycloakHospitalContextFilter` has no
-lifecycle gate (D14).
+**The lifecycle gate.** The password filter (`JwtAuthenticationFilter.java:443-469`) answers 423 when
+**any** permitted hospital or organisation is suspended (`containsAny`), before any controller-supplied
+hospital is known. Follow-up tracked privately (ref S-26).
 
 **Requests with no context.** A request can reach the code with no context at
 all. `getContextOrEmpty()` then returns `HospitalContext.empty()`: no hospital,
@@ -251,11 +248,11 @@ needs both counts:
 | M3 `requireActiveHospitalId()` | A (step 2) | P | G (step 1) | H (step 1) | throw (step 3 finds an assignment with no hospital) | throw |
 | M5 `isSuperAdminFromAuth()` | false | false | true | true | false | the token's roles, up to 15 min |
 | M6, no `X?` | A | P | **G** | **G: the header is ignored** | ∅ | ∅ |
-| M6 with `X?` | X if live-assigned, else "Access Denied". **A receptionist is silently given A instead** | same as (a) | **X: any hospital, not even checked to exist** | **X overrides H** | Access Denied | Access Denied (a receptionist with no context hospital: throw) |
+| M6 with `X?` | follow-up tracked privately (ref S-23) | | | | | |
 | M7 `currentHospitalId` | A | P | G | H | ∅ | ∅ |
 | M8 MeController | A | P | **C (the newest assignment)**, else ∅ | H | ∅ | ∅ |
 | M9 FHIR bind | A | P | ∅, so 403 | H | ∅, so 403 | ∅, so 403 |
-| M12 repository filter | **{A} plus every hospital in A's organisation** | **{A, B} plus both organisations** | unfiltered | **unfiltered (H is ignored)** | no rows | no rows |
+| M12 repository filter | follow-up tracked privately (ref S-25) | | | | | |
 | M16 audit fires | no | no | yes | yes, labelled `CROSS_TENANT` even though pinned | no | no |
 
 **Keycloak path**
@@ -270,8 +267,8 @@ Cells marked † need a local user id. Per 1.2, they currently have none
 | `ctx.isSuperAdmin()` / M4 | false | false | true if `ROLE_SUPER_ADMIN` is among the realm roles **or any client's roles** (`KeycloakJwtAuthenticationConverter.java:73-80`) | true | false | false | false |
 | M3 | A | P | G | H | throw (step 3 is dead: `getCurrentUserId()` is `null` for a Jwt principal) | **A** | **throw** |
 | M5 | same as M4 | | | | | | |
-| M6, no `X?` | A | P | G | **G: the header is ignored** | ∅ | **A** | ∅† (it would be A through the live fallback, which needs `appUserId`) |
-| M6 with `X?` | Access Denied for every X† (it would be X if live-assigned) | same as (a)† | X: any hospital | X | Access Denied | Access Denied† | Access Denied† |
+| M6, no `X?` | follow-up tracked privately (ref S-24) | | | | | | |
+| M6 with `X?` | follow-up tracked privately (ref S-24) | | | | | | |
 | M7 | A | P | G | H | ∅ | A | ∅† |
 | M8 MeController | A | P | ∅ (`sub` matches no `users` row) | H | ∅ | A | ∅ |
 | M9 FHIR bind | A (`holdsRoleAt` reads the claim) | P | ∅, so 403 | H | ∅, so 403 | **A: the revoked role still counts** | ∅, so 403 |
@@ -384,7 +381,7 @@ was a sound local choice, but none of them is uninflatable.
   hospital.
 - #750 (FHIR Patient PUT) and #755 (`Patient` "scoped too wide") each had to
   add their own acting-hospital check.
-- D13 widens this further on the password path.
+- D13: follow-up tracked privately (ref S-25).
 
 **D7. Freshness differs by path.**
 
@@ -457,51 +454,9 @@ a hospital they do not hold:
 - In `X-Hospital-Id`, it is **silently ignored**, and the request runs at the
   default hospital (#770 residual).
 
-**D13. Finding: on the password path, the repository filter reads across a
-whole organisation.** This is not only a disagreement between mechanisms. It is
-a likely live cross-tenant read and write.
+**D13. Repository filter scope on the password path:** follow-up tracked privately (ref S-25).
 
-**How it arises:**
-
-1. On the password path, `permittedOrganizationIds` holds the organisation of
-   every assigned hospital (`JpaTenantRoleAssignmentAccessor.java:36-44`).
-2. M12 ORs that set with the hospital set (`TenantScopeSpecification.java:84-97`).
-   For every entity with a hospital, the organisation path resolves through
-   `hospital.organization.id` (`:40-45`).
-3. `Patient` admits a registration at any hospital of the organisation
-   (`:143-154`).
-4. M13's patient search ORs `p.organizationId IN effectiveOrganizationIds()`
-   (`PatientRepository.java:38-42`).
-
-So a doctor assigned only at A, in organisation O, passes every scoped finder
-of the 7 `TenantScoped` entities for rows of sibling hospital A2 in O. Keycloak
-sets no organisations, so the same doctor on Keycloak sees hospitals only.
-
-**Where it is probably live** (read in the code, not run):
-
-- `ImagingOrderServiceImpl.updateOrder`, `updateOrderStatus` and
-  `captureProviderSignature` (`:91-160`) load the order through
-  `getOrderEntity` (`:257-260`), which is a scoped `findById`. They make **no
-  acting-hospital check**.
-- By contrast, `getOrder` (`:170-179`) and
-  `ImagingReportServiceImpl.loadOrderScoped` (`:379-389`) do check.
-- So a doctor at A can edit, re-status or sign an imaging order at A2.
-  `ImagingOrderController.java:53-82` admits DOCTOR.
-- `updateOrder` also moves an order to any `request.getHospitalId()` without
-  validating it (`:100-104`).
-- The 68 `patientRepository.findById(` call sites rely on the same filter. They
-  were not traced one by one.
-
-**Next steps:** write a failing test before claiming this is exploitable. Fix
-the imaging write path in its own PR, whatever Q6 decides.
-
-**D14. Tenant suspension is enforced on the password path only.**
-
-- `JwtAuthenticationFilter.java:443-469` answers 423 when any permitted
-  hospital or organisation is suspended.
-- *(inferred)* `KeycloakHospitalContextFilter` has no equivalent, and no other
-  caller of `getBlockedHospitalIds` or `getBlockedOrganizationIds` exists.
-- So a Keycloak user at a suspended hospital keeps working.
+**D14. Tenant suspension across sign-in paths:** follow-up tracked privately (ref S-26).
 
 ---
 
@@ -942,9 +897,9 @@ must fail each time.
 | Keycloak client-role "super-admin" | Treated as a super-admin | Not a super-admin for scope decisions. Authority guards per Q10 |
 | Super-admin who picked another role at login | Staff until the first refresh, then super-admin | Per Q4. Under B: super-admin from the first request |
 | Legacy `user_roles`-only super-admin | Super-admin for about 15 minutes after each login, then lost at refresh | Not a super-admin (4.0 check) |
-| Receptionist naming an unassigned hospital in `?hospitalId=` | Silently served at their context hospital | 403 "Access Denied" plus an audit row |
-| Doctor at A in organisation O, password path | Scoped finders on the 7 `TenantScoped` entities, and patient search, reach every hospital in O (D13) | Their own hospitals only (Q6A) |
-| Keycloak user at a suspended hospital | Keeps working | 423, as on the password path |
+| Receptionist naming an unassigned hospital in `?hospitalId=` | follow-up tracked privately (ref S-23) | 403 "Access Denied" plus an audit row |
+| Doctor at A in organisation O, password path | follow-up tracked privately (ref S-25) | Their own hospitals only (Q6A) |
+| Keycloak user at a suspended hospital | follow-up tracked privately (ref S-26) | 423, as on the password path |
 | Keycloak staff assigned to, or revoked from, a hospital | Not seen until the Keycloak attributes are rewritten | Seen on the next request |
 | Keycloak staff sending `?hospitalId=` | "Access Denied" for every hospital *(inferred, D8)* | Served, once 4.0 is done |
 | Multi-hospital API client sending no header | Silently served at the newest assignment | Per Q2 (proposed: "select a hospital"). `?hospitalId=` works (3.4) |
@@ -1030,7 +985,7 @@ reframed around the organisation finding.)*
 A separate question: should staff be narrowed from their permitted set to the
 **acting** hospital (D6)? That touches E8 and belongs to its own change.
 
-Either way, the imaging write gap in D13 gets its own fix PR.
+Either way, the related D13 follow-up gets its own fix PR (ref S-25).
 
 **Q7. How much should refusals be audited?** *(Changed: stale chips are now
 told apart from probes.)*

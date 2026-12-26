@@ -1,6 +1,7 @@
+import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
@@ -76,6 +77,56 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
   function setup(): IntegrationMessagesComponent {
     return setupFixture().componentInstance;
   }
+
+  it('marks missing and server-refused sender fields', () => {
+    service.search.and.returnValue(of(fakePage()));
+    const fixture = setupFixture();
+    const component = fixture.componentInstance;
+    component.senderHospital = 'test';
+    fixture.nativeElement.querySelector('.sender-panel').open = true;
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, { button: '[data-testid="sender-add"]' });
+    const http = TestBed.inject(HttpTestingController);
+    component.senderApp = 'APP';
+    component.senderFacility = 'SITE';
+    component.addSender();
+    http
+      .expectOne('/admin/mllp/allowed-senders')
+      .flush(
+        { fieldErrors: { sendingApplication: 'Already assigned' } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    fixture.detectChanges();
+    expectFieldsMarked(fixture, { 'sender-app': 'Already assigned' });
+  });
+
+  it('scopes HL7 senders to the selected hospital and confirms deactivation', async () => {
+    service.search.and.returnValue(of(fakePage()));
+    const component = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const url = '/admin/mllp/allowed-senders';
+    component.loadSenders('facility');
+    http.expectOne(url + '?hospitalId=facility').flush([]);
+    component.senderApp = ' APP ';
+    component.senderFacility = ' SITE ';
+    component.addSender();
+    const post = http.expectOne(url);
+    expect(post.request.body).toEqual({
+      hospitalId: 'facility',
+      sendingApplication: 'APP',
+      sendingFacility: 'SITE',
+      active: true,
+    });
+    post.flush({});
+    http.expectOne(url + '?hospitalId=facility').flush([{ id: 'test', active: true }]);
+    await component.deactivateSender(component.senders()[0]);
+    expect(confirm.ask).toHaveBeenCalled();
+    const remove = http.expectOne(url + '/test');
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null);
+    http.expectOne(url + '?hospitalId=facility').flush([]);
+    expect(component.senders()).toEqual([]);
+  });
 
   beforeEach(() => {
     service = jasmine.createSpyObj<IntegrationMessagesService>('IntegrationMessagesService', [

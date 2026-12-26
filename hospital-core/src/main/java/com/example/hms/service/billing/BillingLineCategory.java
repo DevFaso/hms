@@ -19,6 +19,15 @@ import java.util.function.Function;
  */
 public final class BillingLineCategory {
 
+    /** A line's words that name a consultation, in the languages of the till (EN/FR/ES). */
+    private static final java.util.regex.Pattern TYPED_CONSULTATION = java.util.regex.Pattern.compile(
+        "^\\s*(?:consultations?|consultas?)(?![\\p{L}-])",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private static final java.util.Set<com.example.hms.enums.ItemCategory> NOT_A_SERVICE =
+        java.util.Collections.unmodifiableSet(java.util.EnumSet.of(com.example.hms.enums.ItemCategory.LAB_TEST,
+            com.example.hms.enums.ItemCategory.MEDICATION));
+
     private BillingLineCategory() {
     }
 
@@ -35,9 +44,20 @@ public final class BillingLineCategory {
         return fromItem != null ? fromItem : line.getCoverageCategory();
     }
 
-    /** Whether the line bills a consultation. */
+    /**
+     * Whether the line bills a consultation: the one reading of it, for the episode's fee and for the refusal to take
+     * that fee away. A line typed at the till with no price-list act names no category; a service line whose words
+     * begin with « consultation » then bills one (review of #1775: it was not seen, and the stay billed another). A
+     * laboratory or medicine line, or one that only mentions a consultation (« Bilan pré-consultation »), does not.
+     */
     public static boolean isConsultation(InvoiceItem line, Function<UUID, PriceListCategory> itemCategory) {
-        return of(line, itemCategory) == PriceListCategory.CONSULTATION;
+        PriceListCategory category = of(line, itemCategory);
+        if (category != null || line == null || line.getPriceListItemId() != null
+            || line.getItemDescription() == null) {
+            return category == PriceListCategory.CONSULTATION;
+        }
+        return !NOT_A_SERVICE.contains(line.getItemCategory())
+            && TYPED_CONSULTATION.matcher(line.getItemDescription()).find();
     }
 
     /**

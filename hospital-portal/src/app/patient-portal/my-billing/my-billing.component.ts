@@ -35,6 +35,7 @@ import {
   cfaAmountProblem,
 } from '../../shared/cfa-amount';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import {
   MOBILE_MONEY_OPERATORS,
@@ -43,6 +44,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** The pay dialog's fields a refusal can mark (QA D1245). */
 const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
@@ -51,6 +53,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
   selector: 'app-my-billing',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     PortalWriteDirective,
     FiscalNoticeComponent,
@@ -278,7 +281,14 @@ export class MyBillingComponent implements OnInit {
         message: this.translate.instant('MOBILE_MONEY.CARD_NUMBER_REFUSED'),
       });
     }
-    return refusals;
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    return withUnreadableNumbers(
+      this.host.nativeElement,
+      PAY_FIELDS,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
   }
 
   /** Why a whole-franc amount is too high, or null. */

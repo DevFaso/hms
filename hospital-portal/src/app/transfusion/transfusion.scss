@@ -420,3 +420,148 @@
     padding: 0;
   }
 }
+
+/* The blood stock by product and group, with the state the stock alert uses. */
+.blood-stock {
+  margin: 1rem 0 1.5rem;
+
+  table {
+    width: 100%;
+  }
+}
+
+.blood-stock-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.blood-stock-hint {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.stock-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-state {
+  line-height: 1.9;
+}
+
+.stock-row-low .stock-available {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.stock-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.stock-low {
+    background: #fef2f2;
+    color: var(--danger-text);
+  }
+
+  &.stock-expiring {
+    background: #fffbeb;
+    color: var(--warning-text);
+  }
+
+  &.stock-ok {
+    background: #ecfdf5;
+    color: var(--success-text);
+  }
+}
+
+/* ── QA r117: a refusal that stays, and the bedside check ── */
+
+.refusal-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--danger-text);
+  font-weight: 600;
+
+  .refusal-text {
+    flex: 1;
+  }
+}
+
+.bedside-identity {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.bedside-card {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-page);
+
+  dt {
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .bedside-card-title {
+    margin-top: 0;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .bedside-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  .bedside-group {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+}
+
+.bedside-vitals {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+  legend {
+    padding: 0 0.25rem;
+    font-weight: 600;
+  }
+}
+
+.bedside-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.field-error {
+  margin: 0.35rem 0 0;
+  color: var(--danger-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}

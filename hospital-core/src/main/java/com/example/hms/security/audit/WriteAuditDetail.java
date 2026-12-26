@@ -25,7 +25,9 @@ public final class WriteAuditDetail {
 
     /**
      * The specific event, the written resource and its patient (any may be null), and what else the row
-     * should keep about the write: ids, counts, a masked contact, a stated reason. Never a name or a value.
+     * should keep about the write: ids, counts, a masked contact, a stated reason. Never a patient's name or a
+     * clinical value. QA r111 P3-06: an administration write names its target (a staff member, a department, a
+     * template) and its field changes through {@link AdminAuditDetail}, never a contact or a credential.
      */
     public record Detail(AuditEventType eventType, UUID resourceId, UUID patientId, Map<String, Object> details,
                          UUID subjectUserId) {

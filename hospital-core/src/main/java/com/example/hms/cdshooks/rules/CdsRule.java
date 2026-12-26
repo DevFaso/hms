@@ -1,6 +1,7 @@
 package com.example.hms.cdshooks.rules;
 
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
+import com.example.hms.model.Prescription;
 
 import java.util.List;
 
@@ -25,4 +26,12 @@ public interface CdsRule {
 
     /** Evaluate the proposed order against the patient context. */
     List<CdsCard> evaluate(CdsRuleContext context);
+
+    /**
+     * QA R117-J-09: the patient's other orders this rule's cards name, so the reach into another hospital's record
+     * is accounted for. Asked only when the rule raised a card and the context holds an order of another hospital.
+     */
+    default List<Prescription> ordersNamed(CdsRuleContext context) {
+        return List.of();
+    }
 }

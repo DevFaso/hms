@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ADMIN_ROW_ACTION_SCREENS,
   blockConditions,
+  inlineTemplate,
   screenFindings,
   serverActionFlagFindings,
 } from './check-server-action-flags.mjs';
@@ -80,4 +81,43 @@ test('every screen names its exemptions with a reason', () => {
       assert.ok(why && why.length > 10, `${s.template}: ${key} needs a reason`);
     }
   }
+});
+
+// QA R108-01: the patient activation card (inline template, one record, no row variable).
+const card = {
+  template: 'card.ts',
+  component: 'card.ts',
+  inline: true,
+  rowVar: null,
+  componentMust: ['readonly can = serverAllows'],
+  triggers: {
+    'show()': "can(state(), 'REVEAL_CODE')",
+    'resend()': "can(state(), 'RESEND_ACTIVATION')",
+  },
+  exempt: {},
+};
+
+test('R108-01: the activation card shown from its own flags fails', () => {
+  const html = `@if (!sms()?.invitationConfirmed) { <button (click)="show()">s</button> <button (click)="resend()">r</button> }`;
+  const findings = screenFindings(card, html, ts);
+  assert.equal(findings.length, 2);
+  assert.match(findings[0], /show\(\) is rendered without its server check/);
+});
+
+test('R108-01: the activation card inside its server checks passes; a new button is not registered', () => {
+  const html = `@if (can(state(), 'REVEAL_CODE')) { <button (click)="show()">s</button> }
+    @if (can(state(), 'RESEND_ACTIVATION')) { <button (click)="resend()">r</button> }`;
+  assert.deepEqual(screenFindings(card, html, ts), []);
+  assert.match(
+    screenFindings(card, `<button (click)="revoke()">x</button>`, ts)[0],
+    /revoke\(\) is not registered/,
+  );
+});
+
+test('R108-01: the inline template is read from the component', () => {
+  const component = '@Component({\n  template: `\n<b (click)="show()"></b>\n`,\n  styles: []\n})';
+  assert.equal(inlineTemplate(component).trim(), '<b (click)="show()"></b>');
+  assert.equal(inlineTemplate('no template'), null);
+  const findings = serverActionFlagFindings([card], () => component);
+  assert.match(findings[0], /show\(\) is rendered without its server check/);
 });

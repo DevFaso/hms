@@ -6,9 +6,13 @@ import { CounterSaleComponent } from './counter-sale';
 import { PharmacyService } from '../services/pharmacy.service';
 import { PharmacySaleService } from '../services/pharmacy-sale.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
 import { closeScreens, openScreen } from '../testing/screen-frame';
+import { displayTimeZone } from '../shared/hospital-clock';
+import { HospitalDayService } from '../shared/hospital-day.service';
 import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 
@@ -130,6 +134,7 @@ describe('CounterSaleComponent', () => {
         { provide: PharmacyService, useValue: pharmacy },
         { provide: PharmacySaleService, useValue: sales },
         { provide: ToastService, useValue: toast },
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         {
           provide: AuthService,
           useValue: { getHospitalId: () => 'h-1', getUserId: () => 'u-1' },
@@ -137,6 +142,7 @@ describe('CounterSaleComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
     fixture = TestBed.createComponent(CounterSaleComponent);
     component = fixture.componentInstance;
     document.body.appendChild(fixture.nativeElement);
@@ -146,6 +152,29 @@ describe('CounterSaleComponent', () => {
   afterEach(() => fixture.nativeElement.remove());
 
   const el = (): HTMLElement => fixture.nativeElement;
+
+  it('R1754-03: offers no sale to a pharmacy verifier, as before', () => {
+    TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACY_VERIFIER']);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(el().querySelector('form.sale-layout')).toBeNull();
+  });
+
+  it('R1754-03: shows an administrator the sales of the day and no sale form', () => {
+    expect(el().querySelector('form.sale-layout')).not.toBeNull();
+    TestBed.inject(RoleContextService).setRoles(['ROLE_HOSPITAL_ADMIN']);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(el().querySelector('form.sale-layout')).toBeNull();
+    expect(el().querySelector('.today-sales')).not.toBeNull();
+    expect(el().querySelector('[data-testid="sale-subtitle"]')?.textContent).toContain(
+      'PHARMACY_SALE.SUBTITLE_READ_ONLY',
+    );
+    component.submit();
+    expect(sales.createSale).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   const sentRequest = () => sales.createSale.calls.mostRecent().args[0];
   const addParacetamol = () => {
     component.addItem(component.sellableItems().find((i) => i.id === 'inv-par')!);
@@ -407,5 +436,367 @@ describe('CounterSaleComponent', () => {
     expect(basket).toContain('1 plaquette = 10 comprimés');
     expect(basket).toContain('60 comprimés');
     expect(basket).not.toContain('{{');
+  });
+
+  // ── QA r117: prescription-only medicines are sold against a recorded paper prescription ──
+
+  describe('QA r117: prescription-only medicines', () => {
+    const warfarin = {
+      id: 'inv-war',
+      medicationCatalogItemId: 'cat-war',
+      medicationName: 'Warfarine 5 mg',
+      quantityOnHand: 30,
+      unitPrice: 50,
+      active: true,
+      dispensingClass: 'PRESCRIPTION_ONLY',
+    };
+    const syrup = {
+      id: 'inv-otc',
+      medicationCatalogItemId: 'cat-otc',
+      medicationName: 'Sirop simple',
+      quantityOnHand: 9,
+      unitPrice: 900,
+      active: true,
+      dispensingClass: 'OVER_THE_COUNTER',
+    };
+
+    beforeEach(() => {
+      pharmacy.listInventoryByPharmacy.and.returnValue(
+        of({ data: { content: [...items, warfarin, syrup] } } as any),
+      );
+      component.loadItems();
+      fixture.detectChanges();
+    });
+
+    const add = (id: string) => {
+      component.addItem(component.sellableItems().find((i) => i.id === id)!);
+      fixture.detectChanges();
+    };
+    const paperFields = () => el().querySelector('[data-testid="paper-prescription"]');
+
+    it('marks a prescription-only medicine « sur ordonnance » in the picker and keeps it sellable', () => {
+      const row = el().querySelector('[data-testid="item-inv-war"]')!;
+      expect(row.querySelector('[data-testid="item-rx-only"]')).not.toBeNull();
+      expect(row.querySelector('.btn-add')).not.toBeNull();
+      expect(
+        el().querySelector('[data-testid="item-inv-otc"] [data-testid="item-rx-only"]'),
+      ).toBeNull();
+      // Controlled medicines stay hidden exactly as before.
+      expect(component.sellableItems().some((i) => i.id === 'inv-mor')).toBeFalse();
+    });
+
+    it('asks for the paper prescription and sends nothing until it is recorded', () => {
+      add('inv-war');
+      expect(paperFields()).not.toBeNull();
+      expect(component.paperPrescriptionRequired()).toBeTrue();
+      expect(el().querySelector<HTMLInputElement>('#salePaperPrescriber')!.required).toBeTrue();
+
+      component.submit();
+
+      expect(sales.createSale).not.toHaveBeenCalled();
+      const message = toast.error.calls.mostRecent().args[0];
+      expect(message).toContain('PHARMACY_SALE.PAPER_RX.PRESCRIBER_REQUIRED');
+      expect(message).toContain('PHARMACY_SALE.PAPER_RX.DATE_REQUIRED');
+      for (const id of ['salePaperPrescriber', 'salePaperDate']) {
+        expect(el().querySelector(`#${id}`)!.getAttribute('aria-invalid')).toBe('true');
+      }
+    });
+
+    it('refuses a prescription dated in the future', () => {
+      add('inv-war');
+      component.paperPrescriberName = 'Dr Exemple';
+      component.paperPrescriptionDate = '2999-01-01';
+
+      component.submit();
+
+      expect(sales.createSale).not.toHaveBeenCalled();
+      expect(toast.error.calls.mostRecent().args[0]).toContain(
+        'PHARMACY_SALE.PAPER_RX.DATE_FUTURE',
+      );
+    });
+
+    it('sends the recorded paper prescription with the sale, trimmed', () => {
+      add('inv-war');
+      component.paperPrescriberName = '  Dr Exemple ';
+      component.paperPrescriptionDate = '2026-12-20';
+      component.paperPrescriberReference = ' CSPS Secteur 12 ';
+
+      component.submit();
+
+      const req = sentRequest();
+      expect(req.paperPrescriberName).toBe('Dr Exemple');
+      expect(req.paperPrescriptionDate).toBe('2026-12-20');
+      expect(req.paperPrescriberReference).toBe('CSPS Secteur 12');
+      expect(req.lines[0].medicationCatalogItemId).toBe('cat-war');
+    });
+
+    it('asks nothing for an over-the-counter medicine and sends no prescription', () => {
+      add('inv-otc');
+      expect(paperFields()).toBeNull();
+      expect(el().querySelector('[data-testid="line-unclassified"]')).toBeNull();
+
+      component.submit();
+
+      const req = sentRequest();
+      expect('paperPrescriberName' in req).toBeFalse();
+      expect('paperPrescriptionDate' in req).toBeFalse();
+    });
+
+    it('marks an unclassified medicine in the basket, offers the fields, and sells it without them', () => {
+      add('inv-par');
+      expect(el().querySelector('[data-testid="line-unclassified"]')).not.toBeNull();
+      expect(paperFields()).not.toBeNull();
+      expect(component.paperPrescriptionRequired()).toBeFalse();
+      expect(el().querySelector<HTMLInputElement>('#salePaperPrescriber')!.required).toBeFalse();
+
+      component.submit();
+
+      expect(sales.createSale).toHaveBeenCalledTimes(1);
+      expect('paperPrescriberName' in sentRequest()).toBeFalse();
+    });
+
+    it('refuses an optional prescription that is half filled', () => {
+      add('inv-par');
+      component.paperPrescriberName = 'Dr Exemple';
+
+      component.submit();
+
+      expect(sales.createSale).not.toHaveBeenCalled();
+      expect(toast.error.calls.mostRecent().args[0]).toContain(
+        'PHARMACY_SALE.PAPER_RX.DATE_REQUIRED',
+      );
+    });
+
+    it("marks the prescription field the server refuses, with the server's reason", () => {
+      const reason = 'La date de l’ordonnance papier ne peut pas être dans le futur.';
+      add('inv-war');
+      component.paperPrescriberName = 'Dr Exemple';
+      component.paperPrescriptionDate = '2026-12-20';
+      sales.createSale.and.returnValue(
+        throwError(() => refusal(reason, { paperPrescriptionDate: reason })),
+      );
+
+      component.submit();
+      fixture.detectChanges();
+
+      expect(el().querySelector('[data-testid="sale-error"]')?.textContent).toContain(reason);
+      expectFieldsMarked(fixture, { salePaperDate: reason });
+    });
+
+    it('shows the paper prescription on the receipt and clears it for the next sale', () => {
+      sales.createSale.and.returnValue(
+        of({
+          ...saleResponse,
+          paperPrescriberName: 'Dr Exemple',
+          paperPrescriptionDate: '2026-12-20',
+          paperPrescriberReference: 'CSPS Secteur 12',
+        } as any),
+      );
+      add('inv-war');
+      component.paperPrescriberName = 'Dr Exemple';
+      component.paperPrescriptionDate = '2026-12-20';
+
+      component.submit();
+      fixture.detectChanges();
+
+      const shown = el().querySelector('[data-testid="receipt-paper-prescription"]')!.textContent!;
+      expect(shown).toContain('Dr Exemple');
+      expect(shown).toContain('CSPS Secteur 12');
+
+      component.newSale();
+      expect(component.paperPrescriberName).toBe('');
+      expect(component.paperPrescriptionDate).toBe('');
+      expect(component.paperPrescriberReference).toBe('');
+    });
+
+    // Review of #1812 (Rex): the date is judged on the hospital's day, as the server judges it.
+    describe('the prescription date follows the hospital calendar, not the browser clock', () => {
+      let zone: string;
+      beforeEach(() => {
+        zone = displayTimeZone();
+        jasmine.clock().install();
+      });
+      afterEach(() => {
+        displayTimeZone.set(zone);
+        jasmine.clock().uninstall();
+        TestBed.inject(HospitalDayService).refresh();
+      });
+
+      const at = (instant: string, hospitalZone: string) => {
+        jasmine.clock().mockDate(new Date(instant));
+        displayTimeZone.set(hospitalZone);
+        TestBed.inject(HospitalDayService).refresh();
+        fixture.detectChanges();
+      };
+
+      it('accepts a prescription issued today at the hospital when the browser is still on the day before', () => {
+        // 21 December at the hospital (UTC+14); the reader's clock still says 20 December.
+        at('2026-12-20T11:30:00Z', 'Pacific/Kiritimati');
+        expect(component.today).toBe('2026-12-21');
+        add('inv-war');
+        component.paperPrescriberName = 'Dr Exemple';
+        component.paperPrescriptionDate = '2026-12-21';
+
+        component.submit();
+
+        expect(sentRequest().paperPrescriptionDate).toBe('2026-12-21');
+      });
+
+      it('refuses a date that is tomorrow at the hospital when the browser is already on the next day', () => {
+        // Still 19 December at the hospital (UTC-11); the reader's clock already says 20 December.
+        at('2026-12-20T10:30:00Z', 'Pacific/Pago_Pago');
+        expect(component.today).toBe('2026-12-19');
+        add('inv-war');
+        component.paperPrescriberName = 'Dr Exemple';
+        component.paperPrescriptionDate = '2026-12-20';
+
+        component.submit();
+        expect(sales.createSale).not.toHaveBeenCalled();
+
+        component.paperPrescriptionDate = '2026-12-19';
+        component.submit();
+        expect(sentRequest().paperPrescriptionDate).toBe('2026-12-19');
+      });
+    });
+
+    // Review of #1812: a prescription belongs to the basket it was shown for.
+    const fillPaper = () => {
+      component.paperPrescriberName = 'Dr Exemple';
+      component.paperPrescriptionDate = '2026-12-20';
+      component.paperPrescriberReference = 'CSPS Secteur 12';
+    };
+    const expectPaperForgotten = () => {
+      expect(component.paperPrescriberName).toBe('');
+      expect(component.paperPrescriptionDate).toBe('');
+      expect(component.paperPrescriberReference).toBe('');
+    };
+
+    it('forgets the prescription when the basket is emptied: the next basket does not send it', () => {
+      add('inv-war');
+      fillPaper();
+      component.removeLine(component.lines()[0]);
+      fixture.detectChanges();
+      expectPaperForgotten();
+
+      add('inv-war');
+      component.submit();
+      expect(sales.createSale).not.toHaveBeenCalled();
+    });
+
+    it('forgets the prescription when the line that asked for it leaves the basket', () => {
+      add('inv-war');
+      add('inv-otc');
+      fillPaper();
+      component.removeLine(component.lines()[0]);
+      fixture.detectChanges();
+      expect(paperFields()).toBeNull();
+      expectPaperForgotten();
+
+      // An unclassified medicine added next shows empty fields, and the sale carries no prescription.
+      add('inv-par');
+      expect(el().querySelector<HTMLInputElement>('#salePaperPrescriber')!.value).toBe('');
+      component.submit();
+      expect('paperPrescriberName' in sentRequest()).toBeFalse();
+      expect('paperPrescriptionDate' in sentRequest()).toBeFalse();
+      expect('paperPrescriberReference' in sentRequest()).toBeFalse();
+    });
+
+    it('forgets the prescription when the pharmacy changes', () => {
+      add('inv-war');
+      fillPaper();
+      component.onPharmacyChange();
+      expectPaperForgotten();
+    });
+
+    it('forgets the prescription once the sale is recorded, before « Nouvelle vente »', () => {
+      add('inv-war');
+      fillPaper();
+      component.submit();
+      expect(sales.createSale).toHaveBeenCalled();
+      expectPaperForgotten();
+    });
+
+    it('shows the fields and re-reads the classes when the server asks for a prescription the page did not', fakeAsync(() => {
+      const reason = 'Ce médicament est vendu sur ordonnance.';
+      add('inv-otc');
+      expect(paperFields()).toBeNull();
+      sales.createSale.and.returnValue(
+        throwError(() => refusal(reason, { paperPrescriberName: reason })),
+      );
+      // The class changed since the list was read.
+      pharmacy.listInventoryByPharmacy.and.returnValue(
+        of({
+          data: {
+            content: [...items, warfarin, { ...syrup, dispensingClass: 'PRESCRIPTION_ONLY' }],
+          },
+        } as any),
+      );
+
+      component.submit();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(paperFields()).not.toBeNull();
+      expect(component.paperPrescriptionRequired()).toBeTrue();
+      expect(component.prescriptionOnly(component.lines()[0].item)).toBeTrue();
+      expectFieldsMarked(fixture, { salePaperPrescriber: reason });
+    }));
+
+    it('stops requiring the prescription once the line the server asked about leaves the basket', fakeAsync(() => {
+      const reason = 'Ce médicament est vendu sur ordonnance.';
+      add('inv-otc');
+      add('inv-otc');
+      sales.createSale.and.returnValue(
+        throwError(() => refusal(reason, { paperPrescriberName: reason })),
+      );
+      // The classes cannot be re-read: the page only knows what the server answered about that basket.
+      pharmacy.listInventoryByPharmacy.and.returnValue(throwError(() => new Error('offline')));
+      component.submit();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+      expect(component.paperPrescriptionRequired()).toBeTrue();
+      component.paperPrescriberName = 'Dr Exemple';
+
+      component.removeLine(component.lines()[0]);
+      fixture.detectChanges();
+
+      expect(component.paperPrescriptionRequired()).toBeFalse();
+      expect(paperFields()).toBeNull();
+      expect(component.paperPrescriberName).toBe('');
+    }));
+
+    it('reads a prescriber made only of invisible characters as missing, and keeps a real name that holds one', () => {
+      add('inv-war');
+      component.paperPrescriberName = '\u200B\u200C\u2060';
+      component.paperPrescriptionDate = '2026-12-20';
+      component.submit();
+      expect(sales.createSale).not.toHaveBeenCalled();
+
+      component.paperPrescriberName = 'Dr Exem\u200Bple';
+      component.paperPrescriberReference = '\u200B';
+      component.submit();
+      expect(sentRequest().paperPrescriberName).toBe('Dr Exem\u200Bple');
+      expect('paperPrescriberReference' in sentRequest()).toBeFalse();
+    });
+
+    it('reads a prescriber made only of blank characters Unicode calls letters as missing', () => {
+      add('inv-war');
+      component.paperPrescriptionDate = '2026-12-20';
+      for (const blank of ['\u3164', '\uFFA0', '\u115F', '\u1160', '\u17B4\u17B5', '\u2800']) {
+        component.paperPrescriberName = blank;
+        component.submit();
+        expect(sales.createSale)
+          .withContext(blank.codePointAt(0)!.toString(16))
+          .not.toHaveBeenCalled();
+      }
+
+      component.paperPrescriberName = '\uAE40 \uBBFC\uC900';
+      component.paperPrescriberReference = '\u3164';
+      component.submit();
+      expect(sentRequest().paperPrescriberName).toBe('\uAE40 \uBBFC\uC900');
+      expect('paperPrescriberReference' in sentRequest()).toBeFalse();
+    });
   });
 });

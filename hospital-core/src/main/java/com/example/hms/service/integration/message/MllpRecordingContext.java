@@ -34,6 +34,12 @@ public final class MllpRecordingContext {
     /** The width of {@code integration_message_event.integration_id}. */
     private static final int INTEGRATION_ID_MAX = 120;
 
+    private static final String PREFIX = "MLLP:";
+
+    public static boolean isMllp(String id) {
+        return id != null && id.startsWith(PREFIX);
+    }
+
     private MllpRecordingContext() {}
 
     /**
@@ -59,7 +65,7 @@ public final class MllpRecordingContext {
      * swallows by design.
      */
     public static String integrationId(String sendingApplication, String sendingFacility) {
-        String raw = "MLLP:" + normalised(sendingApplication)
+        String raw = PREFIX + normalised(sendingApplication)
             + "/" + normalised(sendingFacility);
         return raw.length() > INTEGRATION_ID_MAX ? raw.substring(0, INTEGRATION_ID_MAX) : raw;
     }

@@ -36,6 +36,13 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
                                    Pageable pageable);
 
     /**
+     * Review of #1735: the row's last attempt time as it stands before a claim restamps it. A claimed row that
+     * the renderer then skips (nothing sent) puts it back, so the history never shows a send at the claim's time.
+     */
+    @Query("select d.lastAttemptAt from PatientNotificationDelivery d where d.id = :id")
+    Optional<LocalDateTime> findLastAttemptAt(@Param("id") UUID id);
+
+    /**
      * The atomic claim: of two sweeps on two instances exactly one gets 1. Counting the attempt and
      * pushing {@code nextAttemptAt} to the lease happen together, so a crash between the claim and
      * the outcome retries the row once the lease runs out instead of stranding it.
@@ -76,6 +83,40 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
                     @Param("status") NotificationDeliveryStatus status,
                     @Param("code") String code,
                     @Param("nextAttemptAt") LocalDateTime nextAttemptAt,
+                    @Param("now") LocalDateTime now);
+
+    /**
+     * Review of #1735 (Rex): a skip found before sending, under the same claim-token rule as {@link #markSent}. The
+     * claim's attempt is taken back and the last real attempt's time put back, in one statement and only while
+     * this claim still owns the open row: a sweep that outlived its lease never undoes a newer claim's attempt.
+     * (Every right-hand side reads the row as it was before this update.)
+     *
+     * <p>QA R115-P3-01: the CASE that puts the last attempt back has a typed ELSE,
+     * {@code cast(null as LocalDateTime)}. With a bare {@code else null} both results were untyped for
+     * PostgreSQL (pgjdbc sends a timestamp without a type so the server can coerce it), it typed the CASE as
+     * text and refused the update, on every call: "column last_attempt_at is of type timestamp without time zone
+     * but expression is of type text". H2 accepted it. The typed branch gives the CASE its type and the
+     * parameter is coerced to it, null or not. Casting the parameter itself is not the fix: Hibernate cannot
+     * type a parameter that is used only inside a CAST and binds its null as bytea ("cannot cast type bytea to
+     * timestamp"), measured on PostgreSQL. The other parameters are compared with or assigned to a column
+     * directly, which types them, null or not. {@code PatientNotificationLedgerPostgresIT} runs this on
+     * PostgreSQL with and without an earlier attempt; {@code TemporalNullPredicateGuardTest} refuses the next
+     * CASE, COALESCE or NULLIF whose only results are bare parameters and nulls.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update PatientNotificationDelivery d set d.status = :skipped, d.errorCode = :code, "
+        + "d.attempts = case when d.attempts > 0 then d.attempts - 1 else 0 end, "
+        + "d.lastAttemptAt = case when d.attempts > 1 then :attemptBeforeClaim else cast(null as LocalDateTime) end, "
+        + "d.consentRecordedBy = :consentBy, d.consentRecordedAt = :consentAt, d.updatedAt = :now "
+        + "where d.id = :id and d.lastAttemptAt = :claimedAt and d.status in :open")
+    int markSkipped(@Param("id") UUID id,
+                    @Param("claimedAt") LocalDateTime claimedAt,
+                    @Param("open") Collection<NotificationDeliveryStatus> open,
+                    @Param("skipped") NotificationDeliveryStatus skipped,
+                    @Param("code") String code,
+                    @Param("attemptBeforeClaim") LocalDateTime attemptBeforeClaim,
+                    @Param("consentBy") UUID consentBy,
+                    @Param("consentAt") LocalDateTime consentAt,
                     @Param("now") LocalDateTime now);
 
     /** Rows whose last claim never reported back: closed as FAILED once the lease is over. */

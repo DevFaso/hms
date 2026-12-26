@@ -29,6 +29,8 @@ import com.example.hms.model.UserRoleId;
 import com.example.hms.payload.dto.AssignmentAction;
 import com.example.hms.payload.dto.AssignmentMinimalDTO;
 import com.example.hms.payload.dto.NotificationDeliveryStatusDTO;
+import com.example.hms.model.ActivationDeliveryState;
+import com.example.hms.service.activation.ActivationDeliveryLedger;
 import com.example.hms.utility.ActivationDeliveryTracker;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.UserRoleHospitalAssignmentRequestDTO;
@@ -157,7 +159,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private static final String DEFAULT_HOLDER_CHANGE = "assignment.holderChange.superAdminOnly";
     /** QA D915: a key, so the refusal reads in the caller's language. */
     private static final String DEFAULT_ACTIVATION_THROUGH_CODE = "assignment.activation.throughCode";
-    private static final long CONFIRMATION_CODE_EXPIRY_HOURS = 48;
+    /** How long a confirmation code works. Public: the watch data check on dead invitations reads it too. */
+    public static final long CONFIRMATION_CODE_EXPIRY_HOURS = 48;
     /** The checklist of a role with no checklist of its own (its bundle key segment). */
     private static final String DEFAULT_CHECKLIST_KEY = "DEFAULT";
     private static final List<String> DEFAULT_PROFILE_CHECKLIST = List.of(
@@ -237,9 +240,71 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      */
     private PatientLocaleResolver patientLocaleResolver;
 
+    /**
+     * QA r111 P3-01 (review): a retired assignment leaves its staff record unable to take new work, so that
+     * record's future work is handed over like any deactivation (slots closed, templates stopped, visits to
+     * reassign). Setter-injected and optional, so the unit tests that build this service with mocks keep their
+     * constructor.
+     */
+    private com.example.hms.service.StaffDeactivationEffects deactivationEffects;
+
+    @Autowired(required = false)
+    void setDeactivationEffects(com.example.hms.service.StaffDeactivationEffects deactivationEffects) {
+        this.deactivationEffects = deactivationEffects;
+    }
+
+    /**
+     * Review of #1842. Required in the application context; setter-injected so the unit tests that build this service
+     * with mocks keep their constructor.
+     */
+    private com.example.hms.service.support.OpenStaffInvitations openInvitations;
+
+    @Autowired
+    void setOpenInvitations(com.example.hms.service.support.OpenStaffInvitations openInvitations) {
+        this.openInvitations = openInvitations;
+    }
+
+    /**
+     * A role taken away here is not given back by an invitation sent before. Called before the rows change; they are
+     * read again, locked, so what follows decides on them as they are now.
+     */
+    private void closeInvitationsTo(Collection<UserRoleHospitalAssignment> rows) {
+        if (openInvitations != null) {
+            openInvitations.closeFor(rows, accountAccess.currentUserId().orElse(null));
+        }
+    }
+
+    /** The staff records of these retired assignments hand over their future work. */
+    private void handOverStaffWork(Collection<UserRoleHospitalAssignment> retired) {
+        if (deactivationEffects == null || retired == null) {
+            return;
+        }
+        // Review of #1732: every staff row of the batch in one call, so they are locked in one order (by id).
+        List<com.example.hms.model.Staff> affected = new java.util.ArrayList<>();
+        for (UserRoleHospitalAssignment assignment : retired) {
+            if (assignment.getId() != null) {
+                affected.addAll(staffRepository.findByAssignment_Id(assignment.getId()));
+            }
+        }
+        deactivationEffects.applyToNoLongerActive(affected);
+    }
+
     @Autowired(required = false)
     void setPatientLocaleResolver(PatientLocaleResolver patientLocaleResolver) {
         this.patientLocaleResolver = patientLocaleResolver;
+    }
+
+    /**
+     * Review of #1711: a patient this hospital does not hold (no registration here) is not the desk's: the activation
+     * state answers exactly as an unknown patient (404), and the reveal, the re-send and the SMS status as a missing
+     * invitation, whatever PATIENT assignment remains ({@link #deskPatientInvitation}). Required in the application
+     * context; setter-injected so the unit tests that build this service with mocks keep their constructor.
+     */
+    private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
+
+    @Autowired
+    void setRegistrations(com.example.hms.repository.PatientHospitalRegistrationRepository registrations) {
+        this.registrations = registrations;
     }
 
     /**
@@ -248,6 +313,28 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * constructor, and then nothing is tracked.
      */
     private com.example.hms.service.sms.SmsDeliveryReceiptService smsDeliveryReceipts;
+
+    /**
+     * V716 (R112-K3-02): the last activation outcome per invitation and channel, kept for the
+     * administrator. Setter-injected and optional for the same reason as {@link #smsDeliveryReceipts}.
+     */
+    private ActivationDeliveryLedger activationDeliveryLedger;
+
+    @Autowired(required = false)
+    void setActivationDeliveryLedger(ActivationDeliveryLedger activationDeliveryLedger) {
+        this.activationDeliveryLedger = activationDeliveryLedger;
+    }
+
+    /**
+     * QA r117: the boundary of the one best-effort read of the invitation's SMS step
+     * ({@link #welcomeMailQueued}). Setter-injected and optional like the ledger it reads.
+     */
+    private com.example.hms.service.support.IsolatedReads isolatedReads;
+
+    @Autowired(required = false)
+    void setIsolatedReads(com.example.hms.service.support.IsolatedReads isolatedReads) {
+        this.isolatedReads = isolatedReads;
+    }
 
     @Autowired(required = false)
     void setSmsDeliveryReceipts(com.example.hms.service.sms.SmsDeliveryReceiptService smsDeliveryReceipts) {
@@ -311,6 +398,52 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // #1136 follow-up (QA r46): an account nobody can activate (a newborn) sends no invitation and no FYI.
         UserRoleHospitalAssignment assignment = createAssignment(dto, locale, !dto.isNoInvitation(), false);
         return toDtoWithLinks(assignment);
+    }
+
+    @Override
+    public UUID grantAcceptedStaffInvitation(UUID userId, UUID roleId, UUID hospitalId, UUID invitedByUserId) {
+        Locale locale = LocaleContextHolder.getLocale();
+        User user = userRepository.findById(userId).orElseThrow(UserRoleHospitalAssignmentServiceImpl::holderNotFound);
+        Role role = roleRepository.findById(roleId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_ROLE_NOT_FOUND, roleId));
+        Hospital hospital = hospitalRepository.findById(hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_HOSPITAL_NOT_FOUND, hospitalId));
+        String roleCode = getRoleCode(role);
+        // Decided when the invitation was sent, asked again: an invitation never carries an admin or patient role.
+        requireNotPatientGrant(roleCode);
+        if (UserAccountAccess.ADMIN_ROLES.contains(stripRolePrefix(roleCode))) {
+            throw new AccessDeniedException("Access denied");
+        }
+        facilityAssignmentGuard.requireCompatible(roleCode, hospital);
+        FacilityAssignmentGuard.requireOpenForAssignment(hospital);
+        facilityAssignmentGuard.requireSingleFacilityKind(user, roleCode, hospital, null);
+        // One row per person, hospital and role: the one deactivated here earlier is taken up again.
+        UserRoleHospitalAssignment assignment = assignmentRepository
+            .findByUserIdAndHospitalIdAndRoleId(userId, hospitalId, roleId)
+            .filter(row -> Boolean.FALSE.equals(row.getActive()))
+            .orElse(null);
+        if (assignment == null) {
+            checkExistingAssignment(user, role, hospital, locale);
+            assignment = UserRoleHospitalAssignment.builder().user(user).hospital(hospital).role(role).build();
+            assignment.setAssignmentCode(generateAssignCode(user, hospital));
+        }
+
+        requireOwnAccountAge(assignment);
+        LocalDateTime now = LocalDateTime.now();
+        assignment.setStartDate(LocalDate.now());
+        assignment.setActive(true);
+        // No code: the person accepted from their own signed-in account, which is what a confirmed code proves.
+        assignment.setConfirmationCode(null);
+        assignment.setConfirmationVerifiedAt(now);
+        assignment.setRegisteredBy(invitedByUserId == null ? null : userRepository.findById(invitedByUserId).orElse(null));
+        UserRoleHospitalAssignment saved = assignmentRepository.save(assignment);
+        resolveActivationDeliveries(saved.getId(), ActivationDeliveryState.RESOLUTION_ACTIVATED);
+        syncLegacyRole(user, role);
+        // After the commit: the audit's own transaction cannot see the row before, and would file it at no hospital.
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> recordAssignmentConfirmationAudit(saved, user));
+        log.info("✅ Assignment '{}' granted from an accepted staff invitation (role '{}', hospital {})",
+            saved.getId(), roleCode, hospital.getId());
+        return saved.getId();
     }
 
     /**
@@ -550,12 +683,22 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Resolved before anything on the row changes: a re-invite with no
         // registrar would leave a row nobody can confirm.
         User newRegistrar = reinvite ? requireCallerAccount() : null;
-        boolean wasActive = Boolean.TRUE.equals(target.getActive());
 
+        boolean switchedOff = Boolean.TRUE.equals(target.getActive()) && !activeAfter;
+        if (!samePerson(target, newUser) || isNewGrant(target, newRole, newHospital) || switchedOff) {
+            closeInvitationsTo(List.of(target));
+        }
+        boolean wasActive = Boolean.TRUE.equals(target.getActive());
+        boolean samePersonAndHospital = samePerson(target, newUser)
+            && !hasDifferentHospital(target.getHospital(), newHospital);
         mapper.updateEntity(target, dto, newHospital, newRole);
         target.setUser(newUser);
         if (reinvite) {
             restartInvitation(target, newUser, newHospital, newRegistrar);
+        }
+        if (!samePersonAndHospital) {
+            // Accepted by somebody else, or at another hospital: it says nothing about this one.
+            target.setPreviouslyVerifiedAt(null);
         }
 
         if (Boolean.TRUE.equals(target.getActive())) {
@@ -564,6 +707,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment saved = assignmentRepository.save(target);
         if (!wasActive && Boolean.TRUE.equals(saved.getActive())) {
             restoreLinkedStaff(saved);
+        }
+        if (wasActive && !Boolean.TRUE.equals(saved.getActive())) {
+            // QA r111 P3-01 (review): switched off by the edit or a re-invite: their future work is handed over.
+            handOverStaffWork(List.of(saved));
         }
         if (reinvite) {
             eventPublisher.publishEvent(new AssignmentCreatedEvent(saved.getId()));
@@ -590,6 +737,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (newHolder && accountAccess.isPatientOnly(newUser, assignmentRepository.findByUserId(newUser.getId()))) {
             throw holderNotFound();
         }
+    }
+
+    private static boolean samePerson(UserRoleHospitalAssignment target, User newUser) {
+        return target.getUser() != null && newUser.getId().equals(target.getUser().getId());
     }
 
     /**
@@ -760,6 +911,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             showHolderOnlyIfKnown(toDtoWithLinks(assignment), assignment, reach, holderRows);
         if (dto != null) {
             dto.setAvailableActions(availableActions(assignment, actionCaller(), scope, reach, holderRows));
+            // R112-K3-02: the row the page puts back into its list keeps the last delivery outcome.
+            if (activationDeliveryLedger != null && assignment.getId() != null && !invitationComplete(assignment)) {
+                dto.setLastActivationDelivery(deliveriesShownWith(dto,
+                    activationDeliveryLedger.latestFor(Set.of(assignment.getId())).get(assignment.getId())));
+            }
         }
         return dto;
     }
@@ -848,9 +1004,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (open && pending && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.RESEND_ACTIVATION);
         }
-        // revealActivationCode: not complete, the age check, the registrar only, and a live code
+        // revealActivationCode: not complete, the age check, the open hospital, the registrar only, and a live code
         // (a revoked invitation has none; an expired one is refused rather than handed over).
-        if (pending && isRegistrar(row, caller.userId()) && codeShowable(row) && activatable.getAsBoolean()) {
+        if (pending && open && isRegistrar(row, caller.userId()) && codeShowable(row) && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.REVEAL_CODE);
         }
         // updateAssignment(active=true): requireActivationThroughCode (a verified super-admin),
@@ -940,9 +1096,50 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         return dto;
     }
 
-    /** {@link #showHolderOnlyIfKnown} for a page of rows, every holder's rows read at once. */
+    /**
+     * {@link #listedRows} with each pending invitation's last activation-message outcome per channel
+     * (R112-K3-02). The rows are the caller's scoped page, so the outcomes read are of invitations it already
+     * sees; one query for the whole page.
+     */
     private Page<UserRoleHospitalAssignmentResponseDTO> toListingPage(Page<UserRoleHospitalAssignment> rows,
                                                                     UserAccountAccess.HolderReach reach) {
+        Page<UserRoleHospitalAssignmentResponseDTO> page = listedRows(rows, reach);
+        if (activationDeliveryLedger == null || rows.isEmpty()) {
+            return page;
+        }
+        Set<UUID> pending = rows.getContent().stream()
+            .filter(row -> !invitationComplete(row))
+            .map(UserRoleHospitalAssignment::getId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        Map<UUID, List<com.example.hms.payload.dto.ActivationDeliveryStateDTO>> deliveries =
+            activationDeliveryLedger.latestFor(pending);
+        if (!deliveries.isEmpty()) {
+            page.getContent().forEach(dto -> {
+                if (dto != null && dto.getId() != null) {
+                    dto.setLastActivationDelivery(deliveriesShownWith(dto, deliveries.get(dto.getId())));
+                }
+            });
+        }
+        return page;
+    }
+
+    /**
+     * R112-K3-02: a row whose holder the caller may not name ({@link #showHolderOnlyIfKnown} took the name
+     * and e-mail away) shows the outcome without even the masked contact.
+     */
+    private static List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> deliveriesShownWith(
+            UserRoleHospitalAssignmentResponseDTO dto, List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> rows) {
+        if (rows == null || dto.getUserName() != null || dto.getUserEmail() != null) {
+            return rows;
+        }
+        rows.forEach(row -> row.setTarget(null));
+        return rows;
+    }
+
+    /** {@link #showHolderOnlyIfKnown} for a page of rows, every holder's rows read at once. */
+    private Page<UserRoleHospitalAssignmentResponseDTO> listedRows(Page<UserRoleHospitalAssignment> rows,
+                                                                 UserAccountAccess.HolderReach reach) {
         UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
         ActionCaller caller = actionCaller();
         if (reach.everywhere() && scope.everywhere()) {
@@ -1094,9 +1291,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         Boolean active = criteria != null ? criteria.getActive() : null;
         String search = criteria != null ? criteria.getSearch() : null;
         String assignmentCode = criteria != null ? criteria.getAssignmentCode() : null;
+        // R112-K3-02: only the invitations whose activation message did not reach the person.
+        Specification<UserRoleHospitalAssignment> deliveryProblem =
+            UserRoleHospitalAssignmentSpecification.hasActivationDeliveryProblem(
+                criteria != null ? criteria.getDeliveryProblem() : null);
 
-        Specification<UserRoleHospitalAssignment> specification = buildAssignmentSpec(
-            hospitalId, active, search, assignmentCode, null);
+        Specification<UserRoleHospitalAssignment> specification = combineSpec(buildAssignmentSpec(
+            hospitalId, active, search, assignmentCode, null), deliveryProblem);
 
         // Review of #1246: anyone but a super-admin lists what their assignment
         // scope reaches and nothing else. The acting hospital alone used to
@@ -1113,7 +1314,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 return Page.empty(pageable);
             }
             // QA D4020: the typed term matches a holder's identity only where the caller may see it.
-            specification = combineSpec(buildAssignmentSpec(null, active, search, assignmentCode, reach), within);
+            specification = combineSpec(combineSpec(buildAssignmentSpec(null, active, search, assignmentCode, reach),
+                deliveryProblem), within);
             // QA D3062 (review of #1264): the platform's own accounts are not a hospital's to list.
             specification = combineSpec(specification, UserRoleHospitalAssignmentSpecification.notAPlatformAccount());
         }
@@ -1135,15 +1337,26 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * The rows a scoped caller's listing may hold, or {@code null} when it
      * reaches nothing (an empty page, never an unfiltered one).
      *
-     * <p>Where the caller administers the hospital ({@code hospitalIds}):
-     * every row. Where it reaches the hospital through its organisation alone
-     * ({@code staffOnlyHospitalIds}; platform admin rules, rules 1a and 1b):
-     * staff rows only, never a PATIENT row. A hospital the request names
+     * <p>The hospitals reached are those the caller administers
+     * ({@code hospitalIds}) and those it reaches through its organisation
+     * alone ({@code staffOnlyHospitalIds}; rules 1a and 1b); at each, staff
+     * rows only. A hospital the request names
      * narrows the listing to it when it is in reach; otherwise a hospital
      * administrator lists the hospital it is acting at, and an organisation
      * admin its whole organisation.
+     *
+     * <p>QA r112 R112-05: never a PATIENT row, whatever the reach. A hospital
+     * administrator's Assignments page listed every patient of the hospital,
+     * as its Users page did; patients are found on the patient pages. Only the
+     * platform's unscoped listing still holds them.
      */
-    private static Specification<UserRoleHospitalAssignment> scopedListing(
+    public static Specification<UserRoleHospitalAssignment> scopedListing(
+            UserAccountAccess.AssignmentScope scope, UUID activeHospitalId, UUID requestedHospitalId) {
+        Specification<UserRoleHospitalAssignment> reached = reachedRows(scope, activeHospitalId, requestedHospitalId);
+        return reached == null ? null : reached.and(UserRoleHospitalAssignmentSpecification.staffRowsOnly());
+    }
+
+    private static Specification<UserRoleHospitalAssignment> reachedRows(
             UserAccountAccess.AssignmentScope scope, UUID activeHospitalId, UUID requestedHospitalId) {
         Set<UUID> full = scope.hospitalIds();
         Set<UUID> staffOnly = new java.util.HashSet<>(scope.staffOnlyHospitalIds());
@@ -1160,24 +1373,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // A hospital administrator's default is the hospital it is acting at.
             return listingOfOne(activeHospitalId, full, staffOnly);
         }
-        Specification<UserRoleHospitalAssignment> staffRows = UserRoleHospitalAssignmentSpecification
-            .belongsToAnyHospital(staffOnly)
-            .and(UserRoleHospitalAssignmentSpecification.staffRowsOnly());
-        return full.isEmpty()
-            ? staffRows
-            : UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(full).or(staffRows);
+        Set<UUID> reached = new java.util.HashSet<>(full);
+        reached.addAll(staffOnly);
+        return UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(reached);
     }
 
-    /** One hospital's rows: all of them where the caller administers it, staff rows where it only reaches it. */
+    /** One hospital's rows, where the caller administers or reaches it; the staff-only filter is added by the caller. */
     private static Specification<UserRoleHospitalAssignment> listingOfOne(UUID hospitalId, Set<UUID> full,
                                                                           Set<UUID> staffOnly) {
-        Specification<UserRoleHospitalAssignment> there =
-            UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(Set.of(hospitalId));
-        if (full.contains(hospitalId)) {
-            return there;
-        }
-        return staffOnly.contains(hospitalId)
-            ? there.and(UserRoleHospitalAssignmentSpecification.staffRowsOnly())
+        return full.contains(hospitalId) || staffOnly.contains(hospitalId)
+            ? UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(Set.of(hospitalId))
             : null;
     }
 
@@ -1307,6 +1512,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Rule 1c: a fresh code is how a switched-off row comes back on, so
         // nobody sends one to their own account.
         requireNotSelfGrant(target.getUser());
+        // As for a re-invite (restartInvitation): whoever issues the code is the one who may read it and hand it over.
+        target.setRegisteredBy(requireCallerAccount());
         return toCallerView(reissueCode(target, resendNotifications));
     }
 
@@ -1448,6 +1655,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         // QA D4804: the generic path shows no code for a child under 13 either.
         requireOwnAccountAge(assignment);
+        // Review of #1711: activateVerifiedAssignment refuses a row at a closed hospital (QA D789), so its code is
+        // a dead one: not handed over, the same refusal as the re-send.
+        FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         User actor = requireCallerAccount();
         if (!isRegistrar(assignment, actor.getId())) {
             throw new BusinessException(MSG_ASSIGNMENT_CODE_REGISTRAR_ONLY);
@@ -1459,6 +1669,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             throw new BusinessException(MSG_ASSIGNMENT_CODE_EXPIRED);
         }
         recordActivationCodeShownAudit(assignment, actor);
+        resolveActivationDeliveries(assignment.getId(), ActivationDeliveryState.RESOLUTION_CODE_SHOWN);
         return new com.example.hms.payload.dto.AssignmentActivationCodeDTO(assignment.getId(), code, expiresAt);
     }
 
@@ -1468,14 +1679,19 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     public com.example.hms.payload.dto.AssignmentActivationCodeDTO revealPatientActivationCode(UUID patientId,
                                                                                             UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        // Review of #1711: a closed hospital takes no activation (activateVerifiedAssignment, QA D789), so the code
+        // is not handed over there: the same refusal as the re-send, and patientActivationState lists neither.
+        FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         String code = assignment.getConfirmationCode();
         LocalDateTime expiresAt = confirmationExpiry(assignment);
-        if (code == null || code.isBlank() || codeExpired(expiresAt)) {
+        // QA R108-01: the same test patientActivationState lists REVEAL_CODE by.
+        if (!codeShowable(assignment)) {
             // A dead code handed over fails at the patient's first try; « Renvoyer » issues a new one.
             throw new BusinessException(MSG_ASSIGNMENT_CODE_EXPIRED);
         }
         User actor = requireCallerAccount();
         recordPatientActivationAudit(assignment, actor, "Patient portal activation code shown to the desk");
+        resolveActivationDeliveries(assignment.getId(), ActivationDeliveryState.RESOLUTION_CODE_SHOWN);
         return new com.example.hms.payload.dto.AssignmentActivationCodeDTO(assignment.getId(), code, expiresAt);
     }
 
@@ -1483,6 +1699,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendPatientActivation(UUID patientId, UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        // QA R108-01: patientActivationState lists RESEND_ACTIVATION only at an open hospital (atClosedHospital).
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         // QA r22 class: never re-send an activation that is already done (checked here, at the send).
         if (assignment.getConfirmationVerifiedAt() != null) {
@@ -1554,33 +1771,118 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId, boolean requirePending) {
-        if (patientId == null || hospitalId == null) {
-            throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
-        }
-        if (!com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
-                "RECEPTIONIST", "HOSPITAL_ADMIN")) {
-            throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
-        }
-        com.example.hms.model.Patient patient = patientRepository.findByIdUnscoped(patientId)
-            .filter(p -> p.getUser() != null && p.getUser().getId() != null)
+        DeskPatientInvitation found = deskPatientInvitation(patientId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
+        com.example.hms.model.Patient patient = found.patient();
         // QA r70 review: no portal account is opened, and no code sent, for a patient recorded as deceased.
+        // QA R108-01: asked after the invitation was found here, so a patient the desk does not serve answers
+        // as missing whatever their record says (DeceasedPatientGuard: after the caller's own scope check).
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
         // QA D4269: the desk hands over or re-sends no code for a child under 13 (a parent or the guardian acts).
         if (minorPortalRights != null) {
             minorPortalRights.requireActivatable(patient);
         }
-        UUID userId = patient.getUser().getId();
-        UserRoleHospitalAssignment assignment = assignmentRepository.findByUserId(userId).stream()
-            .filter(this::isPatientRole)
-            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
-            .findFirst()
-            .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
+        UserRoleHospitalAssignment assignment = found.assignment();
         if (requirePending && invitationComplete(assignment)) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
         return assignment;
+    }
+
+    /** The patient record and its PATIENT invitation at the acting hospital, as the desk finds them. */
+    private record DeskPatientInvitation(com.example.hms.model.Patient patient, UserRoleHospitalAssignment assignment) {
+    }
+
+    /**
+     * The desk's lookup, shared by the reveal, the re-send, the SMS status and {@link #patientActivationState}:
+     * the caller holds the receptionist or hospital-administrator role AT that hospital (the request's own roles),
+     * the patient is registered there (review of #1711: the multi-tenancy skill's patient ownership, the same test
+     * {@link #patientActivationState} answers 404 by; a PATIENT assignment left behind is not enough), the patient
+     * has an account, and that account has a PATIENT assignment at the hospital. Empty otherwise, with nothing read
+     * about the patient past the role and registration checks.
+     */
+    private Optional<DeskPatientInvitation> deskPatientInvitation(UUID patientId, UUID hospitalId) {
+        if (patientId == null || hospitalId == null) {
+            return Optional.empty();
+        }
+        if (!com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
+                "RECEPTIONIST", "HOSPITAL_ADMIN")) {
+            return Optional.empty();
+        }
+        if (!registeredHere(patientId, hospitalId)) {
+            return Optional.empty();
+        }
+        Optional<com.example.hms.model.Patient> patient = patientRepository.findByIdUnscoped(patientId)
+            .filter(p -> p.getUser() != null && p.getUser().getId() != null);
+        if (patient.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID userId = patient.get().getUser().getId();
+        return assignmentRepository.findByUserId(userId).stream()
+            .filter(this::isPatientRole)
+            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+            .findFirst()
+            .map(a -> new DeskPatientInvitation(patient.get(), a));
+    }
+
+    /**
+     * Whether the patient holds an ACTIVE registration at the hospital: a deactivated registration keeps its row, and a
+     * desk the patient has left must not reveal or re-send their code (review of #1729). Without the repository (a unit test that builds this service
+     * with mocks and never sets it) every patient counts as registered, as before review of #1711; the application
+     * context always injects it ({@link #setRegistrations} is required).
+     */
+    private boolean registeredHere(UUID patientId, UUID hospitalId) {
+        return registrations == null
+            || registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId).isPresent();
+    }
+
+    /**
+     * QA R108-01: the « Compte portail » card offered « Afficher le code d'activation » and « Renvoyer
+     * l'activation » whatever the endpoints would answer, and read the SMS status on load, which answered 404
+     * for every patient without an invitation here. This is the one answer to "what may the desk do with this
+     * patient's activation now?", built from the predicates {@link #revealPatientActivationCode} and
+     * {@link #resendPatientActivation} refuse with ({@link #pendingPatientInvitation}: the lookup, the death and
+     * the age rule, the completed invitation; {@link #codeShowable}; {@link #atClosedHospital}). The re-send
+     * cooldown is still answered on submit, in words (the card counts it down). Refuses nothing and audits
+     * nothing: the minors' rule is asked without its refusal ({@code MinorPortalRightsGuard#mayHaveOwnAccount}).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.PatientPortalActivationStateDTO patientActivationState(UUID patientId,
+                                                                                            UUID hospitalId) {
+        // A patient not registered here (another hospital's, or none) answers the unknown patient's 404, the
+        // same status and text: never a "no invitation" that tells the caller the id exists (multi-tenancy skill).
+        if (patientId == null || hospitalId == null || !registeredHere(patientId, hospitalId)) {
+            throw new ResourceNotFoundException("patient.notFound", patientId);
+        }
+        Optional<DeskPatientInvitation> found = deskPatientInvitation(patientId, hospitalId);
+        if (found.isEmpty()) {
+            return com.example.hms.payload.dto.PatientPortalActivationStateDTO.none();
+        }
+        UserRoleHospitalAssignment assignment = found.get().assignment();
+        com.example.hms.model.Patient patient = found.get().patient();
+        Optional<PortalActivationSmsStatusDTO> sms = smsDeliveryReceipts == null
+            ? Optional.empty()
+            : smsDeliveryReceipts.latestActivationSms(assignment.getId(), hospitalId);
+        if (invitationComplete(assignment)) {
+            return new com.example.hms.payload.dto.PatientPortalActivationStateDTO(
+                com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation.CONFIRMED, Set.of(),
+                sms.map(PortalActivationSmsStatusDTO::confirmed).orElse(null));
+        }
+        Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
+        // Review of #1711: a closed hospital takes no activation, so it offers neither the code nor a re-send.
+        boolean actionable = !com.example.hms.service.support.DeceasedPatientGuard.careBlocked(patient)
+            && (minorPortalRights == null || minorPortalRights.mayHaveOwnAccount(patient))
+            && !atClosedHospital(assignment);
+        if (actionable && codeShowable(assignment)) {
+            actions.add(AssignmentAction.REVEAL_CODE);
+        }
+        if (actionable) {
+            actions.add(AssignmentAction.RESEND_ACTIVATION);
+        }
+        return new com.example.hms.payload.dto.PatientPortalActivationStateDTO(
+            com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation.PENDING, actions, sms.orElse(null));
     }
 
     /** When the row's code stops working, on the clock it was stamped on (restartInvitation: the server's zone). */
@@ -2024,6 +2326,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         assignment.setActive(true);
         assignmentRepository.save(assignment);
+        resolveActivationDeliveries(assignment.getId(), ActivationDeliveryState.RESOLUTION_ACTIVATED);
         restoreLinkedStaff(assignment);
         log.info("✅ Assignment '{}' verified and activated via {}.", assignment.getId(), source);
 
@@ -2161,7 +2464,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             throw new ConflictException(com.example.hms.utility.MessageUtil.resolve(
                 "users.assignment.deleteStillReferenced", referenceLabels(stillUsedBy)));
         }
+        closeInvitationsTo(List.of(doomed));
         try {
+            if (activationDeliveryLedger != null) {
+                activationDeliveryLedger.forget(id);
+            }
             assignmentRepository.deleteById(id);
             // Flushed here so a key the metamodel cannot see (a row hidden by a
             // soft-delete restriction, a column only the database knows) is
@@ -2216,12 +2523,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // QA D902: checked on every row before any is switched off.
         rows.forEach(this::requireNotCallersOwn);
         requireSuperAdminRemains(rows);
+        closeInvitationsTo(rows);
         List<UserRoleHospitalAssignment> retired = rows.stream()
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
         if (!retired.isEmpty()) {
             assignmentRepository.saveAll(retired);
         }
+        handOverStaffWork(retired);
         log.info("🔒 Deactivated {} of {} assignment(s) (soft — history preserved).", retired.size(), ids.size());
     }
 
@@ -2230,11 +2539,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment assignment = findChangeable(id);
         requireNotCallersOwn(assignment);
         requireSuperAdminRemains(List.of(assignment));
+        closeInvitationsTo(List.of(assignment));
         if (!retire(assignment)) {
             log.info("⏭️ Assignment ID '{}' is already inactive with no live invitation — no change.", id);
             return;
         }
         assignmentRepository.save(assignment);
+        handOverStaffWork(List.of(assignment));
         log.info("🔒 Deactivated assignment ID '{}' (soft — history preserved).", id);
     }
 
@@ -2284,12 +2595,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         requireNotCallersOwnAccount(userId);
         List<UserRoleHospitalAssignment> assignments = assignmentRepository.findByUserId(userId);
         requireSuperAdminRemains(assignments);
+        closeInvitationsTo(assignments);
         // Every row, including a pending invitation that was never active:
         // its code must stop working too (see retire).
         List<UserRoleHospitalAssignment> deactivated = assignments.stream()
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
         assignmentRepository.saveAll(deactivated);
+        handOverStaffWork(deactivated);
         log.info("🔒 Deactivated {} of {} assignment(s) for user ID '{}' (soft — history preserved).",
             deactivated.size(), assignments.size(), userId);
     }
@@ -2344,12 +2657,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // account out of a hospital admin's reach; this holds even if it
         // did not.
         requireSuperAdminRemains(candidates);
+        closeInvitationsTo(candidates);
         List<UserRoleHospitalAssignment> deactivated = candidates.stream()
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
         if (!deactivated.isEmpty()) {
             assignmentRepository.saveAll(deactivated);
         }
+        handOverStaffWork(deactivated);
         log.info("🔒 Deactivated {} assignment(s) for user ID '{}' within the caller's scope.",
             deactivated.size(), userId);
     }
@@ -2363,6 +2678,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         List<UserRoleHospitalAssignment> held = assignmentRepository.findByUserId(userId);
         List<UserRoleHospitalAssignment> doomed = staffAccessAt(held, hospitalId, staffAssignmentId);
         RuntimeException refusal = staffAccessRefusal(scope, userId, hospitalId, held, doomed);
+        if (refusal != null) {
+            throw refusal;
+        }
+        // Every staff role of theirs here, one switched off earlier too.
+        closeInvitationsTo(held.stream().filter(row -> isStaffAccessAt(row, hospitalId, staffAssignmentId)).toList());
+        // Decided again on the rows as they are now: an acceptance may have ended meanwhile.
+        doomed = staffAccessAt(held, hospitalId, staffAssignmentId);
+        refusal = staffAccessRefusal(scope, userId, hospitalId, held, doomed);
         if (refusal != null) {
             throw refusal;
         }
@@ -2380,6 +2703,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .toList();
         doomed.forEach(UserRoleHospitalAssignmentServiceImpl::retire);
         assignmentRepository.saveAll(doomed);
+        handOverStaffWork(doomed);
         // logEvents never throws: a failed audit must not turn a committed
         // deactivation into a 500.
         TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvents(events));
@@ -3234,11 +3558,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         return normalizedExpected.equalsIgnoreCase(normalizedActual);
     }
 
-    private void sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment) {
-        sendAssignmentSmsNotifications(assignment, true);
-    }
-
-    private String sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi) {
+    /**
+     * @param withFyi     also tell the registrar and the hospital what became of the person's message
+     * @param emailQueued whether the person's activation e-mail is on its way (the copies say so
+     *                    when the SMS is not)
+     */
+    private String sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi,
+                                                  boolean emailQueued) {
         try {
             Role role = assignment.getRole();
             Hospital hospital = assignment.getHospital();
@@ -3251,36 +3577,82 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             String confirmationCode = assignment.getConfirmationCode();
             String roleLabel = smsRoleLabel(role, locale);
             String hospitalDisplay = messageHospitalName(hospital);
-            // K4: the registrar's and the hospital's copies are SMS too: a patient is named by first name and
-            // initial, never the full name (the role label already says « Patient(e) » and the hospital).
-            String assigneeDisplay = isPatientRole(assignment)
-                ? com.example.hms.utility.SmsPatientLabel.firstNameAndInitial(
-                    user != null ? user.getFirstName() : null, user != null ? user.getLastName() : null)
-                : resolveDisplayName(user, user != null ? user.getEmail() : "user");
 
             // The assignee's activation SMS goes FIRST and each FYI send is
             // isolated: a throwing registrar/hospital notification used to
             // abort the whole method before the one SMS that matters was even
             // attempted — and before any SMS outcome could be recorded.
             String failure = notifyAssigneeBySms(assignment, user, locale, roleLabel, hospitalDisplay, confirmationCode);
-            if (!withFyi) {
-                return failure;
+            if (withFyi) {
+                sendActivationCopies(assignment, locale, failure, emailQueued);
             }
-            // The code is the assignee's alone: the registrar's and the hospital's copies say where it was
-            // sent (masked), never what it is. The desk reads a code through the audited « show the code » action.
-            String sentTo = maskedActivationContact(user);
-            if (!hasText(confirmationCode) || sentTo == null) {
-                return failure;
-            }
-            sendFyiSmsQuietly(assignment.getId(), "Registrar", () ->
-                notifyRegistrarBySms(assignment.getRegisteredBy(), locale, roleLabel, assigneeDisplay, hospitalDisplay, sentTo));
-            sendFyiSmsQuietly(assignment.getId(), "Hospital", () ->
-                notifyHospitalBySms(hospital, locale, assigneeDisplay, roleLabel, sentTo));
             return failure;
         } catch (RuntimeException e) {
             log.warn("⚠️ Failed to send SMS notifications for assignment '{}': {}", assignment.getId(), e.getClass().getSimpleName());
             return SMS_PROVIDER_REFUSED;
         }
+    }
+
+    /** The copy states that the person's message went out (the provider took the SMS, or the mail is queued). */
+    private static final String COPY_SENT = "";
+    /** The provider gave no answer: the SMS may or may not have left. */
+    private static final String COPY_UNCONFIRMED = ".unconfirmed";
+    /** Nothing went out: the registrar hands the activation over in person. */
+    private static final String COPY_NOT_SENT = ".notSent";
+    /** No SMS (refused, or no number), and the activation e-mail is queued: not yet sent, on its way. */
+    private static final String COPY_BY_EMAIL = ".byEmail";
+
+    /**
+     * QA r117 (RT-J): the registrar's and the hospital's copies say what REALLY became of the person's
+     * activation message. They used to read « sent to +226*****02 » whatever the gateway had answered, so a
+     * registrar was told a message had gone that the person never received.
+     *
+     * @param smsFailure  what {@link #notifyAssigneeBySms} answered: null when the provider took the SMS,
+     *                    on the mock channel (transport switched off: nothing leaves, the copies neither)
+     *                    and when the person has no number; else why it did not go out
+     * @param emailQueued whether the person's activation e-mail is on its way
+     */
+    private void sendActivationCopies(UserRoleHospitalAssignment assignment, Locale locale, String smsFailure,
+                                      boolean emailQueued) {
+        User user = assignment.getUser();
+        // The secret is the assignee's alone: the copies say where it was sent (masked), never what it
+        // is. The desk reads it through the audited « show » action.
+        if (user == null || !hasText(assignment.getConfirmationCode())) {
+            return;
+        }
+        String phone = ActivationDeliveryTracker.maskPhone(user.getPhoneNumber());
+        String email = ActivationDeliveryTracker.maskEmail(user.getEmail());
+        String outcome;
+        String target;
+        if (phone != null && smsFailure == null) {
+            outcome = COPY_SENT;
+            target = phone;
+        } else if (phone != null && SmsFailureKeys.UNKNOWN_OUTCOME.equals(smsFailure)) {
+            outcome = COPY_UNCONFIRMED;
+            target = phone;
+        } else if (emailQueued && email != null) {
+            outcome = COPY_BY_EMAIL;
+            target = email;
+        } else {
+            outcome = COPY_NOT_SENT;
+            target = phone != null ? phone : email;
+        }
+        if (target == null) {
+            return;
+        }
+        Hospital hospital = assignment.getHospital();
+        String roleLabel = smsRoleLabel(assignment.getRole(), locale);
+        String hospitalDisplay = messageHospitalName(hospital);
+        // K4: the registrar's and the hospital's copies are SMS too: a patient is named by first name and
+        // initial, never the full name (the role label already says « Patient(e) » and the hospital).
+        String assigneeDisplay = isPatientRole(assignment)
+            ? com.example.hms.utility.SmsPatientLabel.firstNameAndInitial(user.getFirstName(), user.getLastName())
+            : resolveDisplayName(user, user.getEmail());
+        sendFyiSmsQuietly(assignment.getId(), "Registrar", () ->
+            notifyRegistrarBySms(assignment.getRegisteredBy(), locale, roleLabel, assigneeDisplay, hospitalDisplay,
+                outcome, target));
+        sendFyiSmsQuietly(assignment.getId(), "Hospital", () ->
+            notifyHospitalBySms(hospital, locale, assigneeDisplay, roleLabel, outcome, target));
     }
 
     private static final String SMS_PROVIDER_REFUSED = "phoneVerification.providerRefused";
@@ -3348,21 +3720,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
     }
 
-    /** Where the assignee's code went, masked: the phone when there is one, else the e-mail; null with neither. */
-    private static String maskedActivationContact(User user) {
-        if (user == null) {
-            return null;
-        }
-        String phone = ActivationDeliveryTracker.maskPhone(user.getPhoneNumber());
-        return phone != null ? phone : ActivationDeliveryTracker.maskEmail(user.getEmail());
-    }
-
-    /** The registrar's copy: who was registered and where the code went ({@code sentTo}, masked). No code. */
+    /**
+     * The registrar's copy: who was registered, and whether the activation went out ({@code outcome}, one of
+     * the COPY_* suffixes) and where ({@code sentTo}, masked). Never the activation secret itself.
+     */
     private void notifyRegistrarBySms(User registrar,
                                       Locale locale,
                                       String roleLabel,
                                       String assigneeDisplay,
                                       String hospitalDisplay,
+                                      String outcome,
                                       String sentTo) {
         if (registrar == null) {
             return;
@@ -3372,15 +3739,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             return;
         }
         sendSmsSilently(phone, hospitalDisplay == null
-            ? smsText("sms.activation.registrar.platform", locale, assigneeDisplay, roleLabel, sentTo)
-            : smsText("sms.activation.registrar", locale, assigneeDisplay, roleLabel, hospitalDisplay, sentTo));
+            ? smsText("sms.activation.registrar.platform" + outcome, locale, assigneeDisplay, roleLabel, sentTo)
+            : smsText("sms.activation.registrar" + outcome, locale, assigneeDisplay, roleLabel, hospitalDisplay, sentTo));
     }
 
-    /** The hospital's copy, on its main number: as the registrar's, no code. */
+    /** The hospital's copy, on its main number: as the registrar's, the same outcome, nothing secret. */
     private void notifyHospitalBySms(Hospital hospital,
                                      Locale locale,
                                      String assigneeDisplay,
                                      String roleLabel,
+                                     String outcome,
                                      String sentTo) {
         if (hospital == null) {
             return;
@@ -3389,10 +3757,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (phone == null || phone.isBlank()) {
             return;
         }
-        sendSmsSilently(phone, smsText("sms.activation.hospital", locale,
+        sendSmsSilently(phone, smsText("sms.activation.hospital" + outcome, locale,
             assigneeDisplay, roleLabel, sentTo));
     }
 
+    /**
+     * The person's own activation SMS, the only one that carries the code.
+     *
+     * @return null when the provider accepted the SMS, and also when there was nothing to refuse: the
+     *         person has no number, or SMS is on the mock channel (the message is only logged). Else
+     *         the key of the reason it did not go out ({@code SmsFailureKeys.UNKNOWN_OUTCOME} when the
+     *         provider gave no usable answer and the SMS may have left).
+     */
     private String notifyAssigneeBySms(UserRoleHospitalAssignment assignment,
                                      User user,
                                      Locale locale,
@@ -3404,17 +3780,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         String phone = user.getPhoneNumber();
         if (phone == null || phone.isBlank()) {
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.OUTCOME_NO_CONTACT, null, null);
             return null;
         }
         if (confirmationCode == null || confirmationCode.isBlank()) {
             log.warn("⚠️ Confirmation code missing for assignment '{}'; skipping SMS confirmation message to user", assignment.getId());
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
-                ActivationDeliveryTracker.maskPhone(phone), "confirmation code missing");
+                ActivationDeliveryTracker.maskPhone(phone), "confirmation code missing",
+                ActivationDeliveryLedger.REASON_CODE_MISSING);
             return SMS_PROVIDER_REFUSED;
         }
         String message = activationSmsText(assignment, locale, roleLabel, hospitalDisplay, confirmationCode);
@@ -3424,8 +3799,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         try {
             SmsService.SmsSendReceipt accepted = smsService.sendTracked(phone, message);
             boolean real = smsService.deliversRealSms() && accepted != null;
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 real ? NotificationDeliveryStatusDTO.OUTCOME_SENT
                      : NotificationDeliveryStatusDTO.OUTCOME_MOCKED,
                 ActivationDeliveryTracker.maskPhone(phone),
@@ -3442,8 +3816,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // must be put on SMS_RECIPIENT_ALLOWLIST, or the code given in person.
             log.info("ℹ️ Activation SMS for assignment '{}' not sent: recipient not on this environment's SMS allowlist",
                 assignment.getId());
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.OUTCOME_RECIPIENT_NOT_ALLOWED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SMS_RECIPIENT_NOT_ALLOWED);
             return SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED;
@@ -3452,18 +3825,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // move is to have an operator finish the SMS configuration, not
             // to retry the same registration.
             log.warn("⚠️ SMS transport unavailable for assignment '{}': {}", assignment.getId(), ex.getClass().getSimpleName());
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED,
-                ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
+                ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS,
+                SmsFailureKeys.reason(ex, null));
             return SmsFailureKeys.reason(ex, "users.recovery.smsUnavailable");
         } catch (RuntimeException ex) {
             log.warn("⚠️ Failed to send confirmation SMS for assignment '{}': {}", assignment.getId(), ex.getClass().getSimpleName());
             String reason = SmsFailureKeys.reason(ex, SMS_PROVIDER_REFUSED);
             if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason)) {
                 assignment.setActivationSmsAcceptedAt(LocalDateTime.now(ZoneId.systemDefault()));
-                recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                    NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION, NotificationDeliveryStatusDTO.OUTCOME_UNKNOWN,
+                recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
+                NotificationDeliveryStatusDTO.OUTCOME_UNKNOWN,
                     ActivationDeliveryTracker.maskPhone(phone),
                     com.example.hms.utility.MessageUtil.resolve(SmsFailureKeys.UNKNOWN_OUTCOME));
                 return reason;
@@ -3471,10 +3844,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // detail is a FIXED string: exception messages can embed the raw
             // recipient (validateAddresses does exactly that for email) and
             // this DTO leaves the server. The transport error stays in logs.
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
-                ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
+                ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS, reason);
             return reason;
         }
     }
@@ -3559,11 +3931,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
     }
 
-    private void sendAssignmentEmailNotification(UserRoleHospitalAssignment assignment) {
+    /** @return true when the activation e-mail was queued for sending, false when none is on its way */
+    private boolean sendAssignmentEmailNotification(UserRoleHospitalAssignment assignment) {
         try {
             User user = assignment.getUser();
             if (user == null) {
-                return;
+                return false;
             }
 
             String email = user.getEmail();
@@ -3573,21 +3946,20 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 // link; the sign-in details are shown once the code is typed.
                 // NO_CONTACT is informational, not a warning — the portal
                 // only alerts on FAILED / NOT_CONFIGURED / MOCKED.
-                recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
-                    NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
-                    NotificationDeliveryStatusDTO.OUTCOME_NO_CONTACT, null, null);
+                recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
+                NotificationDeliveryStatusDTO.OUTCOME_NO_CONTACT, null, null);
                 reportCredentialsRoute(user);
-                return;
+                return false;
             }
 
             String confirmationCode = assignment.getConfirmationCode();
             if (confirmationCode == null || confirmationCode.isBlank()) {
                 log.warn("⚠️ Confirmation code missing for assignment '{}'; skipping email notification", assignment.getId());
-                recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
-                    NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
-                    NotificationDeliveryStatusDTO.OUTCOME_FAILED,
-                    ActivationDeliveryTracker.maskEmail(email), "confirmation code missing");
-                return;
+                recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
+                NotificationDeliveryStatusDTO.OUTCOME_FAILED,
+                    ActivationDeliveryTracker.maskEmail(email), "confirmation code missing",
+                    ActivationDeliveryLedger.REASON_CODE_MISSING);
+                return false;
             }
 
             String userDisplayName = resolveDisplayName(user, email);
@@ -3606,23 +3978,25 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 owesFirstPassword(user)
             );
             // QUEUED: the mail is in the outbox, not yet at the SMTP server.
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
                 NotificationDeliveryStatusDTO.OUTCOME_QUEUED,
                 ActivationDeliveryTracker.maskEmail(email), null);
+            return true;
         } catch (RuntimeException ex) {
-            log.warn("⚠️ Failed to send assignment confirmation email for assignment '{}': {}", assignment.getId(), ex.getMessage());
+            // The class only: a mail exception's message can carry the recipient's address.
+            log.warn("⚠️ Failed to send assignment confirmation email for assignment '{}': {}", assignment.getId(),
+                ex.getClass().getSimpleName());
             User assignee = assignment.getUser();
             // Fixed detail — see the SMS catch above for why getMessage() is
             // banned from this DTO.
             boolean configured = emailService.deliversRealEmail();
-            recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
-                NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
+            recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
                 configured
                     ? NotificationDeliveryStatusDTO.OUTCOME_FAILED
                     : NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED,
                 ActivationDeliveryTracker.maskEmail(assignee != null ? assignee.getEmail() : null),
                 configured ? DETAIL_SEE_SERVER_LOGS : DETAIL_MAIL_NOT_CONFIGURED);
+            return false;
         }
     }
 
@@ -3632,6 +4006,44 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         "recipient not on this environment's SMS allowlist (SMS_RECIPIENT_ALLOWLIST)";
     private static final String DETAIL_MAIL_NOT_CONFIGURED =
         "mail transport not configured on this deployment";
+
+    /**
+     * An ACTIVATION outcome: reported to the registrar ({@link #recordDelivery}) AND kept for the
+     * administrator (V716, R112-K3-02), so the assignments list shows it later.
+     */
+    private void recordActivationDelivery(UserRoleHospitalAssignment assignment, String channel, String outcome,
+                                          String target, String detail) {
+        recordActivationDelivery(assignment, channel, outcome, target, detail, null);
+    }
+
+    /** @param failureKey the SMS failure key or ledger reason when known, else null */
+    private void recordActivationDelivery(UserRoleHospitalAssignment assignment, String channel, String outcome,
+                                          String target, String detail, String failureKey) {
+        recordDelivery(channel, NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION, outcome, target, detail);
+        if (activationDeliveryLedger == null || assignment == null || assignment.getId() == null) {
+            return;
+        }
+        try {
+            Hospital hospital = assignment.getHospital();
+            User holder = assignment.getUser();
+            activationDeliveryLedger.record(assignment.getId(), hospital != null ? hospital.getId() : null,
+                holder != null ? holder.getId() : null, channel, outcome, failureKey, target);
+        } catch (RuntimeException ex) {
+            // Never at the expense of the send, and never the contact in a log.
+            log.warn("⚠️ Activation delivery for assignment '{}' not recorded: {}", assignment.getId(),
+                ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The code reached the person another way (shown in person) or was entered: the invitation's
+     * delivery problems no longer need the administrator (R112-K3-02). Joins the caller's transaction.
+     */
+    private void resolveActivationDeliveries(UUID assignmentId, String resolution) {
+        if (activationDeliveryLedger != null) {
+            activationDeliveryLedger.resolve(assignmentId, resolution);
+        }
+    }
 
     /** Shorthand for {@link ActivationDeliveryTracker#report} — no-op unless a controller armed collection. */
     private void recordDelivery(String channel, String purpose, String outcome, String target, String detail) {
@@ -3838,10 +4250,43 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // (UserServiceImpl) already carries this code, link and sign-in
             // details and records its own delivery outcome.
             log.info("📧 Assignment '{}' e-mail covered by the welcome mail; SMS only", assignment.getId());
-            sendAssignmentSmsNotifications(assignment);
+            // QA r117: by now the welcome mail's own after-commit step has run. It is a transaction
+            // synchronization's afterCommit(); this method is reached from an AFTER_COMMIT event
+            // listener, which Spring runs in afterCompletion(), after every afterCommit(). What became
+            // of the mail is therefore already in the delivery ledger (written in its own, committed
+            // transaction), and the copies say « by e-mail » only when it was really queued.
+            sendAssignmentSmsNotifications(assignment, true, welcomeMailQueued(assignment.getId()));
             return;
         }
         notifyAssignee(assignment);
+    }
+
+    /**
+     * Whether the welcome mail that carries this invitation's code was accepted into the outbox,
+     * as the registration recorded it (UserServiceImpl.recordWelcomeActivationDelivery). No row,
+     * or no ledger, is « not queued »: a copy never promises a mail nobody recorded. Ids and stored
+     * outcomes only. The read is best effort, in its own read-only transaction (IsolatedReads): when
+     * it fails, the copies say « not sent » and the person's SMS still goes out, instead of the whole
+     * step failing with the read. Without the helper (hand-built tests) it is read directly.
+     */
+    private boolean welcomeMailQueued(UUID assignmentId) {
+        if (activationDeliveryLedger == null || assignmentId == null) {
+            return false;
+        }
+        List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> rows = new ArrayList<>();
+        if (isolatedReads != null) {
+            isolatedReads.attempt("welcome mail outcome", () -> rows.addAll(
+                activationDeliveryLedger.latestFor(Set.of(assignmentId)).getOrDefault(assignmentId, List.of())));
+        } else {
+            rows.addAll(activationDeliveryLedger.latestFor(Set.of(assignmentId)).getOrDefault(assignmentId, List.of()));
+        }
+        for (com.example.hms.payload.dto.ActivationDeliveryStateDTO row : rows) {
+            if (NotificationDeliveryStatusDTO.CHANNEL_EMAIL.equals(row.getChannel())) {
+                return ActivationDeliveryState.OUTCOME_QUEUED.equals(row.getOutcome())
+                    || ActivationDeliveryState.OUTCOME_SENT.equals(row.getOutcome());
+            }
+        }
+        return false;
     }
 
     private static boolean hasText(String value) {
@@ -3882,12 +4327,22 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     private void deliverActivationResend(UserRoleHospitalAssignment assignment, boolean withFyi) {
-        String reason = sendAssignmentSmsNotifications(assignment, withFyi);
+        // The copies wait for both outcomes. A refused re-send sends none: it is rolled back, and the
+        // caller reads the reason on screen.
+        String reason = sendAssignmentSmsNotifications(assignment, false, false);
         boolean uncertain = SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason);
         if (reason != null && !uncertain) {
             throw new BusinessException(reason);
         }
-        sendAssignmentEmailNotification(assignment);
+        boolean emailQueued = sendAssignmentEmailNotification(assignment);
+        if (withFyi) {
+            try {
+                sendActivationCopies(assignment, smsLocaleFor(assignment, assignment.getUser()), reason, emailQueued);
+            } catch (RuntimeException e) {
+                log.warn("⚠️ Activation copies failed for assignment '{}': {}", assignment.getId(),
+                    e.getClass().getSimpleName());
+            }
+        }
         if (uncertain) {
             throw new UnconfirmedSmsDelivery();
         }
@@ -3949,8 +4404,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
 
     private void notifyAssignee(UserRoleHospitalAssignment assignment) {
         log.info("📧 Sending notifications for assignment '{}'", assignment.getId());
-        sendAssignmentEmailNotification(assignment);
-        sendAssignmentSmsNotifications(assignment);
+        boolean emailQueued = sendAssignmentEmailNotification(assignment);
+        sendAssignmentSmsNotifications(assignment, true, emailQueued);
     }
 
     @Override

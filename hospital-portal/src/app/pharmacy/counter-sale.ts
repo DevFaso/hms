@@ -15,6 +15,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import {
   InventoryItemResponse,
@@ -32,6 +34,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { localDateString, isServerTimeToday } from '../shared/date-utils';
 import { FieldRefusal, refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import {
   MOBILE_MONEY_OPERATORS,
   MobileMoneyOperator,
@@ -51,6 +54,9 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { HospitalDayService } from '../shared/hospital-day.service';
 
 /** How many matching items the picker lists at once (the search narrows the rest). */
 const PICKER_LIMIT = 12;
@@ -72,6 +78,9 @@ const SALE_FIELD_IDS = [
   'saleOperator',
   'saleRef',
   'saleNotes',
+  'salePaperPrescriber',
+  'salePaperDate',
+  'salePaperReference',
 ];
 
 /** The server's sale-level keys, and the control each one names. */
@@ -83,7 +92,21 @@ const SALE_FIELD_BY_KEY: Readonly<Record<string, string>> = {
   mobileMoneyOperator: 'saleOperator',
   referenceNumber: 'saleRef',
   notes: 'saleNotes',
+  paperPrescriberName: 'salePaperPrescriber',
+  paperPrescriptionDate: 'salePaperDate',
+  paperPrescriberReference: 'salePaperReference',
 };
+
+/**
+ * What is written, trimmed; empty when it holds no letter and no digit. A name made only of spaces or of
+ * characters nobody sees (a zero-width space pasted from a document) is no name, as the server reads it.
+ */
+function visibleText(value: string): string {
+  const text = value.trim();
+  // Unicode calls a few blank characters letters (the Hangul fillers); the blank Braille pattern draws nothing.
+  const drawn = text.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '');
+  return /[\p{L}\p{N}]/u.test(drawn) ? text : '';
+}
 
 /** One basket line, as the pharmacist edits it. */
 export interface BasketLine {
@@ -103,7 +126,9 @@ type LotsState = 'loading' | 'failed' | 'ready';
  * QA D2309: the pharmacy's counter sale (OTC, walk-in, no prescription).
  *
  * The pharmacist builds a basket from the pharmacy's sellable stock (active,
- * not controlled, in stock), each line from its first-expired lot (QA D964:
+ * not controlled, in stock; QA r117: a prescription-only medicine is marked
+ * « sur ordonnance » and the sale then states the paper prescription it is
+ * sold against), each line from its first-expired lot (QA D964:
  * a later lot needs a reason), and takes cash or mobile money. The server
  * prices every line from the list price (QA D2671), so no price is sent: the
  * total shown is a preview. One request key per open sale (QA D2430): a press
@@ -113,6 +138,8 @@ type LotsState = 'loading' | 'failed' | 'ready';
   selector: 'app-counter-sale',
   standalone: true,
   imports: [
+    DateFieldDirective,
+    NumberEntryDirective,
     MedicationLabelPipe,
     HospitalOfPipe,
     CommonModule,
@@ -132,6 +159,15 @@ export class CounterSaleComponent implements OnInit {
   private readonly pharmacySvc = inject(PharmacyService);
   private readonly saleSvc = inject(PharmacySaleService);
   private readonly auth = inject(AuthService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
+  private readonly roleContext = inject(RoleContextService);
+  /**
+   * R1754-03: selling a medicine takes the pharmacist's role (POST /pharmacy-sales). An
+   * administrator reads the day's sales and is not offered the sale.
+   */
+  readonly canSell = () => this.capabilities.canWrite('dispensingWrite') && !this.readsOnly();
+  /** R116-RT1-L2: the page says « consultation seule » to a role that never sells. */
+  readonly readsOnly = () => !this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST']);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -161,6 +197,26 @@ export class CounterSaleComponent implements OnInit {
   mobileMoneyOperator: MobileMoneyOperator | null = null;
   referenceNumber = '';
   notes = '';
+  /**
+   * QA r117: the paper prescription the sale is made against (one per sale). Asked as soon as the basket
+   * holds a prescription-only medicine, offered when it holds an unclassified one.
+   */
+  paperPrescriberName = '';
+  paperPrescriptionDate = '';
+  paperPrescriberReference = '';
+  /**
+   * The server asked for the paper prescription of a medicine this page still lists as freely sold (its
+   * class changed since the list was read): the fields are shown and required until the list is re-read.
+   */
+  private readonly paperPrescriptionAsked = signal(false);
+  private readonly hospitalDay = inject(HospitalDayService);
+  /**
+   * The latest date a paper prescription can carry: today on the hospital's calendar, as the server judges
+   * it (never the reader's own day), read at each check (it follows the hospital's midnight).
+   */
+  get today(): string {
+    return this.hospitalDay.today();
+  }
 
   saving = signal(false);
   /** The server's reason for the last refusal, shown by the submit button. */
@@ -193,6 +249,16 @@ export class CounterSaleComponent implements OnInit {
     this.inventoryItems()
       .filter((i) => i.active !== false && !i.controlled && (i.quantityOnHand ?? 0) > 0)
       .sort((a, b) => this.itemName(a).localeCompare(this.itemName(b))),
+  );
+
+  /** QA r117: the basket holds a medicine sold only against a prescription: the sale must state it. */
+  readonly paperPrescriptionRequired = computed(
+    () => this.paperPrescriptionAsked() || this.lines().some((l) => this.prescriptionOnly(l.item)),
+  );
+
+  /** QA r117: the prescription fields are shown: required, or offered for an unclassified medicine. */
+  readonly paperPrescriptionOffered = computed(
+    () => this.paperPrescriptionRequired() || this.lines().some((l) => this.unclassified(l.item)),
   );
 
   readonly matchingItems = computed(() => {
@@ -234,6 +300,7 @@ export class CounterSaleComponent implements OnInit {
     this.scopeVersion++;
     this.inventoryItems.set([]);
     this.lines.set([]);
+    this.clearPaperPrescription();
     this.lotsByItem.set({});
     this.lotsState.set({});
     this.searchTerm.set('');
@@ -256,6 +323,7 @@ export class CounterSaleComponent implements OnInit {
         if (scope !== this.scopeVersion) return;
         this.inventoryItems.set(items);
         this.itemsLoading.set(false);
+        this.refreshBasketItems(items);
       },
       error: () => {
         if (scope !== this.scopeVersion) return;
@@ -298,6 +366,16 @@ export class CounterSaleComponent implements OnInit {
     );
   }
 
+  /** QA r117: sold at the counter only against a paper prescription recorded on the sale. */
+  prescriptionOnly(item: InventoryItemResponse): boolean {
+    return item.dispensingClass === 'PRESCRIPTION_ONLY';
+  }
+
+  /** QA r117: nobody classified it yet (also an answer that predates the field). */
+  unclassified(item: InventoryItemResponse): boolean {
+    return !item.dispensingClass || item.dispensingClass === 'UNCLASSIFIED';
+  }
+
   hasPrice(item: InventoryItemResponse): boolean {
     return item.unitPrice !== null && item.unitPrice !== undefined;
   }
@@ -328,6 +406,38 @@ export class CounterSaleComponent implements OnInit {
   removeLine(line: BasketLine): void {
     if (this.unsettledRequest()) return;
     this.lines.update((list) => list.filter((l) => l.key !== line.key));
+    if (this.paperPrescriptionAsked()) {
+      // The server asked about the basket as it was sent. It no longer is: the fields are required only
+      // for what the basket holds now, and the classes are read again so its lines say so.
+      this.paperPrescriptionAsked.set(false);
+      this.loadItems();
+    }
+    // A prescription belongs to the basket it was shown for: once no line asks for it, it is forgotten,
+    // so that it never follows the next customer's basket.
+    if (this.lines().length === 0) this.clearPaperPrescription();
+    else if (!this.paperPrescriptionOffered()) this.forgetPaperPrescriptionFields();
+  }
+
+  /** The paper prescription of this basket, forgotten: its fields and the server's request for it. */
+  private clearPaperPrescription(): void {
+    this.paperPrescriptionAsked.set(false);
+    this.forgetPaperPrescriptionFields();
+  }
+
+  private forgetPaperPrescriptionFields(): void {
+    this.paperPrescriberName = '';
+    this.paperPrescriptionDate = '';
+    this.paperPrescriberReference = '';
+  }
+
+  /** The basket's lines follow the re-read list, so a class changed meanwhile shows on them. */
+  private refreshBasketItems(items: InventoryItemResponse[]): void {
+    if (this.receipt()) return;
+    const fresh = new Map(items.map((i) => [i.id, i]));
+    // In place, as the form edits a line: its controls and pending lot reads keep the same object.
+    for (const line of this.lines()) line.item = fresh.get(line.item.id) ?? line.item;
+    this.lines.update((list) => [...list]);
+    this.paperPrescriptionAsked.set(false);
   }
 
   loadLots(itemId: string): void {
@@ -453,6 +563,7 @@ export class CounterSaleComponent implements OnInit {
   // ── Submit ──
 
   submit(): void {
+    if (!this.canSell()) return;
     if (this.saving()) return;
     this.serverError.set(null);
     const unsettled = this.unsettledRequest();
@@ -489,6 +600,7 @@ export class CounterSaleComponent implements OnInit {
         : {}),
       ...(this.notes.trim() ? { notes: this.notes.trim() } : {}),
       ...(this.clientRequestId ? { clientRequestId: this.clientRequestId } : {}),
+      ...this.paperPrescriptionRequest(),
       lines: this.lines().map((line) => this.lineRequest(line)),
     };
     this.send(req);
@@ -507,6 +619,8 @@ export class CounterSaleComponent implements OnInit {
           this.receiptDuplicate.set(false);
           this.receipt.set(sale);
           this.toast.success(this.translate.instant('PHARMACY_SALE.SAVED'));
+          // Recorded: the prescription stays on the receipt, not in the form of the next sale.
+          this.clearPaperPrescription();
           this.lotsByItem.set({});
           this.lotsState.set({});
           this.loadItems();
@@ -526,10 +640,66 @@ export class CounterSaleComponent implements OnInit {
             const message = refusalReason(err) ?? this.translate.instant('PHARMACY_SALE.FAILED');
             this.serverError.set(message);
             this.toast.error(message);
-            this.markServerRefusal(err);
+            if (this.asksUnshownPaperPrescription(err)) {
+              // The class changed since the list was read: show the fields, re-read the classes, then
+              // mark the field once it is on screen.
+              this.paperPrescriptionAsked.set(true);
+              this.loadItems();
+              setTimeout(() => this.markServerRefusal(err));
+            } else {
+              this.markServerRefusal(err);
+            }
           }
         },
       });
+  }
+
+  /** The server refused on a paper-prescription field this page was not showing. */
+  private asksUnshownPaperPrescription(err: unknown): boolean {
+    if (this.paperPrescriptionOffered()) return false;
+    const fieldErrors = (err as { error?: { fieldErrors?: unknown } } | null)?.error?.fieldErrors;
+    if (!fieldErrors || typeof fieldErrors !== 'object') return false;
+    return 'paperPrescriberName' in fieldErrors || 'paperPrescriptionDate' in fieldErrors;
+  }
+
+  /** QA r117: the paper prescription as sent; nothing when its fields are not shown or left empty. */
+  private paperPrescriptionRequest(): Partial<CounterSaleRequest> {
+    if (!this.paperPrescriptionOffered()) return {};
+    const name = visibleText(this.paperPrescriberName);
+    const reference = visibleText(this.paperPrescriberReference);
+    return {
+      ...(name ? { paperPrescriberName: name } : {}),
+      ...(this.paperPrescriptionDate ? { paperPrescriptionDate: this.paperPrescriptionDate } : {}),
+      ...(reference ? { paperPrescriberReference: reference } : {}),
+    };
+  }
+
+  /** QA r117: what the server refuses about the paper prescription, said before anything is sent. */
+  private paperPrescriptionRefusals(t: (key: string) => string): FieldRefusal[] {
+    if (!this.paperPrescriptionOffered()) return [];
+    const refusals: FieldRefusal[] = [];
+    const name = visibleText(this.paperPrescriberName);
+    const date = this.paperPrescriptionDate;
+    const stated = !!name || !!date || !!visibleText(this.paperPrescriberReference);
+    if (!this.paperPrescriptionRequired() && !stated) return [];
+    if (!name) {
+      refusals.push({
+        id: 'salePaperPrescriber',
+        message: t('PHARMACY_SALE.PAPER_RX.PRESCRIBER_REQUIRED'),
+      });
+    }
+    if (!date) {
+      refusals.push({ id: 'salePaperDate', message: t('PHARMACY_SALE.PAPER_RX.DATE_REQUIRED') });
+    } else if (date > this.today) {
+      refusals.push({ id: 'salePaperDate', message: t('PHARMACY_SALE.PAPER_RX.DATE_FUTURE') });
+    }
+    if (containsCardNumber(this.paperPrescriberName)) {
+      refusals.push({ id: 'salePaperPrescriber', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
+    }
+    if (containsCardNumber(this.paperPrescriberReference)) {
+      refusals.push({ id: 'salePaperReference', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
+    }
+    return refusals;
   }
 
   private lineRequest(line: BasketLine): CounterSaleLineRequest {
@@ -590,7 +760,15 @@ export class CounterSaleComponent implements OnInit {
     if (containsCardNumber(this.notes)) {
       refusals.push({ id: 'saleNotes', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
     }
-    return refusals;
+    refusals.push(...this.paperPrescriptionRefusals(t));
+    // An unreadable quantity ("2,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as a quantity left out.
+    return withUnreadableNumbers(
+      this.host.nativeElement,
+      this.allFieldIds(),
+      refusals,
+      t('COMMON.NUMBER_INVALID'),
+    );
   }
 
   /**
@@ -660,6 +838,7 @@ export class CounterSaleComponent implements OnInit {
     this.mobileMoneyOperator = null;
     this.referenceNumber = '';
     this.notes = '';
+    this.clearPaperPrescription();
     this.searchTerm.set('');
     this.serverError.set(null);
     this.unsettledRequest.set(null);

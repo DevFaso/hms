@@ -68,7 +68,7 @@ class SensitivePolicyControllersTest {
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
     private final MinorReleaseOverviewDTO overview =
-        new MinorReleaseOverviewDTO(patientId, true, 12, true, List.of(), List.of());
+        new MinorReleaseOverviewDTO(patientId, true, 12, true, List.of(), List.of(), true);
 
     @BeforeEach
     void identity() {

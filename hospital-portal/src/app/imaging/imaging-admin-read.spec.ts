@@ -133,6 +133,38 @@ describe('ImagingComponent — administrators read, never act (decision 2026-11-
   const q = (sel: string): HTMLElement | null =>
     (fixture.nativeElement as HTMLElement).querySelector(sel);
 
+  it('review of #1822: a hospital directory that could not be read fails the combined results; « Réessayer » reads it again', () => {
+    const directory = new Subject<HospitalResponse[]>();
+    setUp(['ROLE_SUPER_ADMIN'], true, { directory });
+    // Results opened while the directory is still loading: a spinner, for now.
+    component.setView('results');
+    fixture.detectChanges();
+    expect(component.reportsLoading()).toBeTrue();
+
+    directory.error({ status: 504 });
+    fixture.detectChanges();
+    // Never a spinner that does not stop, never « no report ».
+    expect(component.reportsLoading()).toBeFalse();
+    expect(q('[data-testid="imaging-reports-load-failed"]')).not.toBeNull();
+    expect(q('[data-testid="imaging-reports-empty"]')).toBeNull();
+    expect(imaging.getReportsByHospital).not.toHaveBeenCalled();
+
+    // Opened again after the failure: still the failure.
+    component.setView('orders');
+    component.setView('results');
+    fixture.detectChanges();
+    expect(q('[data-testid="imaging-reports-load-failed"]')).not.toBeNull();
+    expect(q('[data-testid="imaging-reports-empty"]')).toBeNull();
+
+    const hospitals = TestBed.inject(HospitalService) as jasmine.SpyObj<HospitalService>;
+    hospitals.list.and.returnValue(of(HOSPITALS));
+    q('[data-testid="imaging-reports-load-failed"]')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(q('[data-testid="imaging-reports-load-failed"]')).toBeNull();
+    expect(imaging.getReportsByHospital).toHaveBeenCalledWith('h1', { status: 'FINAL' });
+    expect(component.reports().length).toBe(2);
+  });
+
   it('no imaging write is offered to an admin role in the action registry', () => {
     for (const action of [
       'imagingOrderCreate',
@@ -282,5 +314,8 @@ describe('ImagingComponent — administrators read, never act (decision 2026-11-
     expect(q('[data-testid="imaging-results-partial-failure"]')?.textContent).toContain(
       'CHU Yalgado',
     );
+    // QA r117: beside the names, the failure with its retry; never « no report ».
+    expect(q('[data-testid="imaging-reports-load-failed"]')).not.toBeNull();
+    expect(q('[data-testid="imaging-reports-empty"]')).toBeNull();
   });
 });

@@ -306,6 +306,15 @@
             </p>
           }
         </div>
+        @if (o.startWithoutConsentReason) {
+          <div class="view-section">
+            <h3>{{ 'PROCEDURES.STARTED_NO_CONSENT' | translate }}</h3>
+            <p>{{ o.startWithoutConsentReason }}</p>
+            @if (o.startWithoutConsentAt) {
+              <p class="muted">{{ o.startWithoutConsentAt | serverTime | dateTime }}</p>
+            }
+          </div>
+        }
         @if (o.cancellationReason) {
           <div class="view-section">
             <h3>{{ 'PROCEDURES.CANCELLATION_REASON' | translate }}</h3>
@@ -313,6 +322,74 @@
           </div>
         }
 
+        @if (o.operativeNote) {
+          <div class="view-section">
+            <h3>{{ 'PROCEDURES.OPERATIVE_NOTE' | translate }}</h3>
+            <p>{{ o.operativeNote }}</p>
+          </div>
+        }
+        @if (detailAction() === 'start' || detailAction() === 'finish') {
+          <div
+            class="view-section action-form"
+            data-submit-scope
+            appInlineSubForm
+            #stepForm="inlineSubForm"
+            inlineSubFormReturn="[data-proc-action='start'],[data-proc-action='finish']"
+            (dismissed)="cancelAction()"
+          >
+            @if (detailAction() === 'finish') {
+              <h3>{{ 'PROCEDURES.CONFIRM_FINISH' | translate }}</h3>
+              <label for="proc-note">{{ 'PROCEDURES.OPERATIVE_NOTE' | translate }} *</label>
+              <textarea id="proc-note" required rows="4" [(ngModel)]="operativeNote"></textarea>
+            } @else {
+              <h3>{{ 'PROCEDURES.CONFIRM_START' | translate }}</h3>
+              @if (o.preProcedureInstructions?.trim()) {
+                <p>{{ o.preProcedureInstructions }}</p>
+                <label for="proc-check">{{ 'PROCEDURES.CHECKLIST_DONE' | translate }} *</label>
+                <input type="checkbox" required id="proc-check" [(ngModel)]="checklistConfirmed" />
+              }
+              @if (startsWithoutConsent(o)) {
+                <p role="alert" class="consent-warning" data-testid="start-without-consent">
+                  {{ 'PROCEDURES.START_NO_CONSENT' | translate }}
+                </p>
+                <label for="proc-no-consent">
+                  {{ 'PROCEDURES.START_NO_CONSENT_REASON' | translate }} *
+                </label>
+                <textarea
+                  id="proc-no-consent"
+                  required
+                  rows="2"
+                  maxlength="2000"
+                  [(ngModel)]="startWithoutConsentReason"
+                ></textarea>
+                <small class="muted">{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
+              }
+            }
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="cancelAction()">
+                {{ 'COMMON.CANCEL' | translate }}
+              </button>
+              <button
+                type="button"
+                class="btn-primary"
+                [disabled]="actionBusy()"
+                [appSubmitGuard]="
+                  consentReasonTooShort()
+                    ? ('CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate)
+                    : stepIncomplete()
+                "
+                [submitGuardFields]="
+                  detailAction() === 'finish' ? ['proc-note'] : ['proc-check', 'proc-no-consent']
+                "
+                data-testid="procedure-step-submit"
+                (click)="confirmStep()"
+              >
+                {{ 'COMMON.CONFIRM' | translate }}
+              </button>
+            </div>
+            <app-inline-discard-ask [form]="stepForm" />
+          </div>
+        }
         @if (detailAction() === 'schedule') {
           <!-- QA D1155 sibling: Escape here closes only this step, and asks before dropping typed text. -->
           <div
@@ -453,7 +530,8 @@
               type="button"
               class="btn-secondary"
               [disabled]="actionBusy()"
-              (click)="setStatus('IN_PROGRESS')"
+              data-proc-action="start"
+              (click)="openAction('start')"
             >
               {{ 'PROCEDURES.START' | translate }}
             </button>
@@ -463,7 +541,8 @@
               type="button"
               class="btn-secondary"
               [disabled]="actionBusy()"
-              (click)="setStatus('COMPLETED')"
+              data-proc-action="finish"
+              (click)="openAction('finish')"
             >
               {{ 'PROCEDURES.COMPLETE' | translate }}
             </button>

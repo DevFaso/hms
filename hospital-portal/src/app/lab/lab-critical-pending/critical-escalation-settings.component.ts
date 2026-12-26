@@ -5,6 +5,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CriticalEscalationSettings, LabService } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /**
  * QA r70 (scorecard C5), provisional rule CRITICAL_RESULT_ESCALATION: a hospital's own steps of the
@@ -14,7 +16,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 @Component({
   selector: 'app-critical-escalation-settings',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [NumberEntryDirective, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="escalation-settings" data-testid="escalation-settings">
@@ -146,6 +148,8 @@ import { refusalReason } from '../../shared/refusal-reason';
   ],
 })
 export class CriticalEscalationSettingsComponent {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly labService = inject(LabService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -200,6 +204,9 @@ export class CriticalEscalationSettingsComponent {
   }
 
   save(): void {
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field (the button did nothing).
+    if (this.refuseUnreadableNumbers()) return;
     if (!this.valid || this.saving()) return;
     this.saving.set(true);
     this.labService

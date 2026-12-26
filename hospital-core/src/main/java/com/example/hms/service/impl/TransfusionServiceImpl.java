@@ -127,6 +127,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     /** QA D883: the most a single blood bag holds (an apheresis plasma bag is about 800 mL). */
     public static final int MAX_UNIT_VOLUME_ML = 1000;
+    private static final String FIELD_VOLUME_ML = "volumeMl";
 
     /** QA D858: tolerated difference between the ward PC's clock and the server's. */
     private static final java.time.Duration CLOCK_SKEW = java.time.Duration.ofMinutes(5);
@@ -156,6 +157,8 @@ public class TransfusionServiceImpl implements TransfusionService {
      * stale, a unit dates — so "now" has to be something a test can move.
      */
     private final Clock clock;
+    /** The stock alert's thresholds: the screen says « low » exactly when the alert does. */
+    private final com.example.hms.service.transfusion.BloodStockThresholds stockThresholds;
 
     /**
      * QA D3351: the positive antibody screen rule (rule set TRANSFUSION_POSITIVE_ANTIBODY_SCREEN). Setter
@@ -184,6 +187,14 @@ public class TransfusionServiceImpl implements TransfusionService {
      * without it.
      */
     private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+
+    /** QA r117: the baseline vital signs of a bedside start go on the patient's chart, judged and escalated. */
+    private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaternityVitalCharting(com.example.hms.service.vitals.MaternityVitalCharting charting) {
+        this.maternityVitalCharting = charting;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setBedsideVerifier(com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier) {
@@ -217,6 +228,21 @@ public class TransfusionServiceImpl implements TransfusionService {
         this.severeReactions = severeReactions;
     }
 
+    /** QA R117: tells the blood bank and the doctors, after the commit; null in a hand-built unit test. */
+    private com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBloodBankNotices(com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices) {
+        this.bloodBankNotices = bloodBankNotices;
+    }
+
+    /** QA R117: an emergency request that is answered (a bag out, or cancelled) waits on nobody any more. */
+    private void emergencyAnswered(TransfusionRequest request) {
+        if (bloodBankNotices != null && request.isEmergency()) {
+            bloodBankNotices.emergencyAnswered(request.getId());
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO getAntibodyStatus(UUID patientId) {
@@ -236,12 +262,17 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
         // QA D4151: a severe reaction on record, at any hospital, warns whoever asks for blood again.
         if (status != null && severeReactions != null) {
-            severeReactions.shownAt(patient.getId(), hospitalId).ifPresent(reaction -> {
+            java.util.Optional<com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction> severe =
+                severeReactions.shownAt(patient.getId(), hospitalId);
+            severe.ifPresent(reaction -> {
                 status.setSevereTransfusionReaction(true);
                 status.setSevereTransfusionReactionType(reaction.type());
                 status.setSevereTransfusionReactionAt(reaction.onsetAt());
                 status.setSevereTransfusionReactionHospitalName(reaction.hospitalName());
             });
+            status.setPreviousReactions(severeReactions.previousAt(patient.getId(), hospitalId, severe
+                .map(com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction::hospitalId)
+                .orElse(null)));
         }
         return status;
     }
@@ -282,8 +313,9 @@ public class TransfusionServiceImpl implements TransfusionService {
         // and insert beside the new one, and a first screen has no row at all.
         patientRepository.lockByIdUnscoped(patient.getId());
 
-        bloodGroupRepository
-            .findByPatient_IdAndHospital_IdAndSupersededFalse(patient.getId(), hospitalId)
+        PatientBloodGroup replaced = bloodGroupRepository
+            .findByPatient_IdAndHospital_IdAndSupersededFalse(patient.getId(), hospitalId).orElse(null);
+        java.util.Optional.ofNullable(replaced)
             .ifPresent(current -> {
                 // A blood group does not change. A disagreement means one of the
                 // two results is wrong, and quietly letting the newer one win is
@@ -324,6 +356,10 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         PatientBloodGroup saved = bloodGroupRepository.save(group);
         moveOpenRequestsOnto(saved);
+        // Review of #1813: the mark is timed once the open requests are locked (just above), on the clock a
+        // release is stamped with. A release that held a request's lock is then stamped before the mark and
+        // does not count as made since it; taken before the wait, the mark's time could precede that release.
+        invalidateStandingCrossmatches(replaced, saved, LocalDateTime.now(clock));
         if (groupingOrders != null) {
             // QA D3905: the blood-group order this grouping answers leaves « En analyse »; one entry, one truth.
             groupingOrders.closeAnsweredOrders(patient.getId(), hospitalId);
@@ -338,6 +374,38 @@ public class TransfusionServiceImpl implements TransfusionService {
             notifySafely(() -> antibodyScreen.askBiologistToIdentify(saved), saved.getId());
         }
         return withAntibodyFlag(mapper.toDto(saved), patient.getId(), hospitalId);
+    }
+
+    /**
+     * QA r117: a compatible crossmatch is valid only for the group and screen it was read against. When the
+     * group on record is corrected (whatever the new group, even one the unit would still suit: a corrected
+     * group means one of the two determinations was wrong), or a new screen finds antibodies, every compatible
+     * result still being acted on for this patient (open request, bag reserved or out, running included) is
+     * marked invalid with its reason. The bag keeps its reservation so nobody else takes it: the laboratory
+     * repeats the crossmatch on it, which clears the mark, or takes the bag back. Issue and hang refuse a
+     * marked result, and every screen reads the mark instead of recomputing the verdict. Incompatible results
+     * and closed requests are left as they are: they are history, or already stop the bag.
+     */
+    private void invalidateStandingCrossmatches(PatientBloodGroup replaced, PatientBloodGroup saved, LocalDateTime now) {
+        boolean groupChanged = replaced != null
+            && (replaced.getAboGroup() != saved.getAboGroup() || replaced.getRhFactor() != saved.getRhFactor());
+        boolean antibodiesFound = saved.getAntibodyScreen() == AntibodyScreenResult.POSITIVE;
+        if (!groupChanged && !antibodiesFound) {
+            return;
+        }
+        String reason = groupChanged
+            ? TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED : TransfusionCrossmatch.INVALIDATED_ANTIBODY_FOUND;
+        List<TransfusionCrossmatch> standing = crossmatchRepository
+            .findStandingForPatient(saved.getPatient().getId(), saved.getHospital().getId());
+        for (TransfusionCrossmatch crossmatch : standing) {
+            crossmatch.setInvalidatedAt(now);
+            crossmatch.setInvalidationReason(reason);
+        }
+        if (!standing.isEmpty()) {
+            crossmatchRepository.saveAll(standing);
+            log.info("{} crossmatch result(s) invalidated for a patient whose type and screen changed ({})",
+                standing.size(), reason);
+        }
     }
 
     /**
@@ -452,13 +520,23 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<com.example.hms.repository.BloodUnitRepository.StockLevel> stockLevels() {
+    public List<com.example.hms.payload.dto.transfusion.BloodStockLevelDTO> stockLevels() {
         LocalDate today = LocalDate.now(clock);
-        return unitRepository.findHospitalStockLevels(requireHospital(), today, today.plusDays(expiryWarningDays));
+        return unitRepository.findHospitalStockLevels(requireHospital(), today,
+                today.plusDays(stockThresholds.expiryWarningDays())).stream()
+            .map(level -> com.example.hms.payload.dto.transfusion.BloodStockLevelDTO.builder()
+                .product(level.getProduct())
+                .abo(level.getAbo())
+                .rh(level.getRh())
+                .available(level.getAvailable())
+                .expiring(level.getExpiring())
+                .lowStock(stockThresholds.low(level))
+                .nearExpiry(stockThresholds.nearExpiry(level))
+                .minimumUnits(stockThresholds.minimumUnits())
+                .expiryWarningDays(stockThresholds.expiryWarningDays())
+                .build())
+            .toList();
     }
-
-    @org.springframework.beans.factory.annotation.Value("${hms.transfusion.stock.expiry-warning-days:7}")
-    private int expiryWarningDays = 7;
 
     @Override
     @Transactional(readOnly = true)
@@ -560,7 +638,13 @@ public class TransfusionServiceImpl implements TransfusionService {
             encounter = encounterRepository.findById(request.getEncounterId())
                 .filter(e -> e.getHospital() == null
                     || Objects.equals(e.getHospital().getId(), hospitalId))
+                // QA r115: this patient's own visit, as for an act: the blood is billed on it.
+                .filter(e -> e.getPatient() == null || Objects.equals(e.getPatient().getId(), patient.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("encounter.notfound", request.getEncounterId()));
+        } else {
+            // QA r115: the page names no visit; the request is filed (and billed) on the patient's open one.
+            encounter = com.example.hms.service.support.OpenVisits
+                .latestOf(encounterRepository, patient.getId(), hospitalId).orElse(null);
         }
 
         // QA D901 (sibling ordering): blood cannot be needed by a time that has
@@ -600,6 +684,9 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (urgency == TransfusionUrgency.EMERGENCY && group == null) {
             log.warn("EMERGENCY transfusion request {} raised with no type and screen on file; "
                 + "only group O red cells can be released", saved.getId());
+        }
+        if (emergency && bloodBankNotices != null) {
+            notifySafely(() -> bloodBankNotices.emergencyRequested(saved), saved.getId());
         }
         return toDetail(saved);
     }
@@ -709,6 +796,8 @@ public class TransfusionServiceImpl implements TransfusionService {
         request.setStatus(TransfusionRequestStatus.CANCELLED);
         request.setCancelReason(reason);
         TransfusionRequest saved = requestRepository.save(request);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
+        emergencyAnswered(saved);
         if (!outOfTheLab.isEmpty()) {
             notifySafely(() -> fileBagsToRecoverAfterCommit(saved, outOfTheLab), requestId);
         }
@@ -967,6 +1056,9 @@ public class TransfusionServiceImpl implements TransfusionService {
             crossmatch.setUnitIssued(true);
         }
         crossmatch.setCompatible(request.getCompatible());
+        // QA r117: a new result on the pair is read against the current group; the old mark goes with the old result.
+        crossmatch.setInvalidatedAt(null);
+        crossmatch.setInvalidationReason(null);
         crossmatch.setSampleCollectedAt(request.getSampleCollectedAt());
         crossmatch.setAntiglobulinMethod(request.getAntiglobulinMethod());
         crossmatch.setAntigenNegative(request.getAntigenNegative());
@@ -1541,8 +1633,14 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         if (request.getStatus() != TransfusionRequestStatus.ISSUED) {
             request.setStatus(TransfusionRequestStatus.ISSUED);
+            if (request.getEncounter() == null && request.getPatient() != null && request.getHospital() != null) {
+                // QA r115: asked for before the patient came: the blood goes out on the visit open now.
+                com.example.hms.service.support.OpenVisits.latestOf(encounterRepository,
+                    request.getPatient().getId(), request.getHospital().getId()).ifPresent(request::setEncounter);
+            }
             requestRepository.save(request);
         }
+        emergencyAnswered(request);
         return mapper.toDto(saved);
     }
 
@@ -1811,6 +1909,15 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (request.getVerifiedByStaffId() == null && request.getVerifiedByUserId() == null) {
             throw new FieldBusinessException("verifiedByStaffId", "transfusion.administration.verifierRequired");
         }
+        // QA r117: the bedside identity check is chosen and stated by the person hanging the unit; nothing is
+        // assumed for them. Refused before anything else, so the second checker's code is not spent on it.
+        if (request.getVerificationMethod() == null
+                || !TransfusionAdministrationRequestDTO.IDENTITY_METHODS.contains(request.getVerificationMethod())) {
+            throw new FieldBusinessException("verificationMethod", "transfusion.administration.identityMethodRequired");
+        }
+        if (!Boolean.TRUE.equals(request.getIdentityConfirmed())) {
+            throw new FieldBusinessException("identityConfirmed", "transfusion.administration.identityNotConfirmed");
+        }
         requestRepository.lockById(request.getRequestId());
         unitRepository.lockById(request.getBloodUnitId());
         TransfusionRequest transfusionRequest = loadRequestScoped(request.getRequestId());
@@ -1887,10 +1994,18 @@ public class TransfusionServiceImpl implements TransfusionService {
             .verifierConfirmedAt(LocalDateTime.now(clock))
             .verifierConfirmationMethod(confirmedBy)
             .verificationMethod(request.getVerificationMethod())
+            // QA r117: the vital signs before the start, when taken. None is allowed: the transfusion shows it.
+            .baselineTemperatureCelsius(request.getBaselineTemperatureCelsius())
+            .baselineHeartRateBpm(request.getBaselineHeartRateBpm())
+            .baselineSystolicBpMmHg(request.getBaselineSystolicBpMmHg())
+            .baselineDiastolicBpMmHg(request.getBaselineDiastolicBpMmHg())
+            .baselineRespiratoryRateBpm(request.getBaselineRespiratoryRateBpm())
+            .baselineSpo2Percent(request.getBaselineSpo2Percent())
             .notes(request.getNotes())
             .build();
 
         TransfusionAdministration saved = administrationRepository.save(administration);
+        maternityVitalCharting.chartTransfusionBaseline(saved);
         // V380: the O positive release this bag went out on is the one that was given.
         positiveAuthority.noteAdministered(unit.getId(), transfusionRequest.getId(), saved.getStartedAt());
         return toDetail(saved, List.of());
@@ -1938,13 +2053,20 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     public TransfusionAdministrationResponseDTO completeAdministration(UUID administrationId, Integer volumeMl) {
         // Sibling of QA D883: the volume given cannot exceed what a bag holds.
-        if (volumeMl != null && (volumeMl < 0 || volumeMl > MAX_UNIT_VOLUME_ML)) {
-            throw new BusinessException("transfusion.administration.volumeOutOfRange");
+        if (volumeMl != null && (volumeMl <= 0 || volumeMl > MAX_UNIT_VOLUME_ML)) {
+            throw new FieldBusinessException(FIELD_VOLUME_ML, "transfusion.administration.volumeOutOfRange");
         }
         lockAdministrationTargets(administrationId);
         TransfusionAdministration administration = loadAdministrationScoped(administrationId);
         if (!administration.isInProgress()) {
             throw new BusinessException("transfusion.administration.closed");
+        }
+        // QA r117: ending is final, so the volume is held to THIS bag: 999 mL was accepted for a 280 mL unit.
+        // A bag received with no volume on record keeps the general ceiling above.
+        Integer unitVolumeMl = administration.getBloodUnit().getVolumeMl();
+        if (volumeMl != null && unitVolumeMl != null && volumeMl > unitVolumeMl) {
+            throw new FieldBusinessException(FIELD_VOLUME_ML, "transfusion.administration.volumeAboveUnit",
+                String.valueOf(volumeMl), String.valueOf(unitVolumeMl), administration.getBloodUnit().getUnitNumber());
         }
         administration.setStatus(TransfusionAdministrationStatus.COMPLETED);
         administration.setCompletedAt(LocalDateTime.now(clock));
@@ -2061,6 +2183,9 @@ public class TransfusionServiceImpl implements TransfusionService {
                 administration.getPatient() != null ? administration.getPatient().getId() : null);
             fileSevereReactionForAcknowledgement(saved, administration);
         }
+        if (bloodBankNotices != null) {
+            notifySafely(() -> bloodBankNotices.reactionRecorded(saved), saved.getId());
+        }
         return mapper.toDto(saved);
     }
 
@@ -2103,7 +2228,19 @@ public class TransfusionServiceImpl implements TransfusionService {
                 com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION,
                 reaction.getId(), com.example.hms.service.escalation.UrgentAlerts.TYPE_SEVERE_TRANSFUSION_REACTION,
                 null, reporterUserId)
-            .withNamedRecipients(requesterUsername == null ? List.of() : List.of(requesterUsername)));
+            .withNamedRecipients(doctorsOf(requesterUsername, patient.getId(), administration.getHospital().getId())));
+    }
+
+    /** QA R117: who asked for the blood, then the doctor who answers for the patient's stay when that is another. */
+    private List<String> doctorsOf(String requesterUsername, UUID patientId, UUID hospitalId) {
+        Set<String> named = new java.util.LinkedHashSet<>();
+        if (requesterUsername != null) {
+            named.add(requesterUsername);
+        }
+        if (bloodBankNotices != null) {
+            bloodBankNotices.responsibleDoctorUsername(patientId, hospitalId).ifPresent(named::add);
+        }
+        return List.copyOf(named);
     }
 
     @Override
@@ -2129,6 +2266,10 @@ public class TransfusionServiceImpl implements TransfusionService {
     private BusinessException issueRefusal(BloodUnit unit, TransfusionCrossmatch crossmatch) {
         if (crossmatch == null) {
             return new BusinessException("transfusion.issue.notCrossmatched", unit.getUnitNumber());
+        }
+        if (Boolean.TRUE.equals(crossmatch.getCompatible()) && crossmatch.isInvalidated()) {
+            // QA r117: the group it was read against was corrected, or antibodies were found since.
+            return new BusinessException("transfusion.issue.crossmatchInvalidated", unit.getUnitNumber());
         }
         if (Boolean.TRUE.equals(crossmatch.getCompatible())) {
             return new BusinessException("transfusion.issue.crossmatchExpired", unit.getUnitNumber());
@@ -2219,6 +2360,21 @@ public class TransfusionServiceImpl implements TransfusionService {
             throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.issue.crossmatchIncompatible",
                 unit.getUnitNumber());
         }
+        if (crossmatch.isInvalidated()) {
+            // QA r117: marked when the group was corrected, even if the pairing would pass the rules again.
+            // Review of #1813: an emergency release made since the mark let this bag out knowing the result no
+            // longer stood (the release form offers exactly such a bag). It is then held to what a bag with no
+            // crossmatch is held to, and to the group and antibody re-check below; a release made before the
+            // mark does not count.
+            if (!releasedSinceInvalidation(request, unit, crossmatch)) {
+                throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.administration.crossmatchInvalidated",
+                    unit.getUnitNumber());
+            }
+            if (foundIncompatibleForPatient(request, unit)) {
+                throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.issue.crossmatchIncompatible",
+                    unit.getUnitNumber());
+            }
+        }
         PatientBloodGroup screen = currentScreen(request);
         if (screen != null
                 && (predatesNewAntibodies(screen, crossmatch) || !groupStillAllows(screen, unit, request, crossmatch))) {
@@ -2238,12 +2394,23 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (release == null) {
             return false;
         }
+        if (crossmatch != null && crossmatch.isInvalidated() && !crossmatch.isReleasedSinceInvalidation(release)) {
+            // QA r117: documented before the result was marked, so it knew nothing of the correction.
+            return false;
+        }
         if (crossmatch != null && !Boolean.TRUE.equals(crossmatch.getCompatible())
                 && (release.getReleaseType() != EmergencyReleaseType.SEROLOGICALLY_INCOMPATIBLE
                     || release.getIssuedAt().isBefore(crossmatch.getPerformedAt()))) {
             return false;
         }
         return documentedReleaseAllows(request, unit);
+    }
+
+    /** QA r117: the latest release of this bag on this request, of any kind, was made once the result was marked. */
+    private boolean releasedSinceInvalidation(TransfusionRequest request, BloodUnit unit, TransfusionCrossmatch crossmatch) {
+        return releaseRepository.findFirstByRequest_IdAndBloodUnit_IdOrderByIssuedAtDesc(request.getId(), unit.getId())
+            .filter(crossmatch::isReleasedSinceInvalidation)
+            .isPresent();
     }
 
     /** The latest release of this bag on this request, when it carried a reason and a name. */
@@ -2384,6 +2551,14 @@ public class TransfusionServiceImpl implements TransfusionService {
         administration.setStopReason(reason);
     }
 
+    /** QA r115: the billing hand-off of a finished transfusion; null only in a service built by hand in a unit test. */
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setEventPublisher(org.springframework.context.ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
     /** A request is done once every unit committed to it has been dealt with. */
     private void completeRequestIfDone(TransfusionRequest request) {
         if (request == null || request.isTerminal()) {
@@ -2395,6 +2570,12 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (!units.isEmpty() && !anyOutstanding) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
+            if (eventPublisher != null && request.getHospital() != null) {
+                // QA r115: billed after the commit when no visit bills it.
+                eventPublisher.publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+                    com.example.hms.service.billing.BillableOrderType.TRANSFUSION, request.getId(),
+                    request.getHospital().getId()));
+            }
         }
     }
 
@@ -2423,6 +2604,11 @@ public class TransfusionServiceImpl implements TransfusionService {
             detail.setAntibodyWorkupServes(antibodyScreen.workupServes(request));
         }
         withPositiveDecisions(detail, request);
+        if (severeReactions != null && request.getPatient() != null && request.getHospital() != null) {
+            // QA R117: read again at issue and at the bedside, where this detail is what is on screen.
+            detail.setPreviousReactions(severeReactions.previousAt(request.getPatient().getId(),
+                request.getHospital().getId()));
+        }
         return detail;
     }
 
@@ -2625,5 +2811,21 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.TRANSFUSION, orderId,
+                hospital.getId());
+        }
     }
 }

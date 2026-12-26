@@ -3,6 +3,12 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 2rem;
+
+  /* QA R108-04: on a phone the form and its side panel stack. Side by side, the form had 190 px and
+     its fields cut their hints (« Séparés par des virgules (ex. Tylenol, paracétamol) ») short. */
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .order-set-edit__header {

@@ -80,10 +80,16 @@ class AppointmentSlotRulesGuardTest {
                         || (rel.equals("service/scheduling/SlotInventoryServiceImpl.java")
                             && body.contains(" book("));
                     if (derived) continue;
+                    // Review of #1788: a time already taken, handed to the overlap checks and never saved.
+                    if (rel.equals("model/Appointment.java") && body.contains(" timeTaken(")) continue;
                     publicBookingPaths++;
                     assertThat(body).as(rel + " must replay before writing and stamp the persisted booking")
                         .contains("bookingIdentity.replay(appointmentRepository)", "bookingIdentity.stamp(appointment)",
-                            "appointmentRepository.flush()", "staffRepository.findLockedById(");
+                            "appointmentRepository.flush()");
+                    // Review of #1732: the practitioner is checked again under the staff row's lock, the lock a
+                    // deactivation takes, so a booking never lands on someone deactivated while it waited.
+                    assertThat(body).as(rel + " must check the practitioner under the staff lock (QA r111 P3-01)")
+                        .contains("requireUnderLock(staffRepository");
                     assertThat(body.indexOf("bookingIdentity.replay("))
                         .isLessThan(body.indexOf(token));
                 }

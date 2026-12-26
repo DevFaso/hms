@@ -1,4 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  DeferBlockBehavior,
+  DeferBlockState,
+  TestBed,
+} from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { NEVER, of, throwError } from 'rxjs';
@@ -11,6 +16,7 @@ import {
 } from '../services/refill-approval.service';
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { StoryboardService } from '../services/storyboard.service';
 
 describe('RefillApprovalListComponent', () => {
   let fixture: ComponentFixture<RefillApprovalListComponent>;
@@ -54,7 +60,10 @@ describe('RefillApprovalListComponent', () => {
     statusBadgeClass(s: RefillStatus): string;
     decisionNotes: Record<string, string>;
     setFilter(v: RefillStatus | 'ALL'): void;
+    dismissChecks(r: RefillRequest): void;
   }
+
+  let storyboardReads = 0;
 
   function api(): TemplateApi {
     return component as unknown as TemplateApi;
@@ -76,12 +85,26 @@ describe('RefillApprovalListComponent', () => {
     service.pause.and.returnValue(of(refill({ status: 'PAUSED' })));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
+    storyboardReads = 0;
     await TestBed.configureTestingModule({
       imports: [RefillApprovalListComponent, TranslateModule.forRoot()],
+      // The patient-safety band waits for its card to come into view: the specs say when it does.
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
         { provide: RefillApprovalService, useValue: service },
         { provide: ToastService, useValue: toast },
+        // The patient-safety band of a prescriber's open card reads the storyboard.
+        {
+          provide: StoryboardService,
+          useValue: {
+            getStoryboard: () => {
+              storyboardReads++;
+              return NEVER;
+            },
+            getDispenseStrip: () => NEVER,
+          },
+        },
       ],
     }).compileComponents();
 
@@ -374,6 +397,225 @@ describe('RefillApprovalListComponent', () => {
         'REFILLS.BASIS_PHARMACIST_REFUSAL',
       );
       expect(host.querySelector('[data-testid="refill-pharmacy-actions"]')).toBeNull();
+    });
+  });
+
+  describe('QA R117 RT-K: the prescriber decides on the original order, and an approval shows what the checks found', () => {
+    const host = () => fixture.nativeElement as HTMLElement;
+    const text = (testId: string) =>
+      host().querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+
+    /** The body of an approval the server answered with findings. */
+    function findings(
+      cards: {
+        summary: string;
+        indicator: 'warning' | 'critical';
+        exceptionKey?: string;
+        reasonAtSignature?: boolean;
+        reviewRequired?: boolean;
+      }[],
+      extra: Record<string, unknown> = {},
+    ) {
+      return throwError(() => ({
+        status: 400,
+        error: {
+          message: 'Des alertes concernent cette ordonnance.',
+          cdsAdvisories: cards.map((c) => ({ ...c, source: { label: 'test' } })),
+          ...extra,
+        },
+      }));
+    }
+
+    it('shows the dose, frequency, duration, quantity, the dates, the patient safety band and a link to the orders', async () => {
+      service.list.and.returnValue(
+        page([
+          refill({
+            order: {
+              dosage: '500 mg',
+              frequency: '2 fois par jour',
+              duration: '30 jours',
+              quantity: 60,
+              prescribedAt: '2026-11-02T09:30:00',
+              lastDispensedAt: null,
+              refillsAllowed: 2,
+              refillsUsed: 2,
+              otherActiveOrders: 0,
+            },
+          }),
+        ]),
+      );
+      fixture.detectChanges();
+
+      expect(text('refill-order-posology')).toContain('500 mg');
+      expect(text('refill-order-posology')).toContain('2 fois par jour');
+      expect(text('refill-order-quantity')).toContain('60');
+      expect(text('refill-order-prescribed')).not.toContain('ORDER_NOT_RECORDED');
+      expect(text('refill-order-last-dispensed')).toContain('REFILLS.ORDER_NEVER_DISPENSED');
+      expect(text('refill-order-refills')).toContain('REFILLS.ORDER_REFILLS_VALUE');
+      // Review of #1814: the band is read when its card comes into view, not for every row of the queue.
+      expect(host().querySelector('app-patient-safety-header')).toBeNull();
+      expect(storyboardReads).toBe(0);
+      // Round 2 of #1814: its place says so until then, and says so when it cannot be loaded.
+      expect(text('refill-safety-wait')).toBe('PATIENT_SAFETY.LOADING');
+      const [band] = await fixture.getDeferBlocks();
+      await band.render(DeferBlockState.Complete);
+      expect(host().querySelector('app-patient-safety-header')).not.toBeNull();
+      expect(storyboardReads).toBe(1);
+      expect(host().querySelector('[data-testid="refill-other-orders"]')).toBeNull();
+      const link = host().querySelector<HTMLAnchorElement>('[data-testid="refill-view-orders-r1"]');
+      expect(link?.getAttribute('href')).toBe('/prescriptions?patientId=p1');
+      await band.render(DeferBlockState.Error);
+      expect(text('refill-safety-error')).toBe('PATIENT_SAFETY.UNAVAILABLE');
+    });
+
+    it('says when the patient has other running orders of the same medicine', () => {
+      service.list.and.returnValue(page([refill({ order: { otherActiveOrders: 2 } })]));
+      fixture.detectChanges();
+      expect(text('refill-other-orders')).toContain('REFILLS.OTHER_ORDERS_OTHER');
+    });
+
+    it('a card with no order (the pharmacy view, a decided request) shows no order block and no safety band', () => {
+      service.list.and.returnValue(page([refill({ pharmacyView: true }), refill({ id: 'r2' })]));
+      fixture.detectChanges();
+      expect(host().querySelector('[data-testid^="refill-order-"]')).toBeNull();
+      expect(host().querySelector('app-patient-safety-header')).toBeNull();
+    });
+
+    it('an approval answered with findings shows them; the second press sends their token back', () => {
+      service.list.and.returnValue(page([refill()]));
+      service.approve.and.returnValue(
+        findings([
+          { summary: 'Interaction : warfarine', indicator: 'warning', exceptionKey: 'renewal:abc' },
+        ]),
+      );
+      fixture.detectChanges();
+      api().approve(refill());
+      fixture.detectChanges();
+
+      expect(service.approve).toHaveBeenCalledWith('r1', {});
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(text('refill-checks-r1')).toContain('Interaction : warfarine');
+      expect(text('refill-approve-r1')).toBe('REFILLS.ACTION_APPROVE_CONFIRM');
+      expect(host().querySelector('[data-testid="refill-checks-reason-r1"]')).toBeNull();
+
+      service.approve.and.returnValue(of(refill({ status: 'APPROVED' })));
+      api().approve(refill());
+      expect(service.approve).toHaveBeenCalledWith('r1', { checksToken: 'renewal:abc' });
+      expect(toast.success).toHaveBeenCalled();
+      fixture.detectChanges();
+      expect(host().querySelector('[data-testid="refill-checks-r1"]')).toBeNull();
+    });
+
+    it('review of #1814: a reload keeps the cards of the same requests, so their safety band is not read again', async () => {
+      service.list.and.returnValue(page([refill({ order: { otherActiveOrders: 0 } })]));
+      fixture.detectChanges();
+      const [band] = await fixture.getDeferBlocks();
+      await band.render(DeferBlockState.Complete);
+      const card = host().querySelector('[data-testid="refill-card-r1"]');
+      expect(storyboardReads).toBe(1);
+
+      // The same request, a new object: what every decision's reload answers.
+      service.list.and.returnValue(page([refill({ order: { otherActiveOrders: 0 } })]));
+      api().setFilter('REQUESTED');
+      fixture.detectChanges();
+
+      expect(host().querySelector('[data-testid="refill-card-r1"]')).toBe(card);
+      expect(host().querySelector('app-patient-safety-header')).not.toBeNull();
+      expect(storyboardReads).toBe(1);
+    });
+
+    it('review of #1814: a warning the signature holds (a reason at the signature, a dose under review) needs the written reason too', () => {
+      for (const flag of [{ reasonAtSignature: true }, { reviewRequired: true }]) {
+        service.list.and.returnValue(page([refill()]));
+        service.approve.and.returnValue(
+          findings([
+            {
+              summary: 'Paracétamol : plus de 4 g par 24 h',
+              indicator: 'warning',
+              exceptionKey: 'renewal:held',
+              ...flag,
+            },
+          ]),
+        );
+        fixture.detectChanges();
+        api().approve(refill());
+        fixture.detectChanges();
+        expect(host().querySelector('[data-testid="refill-checks-reason-r1"]'))
+          .withContext(JSON.stringify(flag))
+          .not.toBeNull();
+
+        service.approve.calls.reset();
+        api().approve(refill());
+        expect(service.approve).withContext(JSON.stringify(flag)).not.toHaveBeenCalled();
+        api().dismissChecks(refill());
+        fixture.detectChanges();
+      }
+    });
+
+    it('a critical finding is confirmed only with a written reason, sent with the token', () => {
+      service.list.and.returnValue(page([refill()]));
+      service.approve.and.returnValue(
+        findings([
+          { summary: 'Interaction majeure', indicator: 'critical', exceptionKey: 'renewal:xyz' },
+        ]),
+      );
+      fixture.detectChanges();
+      api().approve(refill());
+      fixture.detectChanges();
+      expect(host().querySelector('[data-testid="refill-checks-reason-r1"]')).not.toBeNull();
+
+      service.approve.calls.reset();
+      api().approve(refill());
+      expect(service.approve).not.toHaveBeenCalled();
+      expect(host().querySelector('#refill-checks-reason-r1')?.getAttribute('aria-invalid')).toBe(
+        'true',
+      );
+
+      (component as unknown as { checksReasons: Record<string, string> }).checksReasons['r1'] =
+        ' Bénéfice supérieur au risque ';
+      service.approve.and.returnValue(of(refill({ status: 'APPROVED' })));
+      api().approve(refill());
+      expect(service.approve).toHaveBeenCalledWith('r1', {
+        checksToken: 'renewal:xyz',
+        checksReason: 'Bénéfice supérieur au risque',
+      });
+    });
+
+    it('a refusal nothing sent back can pass (an allergy to review on the order) offers no confirmation', () => {
+      service.list.and.returnValue(page([refill()]));
+      service.approve.and.returnValue(
+        findings([{ summary: 'Allergie documentée : pénicilline', indicator: 'critical' }], {
+          field: 'allergyPrescriberReview',
+        }),
+      );
+      fixture.detectChanges();
+      api().approve(refill());
+      fixture.detectChanges();
+
+      expect(text('refill-checks-r1')).toContain('Allergie documentée');
+      expect(text('refill-checks-blocked')).toContain('REFILLS.CHECKS_BLOCKED');
+      expect(text('refill-approve-r1')).toBe('REFILLS.ACTION_APPROVE');
+      expect(host().querySelector('[data-testid="refill-checks-reason-r1"]')).toBeNull();
+
+      // Pressing again asks the server again, with no token: nothing was acknowledged.
+      api().approve(refill());
+      expect(service.approve.calls.mostRecent().args).toEqual(['r1', {}]);
+    });
+
+    it('closing the findings without approving forgets their token', () => {
+      service.list.and.returnValue(page([refill()]));
+      service.approve.and.returnValue(
+        findings([{ summary: 'Doublon', indicator: 'warning', exceptionKey: 'renewal:abc' }]),
+      );
+      fixture.detectChanges();
+      api().approve(refill());
+      fixture.detectChanges();
+      host().querySelector<HTMLButtonElement>('[data-testid="refill-checks-dismiss-r1"]')?.click();
+      fixture.detectChanges();
+
+      expect(host().querySelector('[data-testid="refill-checks-r1"]')).toBeNull();
+      api().approve(refill());
+      expect(service.approve.calls.mostRecent().args).toEqual(['r1', {}]);
     });
   });
 });

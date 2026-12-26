@@ -89,7 +89,8 @@ class TariffAtCheckoutTest {
         encounters, invoices, treatments, assignments, numbers, resolver, List.of(
             new ConsultationChargeSource(given, new ConsultationFeeDecision(admissions, null, null, null, null, null)), new LabOrderChargeSource(labOrders, labDefinitions),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+            new TransfusionChargeSource(transfusions, units,
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID tdrId = UUID.randomUUID();
@@ -337,7 +338,7 @@ class TariffAtCheckoutTest {
     /** The consultation lines of the draft: the visit's lab and imaging orders are billed beside them. */
     private static List<InvoiceItem> consultationLines(BillingInvoice draft) {
         return draft.getInvoiceItems().stream()
-            .filter(line -> line.getItemDescription().startsWith("Consultation")).toList();
+            .filter(line -> BillingLineCategory.isConsultation(line, ignored -> null)).toList();
     }
 
     private void anEmergencyWalkInArrivingAt(LocalDateTime arrival) {
@@ -403,8 +404,10 @@ class TariffAtCheckoutTest {
 
         BillingInvoice draft = listener.chargeVisit(event(LocalDateTime.of(2026, 11, 27, 6, 30))).orElseThrow();
 
-        assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
-            .containsExactly(tuple("Consultation générale", new BigDecimal("2000.00")));
+        assertThat(consultationLines(draft)).singleElement().satisfies(line -> {
+            assertThat(line.getItemDescription()).contains("Consultation générale").isNotEqualTo("Consultation générale");
+            assertThat(line.getUnitPrice()).isEqualByComparingTo("2000.00");
+        });
     }
 
     @Test
@@ -438,5 +441,65 @@ class TariffAtCheckoutTest {
 
         assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
             .containsExactly(tuple("Consultation spécialisée pédiatrie", new BigDecimal("5000.00")));
+    }
+
+    @Test void antenatalMidwifeVisitUsesTheHospitalCpnRateOnce() {
+        theTestClinicGrid(hospitalId);
+        tariff(hospitalId, PriceListLinkType.SYSTEM, "CONSULTATION_PRENATAL", "CS-CPN", "1500", TODAY.minusDays(30));
+        encounter.setAdmissionId(null);
+        encounter.setEncounterType(com.example.hms.enums.EncounterType.CONSULTATION);
+        var midwife = new com.example.hms.model.Staff();
+        midwife.setJobTitle(com.example.hms.enums.JobTitle.MIDWIFE);
+        encounter.setStaff(midwife);
+        encounter.setChiefComplaint("CPN");
+        BillingInvoice draft = listener.chargeVisit(event(LocalDateTime.of(2026, 11, 27, 9, 30))).orElseThrow();
+        assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
+            .containsExactly(tuple("CS-CPN", new BigDecimal("1500.00")));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "CPN,MIDWIFE,PRENATAL,", "CPON,MIDWIFE,POSTNATAL,", "suivi,DOCTOR,FOLLOW_UP,",
+        "consultation,MIDWIFE,MIDWIFE,", "consultation,NURSE,NURSE,", "consultation,SURGEON,SURGERY,",
+        "consultation,DOCTOR,DEFAULT,", "consultation,PHYSICIAN,SPECIALIST,",
+        "consultation,DOCTOR,PAEDIATRICS,Pédiatrie", "consultation,DOCTOR,GYNAECOLOGY,Gynécologie",
+        "consultation,DOCTOR,INTERNAL_MEDICINE,Médecine interne", "consultation,DOCTOR,EMERGENCY,Urgences",
+        "consultation,DOCTOR,EMERGENCY_NIGHT,Urgences", "urgence,DOCTOR,EMERGENCY,"
+    })
+    void deskQuoteMatchesTheActualConsultationLine(String reason, com.example.hms.enums.JobTitle role,
+                                                   String kind, String department) {
+        theTestClinicGrid(hospitalId);
+        String key = "CONSULTATION_" + kind;
+        var price = tariff(hospitalId, PriceListLinkType.SYSTEM, key, kind, "3450", TODAY.minusDays(30));
+        when(items.findActiveByLink(hospitalId, PriceListLinkType.SYSTEM, key)).thenReturn(List.of(price.getItem()));
+        var booking = new com.example.hms.model.Appointment();
+        var staff = new com.example.hms.model.Staff();
+        staff.setJobTitle(role);
+        if (role == com.example.hms.enums.JobTitle.PHYSICIAN) staff.setSpecialization("CARDIOLOGY");
+        booking.setStaff(staff);
+        if (department != null) {
+            var unit = new com.example.hms.model.Department();
+            unit.setName(department);
+            booking.setDepartment(unit);
+        }
+        LocalDateTime time = onTheHospitalClock(2026, 11, 27, kind.endsWith("_NIGHT") ? 23 : 9, 30);
+        CheckInVisitType visitType = switch (reason) {
+            case "CPN" -> CheckInVisitType.CPN;
+            case "CPON" -> CheckInVisitType.CPON;
+            case "suivi" -> CheckInVisitType.FOLLOW_UP;
+            case "urgence" -> CheckInVisitType.EMERGENCY;
+            default -> CheckInVisitType.CONSULTATION;
+        };
+        var quote = CheckInTariff.preview(resolver, hospitalId, booking, visitType, time).orElseThrow();
+        var visit = CheckInTariff.checkInVisit(booking, reason, time);
+        visit.setPatient(encounter.getPatient());
+        visit.setHospital(encounter.getHospital());
+        visit.setId(encounter.getId());
+        encounter = visit;
+        when(encounters.findByIdAndHospital_Id(encounter.getId(), hospitalId)).thenReturn(Optional.of(encounter));
+        var invoice = listener.chargeVisit(event(time)).orElseThrow();
+        assertThat(quote.unitPrice()).isEqualByComparingTo("3450");
+        assertThat(consultationLines(invoice)).singleElement().satisfies(line ->
+                assertThat(line.getUnitPrice()).isEqualByComparingTo(quote.unitPrice()));
     }
 }

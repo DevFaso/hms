@@ -82,12 +82,17 @@ public class InvoiceItemMapper {
         dto.setPriceSource(source != null ? source.name() : null);
         dto.setTariffUnitPrice(tariffUnitPriceOf(item));
         dto.setOverrideReason(item.getOverrideReason());
+        dto.setQuantityReason(item.getQuantityReason());
+        dto.setAddedByHand(item.isAddedByHand());
+        dto.setState(com.example.hms.service.billing.InvoiceState.of(item));
+        dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(item.getBillingInvoice()));
         // QA D2434: each line's split, as stored when the coverage was applied at issue.
         withShares(dto, item.getPayerShareAmount(), false);
         // Insurer claims plan PR 1 (QA D3984): the insurer's pre-authorisation number and the order the line bills.
         dto.setPreAuthorisationNumber(item.getPreAuthorisationNumber());
         dto.setPreAuthorisationRecordedAt(item.getPreAuthorisationRecordedAt());
         dto.setSourceOrderType(item.getSourceOrderType());
+        dto.setSourceOrderCancelledAt(item.getSourceOrderCancelledAt());
 
         dto.setCreatedAt(item.getCreatedAt());
         dto.setUpdatedAt(item.getUpdatedAt());
@@ -101,8 +106,14 @@ public class InvoiceItemMapper {
     public static InvoiceItemResponseDTO forPatient(InvoiceItemResponseDTO line) {
         if (line != null) {
             line.setOverrideReason(null);
+            line.setQuantityReason(null);
             line.setTariffUnitPrice(null);
             line.setPriceSource(null);
+            line.setAddedByHand(null);
+            line.setState(null);
+            line.setBilledTo(null);
+            // Who performed the service is named (staffDisplay); the role assignment behind it is the hospital's key.
+            line.setAssignmentId(null);
         }
         return line;
     }

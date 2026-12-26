@@ -59,6 +59,22 @@ public final class SmsRecipientAllowlist {
             return UNRESTRICTED;
         }
         Set<String> parsed = new LinkedHashSet<>();
+        int invalid = addE164Entries(raw, parsed);
+        if (invalid > 0) {
+            LOG.error("{} SMS recipient allowlist: {} entr{} ignored (not an E.164 number such as +22670000001)",
+                provider, invalid, invalid == 1 ? "y" : "ies");
+        }
+        LOG.warn("{} SMS recipient allowlist ACTIVE: only {} number(s) may be texted; every other recipient is "
+            + "refused", provider, parsed.size());
+        return new SmsRecipientAllowlist(true, Collections.unmodifiableSet(parsed));
+    }
+
+    /**
+     * Adds every E.164 entry of the comma-separated {@code raw} to {@code into} (spaces, dots and
+     * dashes removed) and returns how many entries were not E.164. Shared with
+     * {@link SmsSimulatedFailures} so both lists read numbers the same way.
+     */
+    static int addE164Entries(String raw, Set<String> into) {
         int invalid = 0;
         for (String entry : raw.split(",")) {
             String trimmed = entry.trim();
@@ -67,18 +83,12 @@ public final class SmsRecipientAllowlist {
             }
             String compact = trimmed.replaceAll("[\\s.-]", "");
             if (SmsCountryPolicy.isE164(compact)) {
-                parsed.add(compact);
+                into.add(compact);
             } else {
                 invalid++;
             }
         }
-        if (invalid > 0) {
-            LOG.error("{} SMS recipient allowlist: {} entr{} ignored (not an E.164 number such as +22670000001)",
-                provider, invalid, invalid == 1 ? "y" : "ies");
-        }
-        LOG.warn("{} SMS recipient allowlist ACTIVE: only {} number(s) may be texted; every other recipient is "
-            + "refused", provider, parsed.size());
-        return new SmsRecipientAllowlist(true, Collections.unmodifiableSet(parsed));
+        return invalid;
     }
 
     /** Whether the list restricts recipients at all. */

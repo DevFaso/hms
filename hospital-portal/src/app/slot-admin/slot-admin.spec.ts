@@ -225,6 +225,31 @@ describe('SlotAdminComponent', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('R113S-N1: a run that reopened slots closed by a deactivation says so', () => {
+    setup();
+    slotService.generate.and.returnValue(
+      of({
+        from: '2026-09-01',
+        to: '2026-09-28',
+        templatesApplied: 1,
+        slotsCreated: 0,
+        skippedExisting: 0,
+        slotsReopened: 8,
+      }),
+    );
+
+    component.setSection('slots');
+    component.runGeneration();
+    fixture.detectChanges();
+
+    expect(toast.success).toHaveBeenCalledWith('SLOT_ADMIN.GENERATED_REOPENED');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="slot-generate-reopened"]',
+      ),
+    ).not.toBeNull();
+  });
+
   it('r101 follow-up: the slot pager never searches while a filter date shows a day the field refuses; a block still re-reads', async () => {
     setup();
     component.setSection('slots');

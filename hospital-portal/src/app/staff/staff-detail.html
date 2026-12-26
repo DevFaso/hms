@@ -11,7 +11,17 @@
     </div>
   }
 
-  @if (!loading() && !staff()) {
+  @if (!loading() && loadFailed()) {
+    <div class="empty-state" data-testid="record-load-failed" role="alert">
+      <span class="material-symbols-outlined empty-icon" aria-hidden="true">cloud_off</span>
+      <p>{{ 'COMMON.RECORD_LOAD_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary" (click)="retryLoad()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
+
+  @if (!loading() && !loadFailed() && !staff()) {
     <div class="empty-state">
       <span class="material-symbols-outlined empty-icon">person_off</span>
       <h3>{{ 'STAFF.NOT_FOUND' | translate }}</h3>

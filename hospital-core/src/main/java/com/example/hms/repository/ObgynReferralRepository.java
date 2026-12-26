@@ -36,7 +36,15 @@ public interface ObgynReferralRepository extends JpaRepository<ObgynReferral, UU
         Pageable pageable);
     Page<ObgynReferral> findByHospital_Id(UUID hospitalId, Pageable pageable);
     Page<ObgynReferral> findByObgyn_Id(UUID userId, Pageable pageable);
+    /** The referrals assigned to an obstetrician at one hospital. */
+    Page<ObgynReferral> findByObgyn_IdAndHospital_Id(UUID userId, UUID hospitalId, Pageable pageable);
 
+    /** Every hospital's referrals: the verified super-admin's global view only. */
     long countByStatus(ObgynReferralStatus status);
+    /** Every hospital's referrals: the verified super-admin's global view only. */
     long countByStatusAndSlaDueAtBefore(ObgynReferralStatus status, LocalDateTime threshold);
+    /** One hospital's referrals in a status. */
+    long countByStatusAndHospital_Id(ObgynReferralStatus status, UUID hospitalId);
+    /** One hospital's referrals in a status whose answer was due before {@code threshold}. */
+    long countByStatusAndHospital_IdAndSlaDueAtBefore(ObgynReferralStatus status, UUID hospitalId, LocalDateTime threshold);
 }

@@ -600,20 +600,31 @@ public class JwtTokenProvider {
      * Extract the impersonator identity from a token, if present (MVP-4).
      * Returns {@code Optional.empty()} for normal tokens. Safe to call on any
      * already-validated token; callers must validate first.
+     *
+     * <p>A support session is recognised by these two claims together, and
+     * everything it is held to (the audit stamp, the idle window, the acts it
+     * may not perform) hangs on them. A token that carries one without the
+     * other, or an id that is not one, is therefore no ordinary session of
+     * the subject: it is refused.
+     *
+     * @throws BadCredentialsException when the impersonator claims are incomplete or malformed
      */
     public Optional<com.example.hms.security.context.ImpersonationContext> extractImpersonationContext(String token) {
-        try {
-            Claims claims = parseClaimsWithRotation(token);
-            String idStr = claims.get(CLAIM_IMPERSONATOR_USER_ID, String.class);
-            String username = claims.get(CLAIM_IMPERSONATOR_USERNAME, String.class);
-            if (!StringUtils.hasText(idStr) || !StringUtils.hasText(username)) {
-                return Optional.empty();
-            }
-            return Optional.of(com.example.hms.security.context.ImpersonationContext.of(
-                UUID.fromString(idStr), username));
-        } catch (RuntimeException ex) {
-            log.debug("[JWT] Could not extract impersonation context: {}", ex.getMessage());
+        Claims claims = parseClaimsWithRotation(token);
+        Object id = claims.get(CLAIM_IMPERSONATOR_USER_ID);
+        Object username = claims.get(CLAIM_IMPERSONATOR_USERNAME);
+        if (id == null && username == null) {
             return Optional.empty();
+        }
+        if (!(id instanceof String idText) || !(username instanceof String usernameText)
+                || !StringUtils.hasText(idText) || !StringUtils.hasText(usernameText)) {
+            throw new BadCredentialsException("Incomplete support-session claims.");
+        }
+        try {
+            return Optional.of(com.example.hms.security.context.ImpersonationContext.of(
+                UUID.fromString(idText.trim()), usernameText));
+        } catch (IllegalArgumentException malformed) {
+            throw new BadCredentialsException("Malformed support-session claims.");
         }
     }
 

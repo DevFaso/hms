@@ -45,6 +45,8 @@ public class InventoryItemResponseDTO {
     private boolean active;
     /** QA D157: a controlled substance; a manual movement of it needs a witness. */
     private boolean controlled;
+    /** QA r117 (V779): the counter asks for the paper prescription of a PRESCRIPTION_ONLY medicine. */
+    private com.example.hms.enums.MedicationDispensingClass dispensingClass;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -250,48 +250,34 @@ class MorbidityAnalyticsServiceImplTest {
     }
 
     @Test
-    @DisplayName("D4087: an administrator of two hospitals may narrow to the other one, and is offered both")
-    void anAdministratorOfTwoHospitalsNarrowsToTheOther() {
-        UUID me = UUID.randomUUID();
+    @DisplayName("a scoped caller reads the hospital acted at: naming it changes nothing, and no other is offered")
+    void aScopedCallerMayNameTheHospitalActedAt() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalA);
-        when(roleValidator.getCurrentUserId()).thenReturn(me);
-        when(roleValidator.hospitalsAdministeredBy(me)).thenReturn(List.of(held(hospitalB, "Hospital B"),
-            held(hospitalA, "Hospital A")));
-        when(problemRepository.countDiagnosesRecordedInWindow(eq(hospitalB), any(), any()))
+        when(problemRepository.countDiagnosesRecordedInWindow(eq(hospitalA), any(), any()))
             .thenReturn(List.of(count("A00", "Cholera", 3)));
 
-        MorbidityDashboardDTO result = service.topDiagnoses(SurveillancePeriod.ofMonth(AUGUST), 10, hospitalB);
+        MorbidityDashboardDTO result = service.topDiagnoses(SurveillancePeriod.ofMonth(AUGUST), 10, hospitalA);
 
         assertThat(result.scope()).isEqualTo(Scope.HOSPITAL);
         assertThat(result.overall()).singleElement().satisfies(r -> assertThat(r.count()).isEqualTo(3));
-        assertThat(result.hospitalOptions()).extracting(MorbidityDashboardDTO.HospitalOption::hospitalName)
-            .containsExactly("Hospital A", "Hospital B");
-        verify(problemRepository, never()).countDiagnosesRecordedInWindow(eq(hospitalA), any(), any());
+        assertThat(result.hospitalOptions()).isEmpty();
     }
 
     @Test
-    @DisplayName("D4087: a hospital the caller does not administer answers as unknown, and nothing is counted")
-    void aHospitalOutsideTheCallersIsNotFound() {
-        UUID me = UUID.randomUUID();
-        UUID elsewhere = UUID.randomUUID();
+    @DisplayName("any other hospital answers as unknown, one the caller administers too included; nothing is counted")
+    void anotherHospitalIsNotFound() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalA);
-        when(roleValidator.getCurrentUserId()).thenReturn(me);
-        when(roleValidator.hospitalsAdministeredBy(me)).thenReturn(List.of(held(hospitalA, "Hospital A"),
-            held(hospitalB, "Hospital B")));
 
-        assertThatThrownBy(() -> service.topDiagnoses(SurveillancePeriod.ofMonth(AUGUST), 10, elsewhere))
+        assertThatThrownBy(() -> service.topDiagnoses(SurveillancePeriod.ofMonth(AUGUST), 10, hospitalB))
             .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
         verify(problemRepository, never()).countDiagnosesRecordedInWindow(any(), any(), any());
         verify(problemRepository, never()).countDiagnosesAcrossHospitals(any(), any());
     }
 
     @Test
-    @DisplayName("D4087: an administrator of one hospital is offered no choice")
-    void oneHospitalIsNoChoice() {
-        UUID me = UUID.randomUUID();
+    @DisplayName("a scoped caller is offered no choice of hospital")
+    void aScopedCallerIsOfferedNoChoice() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalA);
-        when(roleValidator.getCurrentUserId()).thenReturn(me);
-        when(roleValidator.hospitalsAdministeredBy(me)).thenReturn(List.of(held(hospitalA, "Hospital A")));
         when(problemRepository.countDiagnosesRecordedInWindow(eq(hospitalA), any(), any())).thenReturn(List.of());
 
         assertThat(service.topDiagnoses(AUGUST, 10).hospitalOptions()).isEmpty();
@@ -338,14 +324,6 @@ class MorbidityAnalyticsServiceImplTest {
         assertThat(SurveillanceDiseases.of("A98.1")).isEmpty();
         assertThat(SurveillanceDiseases.of("B55")).isEmpty();
         assertThat(SurveillanceDiseases.of(null)).isEmpty();
-    }
-
-    private static com.example.hms.repository.UserRoleHospitalAssignmentRepository.HeldHospital held(
-            UUID id, String name) {
-        return new com.example.hms.repository.UserRoleHospitalAssignmentRepository.HeldHospital() {
-            @Override public UUID getHospitalId() { return id; }
-            @Override public String getHospitalName() { return name; }
-        };
     }
 
     /* ── fixtures ──────────────────────────────────────────────────── */

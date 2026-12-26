@@ -46,6 +46,22 @@ public class TariffResolver {
     private final PriceListPriceRepository priceRepository;
     private final Clock clock;
     private final ZoneId businessZone;
+    private com.example.hms.repository.scheduling.AppointmentSlotRepository slots;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void useBookingTypes(com.example.hms.repository.scheduling.AppointmentSlotRepository repository) {
+        this.slots = repository;
+    }
+
+    public String bookingKind(com.example.hms.model.Appointment booking, UUID hospitalId) {
+        if (slots == null || booking == null || booking.getId() == null || hospitalId == null) return null;
+        return slots.findByAppointment_Id(booking.getId())
+            .filter(slot -> slot.getHospital() != null && hospitalId.equals(slot.getHospital().getId()))
+            .map(com.example.hms.model.scheduling.AppointmentSlot::getVisitType)
+            .filter(type -> type.getHospital() != null && hospitalId.equals(type.getHospital().getId()))
+            .map(type -> ConsultationTariffContext.bookingLabel(type.getCode(), type.getName()))
+            .orElse(null);
+    }
 
     public TariffResolver(PriceListItemRepository itemRepository,
                           PriceListPriceRepository priceRepository,
@@ -71,7 +87,9 @@ public class TariffResolver {
         if (key.isEmpty()) {
             return Optional.empty();
         }
-        return inForce(itemRepository.findActiveByLinkForCharge(hospitalId, type, key.get()), hospitalId, day);
+        var items = itemRepository.findActiveByLinkForCharge(hospitalId, type, key.get());
+        String code = standardCodeIfUnlinked(items, type, key.get());
+        return inForce(code == null ? items : itemRepository.unlinkedConsultationForCharge(hospitalId, code), hospitalId, day);
     }
 
     /**
@@ -86,7 +104,14 @@ public class TariffResolver {
         if (key.isEmpty()) {
             return Optional.empty();
         }
-        return inForce(itemRepository.findActiveByLink(hospitalId, type, key.get()), hospitalId, day);
+        var items = itemRepository.findActiveByLink(hospitalId, type, key.get());
+        String code = standardCodeIfUnlinked(items, type, key.get());
+        return inForce(code == null ? items : itemRepository.unlinkedConsultation(hospitalId, code), hospitalId, day);
+    }
+
+    private static String standardCodeIfUnlinked(List<PriceListItem> items, PriceListLinkType type, String key) {
+        return type == PriceListLinkType.SYSTEM && items != null && items.isEmpty()
+            ? ConsultationTariffContext.gridCode(key) : null;
     }
 
     private Optional<Tariff> inForce(List<PriceListItem> items, UUID hospitalId, LocalDate day) {
@@ -233,6 +258,10 @@ public class TariffResolver {
                 locked = true;
             }
             return resolver.resolveItem(hospitalId, itemId, day);
+        }
+
+        public String bookingKind(com.example.hms.model.Appointment appointment) {
+            return resolver == null ? null : resolver.bookingKind(appointment, hospitalId);
         }
 
         public LocalDate day() {

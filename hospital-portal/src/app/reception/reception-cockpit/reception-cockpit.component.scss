@@ -1,4 +1,5 @@
 @use '../../shared/styles/workspace-dashboard';
+@use '../../shared/styles/desktop-fit';
 :host {
   display: block;
 }
@@ -531,6 +532,18 @@
 .tab-bar .badge {
   font-size: 10px;
 }
+/* QA r117: the eight worklists of the desk on a laptop. On one line they need more than the
+   ~850 px a 1280 px screen leaves (« À réaffecter » and « Nouveau-nés à enregistrer » were out
+   of view there, the last one at 1366 px too) and a thin scrollbar was the only sign of them.
+   The bar wraps onto a second line at every width, so every worklist is in view and under the
+   Tab key without scrolling. (Up to 768 px every tab bar already wrapped: _page-common.scss,
+   r104. This is the same rule for the desk's bar on a tablet, a laptop and a desktop.) */
+.tab-bar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  overflow-y: visible;
+  row-gap: 8px;
+}
 .filter-bar {
   padding: 18px 22px;
   display: flex;
@@ -562,9 +575,28 @@
   white-space: normal;
   /* QA D2252 (r64): « anywhere » let the table squeeze Motif to a letter per
      line at 768 (« Premi ère cons ultati on »). A word now sets the column's
-     minimum; a long one hyphenates. */
+     minimum, and is never cut. It is not hyphenated either: whether « auto » does
+     depends on the browser having a dictionary at that moment, and the queue was
+     laid out in two ways, one of them with « Consul-tation ». */
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
+}
+/* QA r117: at 1280 px « Alertes » was under the pinned last column. A status was kept on one
+   line, and the longest (« Enregistrement sans rendez-vous », 213 px) set the width of
+   « Statut »: the queue needed 930 px of the ~860 a 1280 px screen leaves. A status wraps at
+   its spaces, inside its own badge; a word is never cut. */
+.queue-table .status-badge {
+  white-space: normal;
+  border-radius: 10px;
+}
+/* At 1440 and 1536 px the cells are back to their full insets (18 px) and the nine columns have
+   the least room to spare: they sit closer there (desktop-fit.snug). */
+@include desktop-fit.snug {
+  .queue-table th,
+  .queue-table td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 .flag-chip.warn,
 .flag-chip.danger,
@@ -664,4 +696,30 @@
   font-size: 11px;
   font-weight: 600;
   color: #92400e;
+}
+
+/* QA r112 R112-04: the « to reassign » banner, readable and tappable at 390 px. */
+.reassign-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #b91c1c;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  color: #7f1d1d;
+
+  p {
+    flex: 1 1 12rem;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    min-height: 44px;
+  }
 }

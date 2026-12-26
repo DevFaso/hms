@@ -42,6 +42,9 @@ class FamilyHistoryServiceImplTest {
     @Mock private HospitalRepository hospitalRepository;
     @Mock private StaffRepository staffRepository;
     @Mock private FamilyHistoryMapper familyHistoryMapper;
+    @Mock private com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
+    @Mock private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+    @Mock private com.example.hms.service.support.RecordReadScope recordReadScope;
 
     @InjectMocks
     private FamilyHistoryServiceImpl service;
@@ -66,6 +69,7 @@ class FamilyHistoryServiceImplTest {
     @org.junit.jupiter.api.AfterEach
     void clearCallerIdentity() {
         com.example.hms.security.CallerIdentityTestSupport.clear();
+        com.example.hms.security.context.HospitalContextHolder.clear();
     }
 
     @Test
@@ -102,8 +106,19 @@ class FamilyHistoryServiceImplTest {
         PatientFamilyHistory entity = new PatientFamilyHistory();
         FamilyHistoryResponseDTO response = new FamilyHistoryResponseDTO();
         when(familyHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(any(), any(), any())).thenReturn(true);
         when(familyHistoryMapper.toResponseDTO(entity)).thenReturn(response);
         assertThat(service.getFamilyHistoryById(historyId)).isEqualTo(response);
+    }
+
+    /** An entry the caller may not read at the acting hospital answers as an unknown id. */
+    @Test
+    void getFamilyHistoryById_notReadableHere_answersAsUnknown() {
+        PatientFamilyHistory entity = new PatientFamilyHistory();
+        when(familyHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(any(), any(), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.getFamilyHistoryById(historyId)).isInstanceOf(ResourceNotFoundException.class);
+        verify(familyHistoryMapper, never()).toResponseDTO(any());
     }
 
     @Test
@@ -221,5 +236,47 @@ class FamilyHistoryServiceImplTest {
         } finally {
             com.example.hms.security.context.HospitalContextHolder.clear();
         }
+    }
+
+    @Test
+    void aReaderActingAtAHospitalSeesOnlyTheRowsTheSharingRuleOpens() {
+        // The reader works at both hospitals and acts at the second; the first one's row is not shared.
+        UUID reader = UUID.randomUUID();
+        UUID actingHospitalId = UUID.randomUUID();
+        Hospital acting = new Hospital(); acting.setId(actingHospitalId);
+        PatientFamilyHistory elsewhere = new PatientFamilyHistory(); elsewhere.setHospital(hospital);
+        elsewhere.setId(UUID.randomUUID());
+        PatientFamilyHistory here = new PatientFamilyHistory(); here.setHospital(acting);
+        here.setId(UUID.randomUUID());
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(reader)
+                .permittedHospitalIds(java.util.Set.of(hospitalId, actingHospitalId))
+                .activeHospitalId(actingHospitalId)
+                .headerOverridden(true)
+                .build());
+        when(patientRepository.existsById(patientId)).thenReturn(true);
+        when(recordAccessPolicy.readableHospitalIds(reader, patientId, actingHospitalId))
+            .thenReturn(java.util.Set.of(actingHospitalId));
+        when(familyHistoryRepository.findByPatient_IdOrderByRecordedDateDesc(patientId)).thenReturn(List.of(elsewhere, here));
+        when(familyHistoryRepository.findByPatient_IdAndGeneticConditionTrueOrderByRecordedDateDesc(patientId))
+            .thenReturn(List.of(elsewhere));
+        when(familyHistoryRepository.findByPatient_IdAndScreeningRecommendedTrueOrderByRecordedDateDesc(patientId))
+            .thenReturn(List.of(elsewhere));
+        when(familyHistoryRepository.findByPatient_IdAndConditionCategoryOrderByRecordedDateDesc(patientId, "CANCER"))
+            .thenReturn(List.of(elsewhere));
+        when(familyHistoryMapper.toResponseDTO(any())).thenReturn(new FamilyHistoryResponseDTO());
+
+        assertThat(service.getFamilyHistoriesByPatientId(patientId)).hasSize(1);
+        assertThat(service.getGeneticConditions(patientId)).isEmpty();
+        assertThat(service.getScreeningRecommendations(patientId)).isEmpty();
+        assertThat(service.getFamilyHistoriesByConditionCategory(patientId, "CANCER")).isEmpty();
+        verify(familyHistoryMapper).toResponseDTO(here);
+        verify(familyHistoryMapper, never()).toResponseDTO(elsewhere);
+
+        // Shared by the policy: the other hospital's row is shown as well.
+        when(recordAccessPolicy.readableHospitalIds(reader, patientId, actingHospitalId))
+            .thenReturn(java.util.Set.of(actingHospitalId, hospitalId));
+        assertThat(service.getFamilyHistoriesByPatientId(patientId)).hasSize(2);
     }
 }

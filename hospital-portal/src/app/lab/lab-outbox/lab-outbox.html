@@ -116,7 +116,7 @@
               @if (hasOrderColumn()) {
                 <td class="order-cell" [attr.data-testid]="'outbox-order-' + row.id">
                   @if (row.labOrderCode) {
-                    <span class="mono">{{ row.labOrderCode }}</span>
+                    <span class="mono id-nowrap">{{ row.labOrderCode }}</span>
                   }
                   @if (row.patientName) {
                     <div>{{ row.patientName }}</div>
@@ -138,7 +138,7 @@
                   >
                 }
               </td>
-              <td>
+              <td class="status-cell">
                 <span class="status-badge" [attr.data-status]="row.status">
                   {{ 'LAB_OUTBOX.STATUS_' + row.status | translate }}
                 </span>

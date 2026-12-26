@@ -24,6 +24,7 @@ import {
   OrderSetService,
   OrderSetSummary,
 } from '../../services/order-set.service';
+import { RevealOnShowDirective } from '../../shared/a11y/reveal-on-show.directive';
 import { CdsCardListComponent } from '../../shared/cds-card/cds-card.component';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { countUnit } from '../../shared/pipes/count-unit.pipe';
@@ -60,7 +61,13 @@ const ROUTE_CODES: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-order-set-picker',
   standalone: true,
-  imports: [FormsModule, TranslateModule, CdsCardListComponent, EnumLabelPipe],
+  imports: [
+    FormsModule,
+    TranslateModule,
+    CdsCardListComponent,
+    EnumLabelPipe,
+    RevealOnShowDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="order-set-picker" data-testid="order-set-picker" [attr.data-state]="state()">
@@ -164,7 +171,12 @@ const ROUTE_CODES: Readonly<Record<string, string>> = {
       }
 
       @if (appliedSummary(); as summary) {
-        <section class="order-set-picker__applied" data-testid="order-set-picker-applied">
+        <section
+          class="order-set-picker__applied"
+          role="status"
+          data-testid="order-set-picker-applied"
+          appRevealOnShow
+        >
           <p>
             {{
               resultKey(summary)

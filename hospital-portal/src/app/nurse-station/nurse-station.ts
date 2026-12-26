@@ -21,6 +21,7 @@ import {
 import { isNeverSeenVisit } from '../core/encounter-start';
 import { VITAL_SIGN_LIMITS, VitalSignField } from '../shared/vital-sign-limits';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { joinReasons } from '../shared/required-fields';
 
 /** The vitals dialog's input of each bounded reading (nurse-station.html). */
@@ -36,6 +37,9 @@ const VITAL_FIELD_IDS: Record<VitalSignField, string> = {
   heightCm: 'vf-height',
   headCircumferenceCm: 'vf-head-circumference',
 };
+
+/** Every number field of the vitals dialog, in its order (the pain score is not a bounded reading). */
+const VITAL_DIALOG_NUMBER_IDS: readonly string[] = [...Object.values(VITAL_FIELD_IDS), 'vf-pain'];
 
 /** One refused reading: its input and its own reason (already translated). */
 export interface VitalRefusal {
@@ -100,6 +104,15 @@ import { TriageFormComponent } from './triage-form/triage-form.component';
 import { NursingIntakeFormComponent } from './nursing-intake-form/nursing-intake-form.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import {
+  StrengthConflictAckComponent,
+  StrengthConflictAnswer,
+  strengthChangedRefusal,
+  strengthConflictFields,
+  strengthConflictGap,
+  strengthConflictHeld,
+  strengthConflictRefusal,
+} from './strength-conflict-ack/strength-conflict-ack.component';
+import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
@@ -143,6 +156,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { hospitalNow } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -175,6 +189,7 @@ const RECORD_RETURN_PATTERN =
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     BloodGroupStatusComponent,
     FormControlStyleDirective,
@@ -199,6 +214,7 @@ const RECORD_RETURN_PATTERN =
     ServerTimePipe,
     CdsCardListComponent,
     WitnessPickerComponent,
+    StrengthConflictAckComponent,
     ReasonDialogComponent,
     AllergyHoldDialogComponent,
     AllergyReviewStateComponent,
@@ -739,6 +755,103 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessUserId.set(null);
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
+    this.strengthAnswer.set(null);
+    this.strengthRefusal.set(null);
+    this.strengthChanged.set(null);
+  }
+
+  /**
+   * The server refused the dose because its order changed since the prompt read it (another pair of
+   * strengths, or none any more): the dose, and the server's words. Nothing was recorded.
+   */
+  readonly strengthChanged = signal<{ taskId: string; message: string } | null>(null);
+
+  /** The server's words of {@link strengthChanged} for the open Give prompt. */
+  promptStrengthChanged(): string | null {
+    const changed = this.strengthChanged();
+    return changed && changed.taskId === this.reasonPrompt()?.taskId ? changed.message : null;
+  }
+
+  /** What the nurse typed under the strength warning of the Give prompt. */
+  readonly strengthAnswer = signal<StrengthConflictAnswer | null>(null);
+  /** The server refused this dose for a conflict the list had not shown: the dose, and its words. */
+  readonly strengthRefusal = signal<{ taskId: string; message: string } | null>(null);
+
+  /**
+   * The dose of the Give prompt when its order's name and catalogue item state two strengths; null
+   * otherwise, and for a dose being held or refused, which is never asked anything.
+   */
+  promptStrengthConflict(): NurseMedicationTask | null {
+    const prompt = this.reasonPrompt();
+    if (prompt?.action !== 'GIVEN') return null;
+    // Not asked of a dose the pharmacist's verification still holds: the server refuses that dose.
+    if (this.promptAwaitsPharmacist()) return null;
+    const task = this.medications().find((m) => m.id === prompt.taskId);
+    // An answer the nurse has begun is to the pair she was shown: the block stays, with that pair,
+    // whatever the list read again says since (the 60-second refresh). The server says if it changed.
+    const held = strengthConflictHeld(this.strengthAnswer());
+    if (held) {
+      return {
+        ...(task ?? ({ id: prompt.taskId } as NurseMedicationTask)),
+        strengthConflict: true,
+        ...held,
+      };
+    }
+    if (task?.strengthConflict) return task;
+    // Refused by the server for a conflict that appeared after the list was read: asked all the same.
+    const refused = this.strengthRefusal();
+    if (refused?.taskId !== prompt.taskId) return null;
+    return {
+      ...(task ?? ({ id: prompt.taskId } as NurseMedicationTask)),
+      strengthConflict: true,
+      strengthInName: null,
+      strengthOfCatalogItem: null,
+      strengthInNameToken: null,
+      strengthOfCatalogItemToken: null,
+    };
+  }
+
+  /**
+   * The Give prompt is for a controlled or co-signed order no pharmacist has verified yet, read as the
+   * eMAR reads it. The server refuses that dose as given; the prompt says so before anything is typed.
+   */
+  promptAwaitsPharmacist(): boolean {
+    const prompt = this.reasonPrompt();
+    if (prompt?.action !== 'GIVEN') return false;
+    const task = this.medications().find((m) => m.id === prompt.taskId);
+    return !!task?.requiresPharmacistVerification && !task.pharmacistVerified;
+  }
+
+  /**
+   * What holds the dose of {@link promptAwaitsPharmacist}, as a translation key: the pharmacist's
+   * verification, or, for an order that also states two strengths, the prescriber's correction the
+   * pharmacist waits for (what the server's refusal says). Null when nothing of the kind holds it.
+   */
+  promptPharmacistBlockKey(): string | null {
+    if (!this.promptAwaitsPharmacist()) return null;
+    const task = this.medications().find((m) => m.id === this.reasonPrompt()?.taskId);
+    return task?.strengthConflict
+      ? 'EMAR.PHARMACIST_BLOCKED_STRENGTH'
+      : 'EMAR.PHARMACIST_BLOCKED_BODY';
+  }
+
+  /**
+   * Enter on a dialog's backdrop closes it. Enter typed in a field inside the dialog reaches the
+   * backdrop too, and is not that: the dialog stays open and what was typed is kept.
+   */
+  cancelHoldRefuseFromBackdrop(event: Event): void {
+    if (event.target === event.currentTarget) this.cancelHoldRefuse();
+  }
+
+  /** As {@link cancelHoldRefuseFromBackdrop}, for the vitals dialog. */
+  closeVitalsDialogFromBackdrop(event: Event): void {
+    if (event.target === event.currentTarget) this.closeVitalsDialog();
+  }
+
+  /** The server's words for the strength block of the Give prompt, when it refused the dose for it. */
+  promptStrengthRefusal(): string | null {
+    const refused = this.strengthRefusal();
+    return refused && refused.taskId === this.reasonPrompt()?.taskId ? refused.message : null;
   }
 
   /**
@@ -821,7 +934,11 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   confirmBlockReason(): string | null {
     const needsWitness = this.promptNeedsWitness();
     const waste = this.doseWaste();
+    const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
     return joinReasons([
+      !!this.promptPharmacistBlockKey() &&
+        this.translate.instant(this.promptPharmacistBlockKey() as string),
+      !!strength && this.translate.instant('SUBMIT_GUARD.' + strength),
       !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
       needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
       needsWitness &&
@@ -844,10 +961,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   confirmHoldRefuse(): void {
     if (!this.canDocumentCare()) return;
+    // Not a field to fill: the prompt says it in its alert, and the button's guard says it again
+    // under the button (confirmBlockReason) and stops the click. Nothing is sent from here either.
+    if (this.promptAwaitsPharmacist()) return;
     refuseFields(
       this.host.nativeElement,
       [],
-      ['mar-reason-input', 'mar-witness', 'mar-witness-secret'],
+      [
+        'mar-reason-input',
+        'mar-witness',
+        'mar-witness-secret',
+        'mar-strength-given',
+        'mar-strength-reason',
+      ],
     );
     const prompt = this.reasonPrompt();
     if (!prompt) return;
@@ -899,12 +1025,24 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       this.toast.error(quantityMessage);
       return;
     }
+    // The order's name and item state two strengths: never sent as given without the nurse's answer
+    // (the server refuses it the same way).
+    const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
+    if (strength) {
+      const message = this.translate.instant('SUBMIT_GUARD.' + strength);
+      const fields =
+        strength === 'STRENGTH_REASON' ? ['mar-strength-reason'] : ['mar-strength-given'];
+      refuseFields(this.host.nativeElement, fields, fields, message);
+      this.toast.error(message);
+      return;
+    }
     const witness = this.witnessUserId();
     const payload: MedicationAdministrationRequest =
       prompt.action === 'GIVEN'
         ? {
             status: 'GIVEN',
             overrideReason: reason,
+            ...strengthConflictFields(this.promptStrengthConflict(), this.strengthAnswer()),
             ...(this.promptNeedsWitness() && witness
               ? { witnessUserId: witness, ...wasteFields(this.doseWaste()) }
               : {}),
@@ -1046,6 +1184,25 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           return;
         }
         this.earlyDose.set(null);
+        // The order's strengths conflict and the prompt did not ask (or asked less): the two fields are
+        // shown at once, with the server's words; the toast says it too.
+        // Only for the prompt that was sent: another dose's prompt opened since keeps what was typed in it.
+        const stillOpen = this.reasonPrompt() === prompt;
+        const strength = strengthConflictRefusal(err);
+        if (strength && prompt.action === 'GIVEN' && stillOpen) {
+          this.strengthRefusal.set({ taskId: prompt.taskId, message: strength });
+          // The list is read again: the block then shows both strengths, and says which pair it is.
+          this.loadFast$().subscribe();
+        }
+        // The order changed since the prompt read it: the answer was to a pair it no longer states.
+        // Nothing of it is kept; the prompt says so in the server's words and reads the order again.
+        const changed = strengthChangedRefusal(err);
+        if (changed && prompt.action === 'GIVEN' && stillOpen) {
+          this.strengthAnswer.set(null);
+          this.strengthRefusal.set(null);
+          this.strengthChanged.set({ taskId: prompt.taskId, message: changed });
+          this.loadFast$().subscribe();
+        }
         this.toast.error(this.actionError(err));
         // QA D1392: the order changed since this list was read (withdrawn by the
         // prescriber): its row is stale and no retry can help.
@@ -1065,6 +1222,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessUserId.set(null);
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
+    this.strengthChanged.set(null);
   }
 
   /* ── QA D6008: opened from the patient record ───────────── */
@@ -1322,7 +1480,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // It is not a reading, so it alone does not make the set "not empty".
     const { onOxygen, ...readings } = this.vitalsForm();
     const form: NurseVitalCaptureRequest = { ...readings, onOxygen: onOxygen === true };
-    if (!this.vitalsHasReading()) {
+    // A reading the browser cannot read as a number ("37,5" in a Firefox or
+    // Safari field) reports an empty value: it was dropped from the saved set
+    // beside a valid one, without a word. It is refused, with the implausible
+    // readings, on the same press (the save refuses each field with its own
+    // reason, so it carries no submit guard: QA D1342).
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      VITAL_DIALOG_NUMBER_IDS,
+      this.implausibleVitals(form),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    // With no reading there is no implausible one: only an unreadable field
+    // makes the dialog other than empty.
+    if (!this.vitalsHasReading() && refusals.length === 0) {
       // QA D1330 (D1256 class, round 29): refused inline, Température marked,
       // as triage does (the submit guard stops the click first; this is the
       // same refusal for a caller that reaches the method another way).
@@ -1336,10 +1507,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // QA D1306 class (round 28, found by #1027): an implausible reading was
     // refused by a toast naming the first one only, and no field was marked.
     // Every implausible reading is marked at once, each with its own bounds.
-    const refusals = this.implausibleVitals(form);
     if (refusals.length > 0) {
-      refuseFields(this.host.nativeElement, refusals, Object.values(VITAL_FIELD_IDS));
-      this.toast.error(joinReasons(refusals.map((r) => r.message)) ?? '');
+      refuseFields(this.host.nativeElement, refusals, VITAL_DIALOG_NUMBER_IDS);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? '');
       return;
     }
     this.markVitalRefusals([]);

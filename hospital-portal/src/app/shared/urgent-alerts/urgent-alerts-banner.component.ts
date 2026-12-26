@@ -19,7 +19,7 @@ import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../refusal-reason';
 import { currentLocale } from '../i18n/app-locale';
 import { serverInstant } from '../date-utils';
-import { URGENT_ALERT_READER_ROLES, urgentAlertAge } from './urgent-alert-age';
+import { OWN_URGENT_ALERT_ROLES, urgentAlertAge } from './urgent-alert-age';
 import { inHospitalZone } from '../hospital-clock';
 
 /** The alerts are read again this often while a screen stays open. */
@@ -128,15 +128,34 @@ export function groupByPatient(items: readonly InBasketItem[]): UrgentAlertGroup
                           <span>{{ formatDate(item.createdAt) }}</span>
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        class="ua-ack"
-                        [disabled]="acknowledging() === item.id"
-                        (click)="acknowledge(item)"
-                        data-testid="urgent-alert-acknowledge"
-                      >
-                        {{ 'URGENT_ALERTS.ACKNOWLEDGE' | translate }}
-                      </button>
+                      @if (item.referenceType === 'IMAGING_CRITICAL_RESULT') {
+                        <!-- Acknowledged on the report itself, once read: that closes every copy. -->
+                        <a
+                          class="ua-ack"
+                          routerLink="/imaging"
+                          [queryParams]="{ report: item.referenceId }"
+                          data-testid="urgent-alert-open-report"
+                          >{{ 'URGENT_ALERTS.READ_IMAGING_REPORT' | translate }}</a
+                        >
+                      } @else {
+                        @if (item.referenceType === 'TRANSFUSION_EMERGENCY_REQUEST') {
+                          <a
+                            class="ua-ack"
+                            routerLink="/transfusions"
+                            data-testid="urgent-alert-open-blood-bank"
+                            >{{ 'URGENT_ALERTS.OPEN_BLOOD_BANK' | translate }}</a
+                          >
+                        }
+                        <button
+                          type="button"
+                          class="ua-ack"
+                          [disabled]="acknowledging() === item.id"
+                          (click)="acknowledge(item)"
+                          data-testid="urgent-alert-acknowledge"
+                        >
+                          {{ 'URGENT_ALERTS.ACKNOWLEDGE' | translate }}
+                        </button>
+                      }
                     </li>
                   }
                 </ul>
@@ -298,7 +317,7 @@ export class UrgentAlertsBannerComponent {
   private readonly now = signal(new Date());
 
   /** The roles an urgent alert is filed to; nobody else is asked, so nobody else gets a 403. */
-  readonly reads = computed(() => this.roleContext.hasAnyActiveRole(URGENT_ALERT_READER_ROLES));
+  readonly reads = computed(() => this.roleContext.hasAnyActiveRole(OWN_URGENT_ALERT_ROLES));
 
   readonly age = computed(() => urgentAlertAge(this.mine().oldestRaisedAt, this.now()));
 

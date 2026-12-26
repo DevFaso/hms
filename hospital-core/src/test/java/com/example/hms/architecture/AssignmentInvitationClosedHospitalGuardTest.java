@@ -64,6 +64,8 @@ class AssignmentInvitationClosedHospitalGuardTest {
         Map.entry("assignRoleOnAccountCreation", "accountCreationPath"),
         Map.entry("assignRoleToMultipleScopes", "multiScopeSkipsTheArchivedHospital"),
         Map.entry("bulkImportAssignments", "bulkImportLine"),
+        // An accepted staff invitation switches a deactivated row back on.
+        Map.entry("grantAcceptedStaffInvitation", "acceptedInvitationIsRefused"),
         Map.entry("updateAssignment", "updateThatActivatesIsRefused"),
         Map.entry("getAssignmentById", "linksAreWithheld"),
         Map.entry("getAllAssignments", "linksAreWithheld"),

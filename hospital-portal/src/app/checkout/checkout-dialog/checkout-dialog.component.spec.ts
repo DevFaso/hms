@@ -413,7 +413,11 @@ describe('CheckoutDialogComponent — prefilled from the visit (QA D960)', () =>
   it('starts from the diagnoses, prescriptions and referrals of this visit', async () => {
     await open(true);
     expect(component.dischargeDiagnosesText()).toBe('Paludisme simple (B54)');
-    expect(component.prescriptionSummary()).toBe('Artéméther-luméfantrine 80/480 mg 2x/j 3 j');
+    // QA R108-03: « 3 j » goes through the shared duration reading (« 3 jours » in French; the key here,
+    // this bed has no translations loaded).
+    expect(component.prescriptionSummary()).toBe(
+      'Artéméther-luméfantrine 80/480 mg 2x/j TREATMENT_DURATION.DAY_OTHER',
+    );
     expect(component.referralSummary()).toBe('Cardiologie — Souffle');
   });
 

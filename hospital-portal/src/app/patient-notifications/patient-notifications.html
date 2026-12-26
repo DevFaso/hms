@@ -19,6 +19,95 @@
     </button>
   </header>
 
+  <!-- QA R115-P3-02: patients are on no assignments list, so an activation message that did not reach
+       one is shown here. Never the code: the patient record's card shows and re-sends it. -->
+  @if (activationProblemsError()) {
+    <p class="activation-problems-error" role="alert" data-testid="pn-activation-error">
+      {{ 'PATIENT_NOTIFICATIONS.ACTIVATION.LOAD_ERROR' | translate }}
+    </p>
+  } @else if (activationProblems(); as problems) {
+    <section
+      class="activation-problems"
+      aria-labelledby="pn-activation-title"
+      data-testid="pn-activation-problems"
+    >
+      <h2 id="pn-activation-title" class="section-title">
+        {{ 'PATIENT_NOTIFICATIONS.ACTIVATION.TITLE' | translate }}
+        <span class="section-count" data-testid="pn-activation-count">{{
+          activationProblemCount()
+        }}</span>
+      </h2>
+      @if (problems.length === 0) {
+        <p class="section-empty" data-testid="pn-activation-empty">
+          {{ 'PATIENT_NOTIFICATIONS.ACTIVATION.EMPTY' | translate }}
+        </p>
+      } @else {
+        <p class="section-intro">
+          {{
+            (canOpenActivationCard
+              ? 'PATIENT_NOTIFICATIONS.ACTIVATION.INTRO'
+              : 'PATIENT_NOTIFICATIONS.ACTIVATION.INTRO_HANDOFF'
+            ) | translate
+          }}
+        </p>
+        <div
+          class="table-wrap"
+          role="region"
+          tabindex="0"
+          [attr.aria-label]="'PATIENT_NOTIFICATIONS.ACTIVATION.TITLE' | translate"
+        >
+          <table class="pn-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'PATIENT_NOTIFICATIONS.COL_PATIENT' | translate }}</th>
+                <th scope="col" class="channel-cell">
+                  {{ 'PATIENT_NOTIFICATIONS.COL_CHANNEL' | translate }}
+                </th>
+                <th scope="col">{{ 'PATIENT_NOTIFICATIONS.COL_REASON' | translate }}</th>
+                <th scope="col">{{ 'PATIENT_NOTIFICATIONS.COL_LAST_ATTEMPT' | translate }}</th>
+                <th scope="col">{{ 'PATIENT_NOTIFICATIONS.COL_ACTIONS' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of problems; track row.id) {
+                <tr [attr.data-testid]="'pn-activation-row-' + row.id">
+                  <td>{{ row.patientName || '—' }}</td>
+                  <td class="channel-cell">{{ channelKey(row.channel) | translate }}</td>
+                  <td [attr.data-testid]="'pn-activation-reason-' + row.id">
+                    {{ activationOutcomeKey(row) | translate }}
+                    @if (activationReasonKey(row); as reason) {
+                      {{ 'COMMON.COLON' | translate }} {{ reason | translate }}
+                    }
+                  </td>
+                  <td>{{ row.attemptedAt | serverTime | dateTime: 'dateTime' }}</td>
+                  <td class="actions-cell">
+                    @if (canOpenActivationCard && row.patientId) {
+                      <a
+                        [routerLink]="['/patients', row.patientId]"
+                        [queryParams]="{ tab: 'overview' }"
+                        [attr.data-testid]="'pn-activation-open-' + row.id"
+                      >
+                        {{ 'PATIENT_NOTIFICATIONS.ACTIVATION.OPEN_RECORD' | translate }}
+                      </a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (activationProblemsHidden() > 0) {
+          <p class="section-intro" data-testid="pn-activation-more">
+            {{
+              'PATIENT_NOTIFICATIONS.ACTIVATION.MORE'
+                | translate: { shown: problems.length, total: activationProblemCount() }
+            }}
+          </p>
+        }
+      }
+    </section>
+  }
+
   @if (page()) {
     <ul class="counters" data-testid="pn-counters">
       @for (status of statuses; track status) {
@@ -30,9 +119,14 @@
     </ul>
     @if (skippedReasons().length) {
       <div class="filter-hidden" data-testid="pn-skipped-reasons">
-        <strong>{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate }}</strong>
-        @for (reason of skippedReasons(); track reason.code) {
-          <span
+        <!-- QA r111 P3-10: the heading and each reason read apart, not glued into one word. -->
+        <strong
+          >{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate
+          }}{{ 'COMMON.COLON' | translate }}</strong
+        >
+        @for (reason of skippedReasons(); track reason.code; let first = $first) {
+          {{ first ? ' ' : ' · '
+          }}<span data-testid="pn-skipped-reason"
             >{{ reason.key | translate }}{{ 'COMMON.COLON' | translate }} {{ reason.count }}</span
           >
         }
@@ -177,7 +271,7 @@
                     }
                   </div>
                 }
-                @if (!row.lastAttemptAt) {
+                @if (!row.lastAttemptAt || !row.attempts) {
                   <div class="cell-secondary">
                     {{ 'PATIENT_NOTIFICATIONS.RECORDED' | translate }}
                   </div>

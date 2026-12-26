@@ -372,6 +372,37 @@
     color: #8d3030;
     background: #fff0f0;
   }
+  /* QA r111 P3-04: waiting for activation is not a refusal colour. */
+  &.pending {
+    color: #6b4a00;
+    background: #fff6dc;
+  }
+}
+
+/* QA r111 P3-01: the deactivation dialog's summary of the member's future work. */
+.deactivation-impact {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+
+  .impact-counts,
+  .impact-list {
+    margin: 0.25rem 0 0.5rem;
+    padding-left: 1.25rem;
+  }
+  .impact-list {
+    max-height: 10rem;
+    overflow-y: auto;
+  }
+  .impact-heading {
+    margin: 0.5rem 0 0.25rem;
+    font-size: 0.875rem;
+  }
+  .impact-note {
+    color: #4a5565;
+  }
+  .impact-error {
+    color: #8d3030;
+  }
 }
 
 /* r94: the whole address has its own line; it wraps at identifier separators. */
@@ -448,4 +479,45 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* QA r117: an edit that names another hospital moves the person; the dialog says so. */
+.move-warning {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #f59e0b;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.9rem;
+  line-height: 1.45;
+
+  p {
+    margin: 0 0 8px;
+  }
+
+  .material-symbols-outlined {
+    font-size: 18px;
+    vertical-align: text-bottom;
+  }
+
+  a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+}
+
+.move-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+
+  input {
+    flex: none;
+    width: auto;
+    margin-top: 3px;
+  }
 }

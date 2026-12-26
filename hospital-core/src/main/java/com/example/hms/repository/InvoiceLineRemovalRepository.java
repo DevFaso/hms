@@ -13,4 +13,8 @@ public interface InvoiceLineRemovalRepository extends JpaRepository<InvoiceLineR
     /** One hospital's removals in [start, end), oldest first. */
     List<InvoiceLineRemoval> findByHospitalIdAndRemovedAtGreaterThanEqualAndRemovedAtLessThanOrderByRemovedAtAsc(
         UUID hospitalId, LocalDateTime start, LocalDateTime end);
+
+    /** QA R116-P2-01: the lines one invoice of one hospital lost because their order was cancelled, oldest first. */
+    List<InvoiceLineRemoval> findByInvoiceIdAndHospitalIdAndSourceOrderIdIsNotNullOrderByRemovedAtAsc(UUID invoiceId,
+                                                                                                    UUID hospitalId);
 }

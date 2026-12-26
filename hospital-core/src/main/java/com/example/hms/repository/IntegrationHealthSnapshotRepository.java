@@ -34,6 +34,9 @@ public interface IntegrationHealthSnapshotRepository
     List<IntegrationHealthSnapshot> findByIntegrationIdOrderByLastStatusAscUpdatedAtDesc(
         String integrationId);
 
+    /** Whether anything was ever recorded for this integration (an HL7 sender is known by its messages only). */
+    boolean existsByIntegrationId(String integrationId);
+
     /** Inventory grid — every snapshot. Bounded by # integrations × # organizations, so unpaginated for MVP. */
     List<IntegrationHealthSnapshot> findAllByOrderByIntegrationIdAscLastStatusAsc();
 

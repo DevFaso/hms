@@ -6,7 +6,11 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
-import { ImagingOrderResponse, ImagingService } from '../services/imaging.service';
+import {
+  ImagingOrderResponse,
+  ImagingReportResponse,
+  ImagingService,
+} from '../services/imaging.service';
 import { ImagingReadingService } from '../services/imaging-reading.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PatientService } from '../services/patient.service';
@@ -49,7 +53,12 @@ describe('ImagingComponent — r81 (D4140: a nurse’s request waits for a physi
   let toast: jasmine.SpyObj<ToastService>;
   let confirm: jasmine.SpyObj<ConfirmService>;
 
-  function setUp(roles: string[], me: string, orders: ImagingOrderResponse[]): void {
+  function setUp(
+    roles: string[],
+    me: string,
+    orders: ImagingOrderResponse[],
+    link: Record<string, string> = {},
+  ): void {
     imaging = jasmine.createSpyObj('ImagingService', [
       'getAllOrders',
       'getReportsByHospital',
@@ -59,7 +68,11 @@ describe('ImagingComponent — r81 (D4140: a nurse’s request waits for a physi
       'signOrder',
       'withdrawPendingRequest',
       'getReportsForOrder',
+      'getReport',
     ]);
+    imaging.getReport.and.returnValue(
+      of({ id: 'rep-9', imagingOrderId: 'o-1', reportStatus: 'FINAL' } as ImagingReportResponse),
+    );
     imaging.getReportsForOrder.and.returnValue(of([]));
     imaging.getAllOrders.and.returnValue(of(orders));
     imaging.getReportsByHospital.and.returnValue(of([]));
@@ -102,7 +115,7 @@ describe('ImagingComponent — r81 (D4140: a nurse’s request waits for a physi
         { provide: AuthService, useValue: auth },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+          useValue: { snapshot: { queryParamMap: convertToParamMap(link) } },
         },
         {
           provide: RoleContextService,
@@ -299,5 +312,27 @@ describe('ImagingComponent — r81 (D4140: a nurse’s request waits for a physi
         .withContext(`badge at ${width}px`)
         .toBeLessThanOrEqual(badge.clientWidth + 1);
     }
+  });
+
+  it('QA R117-D-03: the row of a critical finding is marked, until and after it is acknowledged', () => {
+    const row = (overrides: Partial<ImagingOrderResponse>) =>
+      pending({ awaitingPhysicianAuthorisation: false, status: 'COMPLETED', ...overrides });
+    setUp(['ROLE_DOCTOR'], 'u-doc', [row({ criticalFinding: true, criticalAcknowledged: false })]);
+    expect(q('imaging-row-critical')?.textContent?.trim()).toBe('IMAGING.CRITICAL');
+    expect(q('imaging-row-critical')?.classList).toContain('critical-badge');
+
+    TestBed.resetTestingModule();
+    setUp(['ROLE_DOCTOR'], 'u-doc', [row({ criticalFinding: true, criticalAcknowledged: true })]);
+    expect(q('imaging-row-critical')?.textContent?.trim()).toBe('IMAGING.CRITICAL_ACKED');
+
+    TestBed.resetTestingModule();
+    setUp(['ROLE_DOCTOR'], 'u-doc', [row({ criticalFinding: null })]);
+    expect(q('imaging-row-critical')).toBeNull();
+  });
+
+  it('QA R117-D-03: the in-basket link opens the report, where the finding is acknowledged', () => {
+    setUp(['ROLE_DOCTOR'], 'u-doc', [], { report: 'rep-9' });
+    expect(imaging.getReport).toHaveBeenCalledOnceWith('rep-9');
+    expect(component.selectedReport()?.id).toBe('rep-9');
   });
 });

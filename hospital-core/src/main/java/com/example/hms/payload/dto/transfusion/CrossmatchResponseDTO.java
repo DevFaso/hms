@@ -24,8 +24,20 @@ public class CrossmatchResponseDTO {
     private String performedByName;
     private LocalDateTime performedAt;
     private LocalDateTime expiresAt;
-    /** Compatible AND unexpired — what the issue path actually requires. */
+    /** Compatible, unexpired AND not invalidated — what the issue path actually requires. */
     private Boolean usable;
+
+    /**
+     * QA r117: set when the patient's group was corrected (PATIENT_GROUP_CHANGED) or antibodies were found
+     * (ANTIBODY_FOUND) after this result: it is to be done again, and no bag leaves or is hung on it.
+     */
+    private LocalDateTime invalidatedAt;
+    private String invalidationReason;
+    /**
+     * QA r117: an emergency release let this bag out after the result was marked. The bedside start is then
+     * offered again (the server allows it); the screens read this flag, they do not derive it.
+     */
+    private boolean releasedSinceInvalidation;
 
     /** QA D3351: what makes it « compatibilisé » for an allo-immunised patient; null otherwise. */
     private LocalDateTime sampleCollectedAt;

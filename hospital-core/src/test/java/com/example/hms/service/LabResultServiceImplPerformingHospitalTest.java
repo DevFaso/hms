@@ -89,6 +89,11 @@ class LabResultServiceImplPerformingHospitalTest {
     private final UUID labUserId = UUID.randomUUID();
     private final LabResultResponseDTO mapped = LabResultResponseDTO.builder().id("mapped").build();
 
+    @org.junit.jupiter.api.AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
         ordering = hospital("Ordering Hospital");
@@ -140,10 +145,13 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of());
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         LabResultResponseDTO response = service.createLabResult(request(), Locale.ENGLISH);
@@ -337,6 +345,7 @@ class LabResultServiceImplPerformingHospitalTest {
         // into the chart, so they sign it, judged by their roles at their own
         // hospital.
         UUID doctorId = UUID.randomUUID();
+        result.setReleased(true);
         when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
         when(roleValidator.requireActiveHospitalId()).thenReturn(ordering.getId());
         when(authService.getCurrentUserId()).thenReturn(doctorId);
@@ -344,7 +353,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(doctorId, ordering.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(doctorId);
         assertThat(result.isAcknowledged()).isTrue();
@@ -380,13 +389,19 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of(rule));
         when(labTestDefinitionRepository.findById(reflexDef.getId())).thenReturn(Optional.of(reflexDef));
         when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
+        // R116-P2-02: a rule fires on a validated result; this one is graded normal and auto-verified.
+        when(labResultMapper.toResponseDTO(result))
+            .thenReturn(LabResultResponseDTO.builder().id("mapped").severityFlag("NORMAL").build());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
 
         service.createLabResult(request(), Locale.ENGLISH);
 
@@ -400,6 +415,11 @@ class LabResultServiceImplPerformingHospitalTest {
         assertThat(child.getPerformingHospital()).isSameAs(performing);
         assertThat(child.getLabTestDefinition().getTestCode()).isEqualTo("FT4");
         verify(routingNotifier).notifyPerformingLab(child);
+    }
+
+    private com.example.hms.payload.dto.LabResultSignatureRequestDTO shownVersion() {
+        return com.example.hms.payload.dto.LabResultSignatureRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion()).build();
     }
 
     @Test
@@ -425,9 +445,11 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isMidwife(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken("lab", "n/a", "ROLE_LAB_SCIENTIST"));
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(labUserId);
     }

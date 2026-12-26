@@ -208,7 +208,9 @@ public final class AppointmentSpecification {
                                              JoinBundle joins,
                                              jakarta.persistence.criteria.CriteriaQuery<?> query) {
         if (hasText(filter.getPatientEmail()) && joins.patientUserJoin() != null) {
-            predicates.add(UserIdentifierPredicates.emailMatches(cb, joins.patientUserJoin(), filter.getPatientEmail()));
+            // The account's address is the patient's contact: found for the caller's own organisation only.
+            predicates.add(PatientIdentifierPredicates.accountEmailMatches(cb, query, joins.patientJoin(),
+                joins.patientUserJoin(), filter.getPatientEmail()));
         }
 
         if (hasText(filter.getPatientName()) && joins.patientJoin() != null) {
@@ -269,14 +271,16 @@ public final class AppointmentSpecification {
         if (joins.patientJoin() != null) {
             searchPredicates.add(PatientIdentifierPredicates.nameMatches(cb, query, joins.patientJoin(),
                 filter.getSearch()));
-            addPatientIdentifierPredicates(filter.getSearch().trim(), cb, searchPredicates, joins.patientJoin());
+            addPatientIdentifierPredicates(filter.getSearch().trim(), cb, searchPredicates, joins.patientJoin(),
+                query);
             if (query != null) {
                 searchPredicates.add(mrnAtTheAppointmentsHospital(cb, query, root, joins.patientJoin(), localLike,
                     filter.mrnEntries()));
             }
         }
         if (joins.patientUserJoin() != null) {
-            searchPredicates.add(UserIdentifierPredicates.emailMatches(cb, joins.patientUserJoin(), filter.getSearch()));
+            searchPredicates.add(PatientIdentifierPredicates.accountEmailMatches(cb, query, joins.patientJoin(),
+                joins.patientUserJoin(), filter.getSearch()));
         }
         if (joins.staffUserJoin() != null) {
             searchPredicates.add(UserIdentifierPredicates.nameMatches(cb, query, joins.staffUserJoin(),
@@ -301,15 +305,16 @@ public final class AppointmentSpecification {
     private static void addPatientIdentifierPredicates(String term,
                                                        jakarta.persistence.criteria.CriteriaBuilder cb,
                                                        List<Predicate> searchPredicates,
-                                                       Join<Appointment, Patient> patient) {
-        searchPredicates.add(PatientIdentifierPredicates.emailMatches(cb, patient, term));
+                                                       Join<Appointment, Patient> patient,
+                                                       jakarta.persistence.criteria.CriteriaQuery<?> query) {
+        searchPredicates.add(PatientIdentifierPredicates.emailMatches(cb, query, patient, term));
         LocalDate birthDate = com.example.hms.utility.PatientMatchKeys.birthDate(term);
         if (birthDate != null) {
             searchPredicates.add(cb.equal(patient.get("dateOfBirth"), birthDate));
             return;
         }
         if (com.example.hms.utility.PatientMatchKeys.looksLikePhone(term)) {
-            searchPredicates.add(PatientIdentifierPredicates.phoneMatches(cb, patient, term));
+            searchPredicates.add(PatientIdentifierPredicates.phoneMatches(cb, query, patient, term));
         }
     }
 

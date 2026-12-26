@@ -1,3 +1,4 @@
+@use '../shared/styles/desktop-fit';
 .slot-admin-container {
   padding: 1.5rem;
   max-width: 1250px;
@@ -410,5 +411,49 @@
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation: none;
+  }
+}
+
+/* QA r111 P3-09: at 1024 px the templates table ran past its frame with no visible scroll bar: the department
+   read « Consultation Essai FICT… », the visit type, validity and state were out of sight, and the global
+   narrow-screen rule hyphenated the header « Ac-tions ». Names now wrap inside their column, the validity
+   wraps between its two dates, and a header is never hyphenated. */
+.admin-table.templates-table {
+  th {
+    hyphens: manual !important;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  td.wrap-cell {
+    white-space: normal;
+    overflow-wrap: break-word;
+    min-width: 7rem;
+    max-width: 14rem;
+  }
+
+  td.period-cell {
+    white-space: normal;
+
+    > span {
+      white-space: nowrap;
+    }
+  }
+}
+
+@include desktop-fit.compact {
+  .admin-table.templates-table {
+    font-size: 0.78125rem;
+
+    td.wrap-cell {
+      min-width: 5rem;
+      max-width: 9rem;
+    }
+
+    // Nine columns in a 1024 px page: the global 0.375rem side padding left the last two out of view.
+    > :is(thead, tbody) > tr > :is(th, td) {
+      padding-left: 0.25rem !important;
+      padding-right: 0.25rem !important;
+    }
   }
 }

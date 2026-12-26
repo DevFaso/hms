@@ -112,6 +112,14 @@ public class BpaRuleEngine {
         this.postpartumObservationRepository = postpartumObservationRepository;
     }
 
+    /** QA R117-J-10: absent when built outside Spring, and only this hospital's orders are then read. */
+    private com.example.hms.cdshooks.rules.OtherHospitalOrders otherHospitalOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOtherHospitalOrders(com.example.hms.cdshooks.rules.OtherHospitalOrders otherHospitalOrders) {
+        this.otherHospitalOrders = otherHospitalOrders;
+    }
+
     public BpaRuleEngine(
         List<BpaRule> rules,
         PatientVitalSignRepository vitalSignRepository,
@@ -144,16 +152,18 @@ public class BpaRuleEngine {
             return new BpaRuleContext(null, hospitalId, List.of(), List.of(), List.of());
         }
         UUID patientId = patient.getId();
+        List<Prescription> prescriptions = loadActivePrescriptions(patientId, hospitalId);
         return new BpaRuleContext(
             patient,
             hospitalId,
             loadRecentVitals(patientId, hospitalId),
             loadActiveProblems(patientId, hospitalId),
-            loadActivePrescriptions(patientId, hospitalId),
+            prescriptions,
             com.example.hms.utility.ObstetricEligibility.isRecordedMale(patient) ? null
                 : loadEstimatedDueDate(patientId, hospitalId),
             com.example.hms.utility.ObstetricEligibility.isRecordedMale(patient) ? List.of()
-                : loadPostpartumBloodPressures(patientId, hospitalId)
+                : loadPostpartumBloodPressures(patientId, hospitalId),
+            loadOrderSupply(prescriptions)
         );
     }
 
@@ -238,7 +248,8 @@ public class BpaRuleEngine {
         }
         Set<String> sameOrWorse = sameRuleSameOrWorse(cardUuid);
         BpaRuleContext sinceAcknowledgement = new BpaRuleContext(context.patient(), context.hospitalId(), newer,
-            context.activeProblems(), context.activePrescriptions(), context.estimatedDueDate(), newerPostpartum);
+            context.activeProblems(), context.activePrescriptions(), context.estimatedDueDate(), newerPostpartum,
+            context.orderSupply());
         return evaluate(sinceAcknowledgement).stream().anyMatch(c -> sameOrWorse.contains(c.uuid()));
     }
 
@@ -351,9 +362,75 @@ public class BpaRuleEngine {
         List<Prescription> all = hospitalId != null
             ? prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)
             : prescriptionRepository.findByPatient_Id(patientId, Pageable.unpaged()).getContent();
-        return all.stream()
+        // QA R117-J-10: a treatment another hospital gave is treatment, where its record is shared.
+        return java.util.stream.Stream.concat(all.stream(), ordersOfOtherHospitals(patientId, hospitalId).stream())
             // QA D1515: the one definition of an order in force; a draft antimalarial is not treatment.
             .filter(com.example.hms.cdshooks.rules.CdsRuleEngine::inForce)
             .toList();
+    }
+
+    /** The fills that put medicine in the patient's hands: a prepared fill not collected and a cancelled one did not. */
+    private static final Set<com.example.hms.enums.DispenseStatus> HANDED_OVER = EnumSet.of(
+        com.example.hms.enums.DispenseStatus.COMPLETED, com.example.hms.enums.DispenseStatus.PARTIAL);
+    /** A refill request that released a fill: approved, and approved then dispensed. */
+    private static final Set<com.example.hms.enums.RefillStatus> RELEASED = EnumSet.of(
+        com.example.hms.enums.RefillStatus.APPROVED, com.example.hms.enums.RefillStatus.DISPENSED);
+
+    /**
+     * QA R117-J-10 (follow-up): what the pharmacy did with the orders still waiting for medicine, in one query for
+     * all of them. Their status says "waiting" both for an order nothing was handed over for and for one partly
+     * supplied or sent back by a refill; the rules tell them apart by this. An order that is not waiting has its
+     * own dates and is not read.
+     */
+    java.util.Map<UUID, BpaRuleContext.OrderSupply> loadOrderSupply(List<Prescription> prescriptions) {
+        List<UUID> waiting = prescriptions.stream()
+            .filter(p -> p.getId() != null && p.getStatus() != null && p.getStatus().isAwaitingSupply())
+            .map(Prescription::getId)
+            .distinct()
+            .toList();
+        if (waiting.isEmpty()) {
+            return java.util.Map.of();
+        }
+        List<Object[]> rows;
+        try {
+            rows = prescriptionRepository.findSupplyHistory(waiting, HANDED_OVER, RELEASED);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            // Review: one failed read must not silence every other advisory of the chart. With no supply history
+            // an order still waiting reads as not supplied, so the malaria advisory leans to firing. Nothing of
+            // the patient or of the orders is logged: the exception's type only.
+            logger.error("BPA read of the supply history threw {}", ex.getClass().getSimpleName());
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, BpaRuleContext.OrderSupply> supply = new java.util.HashMap<>();
+        if (rows != null) {
+            for (Object[] row : rows) {
+                LocalDateTime dispensed = (LocalDateTime) row[1];
+                LocalDateTime released = (LocalDateTime) row[2];
+                if (dispensed != null || released != null) {
+                    supply.put((UUID) row[0], new BpaRuleContext.OrderSupply(dispensed, released));
+                }
+            }
+        }
+        return supply;
+    }
+
+    /** A failed read leaves the advisory standing: the chart still loads (QA D1121). */
+    private List<Prescription> ordersOfOtherHospitals(UUID patientId, UUID hospitalId) {
+        if (otherHospitalOrders == null) {
+            return List.of();
+        }
+        try {
+            return otherHospitalOrders.read(patientId, hospitalId);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            logger.error("BPA read of the other hospitals' orders threw {}: {}",
+                ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            return List.of();
+        }
     }
 }

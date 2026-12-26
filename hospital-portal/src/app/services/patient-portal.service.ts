@@ -186,6 +186,7 @@ interface LabResultApiResponse {
 }
 
 export interface MedicationSummary {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   medicationName: string;
   dosage: string;
@@ -242,6 +243,8 @@ export interface VitalSignSummary {
   recordedAt: string;
   source: string;
   groupId?: string;
+  /** QA R116-P5-09: the hospital that took the reading (every other portal page names it). */
+  hospitalName?: string | null;
 }
 
 /** Raw shape returned by the backend PatientVitalSignResponseDTO. */
@@ -249,6 +252,7 @@ interface PatientVitalSignRaw {
   id: string;
   source: string;
   recordedAt: string;
+  hospitalName?: string | null;
   temperatureCelsius?: number | null;
   heartRateBpm?: number | null;
   respiratoryRateBpm?: number | null;
@@ -350,7 +354,11 @@ function flattenVitals(raw: PatientVitalSignRaw[]): VitalSignSummary[] {
 
   const entries: VitalSignSummary[] = [];
   for (const r of raw) {
-    const base = { recordedAt: r.recordedAt, source: r.source ?? 'NURSE_STATION' };
+    const base = {
+      recordedAt: r.recordedAt,
+      source: r.source ?? 'NURSE_STATION',
+      hospitalName: r.hospitalName ?? null,
+    };
     for (const f of fields) {
       if (r[f.key] != null) {
         entries.push({
@@ -824,6 +832,7 @@ function distinctClinicians(list: MessageableClinician[]): MessageableClinician[
 }
 
 export interface PortalPrescription {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   medicationName: string;
   dosage: string;
@@ -855,6 +864,7 @@ export interface PortalPrescription {
 
 /** Raw shape returned by backend PrescriptionResponseDTO. */
 interface PrescriptionApiResponse {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   asNeeded?: boolean;
   prnMinIntervalHours?: number | null;
@@ -1490,6 +1500,7 @@ export class PatientPortalService {
           prescribedBy: p.staffFullName ?? '',
           prescribedDate: p.createdAt ?? '',
           status: p.status ?? '',
+          stoppedAfterAllergyReview: p.stoppedAfterAllergyReview,
           asNeeded: p.asNeeded === true,
           prnMinIntervalHours: p.prnMinIntervalHours ?? null,
           readyForCollectionAt: p.readyForCollectionAt ?? undefined,

@@ -83,6 +83,9 @@ class MaternalHistoryServiceImplTest {
     @Mock
     private com.example.hms.repository.DeliveryRecordRepository deliveryRecordRepository;
 
+    @Mock
+    private com.example.hms.service.support.RecordReadScope recordReadScope;
+
     @InjectMocks
     private MaternalHistoryServiceImpl maternalHistoryService;
 
@@ -112,6 +115,9 @@ class MaternalHistoryServiceImplTest {
         messageSource.addMessage("user.notFoundByUsername", Locale.ENGLISH, "User not found with username: {0}");
         messageSource.addMessage("staff.notFoundForUserHospital", Locale.ENGLISH, "Staff member not found for user: {0} in hospital: {1}");
         MessageUtil.setMessageSource(messageSource);
+
+        // The caller may read the rows these tests build, unless a test says otherwise.
+        org.mockito.Mockito.lenient().when(recordReadScope.admits(any(), any(), any())).thenReturn(true);
 
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
@@ -322,6 +328,48 @@ class MaternalHistoryServiceImplTest {
         MaternalHistoryResponseDTO result = maternalHistoryService.getMaternalHistoryById(historyId, username);
 
         assertThat(result).isNotNull().isEqualTo(responseDTO);
+    }
+
+    /** A history the caller's hospital may not read answers exactly as an id nobody holds. */
+    @Test
+    void getMaternalHistoryById_answersAsUnknownWhenTheHospitalMayNotReadIt() {
+        UUID historyId = UUID.randomUUID();
+        maternalHistory.setHospital(hospital);
+        maternalHistory.setPatient(patient);
+        when(maternalHistoryRepository.findById(historyId)).thenReturn(Optional.of(maternalHistory));
+        when(recordReadScope.admits(eq(hospitalId), eq(patientId), anyString())).thenReturn(false);
+
+        assertThatThrownBy(() -> maternalHistoryService.getMaternalHistoryById(historyId, username))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Maternal history not found with ID: " + historyId);
+        verify(maternalHistoryMapper, never()).toResponseDTO(any());
+    }
+
+    @Test
+    void getMaternalHistoryByPatientIdAndVersion_answersAsUnknownWhenTheHospitalMayNotReadIt() {
+        maternalHistory.setHospital(hospital);
+        maternalHistory.setPatient(patient);
+        when(maternalHistoryRepository.findByPatientIdAndVersion(patientId, 1)).thenReturn(Optional.of(maternalHistory));
+        when(recordReadScope.admits(eq(hospitalId), eq(patientId), anyString())).thenReturn(false);
+
+        assertThatThrownBy(() -> maternalHistoryService.getMaternalHistoryByPatientIdAndVersion(patientId, 1, username))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Maternal history version 1 not found for patient ID: " + patientId);
+        verify(maternalHistoryMapper, never()).toResponseDTO(any());
+    }
+
+    @Test
+    void getMaternalHistoryByDateRange_leavesOutWhatTheHospitalMayNotRead() {
+        LocalDateTime startDate = LocalDateTime.now().minusDays(7);
+        LocalDateTime endDate = LocalDateTime.now();
+        maternalHistory.setHospital(hospital);
+        maternalHistory.setPatient(patient);
+        when(maternalHistoryRepository.findByPatientIdAndDateRange(patientId, startDate, endDate))
+                .thenReturn(List.of(maternalHistory));
+        when(recordReadScope.admits(eq(hospitalId), eq(patientId), anyString())).thenReturn(false);
+
+        assertThat(maternalHistoryService.getMaternalHistoryByDateRange(patientId, startDate, endDate, username))
+                .isEmpty();
     }
 
     @Test

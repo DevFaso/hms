@@ -74,6 +74,8 @@ public class BreakGlassSessionResponseDTO {
     private UUID reviewedByUserId;
     @Schema(description = "The reviewer's username.")
     private String reviewedByUserName;
+    @Schema(description = "QA r111 P3-11: the reviewer's name, as the declarant's is shown.")
+    private String reviewedByDisplayName;
     @Schema(description = "JUSTIFIED, NOT_JUSTIFIED or FOLLOW_UP.")
     private BreakGlassReviewOutcome reviewOutcome;
     @Schema(description = "The reviewer's note.")

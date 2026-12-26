@@ -166,7 +166,8 @@ class TariffCheckoutPostgresIT {
             List.of(new ConsultationChargeSource(given,
                 new com.example.hms.service.billing.ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
                 new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-                new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+                new TransfusionChargeSource(transfusions, units,
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
         when(scope.requirePinned()).thenReturn(hospitalA);
         when(roles.requireActiveHospitalId()).thenReturn(hospitalA);
         when(roles.getCurrentUserId()).thenReturn(actor);
@@ -375,6 +376,34 @@ class TariffCheckoutPostgresIT {
             });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.price_list_prices WHERE item_id = ?",
             Integer.class, item.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("QA r117 M-05: the day report lists the prices that were changed, not a line added at the list's price")
+    void aLineAddedAtTheListsPriceIsNotAPriceChanged() {
+        UUID invoice = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO billing.billing_invoices (id, patient_id, hospital_id, invoice_number, invoice_date, due_date,
+                total_amount, amount_paid, status, check_in_copay, created_at, updated_at)
+            VALUES (?, ?, ?, ?, current_date, current_date + 30, 0, 0, 'DRAFT', false, now(), now())
+            """, invoice, UUID.randomUUID(), hospitalA, "TWP-" + invoice.toString().substring(0, 8));
+        String line = """
+            INSERT INTO billing.invoice_items (id, billing_invoice_id, item_description, quantity, item_category,
+                unit_price, total_price, assignment_id, price_source, price_list_item_id, price_list_price_id,
+                tariff_unit_price, override_reason, created_at, updated_at)
+            VALUES (?, ?, ?, 1, 'SERVICE', 1000, 1000, ?, ?, ?, ?, ?, 'Test', now(), now())
+            """;
+        jdbc.update(line, UUID.randomUUID(), invoice, "Au prix de la grille", UUID.randomUUID(), "TARIFF",
+            UUID.randomUUID(), UUID.randomUUID(), null);
+        jdbc.update(line, UUID.randomUUID(), invoice, "Prix changé", UUID.randomUUID(), "MANUAL",
+            UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("2000"));
+        jdbc.update(line, UUID.randomUUID(), invoice, "Sans prix de grille", UUID.randomUUID(), "MANUAL",
+            null, null, null);
+
+        LocalDateTime now = LocalDateTime.now();
+        assertThat(invoiceLines.findPricedByHandBetween(hospitalA, now.minusDays(1), now.plusDays(1)))
+            .extracting(com.example.hms.model.InvoiceItem::getItemDescription)
+            .containsExactlyInAnyOrder("Prix changé", "Sans prix de grille");
     }
 
     @Test

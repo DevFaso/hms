@@ -135,10 +135,19 @@ export class FamilyReleaseComponent {
     return `SENSITIVE_POLICY.RELEASE.RELATIONSHIP_${guardian.relationship}`;
   }
 
-  /** The guardians this result has not been released to yet. */
+  /** Only the patient's home organisation confirms a parent or guardian; the server says whether this is it. */
+  readonly canVerify = computed(() => this.overview()?.guardianVerifiable !== false);
+
+  /**
+   * The guardians this result has not been released to yet. Where the relationship cannot be confirmed, a guardian
+   * nobody verified is not a choice: the server would refuse the release.
+   */
   remaining(result: FamilyHiddenResult): FamilyReleaseGuardian[] {
     const released = new Set(result.releases.map((r) => r.grantId));
-    return (this.overview()?.guardians ?? []).filter((g) => !released.has(g.grantId));
+    const canVerify = this.canVerify();
+    return (this.overview()?.guardians ?? []).filter(
+      (g) => !released.has(g.grantId) && (g.verified || canVerify),
+    );
   }
 
   startRelease(result: FamilyHiddenResult): void {

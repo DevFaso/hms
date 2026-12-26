@@ -3,12 +3,14 @@ package com.example.hms.controller.pharmacy;
 import com.example.hms.enums.QueueClaimFilter;
 import com.example.hms.payload.dto.ApiResponseWrapper;
 import com.example.hms.payload.dto.pharmacy.CancelReadyRequestDTO;
+import com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseRequestDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseResponseDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseSettingsDTO;
 import com.example.hms.payload.dto.pharmacy.HandOverRequestDTO;
 import com.example.hms.payload.dto.pharmacy.WorkQueueClaimDTO;
 import com.example.hms.payload.dto.pharmacy.WorkQueuePrescriptionDTO;
+import com.example.hms.service.pharmacy.DispensePatientStripService;
 import com.example.hms.service.pharmacy.DispenseService;
 import com.example.hms.service.pharmacy.PrescriptionQueueClaimService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +41,7 @@ public class DispenseController {
 
     private final DispenseService dispenseService;
     private final PrescriptionQueueClaimService queueClaimService;
+    private final DispensePatientStripService patientStripService;
 
     @GetMapping("/work-queue")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
@@ -78,7 +81,7 @@ public class DispenseController {
     }
 
     @PostMapping("/work-queue/{prescriptionId}/claim")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Claim a work-queue prescription",
             description = "Say that the caller is preparing this order (G13). Advisory: nothing else is "
                     + "refused because of it. Claiming one's own active claim renews it.")
@@ -90,7 +93,7 @@ public class DispenseController {
     }
 
     @PostMapping("/work-queue/{prescriptionId}/claim/take-over")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Take a work-queue claim over",
             description = "Take a colleague's claim over, audited with the previous holder (G13)")
     @ApiResponse(responseCode = "200", description = "Taken over (or claimed, when nobody held it)")
@@ -101,7 +104,7 @@ public class DispenseController {
     }
 
     @PostMapping("/work-queue/{prescriptionId}/claim/release")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Release a work-queue claim",
             description = "Release one's own claim (G13). Nothing to release answers the same.")
     @ApiResponse(responseCode = "200", description = "Released, or nothing to release")
@@ -113,7 +116,7 @@ public class DispenseController {
     }
 
     @PostMapping
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Dispense medication",
             description = "Create a dispense record, decrement stock, and update prescription status")
     @ApiResponse(responseCode = "201", description = "Medication dispensed")
@@ -143,7 +146,7 @@ public class DispenseController {
     }
 
     @PostMapping("/ready")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Mark ready for collection",
             description = "Prepare a fill (stock set aside, status PENDING) and text the patient that it is ready")
     @ApiResponse(responseCode = "201", description = "Fill prepared")
@@ -159,7 +162,7 @@ public class DispenseController {
     }
 
     @PostMapping("/{id}/hand-over")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Hand over a prepared fill",
             description = "Complete a fill prepared for collection: the patient has it")
     @ApiResponse(responseCode = "200", description = "Handed over (a repeat answers the same)")
@@ -172,7 +175,7 @@ public class DispenseController {
     }
 
     @PostMapping("/{id}/cancel-ready")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Cancel a preparation",
             description = "Cancel a fill prepared for collection; the stock is returned and the patient told")
     @ApiResponse(responseCode = "200", description = "Preparation cancelled")
@@ -204,6 +207,23 @@ public class DispenseController {
     @ApiResponse(responseCode = "404", description = "Dispense record not found")
     public ResponseEntity<ApiResponseWrapper<DispenseResponseDTO>> getDispense(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponseWrapper.success(dispenseService.getDispense(id)));
+    }
+
+    /**
+     * R116-RT1-M1: whoever fills an order sees the patient's age, sex, weight and allergies, by the gate of the
+     * fill itself. The path names the patient as well as the order, so the read is audited as a patient read.
+     */
+    @GetMapping("/prescription/{prescriptionId}/patient/{patientId}/strip")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
+    @Operation(summary = "Patient strip of the dispense form",
+            description = "The patient's age, sex, latest weight and current allergies, for a prescription on the "
+                    + "active hospital's work queue")
+    @ApiResponse(responseCode = "200", description = "Strip retrieved")
+    @ApiResponse(responseCode = "404", description = "Prescription outside scope, off the queue, or another patient's")
+    public ResponseEntity<ApiResponseWrapper<DispensePatientStripDTO>> getPatientStrip(
+            @PathVariable UUID prescriptionId, @PathVariable UUID patientId) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(
+                patientStripService.stripFor(prescriptionId, patientId)));
     }
 
     @GetMapping("/prescription/{prescriptionId}/dispensable-lots")
@@ -254,7 +274,7 @@ public class DispenseController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Cancel dispense",
             description = "Cancel a dispense. Its units go to quarantine, never back on sale, unless a pharmacist "
                     + "signs off that an inpatient dose never left the establishment. QA D1069: a reason is required.")

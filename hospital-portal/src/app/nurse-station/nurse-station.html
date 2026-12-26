@@ -489,6 +489,18 @@
                             'ORDER_REVIEW.HELD_FLAG' | translate
                           }}</span>
                         }
+                        @if (m.strengthConflict) {
+                          {{ ' '
+                          }}<span
+                            class="status-badge status-controlled"
+                            [attr.data-testid]="'med-strength-conflict-' + m.id"
+                            >{{
+                              'NURSE.STRENGTH_CONFLICT.FLAG'
+                                | translate
+                                  : { named: m.strengthInName, item: m.strengthOfCatalogItem }
+                            }}</span
+                          >
+                        }
                         @if (m.controlledSubstance) {
                           {{ ' '
                           }}<span
@@ -1561,7 +1573,7 @@
     role="button"
     tabindex="0"
     (click)="cancelHoldRefuse()"
-    (keydown.enter)="cancelHoldRefuse()"
+    (keydown.enter)="cancelHoldRefuseFromBackdrop($event)"
     (keydown.escape)="cancelHoldRefuse()"
   >
     <div
@@ -1585,6 +1597,38 @@
             <app-cds-card-list [cards]="promptAdvisories()" />
             <app-allergy-review-state [review]="promptAllergyReview()" />
           </div>
+        }
+        <!-- The order's name and its catalogue item state two strengths: the warning, and what
+             the nurse states to give the dose all the same. -->
+        <!-- A controlled or co-signed order no pharmacist has verified: the server refuses the dose
+             whatever is typed here, so the prompt says it first and asks nothing. -->
+        @if (promptAwaitsPharmacist()) {
+          <div role="alert" data-testid="give-prompt-pharmacist">
+            <strong>{{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}</strong>
+            <p>{{ 'EMAR.PHARMACIST_BLOCKED_BODY' | translate }}</p>
+            @if (promptPharmacistBlockKey() === 'EMAR.PHARMACIST_BLOCKED_STRENGTH') {
+              <p data-testid="give-prompt-pharmacist-strength">
+                {{ 'EMAR.PHARMACIST_BLOCKED_STRENGTH' | translate }}
+              </p>
+            }
+          </div>
+        }
+        <!-- The order changed since the prompt read it: the server's words, and nothing recorded. -->
+        @if (promptStrengthChanged(); as changed) {
+          <p role="alert" data-testid="give-prompt-strength-changed">{{ changed }}</p>
+        }
+        @if (promptStrengthConflict(); as conflict) {
+          <app-strength-conflict-ack
+            inputId="mar-strength"
+            [strengthInName]="conflict.strengthInName"
+            [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
+            [strengthInNameToken]="conflict.strengthInNameToken"
+            [strengthOfCatalogItemToken]="conflict.strengthOfCatalogItemToken"
+            [controlled]="!!conflict.controlledSubstance"
+            [serverMessage]="promptStrengthRefusal()"
+            [answer]="strengthAnswer()"
+            (answerChange)="strengthAnswer.set($event)"
+          />
         }
         <p>{{ 'NURSE.OVERRIDE_EXPLAIN' | translate }}</p>
         <p>
@@ -1633,6 +1677,8 @@
           (click)="confirmHoldRefuse()"
           [appSubmitGuard]="confirmBlockReason()"
           [submitGuardFields]="[
+            'mar-strength-given',
+            'mar-strength-reason',
             'mar-reason-input',
             'mar-witness',
             'mar-witness-secret',
@@ -1702,7 +1748,7 @@
     role="button"
     tabindex="0"
     (click)="closeVitalsDialog()"
-    (keydown.enter)="closeVitalsDialog()"
+    (keydown.enter)="closeVitalsDialogFromBackdrop($event)"
     (keydown.escape)="closeVitalsDialog()"
   >
     <div
@@ -1732,7 +1778,7 @@
             max="44"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.TEMP' | translate"
             [value]="vitalsForm().temperatureCelsius ?? ''"
-            (input)="updateVitalsField('temperatureCelsius', $any($event.target).value)"
+            (numberInput)="updateVitalsField('temperatureCelsius', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1744,7 +1790,7 @@
             max="300"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEART_RATE' | translate"
             [value]="vitalsForm().heartRateBpm ?? ''"
-            (input)="updateVitalsField('heartRateBpm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('heartRateBpm', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1756,7 +1802,7 @@
             max="60"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.RESP_RATE' | translate"
             [value]="vitalsForm().respiratoryRateBpm ?? ''"
-            (input)="updateVitalsField('respiratoryRateBpm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('respiratoryRateBpm', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1768,7 +1814,7 @@
             max="300"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.SYSTOLIC' | translate"
             [value]="vitalsForm().systolicBpMmHg ?? ''"
-            (input)="updateVitalsField('systolicBpMmHg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('systolicBpMmHg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1780,7 +1826,7 @@
             max="200"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.DIASTOLIC' | translate"
             [value]="vitalsForm().diastolicBpMmHg ?? ''"
-            (input)="updateVitalsField('diastolicBpMmHg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('diastolicBpMmHg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1792,7 +1838,7 @@
             max="100"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.SPO2' | translate"
             [value]="vitalsForm().spo2Percent ?? ''"
-            (input)="updateVitalsField('spo2Percent', $any($event.target).value)"
+            (numberInput)="updateVitalsField('spo2Percent', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1802,6 +1848,7 @@
           <div class="vitals-glucose-entry">
             <input
               id="vf-glucose"
+              #glucose="numberEntry"
               class="keneya-form-control"
               type="number"
               [step]="glucoseUnit() === 'MG_DL' ? 1 : glucoseUnit() === 'G_L' ? 0.01 : 0.1"
@@ -1809,7 +1856,7 @@
               [placeholder]="'NURSE.VITALS_PLACEHOLDER.GLUCOSE' | translate"
               [value]="glucoseMmol()"
               aria-describedby="vf-glucose-equivalents"
-              (input)="updateGlucoseMmol($any($event.target).value)"
+              (numberInput)="updateGlucoseMmol($event)"
             />
             <!-- QA D6100: the lab reports g/L or mmol/L; the unit is chosen, never assumed -->
             <select
@@ -1827,8 +1874,12 @@
             </select>
           </div>
           <small id="vf-glucose-equivalents" class="field-hint" aria-live="polite">
-            @if (glucoseEquivalents(); as other) {
-              {{ 'NURSE.BLOOD_GLUCOSE_EQUIVALENT' | translate: { other: other } }}
+            <!-- Review of #1728: "7" then "7e" keeps the model at 7; while the field holds no number,
+                 no equivalent is shown (nor recalculated on a unit change). -->
+            @if (!glucose.unreadable()) {
+              @if (glucoseEquivalents(); as other) {
+                {{ 'NURSE.BLOOD_GLUCOSE_EQUIVALENT' | translate: { other: other } }}
+              }
             }
           </small>
         </div>
@@ -1842,7 +1893,7 @@
             max="400"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.WEIGHT' | translate"
             [value]="vitalsForm().weightKg ?? ''"
-            (input)="updateVitalsField('weightKg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('weightKg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1855,7 +1906,7 @@
             max="250"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEIGHT' | translate"
             [value]="vitalsForm().heightCm ?? ''"
-            (input)="updateVitalsField('heightCm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('heightCm', $event)"
           />
         </div>
         <!-- QA D1077: head circumference only on the growth age rule. -->
@@ -1872,7 +1923,7 @@
               max="70"
               [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEAD_CIRCUMFERENCE' | translate"
               [value]="vitalsForm().headCircumferenceCm ?? ''"
-              (input)="updateVitalsField('headCircumferenceCm', $any($event.target).value)"
+              (numberInput)="updateVitalsField('headCircumferenceCm', $event)"
             />
           </div>
         }
@@ -1911,7 +1962,7 @@
             max="10"
             step="1"
             [value]="vitalsForm().painScale ?? ''"
-            (input)="updateVitalsField('painScale', $any($event.target).value)"
+            (numberInput)="updateVitalsField('painScale', $event)"
           />
         </div>
         <!-- r54 (provisional): optional organ-damage signs, read by the server's severe-pressure rule. -->
@@ -1950,6 +2001,8 @@
         >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
+        <!-- No submit guard (QA D1342): submitVitals refuses every field with its own
+             reason on one press, an unreadable number among them (withUnreadableNumbers). -->
         <button
           class="modal-btn modal-confirm"
           data-testid="vitals-save"

@@ -48,6 +48,7 @@ import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type Worklist = 'all' | 'pending-consent' | ProcedureOrderStatus;
 
 /**
@@ -69,6 +70,7 @@ const PAST_DATE_KEY = 'PROCEDURES.PAST_DATE';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateTimePipe,
     InlineDiscardAskComponent,
@@ -166,13 +168,43 @@ export class ProcedureOrdersComponent implements OnInit {
 
   /* ── Detail + lifecycle actions ── */
   viewedOrder = signal<ProcedureOrderResponse | null>(null);
-  /** 'schedule' | 'consent' | 'cancel' inline action form inside the detail. */
-  detailAction = signal<'schedule' | 'consent' | 'cancel' | null>(null);
+  /** 'schedule' | 'consent' | 'cancel' | 'start' | 'finish' inline action form inside the detail. */
+  detailAction = signal<'schedule' | 'consent' | 'cancel' | 'start' | 'finish' | null>(null);
   actionBusy = signal(false);
   scheduleDatetime = '';
   consentBy = '';
   consentFormLocation = '';
   cancelReason = '';
+  operativeNote = '';
+  checklistConfirmed = false;
+  /** QA r115: why the act starts with no consent recorded. */
+  startWithoutConsentReason = '';
+
+  /** QA r115: the act needs a consent to start, and none is recorded: the start step asks why. */
+  startsWithoutConsent(order: ProcedureOrderResponse | null): boolean {
+    return !!order?.consentRequiredToStart && !order.consentObtained;
+  }
+
+  /** The server's own minimum (ClinicalOverrideReason): ten characters that are not spaces. */
+  private consentReasonMissing(): boolean {
+    return (
+      this.startsWithoutConsent(this.viewedOrder()) &&
+      this.startWithoutConsentReason.replace(/\s/g, '').length < 10
+    );
+  }
+
+  private checklistMissing(): boolean {
+    return !!this.viewedOrder()?.preProcedureInstructions?.trim() && !this.checklistConfirmed;
+  }
+
+  /** A reason was typed, and is too short: the refusal says so instead of asking for one. */
+  consentReasonTooShort(): boolean {
+    return (
+      this.detailAction() === 'start' &&
+      !!this.startWithoutConsentReason.trim() &&
+      this.consentReasonMissing()
+    );
+  }
 
   ngOnInit(): void {
     this.load();
@@ -366,9 +398,12 @@ export class ProcedureOrdersComponent implements OnInit {
     this.detailAction.set(null);
   }
 
-  openAction(action: 'schedule' | 'consent' | 'cancel'): void {
+  openAction(action: 'schedule' | 'consent' | 'cancel' | 'start' | 'finish'): void {
     const order = this.viewedOrder();
     this.detailAction.set(action);
+    this.operativeNote = '';
+    this.checklistConfirmed = false;
+    this.startWithoutConsentReason = '';
     if (action === 'schedule') {
       this.scheduleDatetime = order?.scheduledDatetime
         ? toLocalInputValue(order.scheduledDatetime)
@@ -423,6 +458,40 @@ export class ProcedureOrdersComponent implements OnInit {
       },
       'PROCEDURES.CONSENT_RECORDED',
     );
+  }
+
+  stepIncomplete(): boolean {
+    return this.detailAction() === 'finish'
+      ? !this.operativeNote.trim()
+      : this.checklistMissing() || this.consentReasonMissing();
+  }
+
+  confirmStep(): void {
+    const order = this.viewedOrder();
+    const action = this.detailAction();
+    if (
+      !order ||
+      this.actionBusy() ||
+      (action !== 'start' && action !== 'finish') ||
+      this.stepIncomplete()
+    )
+      return;
+    const step: ProcedureOrderUpdate =
+      action === 'start'
+        ? {
+            status: 'IN_PROGRESS',
+            procedureConfirmed: true,
+            checklistConfirmed: this.checklistConfirmed,
+            ...(this.startsWithoutConsent(order)
+              ? { startWithoutConsentReason: this.startWithoutConsentReason.trim() }
+              : {}),
+          }
+        : {
+            status: 'COMPLETED',
+            procedureConfirmed: true,
+            operativeNote: this.operativeNote.trim(),
+          };
+    this.applyUpdate(order, step, 'PROCEDURES.STATUS_UPDATED');
   }
 
   setStatus(status: ProcedureOrderStatus): void {

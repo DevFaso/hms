@@ -71,8 +71,8 @@ describe('SchedulingComponent', () => {
     schedulingSpy.listLeaves.and.returnValue(
       of([mockLeave(), mockLeave({ id: 'l2', status: 'APPROVED' })]),
     );
-    staffSpy = jasmine.createSpyObj('StaffService', ['list']);
-    staffSpy.list.and.returnValue(
+    staffSpy = jasmine.createSpyObj('StaffService', ['assignable']);
+    staffSpy.assignable.and.returnValue(
       of([
         {
           id: 'st1',
@@ -349,7 +349,7 @@ describe('SchedulingComponent', () => {
   });
 
   it('staff search handles hospital and department matches when optional job fields are absent', fakeAsync(() => {
-    staffSpy.list.and.returnValue(
+    staffSpy.assignable.and.returnValue(
       of([
         { id: 's1', name: 'Awa', hospitalId: 'h1', hospitalName: 'City Hospital' },
         { id: 's2', name: 'Ben', hospitalId: 'h1', departmentName: 'Maternity' },
@@ -372,6 +372,18 @@ describe('SchedulingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('the week, which scrolls sideways below 900 px, is a named region a keyboard can reach', () => {
+    fixture.detectChanges();
+    const grid = fixture.nativeElement.querySelector('.week-grid') as HTMLElement;
+    expect(grid.getAttribute('tabindex')).toBe('0');
+    expect(grid.getAttribute('role')).toBe('region');
+    expect(grid.getAttribute('aria-label')).toBe(
+      component.isSchedulingAdmin
+        ? 'SCHEDULING.WEEKLY_SCHEDULE'
+        : 'SCHEDULING.WEEKLY_STAFF_AVAILABILITY',
+    );
   });
 
   it('loads shifts and leaves on init for scheduling admins', () => {
@@ -517,10 +529,10 @@ describe('SchedulingComponent', () => {
   it('openBulkModal loads the staff list once', () => {
     component.canManageSchedules.set(true);
     component.openBulkModal();
-    expect(staffSpy.list).toHaveBeenCalledTimes(1);
+    expect(staffSpy.assignable).toHaveBeenCalledTimes(1);
     component.closeBulkModal();
     component.openBulkModal();
-    expect(staffSpy.list).toHaveBeenCalledTimes(1); // cached
+    expect(staffSpy.assignable).toHaveBeenCalledTimes(1); // cached
   });
 
   it('staff search debounces and filters the loaded staff', (done) => {

@@ -113,14 +113,19 @@ export class PatientListComponent implements OnInit, OnDestroy {
   private listRequest = 0;
   private listSubscription?: Subscription;
 
-  get scopedPatients(): PatientResponse[] {
-    return this.patients().filter(
-      (p) => !this.hospitalFilter || p.hospitalId === this.hospitalFilter,
-    );
-  }
+  /**
+   * QA R117-P-02: the one hospital this list is about (the hospital chosen in the header, or the only one
+   * the reader has), named on the page instead of offered as a filter. Null when a filter makes sense.
+   */
+  readonly listedHospital = computed<HospitalResponse | null>(() => {
+    const all = this.hospitals();
+    if (!this.roleContext.isSuperAdmin()) return all.length === 1 ? all[0] : null;
+    const chosen = this.roleContext.effectiveHospitalIdForRequest();
+    return all.find((h) => h.id === chosen) ?? null;
+  });
 
   private readonly metrics = computed(() => {
-    const rows = this.scopedPatients;
+    const rows = this.patients();
     return [
       {
         id: 'all',
@@ -303,25 +308,27 @@ export class PatientListComponent implements OnInit, OnDestroy {
     this.listSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadError.set(false);
-    this.listSubscription = this.patientService
-      .list()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (data) => {
-          if (request !== this.listRequest) return;
-          this.patients.set(data ?? []);
-          this.applyFilter();
-          this.loading.set(false);
-        },
-        error: () => {
-          if (request !== this.listRequest) return;
-          this.patients.set([]);
-          this.filtered.set([]);
-          this.currentPage.set(0);
-          this.loadError.set(true);
-          this.loading.set(false);
-        },
-      });
+    // QA R117-P-01: the server answers which patients are registered at the hospital. A patient of several
+    // hospitals carries only one of them on their row, so the rows cannot be filtered here.
+    const listed = this.hospitalFilter
+      ? this.patientService.list(this.hospitalFilter)
+      : this.patientService.list();
+    this.listSubscription = listed.pipe(takeUntil(this.destroy$)).subscribe({
+      next: (data) => {
+        if (request !== this.listRequest) return;
+        this.patients.set(data ?? []);
+        this.applyFilter();
+        this.loading.set(false);
+      },
+      error: () => {
+        if (request !== this.listRequest) return;
+        this.patients.set([]);
+        this.filtered.set([]);
+        this.currentPage.set(0);
+        this.loadError.set(true);
+        this.loading.set(false);
+      },
+    });
   }
 
   loadHospitals(): void {
@@ -363,10 +370,6 @@ export class PatientListComponent implements OnInit, OnDestroy {
         (p) => shownBloodGroup(p.bloodGroup, p.bloodType) === this.bloodTypeFilter,
       );
     }
-    if (this.hospitalFilter) {
-      result = result.filter((p) => p.hospitalId === this.hospitalFilter);
-    }
-
     if (this.contactFilter)
       result = result.filter((p) => this.hasContact(p) === (this.contactFilter === 'recorded'));
 
@@ -436,6 +439,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
   }
 
   clearFilters(): void {
+    const hospitalCleared = !!this.hospitalFilter;
     this.genderFilter = '';
     this.statusFilter = '';
     this.bloodTypeFilter = '';
@@ -443,7 +447,8 @@ export class PatientListComponent implements OnInit, OnDestroy {
     this.contactFilter = '';
     this.searchTerm = '';
     this.currentPage.set(0);
-    this.applyFilter();
+    if (hospitalCleared) this.loadPatients();
+    else this.applyFilter();
   }
 
   removeFilter(key: 'gender' | 'status' | 'bloodType' | 'hospital' | 'contact'): void {
@@ -453,7 +458,14 @@ export class PatientListComponent implements OnInit, OnDestroy {
     if (key === 'hospital') this.hospitalFilter = '';
     if (key === 'contact') this.contactFilter = '';
     this.currentPage.set(0);
-    this.applyFilter();
+    if (key === 'hospital') this.loadPatients();
+    else this.applyFilter();
+  }
+
+  /** The hospital is asked of the server, unlike the other filters (QA R117-P-01). */
+  onHospitalChange(): void {
+    this.currentPage.set(0);
+    this.loadPatients();
   }
 
   onFilterChange(): void {

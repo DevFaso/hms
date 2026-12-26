@@ -67,7 +67,8 @@ public class ConsultationChargeSource implements VisitChargeSource {
             consultationFee.recordedConsultationBilled(visit.encounter());
         }
         if (services.isEmpty() && consultationFee.defaultConsultationDue(visit.encounter())) {
-            Optional<TariffResolver.Tariff> tariff = consultationTariff(visit);
+            var keys = tariffKeys(visit);
+            Optional<TariffResolver.Tariff> tariff = consultationTariff(visit, keys);
             if (tariff.isPresent()) {
                 lines.add(VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, 1)
                     .coveredAs(PriceListCategory.CONSULTATION));
@@ -77,6 +78,13 @@ public class ConsultationChargeSource implements VisitChargeSource {
             // QA D1901: the hospital's own service name as written; else the
             // server's word for it, shown in each reader's language.
             // QA D3603 (r71): the default consultation is a consultation to a plan's category rule, however priced.
+            if (keys.size() > 1) {
+                BillingText.Arg serviceName = consultation.map(t -> BillingText.value(t.getName()))
+                    .orElseGet(() -> BillingText.code(CONSULTATION_CODE));
+                lines.add(VisitCharge.worded(BillingText.of(ConsultationTariffContext.FALLBACK_LABEL, serviceName),
+                    ItemCategory.SERVICE, 1, consultation).coveredAs(PriceListCategory.CONSULTATION));
+                return lines;
+            }
             lines.add((consultation.isPresent()
                 ? VisitCharge.of(consultation.get().getName(), ItemCategory.SERVICE, 1, consultation)
                 : VisitCharge.worded(BillingText.of(CONSULTATION_CODE), ItemCategory.SERVICE, 1, consultation))
@@ -91,14 +99,24 @@ public class ConsultationChargeSource implements VisitChargeSource {
      * for a visit of its department, the default consultation otherwise. The hour is the patient's arrival (else
      * the visit's date) on the hospital's clock.
      */
-    static Optional<TariffResolver.Tariff> consultationTariff(Visit visit) {
-        java.time.LocalDateTime arrived = visit.encounter().getArrivalTimestamp() != null
-            ? visit.encounter().getArrivalTimestamp() : visit.encounter().getEncounterDate();
-        for (PriceListSystemKey key
-                : ConsultationTariffContext.keysFor(visit.encounter(), visit.tariffs().businessTime(arrived))) {
+    private static List<PriceListSystemKey> tariffKeys(Visit visit) {
+        return tariffKeys(visit.encounter(), visit.tariffs()::businessTime,
+            visit.tariffs().bookingKind(visit.encounter().getAppointment()));
+    }
+
+    /** One rule for the checkout and for the warning of unlinked prices ({@link PriceLinkGapsService}). */
+    static List<PriceListSystemKey> tariffKeys(com.example.hms.model.Encounter visit,
+            java.util.function.UnaryOperator<java.time.LocalDateTime> onTheHospitalsClock, String bookingKind) {
+        java.time.LocalDateTime arrived = visit.getArrivalTimestamp() != null
+            ? visit.getArrivalTimestamp() : visit.getEncounterDate();
+        return ConsultationTariffContext.keysFor(visit, onTheHospitalsClock.apply(arrived), bookingKind);
+    }
+
+    private static Optional<TariffResolver.Tariff> consultationTariff(Visit visit, List<PriceListSystemKey> keys) {
+        for (PriceListSystemKey key : keys) {
             Optional<TariffResolver.Tariff> tariff = visit.tariff(PriceListLinkType.SYSTEM, key.name());
             if (tariff.isPresent()) {
-                return tariff;
+                return Optional.of(ConsultationTariffContext.labelFallback(keys, key, tariff.get()));
             }
         }
         return Optional.empty();

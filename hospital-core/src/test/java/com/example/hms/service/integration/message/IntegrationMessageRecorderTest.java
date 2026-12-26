@@ -359,4 +359,22 @@ class IntegrationMessageRecorderTest {
             .isInstanceOf(ConflictException.class);
         verify(repository, never()).save(any(IntegrationMessageEvent.class));
     }
+
+    @Test
+    void restAndMllpUpdateTheSameSenderHealthWithoutASecondPayload() {
+        var health = org.mockito.Mockito.mock(com.example.hms.service.integration.health.IntegrationHealthRecorder.class);
+        recorder.setHealth(health);
+        when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        String sender = "MLLP:APP/FACILITY";
+        UUID tenant = UUID.randomUUID();
+        for (String type : java.util.List.of("ORU^R01", "ORU^R01 (REST)", "ADT^A01", "ADT^A40")) {
+            recorder.recordMessage(sender, tenant, IntegrationMessageDirection.INBOUND, type, null,
+                IntegrationMessageStatus.RECEIVED, null);
+        }
+        verify(health, org.mockito.Mockito.times(4)).recordSuccess(sender, tenant, null);
+        recorder.recordMessage(sender, tenant, IntegrationMessageDirection.INBOUND, "ORU^R01 (REST)", null,
+            IntegrationMessageStatus.FAILED, "refused");
+        verify(health).recordFailure(sender, tenant, "refused", null);
+    }
+
 }

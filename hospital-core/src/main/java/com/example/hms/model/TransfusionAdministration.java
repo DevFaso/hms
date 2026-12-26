@@ -110,6 +110,28 @@ public class TransfusionAdministration extends BaseEntity {
     @Column(name = "verifier_confirmation_method", length = 20)
     private String verifierConfirmationMethod;
 
+    /**
+     * QA r117 (V777): the vital signs taken at the bedside before the unit was started. Each is null when it
+     * was not taken; a start with none is allowed and shown as such ({@link #hasNoBaselineVitals()}).
+     */
+    @Column(name = "baseline_temperature_c", precision = 4, scale = 1)
+    private java.math.BigDecimal baselineTemperatureCelsius;
+
+    @Column(name = "baseline_heart_rate")
+    private Integer baselineHeartRateBpm;
+
+    @Column(name = "baseline_systolic")
+    private Integer baselineSystolicBpMmHg;
+
+    @Column(name = "baseline_diastolic")
+    private Integer baselineDiastolicBpMmHg;
+
+    @Column(name = "baseline_respiratory_rate")
+    private Integer baselineRespiratoryRateBpm;
+
+    @Column(name = "baseline_spo2")
+    private Integer baselineSpo2Percent;
+
     @Size(max = 500)
     @Column(name = "stop_reason", length = 500)
     private String stopReason;
@@ -117,6 +139,12 @@ public class TransfusionAdministration extends BaseEntity {
     @Size(max = 1000)
     @Column(name = "notes", length = 1000)
     private String notes;
+
+    /** Started with no vital sign on record. */
+    public boolean hasNoBaselineVitals() {
+        return baselineTemperatureCelsius == null && baselineHeartRateBpm == null && baselineSystolicBpMmHg == null
+            && baselineDiastolicBpMmHg == null && baselineRespiratoryRateBpm == null && baselineSpo2Percent == null;
+    }
 
     public boolean isInProgress() {
         return status == TransfusionAdministrationStatus.IN_PROGRESS;

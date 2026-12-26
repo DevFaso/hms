@@ -175,7 +175,8 @@ public class PrescriptionCopyPdfService {
             // QA D4109 (r82): a field like the others, as on the ordonnance.
             pdf.field(label(locale, "pdf.rxcopy.asNeededLabel"), OrdonnancePdfService.asNeededValue(rx, locale), 11f);
         }
-        pdf.field(label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 11f);
+        pdf.field(label(locale, "pdf.rxcopy.duration"),
+                com.example.hms.service.support.TreatmentDurations.label(rx.getDuration(), locale), 11f);
         pdf.field(label(locale, "pdf.rxcopy.quantityToDispense"),
                 FillAccounting.remainingLabel(remaining, rx.getQuantityUnit(), locale), 12f);
         BigDecimal perFill = FillAccounting.perFillQuantity(rx);

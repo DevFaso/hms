@@ -47,12 +47,14 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
 
     /**
      * Billing plan PR 10 (QA D2326, D2703): the hospital's draft lines priced by hand with a reason (a price-list
-     * price overridden, or a line with no price-list price priced or set to 0), last changed in [start, end).
+     * price overridden, or a line with no price-list price priced or set to 0), last changed in [start, end). QA r117
+     * M-05: not a line added by hand at the price list's own price, whose reason says why it was added.
      */
     @org.springframework.data.jpa.repository.Query("""
            SELECT i FROM InvoiceItem i
             WHERE i.billingInvoice.hospital.id = :hospitalId
               AND i.overrideReason IS NOT NULL
+              AND (i.priceSource IS NULL OR i.priceSource <> com.example.hms.enums.InvoiceLinePriceSource.TARIFF)
               AND i.updatedAt >= :start AND i.updatedAt < :end
             ORDER BY i.updatedAt ASC
            """)
@@ -62,6 +64,10 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
         @org.springframework.data.repository.query.Param("end") java.time.LocalDateTime end);
 
     /* ---------------------------------------------- insurer claims plan PR 1 (V383) */
+
+    /** The invoice of a line, without loading either: the invoice is locked before its line is read. */
+    @org.springframework.data.jpa.repository.Query("SELECT i.billingInvoice.id FROM InvoiceItem i WHERE i.id = :id")
+    java.util.Optional<UUID> findInvoiceIdOf(@org.springframework.data.repository.query.Param("id") UUID id);
 
     /** One line of one invoice at one hospital (another hospital's line answers as a missing one). */
     java.util.Optional<InvoiceItem> findByIdAndBillingInvoice_IdAndBillingInvoice_Hospital_Id(UUID id, UUID invoiceId,
@@ -84,6 +90,24 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
                                       @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
+     * QA R116-P2-01: the lines of one hospital's issued invoices whose order was cancelled after issue, newest first,
+     * until a credit note still in force names the line (or the invoice is cancelled).
+     */
+    @Query("""
+           SELECT i FROM InvoiceItem i
+            WHERE i.billingInvoice.hospital.id = :hospitalId
+              AND i.sourceOrderCancelledAt IS NOT NULL
+              AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED
+              AND NOT EXISTS (SELECT a.id FROM InvoiceAdjustment a
+                               WHERE a.invoiceItem = i
+                                 AND a.type = com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE
+                                 AND a.reversedAt IS NULL)
+            ORDER BY i.sourceOrderCancelledAt DESC
+           """)
+    List<InvoiceItem> findCancelledOrderLinesToCredit(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /**
      * Records the insurer's pre-authorisation number on these lines of one hospital, with who and when. A plain
      * UPDATE: the line's amounts and its lifecycle checks are not touched. Returns the number of lines written.
      */
@@ -102,4 +126,16 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
                                @org.springframework.data.repository.query.Param("recordedBy") UUID recordedBy,
                                @org.springframework.data.repository.query.Param("recordedAt")
                                java.time.LocalDateTime recordedAt);
+
+    /** QA r115: how many units of one order are on live invoice lines at one hospital. */
+    @Query("""
+           SELECT COALESCE(SUM(i.quantity), 0) FROM InvoiceItem i
+            WHERE i.sourceOrderType = :type
+              AND i.sourceOrderId = :orderId
+              AND i.billingInvoice.hospital.id = :hospitalId
+              AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED
+           """)
+    long sumLiveQuantityOfOrder(@org.springframework.data.repository.query.Param("type") String type,
+                                @org.springframework.data.repository.query.Param("orderId") UUID orderId,
+                                @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 }

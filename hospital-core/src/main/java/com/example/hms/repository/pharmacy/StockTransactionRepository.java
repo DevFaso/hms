@@ -16,6 +16,21 @@ import java.util.UUID;
 
 @Repository
 public interface StockTransactionRepository extends JpaRepository<StockTransaction, UUID> {
+    /**
+     * S1777-1: one movement's quantity in the unit its item is counted in TODAY. A movement recorded before the
+     * item's pack size was set counts packs, so it is multiplied by the units per pack; any other is as recorded.
+     * The same test as {@code PackCountedQuantity#countsPacks} (service layer), for the sums computed here: a fill
+     * of 3 blisters and a return of 10 tablets are 30 and 10, never 3 and 10. For the alias {@code t}.
+     */
+    String IN_TODAYS_UNIT = "(CASE WHEN t.inventoryItem.unitsPerPack > 1 "
+         + "AND t.createdAt < t.inventoryItem.packSizeSetAt "
+         + "THEN t.quantity * t.inventoryItem.unitsPerPack ELSE t.quantity END)";
+
+    /** {@link #IN_TODAYS_UNIT} for the alias {@code back} (the returns of a transfer). */
+    String BACK_IN_TODAYS_UNIT = "(CASE WHEN back.inventoryItem.unitsPerPack > 1 "
+         + "AND back.createdAt < back.inventoryItem.packSizeSetAt "
+         + "THEN back.quantity * back.inventoryItem.unitsPerPack ELSE back.quantity END)";
+
     /** Stock issues and recorded returns, grouped by the actual recorded unit; internal transfer returns are excluded. */
     @Query("""
         SELECT i.id, i.medicationCatalogItem.id, t.unitSnapshot,
@@ -57,7 +72,8 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
 
     @Query("""
         SELECT t.id AS transferId, sourceLot.id AS stockLotId, d.pharmacy.name AS destinationName, t.createdAt AS transferredAt,
-            t.quantity - COALESCE((SELECT SUM(back.quantity) FROM StockTransaction back
+            """ + IN_TODAYS_UNIT + " - COALESCE((SELECT SUM(" + BACK_IN_TODAYS_UNIT + """
+                ) FROM StockTransaction back
                 WHERE back.referenceId = t.id AND back.transactionType = com.example.hms.enums.StockTransactionType.RETURN), 0)
                 AS outstandingQuantity,
             d.quantityOnHand AS destinationQuantity, destinationLot.remainingQuantity AS lotQuantity
@@ -110,7 +126,7 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
      * QA D3415 (r70): what each item and lot of a pharmacy moved by the given types, as
      * {@code [itemId, lotId (null for no lot), type, total]} rows: the quarantine read.
      */
-    @Query("SELECT t.inventoryItem.id, l.id, t.transactionType, COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT t.inventoryItem.id, l.id, t.transactionType, COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "LEFT JOIN t.stockLot l "
          + "WHERE t.inventoryItem.pharmacy.id = :pharmacyId AND t.transactionType IN :types "
          + "GROUP BY t.inventoryItem.id, l.id, t.transactionType")
@@ -118,49 +134,49 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
                                                             @Param("types") Collection<StockTransactionType> types);
 
     /** QA D3415: what one item moved by the given types with no lot. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.inventoryItem.id = :itemId AND t.stockLot IS NULL AND t.transactionType IN :types")
     BigDecimal sumQuantityForItemWithoutLot(@Param("itemId") UUID itemId,
                                             @Param("types") Collection<StockTransactionType> types);
 
     /** QA D270: the total moved through one lot by the given movement types. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.stockLot.id = :lotId AND t.transactionType IN :types")
     BigDecimal sumQuantityForLot(@Param("lotId") UUID lotId,
                                  @Param("types") Collection<StockTransactionType> types);
 
     /** QA D270: the total moved for one item by the given movement types. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.inventoryItem.id = :itemId AND t.transactionType IN :types")
     BigDecimal sumQuantityForItem(@Param("itemId") UUID itemId,
                                   @Param("types") Collection<StockTransactionType> types);
 
     /** QA D668: what unreferenced movements of the given types moved for one lot. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.stockLot.id = :lotId AND t.referenceId IS NULL AND t.transactionType IN :types")
     BigDecimal sumUnreferencedQuantityForLot(@Param("lotId") UUID lotId,
                                              @Param("types") Collection<StockTransactionType> types);
 
     /** QA D668: what unreferenced movements of the given types moved for one item. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.inventoryItem.id = :itemId AND t.referenceId IS NULL AND t.transactionType IN :types")
     BigDecimal sumUnreferencedQuantityForItem(@Param("itemId") UUID itemId,
                                               @Param("types") Collection<StockTransactionType> types);
 
     /** QA D604: the total moved against one reference (a dispense) by the given types. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.referenceId = :referenceId AND t.transactionType IN :types")
     BigDecimal sumQuantityForReference(@Param("referenceId") UUID referenceId,
                                        @Param("types") Collection<StockTransactionType> types);
 
     /** QA D2676 (r65): the total moved against one reference (a sale) on one lot by the given types. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.referenceId = :referenceId AND t.stockLot.id = :lotId AND t.transactionType IN :types")
     BigDecimal sumQuantityForReferenceAndLot(@Param("referenceId") UUID referenceId, @Param("lotId") UUID lotId,
                                              @Param("types") Collection<StockTransactionType> types);
 
     /** QA D2676 (r65): the total moved against one reference (a sale) on one item by the given types. */
-    @Query("SELECT COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.referenceId = :referenceId AND t.inventoryItem.id = :itemId AND t.transactionType IN :types")
     BigDecimal sumQuantityForReferenceAndItem(@Param("referenceId") UUID referenceId, @Param("itemId") UUID itemId,
                                               @Param("types") Collection<StockTransactionType> types);
@@ -187,7 +203,7 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
      * query, as {@code [referenceId, total]} rows; a reference with nothing
      * moved has no row.
      */
-    @Query("SELECT t.referenceId, COALESCE(SUM(t.quantity), 0) FROM StockTransaction t "
+    @Query("SELECT t.referenceId, COALESCE(SUM(" + IN_TODAYS_UNIT + "), 0) FROM StockTransaction t "
          + "WHERE t.referenceId IN :referenceIds AND t.transactionType IN :types GROUP BY t.referenceId")
     java.util.List<Object[]> sumQuantityByReferences(@Param("referenceIds") Collection<UUID> referenceIds,
                                            @Param("types") Collection<StockTransactionType> types);

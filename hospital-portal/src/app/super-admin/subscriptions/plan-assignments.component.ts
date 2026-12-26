@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -24,6 +25,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { OrgTextPipe } from '../../shared/pipes/org-text.pipe';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 type BillingPeriod = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
 
@@ -51,6 +53,7 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
   selector: 'app-plan-assignments',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormsModule,
     TranslateModule,
     SubmitGuardDirective,
@@ -357,6 +360,8 @@ export class PlanAssignmentsComponent implements OnInit {
 
   /** The catalogue the page already loaded; only active plans can be assigned (the server refuses the rest). */
   readonly plans = input<SubscriptionPlan[]>([]);
+  /** R115-P4b-M1: a plan was assigned or ended, so what the page shows of usage is out of date. */
+  readonly changed = output<void>();
 
   readonly periods: readonly BillingPeriod[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL'];
 
@@ -479,6 +484,7 @@ export class PlanAssignmentsComponent implements OnInit {
           this.planId.set('');
           this.seatLimit.set(null);
           this.reload();
+          this.changed.emit();
         },
         error: (err: unknown) => {
           this.saving.set(false);
@@ -511,6 +517,7 @@ export class PlanAssignmentsComponent implements OnInit {
         this.saving.set(false);
         this.toast.success(this.translate.instant('PLATFORM_SETUP.PLANS.ENDED'));
         this.reload();
+        this.changed.emit();
       },
       error: (err: unknown) => {
         this.saving.set(false);

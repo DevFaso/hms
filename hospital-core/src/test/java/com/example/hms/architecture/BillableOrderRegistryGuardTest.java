@@ -117,6 +117,70 @@ class BillableOrderRegistryGuardTest {
         assertThat(stale).as("NOT_BILLABLE names an entity that is no longer on a visit, or is now billed").isEmpty();
     }
 
+    /** QA r115: the visit sources whose items cannot exist without a visit, each with why. Shrink only. */
+    private static final Map<BillableOrderType, String> ONLY_ON_A_VISIT = Map.of(
+        BillableOrderType.CONSULTATION, "the visit itself, and the services recorded on it (its visit is mandatory)",
+        BillableOrderType.BED_DAYS, "the days of the stay the inpatient visit belongs to");
+
+    @Test
+    @DisplayName("QA r115: every charge source bills an order placed without a visit, or its items cannot be without one")
+    void everySourceHasAPathWithoutAVisit() throws Exception {
+        List<String> problems = new ArrayList<>();
+        for (VisitChargeSource source : allSources()) {
+            boolean bills = source instanceof com.example.hms.service.billing.OrderChargeSource;
+            if (bills == ONLY_ON_A_VISIT.containsKey(source.type())) {
+                problems.add(source.type() + (bills ? " is an order source: take it off ONLY_ON_A_VISIT"
+                    : " bills by its visit only: implement OrderChargeSource, or say why its items always have a visit"));
+            }
+        }
+        assertThat(problems).as("a billable order with no visit would never reach an invoice" + SourceScan.MANDATE)
+            .isEmpty();
+        // The list and the charge ask every order source; none is picked by hand.
+        String service = SourceScan.stripComments(Files.readString(BILLING.resolve("OrderChargeService.java"),
+            StandardCharsets.UTF_8));
+        assertThat(service).contains("List<OrderChargeSource> sources").contains("sources.stream()")
+            .doesNotContain("ProcedureOrderChargeSource").doesNotContain("TransfusionChargeSource");
+    }
+
+    @Test
+    @DisplayName("S1767-1: a source whose order has a planned day leaves one planned for later out of today's checkout")
+    void aPlannedDayIsReadAtCheckout() throws Exception {
+        Set<BillableOrderType> planned = new TreeSet<>();
+        List<String> problems = new ArrayList<>();
+        for (VisitChargeSource source : allSources()) {
+            boolean hasPlannedDay = source instanceof com.example.hms.service.billing.OrderChargeSource
+                && source.type().entities().stream().flatMap(entity -> Stream.of(entity.getDeclaredFields()))
+                    .anyMatch(field -> field.getName().matches("(scheduled|planned).*")
+                        && java.time.temporal.Temporal.class.isAssignableFrom(field.getType()));
+            if (!hasPlannedDay) {
+                continue;
+            }
+            planned.add(source.type());
+            String code = SourceScan.stripComments(Files.readString(
+                BILLING.resolve(source.getClass().getSimpleName() + ".java"), StandardCharsets.UTF_8));
+            if (!code.contains("PlannedActs.onALaterDay(")) {
+                problems.add(source.type() + " has a planned day its charge source never reads");
+            }
+        }
+        assertThat(planned).as("the scan found the orders with a planned day")
+            .contains(BillableOrderType.PROCEDURE_ORDER, BillableOrderType.IMAGING_ORDER);
+        assertThat(problems).as("an order planned for a later day would be billed with today's visit"
+            + SourceScan.MANDATE).isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA r115: an act and a transfusion finished hand their order to billing, and are filed on the open visit")
+    void theClinicHandsServedOrdersToBilling() throws IOException {
+        for (String[] path : new String[][] {
+                {"ProcedureOrderServiceImpl.java", "ProcedureOrderStatus.COMPLETED", "BillableOrderType.PROCEDURE_ORDER"},
+                {"TransfusionServiceImpl.java", "TransfusionRequestStatus.COMPLETED", "BillableOrderType.TRANSFUSION"}}) {
+            String code = SourceScan.stripComments(Files.readString(
+                Paths.get("src/main/java/com/example/hms/service/impl").resolve(path[0]), StandardCharsets.UTF_8));
+            assertThat(code).as(path[0]).contains(path[1]).contains("BillableOrderServedEvent(").contains(path[2])
+                .contains("OpenVisits");
+        }
+    }
+
     /** Billing-money plan PR 3: where an invoice charge outside the visit sources is priced. */
     private static final Map<BillableOrderType.Route, Path> ROUTE_CHARGER = Map.of(
         BillableOrderType.Route.DELIVERY_CHARGE,

@@ -45,6 +45,7 @@ public final class MedicationCatalogApprovedWrite {
         item.setTallManName(approved.tallManName());
         item.setRoute(approved.route());
         item.setControlled(approved.controlled());
+        item.setDispensingClass(approved.dispensingClass());
         item.setActive(approved.active());
         item.setFormularyApprovedVersion(versionNumber);
     }

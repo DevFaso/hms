@@ -16,6 +16,7 @@ import { ToastService } from '../../core/toast.service';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { PhoneFieldDirective, refuseInvalidPhones } from '../../shared/forms/phone-field.directive';
+import { PluralPipe } from '../../shared/i18n/plural';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -39,6 +40,7 @@ const CONTACT_FIELDS = ['nb-contact-name', 'nb-contact-phone', 'nb-contact-relat
     PhoneFieldDirective,
     DateTimePipe,
     ServerTimePipe,
+    PluralPipe,
   ],
   templateUrl: './newborns-panel.component.html',
   styleUrl: '../recalls-panel/recalls-panel.component.scss',

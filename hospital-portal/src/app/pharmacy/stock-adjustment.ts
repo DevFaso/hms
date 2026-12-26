@@ -1,4 +1,5 @@
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -8,6 +9,7 @@ import { allRows } from '../shared/all-pages';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
@@ -22,7 +24,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, combineLatest, map } from 'rxjs';
+import { Observable, combineLatest, map, of } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { ToastService } from '../core/toast.service';
@@ -47,7 +49,7 @@ import { serverInstant } from '../shared/date-utils';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { missingRequiredMessage } from '../shared/required-fields';
+import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import {
   BillingDeferralService,
@@ -159,10 +161,14 @@ import { inHospitalZone } from '../shared/hospital-clock';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -197,17 +203,46 @@ export class StockAdjustmentComponent implements OnInit {
    * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
    */
   readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
+  private readonly roleContext = inject(RoleContextService);
+  /**
+   * R1754-03: what a patient was given is taken back by the pharmacy or its stores (the server's
+   * ClinicalActor.requirePatientReturnRole); an administrator alone is not offered the fills.
+   */
+  readonly canReturnFill = () =>
+    this.roleContext.hasAnyActiveRole([
+      'ROLE_PHARMACIST',
+      'ROLE_PHARMACY_VERIFIER',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+    ]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   pharmacies = signal<PharmacyResponse[]>([]);
   /** True once the pharmacy list answered, so an empty list shows a hint, not a blank select (D59). */
   pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
+  /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
+  readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
   selectedPharmacyId = '';
   inventoryItems = signal<InventoryItemResponse[]>([]);
 
   // Recent transactions
   transactions = signal<StockTransactionResponse[]>([]);
   txLoading = signal(false);
+  /** The last read of the ledger failed: said in the page with a Retry, never as "no transaction". */
+  readonly txLoadFailed = signal(false);
+  /**
+   * The ledger answered at least once. Until then nothing is known of it: when the pharmacies
+   * could not be read the ledger is never asked, and « no movement » would be a guess.
+   */
+  readonly txAnswered = signal(false);
+  /** Only the latest read's answer is applied. */
+  private txRequest = 0;
+  /** The pharmacy and type the rows on screen answer. */
+  private txView: string | null = null;
 
   // Filter
   filterType = '';
@@ -293,16 +328,26 @@ export class StockAdjustmentComponent implements OnInit {
     this.loadPharmacies();
   }
 
-  private loadPharmacies(): void {
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
+        } else {
+          // The directory answered and holds no pharmacy: no movement is the truth.
+          this.txAnswered.set(true);
         }
+      },
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
       },
     });
   }
@@ -362,12 +407,21 @@ export class StockAdjustmentComponent implements OnInit {
       ...(this.destroyReason.trim() ? [] : ['destroyReason']),
       ...(line.controlled && !this.destroyWitness ? ['destroyWitness'] : []),
     ];
-    if (missing.length > 0) {
-      const message = this.translate.instant('PHARMACY.QUARANTINE.DESTROY_INVALID', {
-        max: line.heldQuantity,
-      });
-      refuseFields(root, missing, ids, message);
-      this.toast.error(message);
+    const invalid = this.translate.instant('PHARMACY.QUARANTINE.DESTROY_INVALID', {
+      max: line.heldQuantity,
+    });
+    // A quantity the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, and the blank reason and witness
+    // are refused on the same press (PR #1714 review).
+    const refusals = withUnreadableNumbers(
+      root,
+      ids,
+      missing.map((id) => ({ id, message: invalid })),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(root, refusals, ids);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? '');
       return;
     }
     refuseFields(root, [], ids, '');
@@ -411,9 +465,11 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   loadTransactions(): void {
+    const request = ++this.txRequest;
     this.txLoading.set(true);
     const pharmacyId = this.selectedPharmacyId;
     const type = this.filterType;
+    const view = `${pharmacyId}|${type}`;
     // QA D1347: every transaction (all pages), not the server's first 20.
     allRows((page, size) =>
       (type
@@ -422,10 +478,18 @@ export class StockAdjustmentComponent implements OnInit {
       ).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (transactions) => {
+        if (request !== this.txRequest) return;
         this.transactions.set(transactions);
+        this.txView = view;
+        this.txAnswered.set(true);
+        this.txLoadFailed.set(false);
         this.txLoading.set(false);
       },
       error: () => {
+        if (request !== this.txRequest) return;
+        // Movements of another pharmacy or type are not this ledger's.
+        if (view !== this.txView) this.transactions.set([]);
+        this.txLoadFailed.set(true);
         this.toast.error(this.translate.instant('PHARMACY.TX_LOAD_FAILED'));
         this.txLoading.set(false);
       },
@@ -523,10 +587,19 @@ export class StockAdjustmentComponent implements OnInit {
     this.loadWitnessCandidates();
   }
 
-  private loadWitnessCandidates(): void {
+  loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
     this.svc.listWitnessCandidates().subscribe({
-      next: (res) => this.witnessCandidates.set(res?.data ?? []),
-      error: () => this.witnessCandidates.set([]),
+      next: (res) => {
+        this.witnessCandidates.set(res?.data ?? []);
+        this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
+      },
+      error: () => {
+        this.witnessCandidates.set([]);
+        this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
+      },
     });
   }
 
@@ -689,7 +762,9 @@ export class StockAdjustmentComponent implements OnInit {
     }
     this.returnableLoading.set(true);
     combineLatest({
-      dispenses: this.svc.listReturnableDispenses(itemId, lotId || undefined),
+      dispenses: this.canReturnFill()
+        ? this.svc.listReturnableDispenses(itemId, lotId || undefined)
+        : of(null),
       transfers: this.svc.listReturnableTransfers(itemId, lotId || undefined),
     }).subscribe({
       next: (res) => {
@@ -857,6 +932,7 @@ export class StockAdjustmentComponent implements OnInit {
         this.refundReason = '';
         this.refundReasonCode = '';
         if (this.refundPrompt()) this.loadRefundReasons();
+        this.loadRefundProposed();
         this.closeForm();
         this.saving.set(false);
         this.loadTransactions();
@@ -879,6 +955,23 @@ export class StockAdjustmentComponent implements OnInit {
   readonly refundReasons = signal<MedicineRefundReason[]>(DEFAULT_MEDICINE_REFUND_REASONS);
   private readonly money = inject(PharmacyMoneyService);
   private readonly billingPolicy = inject(BillingDeferralService);
+
+  /** QA r117: the amount the request will be made for, read from the server; null while unknown. */
+  readonly refundProposed = signal<number | null>(null);
+
+  /** Reads what the refund of the return just recorded would be; the panel says nothing when it cannot be read. */
+  private loadRefundProposed(): void {
+    this.refundProposed.set(null);
+    const prompt = this.refundPrompt();
+    if (!prompt || !this.capabilities.canWrite('moneyWrite')) return;
+    this.money.proposedRefund(prompt.returnTransactionId).subscribe({
+      next: (res) => {
+        if (this.refundPrompt()?.returnTransactionId !== prompt.returnTransactionId) return;
+        this.refundProposed.set(typeof res?.data === 'number' ? res.data : null);
+      },
+      error: () => this.refundProposed.set(null),
+    });
+  }
 
   /** The hospital's own list; the defaults when it cannot be read (the server still decides). */
   private loadRefundReasons(): void {

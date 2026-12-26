@@ -144,6 +144,7 @@ describe('ImagingComponent — r53 imaging', () => {
             globalView: () => false,
             selectedHospitalId: () => 'h1',
             activeHospitalId: 'h1',
+            effectiveHospitalIdForRequest: () => 'h1',
             hasAnyActiveRole: (wanted: string[]) => roles.some((r) => wanted.includes(r)),
           } as unknown as RoleContextService,
         },
@@ -214,7 +215,11 @@ describe('ImagingComponent — r53 imaging', () => {
       component.submitForm();
       fixture.detectChanges();
 
-      expect(imaging.checkDuplicates).toHaveBeenCalledOnceWith('p1', 'XRAY', 'Bassin');
+      // QA R116 RT1-L1: the exam goes with the preview, so a study with no region is told apart by it.
+      expect(imaging.checkDuplicates).toHaveBeenCalledOnceWith('p1', 'XRAY', 'Bassin', {
+        studyType: 'Radiographie bassin',
+        catalogueItemId: undefined,
+      });
       expect(imaging.createOrder).not.toHaveBeenCalled();
       const warning = q('[data-testid="imaging-duplicate-warning"]')!;
       expect(warning.textContent).toContain('Demande possiblement en double');
@@ -253,7 +258,29 @@ describe('ImagingComponent — r53 imaging', () => {
       imaging.checkDuplicates.and.returnValue(of([]));
       component.orderAnyway();
       expect(imaging.checkDuplicates).toHaveBeenCalledTimes(2);
-      expect(imaging.checkDuplicates.calls.mostRecent().args).toEqual(['p1', 'XRAY', 'Thorax']);
+      expect(imaging.checkDuplicates.calls.mostRecent().args).toEqual([
+        'p1',
+        'XRAY',
+        'Thorax',
+        { studyType: 'Radiographie bassin', catalogueItemId: undefined },
+      ]);
+      expect(imaging.createOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it('R116 RT1-L1: another exam is asked again, the exam going with the preview', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([MATCH]));
+      fillNewOrder();
+      component.form.bodyRegion = '';
+      component.submitForm();
+      component.form.studyType = 'Radiographie du thorax';
+      imaging.checkDuplicates.and.returnValue(of([]));
+      component.orderAnyway();
+      expect(imaging.checkDuplicates).toHaveBeenCalledTimes(2);
+      expect(imaging.checkDuplicates.calls.mostRecent().args[3]).toEqual({
+        studyType: 'Radiographie du thorax',
+        catalogueItemId: undefined,
+      });
       expect(imaging.createOrder).toHaveBeenCalledTimes(1);
     });
 
@@ -344,6 +371,58 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(component.duplicateMatches()).toEqual([MATCH]);
       expect(component.showModal()).toBeTrue();
       expect(q('[data-testid="imaging-duplicate-warning"]')).not.toBeNull();
+    });
+
+    it('Rex #1776: an edit refused as a duplicate never lists the edited order itself', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([{ ...MATCH, orderId: 'o-edit' }, MATCH]));
+      imaging.updateOrder.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Choisissez pourquoi…',
+            fieldErrors: { duplicateOverrideReason: 'Choisissez pourquoi…' },
+          },
+        })),
+      );
+      component.openEdit(order({ id: 'o-edit' }));
+      component.form.studyType = 'Radiographie du thorax';
+      component.submitForm();
+      fixture.detectChanges();
+
+      expect(imaging.updateOrder).toHaveBeenCalledTimes(1);
+      expect(component.duplicateMatches()).toEqual([MATCH]);
+    });
+
+    it('Rex #1776: an edit whose exam was withdrawn is previewed as it is sent, without that exam', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([MATCH]));
+      imaging.updateOrder.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Choisissez pourquoi…',
+            fieldErrors: { duplicateOverrideReason: 'Choisissez pourquoi…' },
+          },
+        })),
+      );
+      // The catalogue no longer offers the exam the order was placed with.
+      component.openEdit(order({ id: 'o-edit', catalogueItemId: 'withdrawn-exam' }));
+      expect(component.pickedExam()).toBeUndefined();
+      component.submitForm();
+      fixture.detectChanges();
+
+      const sent = imaging.updateOrder.calls.mostRecent().args[1];
+      expect(sent.catalogueItemId).toBeUndefined();
+      expect(imaging.checkDuplicates).toHaveBeenCalledTimes(1);
+      expect(imaging.checkDuplicates.calls.mostRecent().args[3]).toEqual({
+        studyType: sent.studyType,
+        catalogueItemId: sent.catalogueItemId,
+        // S1776-1: the server compares with the exam this order keeps, as the edit does.
+        editedOrderId: 'o-edit',
+      });
+      expect('editedOrderId' in sent).toBeFalse();
+      expect(component.duplicateMatches()).toEqual([MATCH]);
     });
 
     it('an edit is not previewed', () => {
@@ -547,6 +626,17 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(imaging.getOrder).toHaveBeenCalledOnceWith('o1');
       expect(component.selectedOrder()?.id).toBe('o1');
       expect(imaging.getReportsForOrder).toHaveBeenCalledWith('o1');
+    });
+
+    it('QA R116-P5-01: another hospital’s order is never opened in this workspace', () => {
+      setUp(['ROLE_DOCTOR'], {
+        link: 'o1',
+        orders: [order({ status: 'RESULTS_AVAILABLE', hospitalId: 'h-other' })],
+      });
+      expect(imaging.getOrder).toHaveBeenCalledOnceWith('o1');
+      expect(component.selectedOrder()).toBeNull();
+      expect(imaging.getReportsForOrder).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
 
     it('without a link nothing is opened', () => {

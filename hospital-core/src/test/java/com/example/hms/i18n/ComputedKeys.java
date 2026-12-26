@@ -176,6 +176,19 @@ final class ComputedKeys {
             "PrescriptionStatus.java|cds.enum.");
         site(r, d, "com/example/hms/enums/RoutingDecisionStatus.java|\"stock.routing.statusLabel.\" + name()",
             "RoutingDecisionStatus.java|stock.routing.statusLabel.");
+        // The watch agents' workbook: its sheets, columns and cells.
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.severity.\" + severity.name()",
+            enumValues("watch.severity.", com.example.hms.enums.WatchSeverity.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.function.\" + finding.getFunction().name()",
+            enumValues("watch.function.", com.example.hms.enums.WatchFunction.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.rule.\" + finding.getRule().name()",
+            enumValues("watch.rule.", com.example.hms.enums.WatchRule.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.status.\" + finding.getStatus().name()",
+            values("watch.status.", List.of("CONFIRMED", "RESOLVED")));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.column.\" + COLUMNS.get(column)",
+            values("watch.column.", List.of("number", "function", "issue", "route",
+                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status",
+                "pullRequest")));
         // The size and type refusals of an upload path: one pair of keys per UploadKind.
         r.put("com/example/hms/upload/UploadAdmission.java|kind.tooLargeKey()",
             values("", java.util.Arrays.stream(com.example.hms.upload.UploadKind.values())
@@ -228,6 +241,14 @@ final class ComputedKeys {
         // role.notHeld names the role by its label (#1096 review), for any role a check asks for.
         r.put("com/example/hms/utility/RoleValidator.java|\"email.role.label.\" + bare",
             new Open("any role code supplied to a check, including X-Role-Code via ActingContext and PatientInsuranceServiceImpl; resolveOrNull falls back to the code when no label exists"));
+        site(r, d, "com/example/hms/service/StaffInvitationNotifier.java|String roleKey = \"email.role.label.\" + bare.toUpperCase(Locale.ROOT)",
+            "StaffInvitationNotifier.java|email.role.label.");
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey()",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey() #2",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey() #3",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
         r.put("com/example/hms/service/ImagingCriticalNotificationService.java|message.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
         // QA D4952: the escalation's notice is the step's own (cover, médecin-chef), built as message is.
@@ -293,6 +314,13 @@ final class ComputedKeys {
             "SecurityRuleGovernanceServiceImpl.java|security.template.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"users.assignment.reference.\" + entity",
             "UserRoleHospitalAssignmentServiceImpl.java|users.assignment.reference.");
+        // QA r117: the registrar's and the hospital's copies, one per outcome of the person's message.
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.registrar\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.registrar");
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.registrar.platform\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.registrar.platform");
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.hospital\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.hospital");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"email.role.label.\" + bare",
             "UserRoleHospitalAssignmentServiceImpl.java|email.role.label.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"onboarding.checklist.\" + owner + \".\" + (i + 1)",
@@ -303,8 +331,11 @@ final class ComputedKeys {
             "UserServiceImpl.java|users.identifier.deletedAccount.");
         site(r, d, "com/example/hms/service/UserServiceImpl.java|\"users.identifier.taken.\" + field",
             "UserServiceImpl.java|users.identifier.taken.");
-        site(r, d, "com/example/hms/service/billing/TransfusionChargeSource.java|String productCode = \"transfusion.productType.\" + request.getProductType().name()",
+        site(r, d, "com/example/hms/service/billing/TransfusionChargeSource.java|return \"transfusion.productType.\" + request.getProductType().name()",
             "TransfusionChargeSource.java|transfusion.productType.");
+        // QA r115: the name of an order on the cashier's list; only TransfusionChargeSource#productCodeOf gives a code.
+        r.put("com/example/hms/service/billing/OrderChargeService.java|order.labelCode()",
+            enumValues("transfusion.productType.", BloodProductType.class));
         // QA D2070: a taken price-list link named as the form shows it. The stored key of a SYSTEM or a
         // TRANSFUSION_PRODUCT link is a PriceListSystemKey / BloodProductType name (PriceListLinks#normalise).
         r.put("com/example/hms/service/billing/PriceListLinks.java|\"billing.priceList.systemKey.\" + storedKey",
@@ -532,8 +563,19 @@ final class ComputedKeys {
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #3",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
-        site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|typePrefix(sourceType) + \"type.\" + alertType",
+        site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|return alertType == null"
+                + " || alertType.isBlank() ? null : typePrefix(sourceType) + \"type.\" + alertType",
             "ObstetricAlertEscalationWorker.java|type.");
+        // QA R117: the open alerts read at the discharge, and a notice to staff, both from keys written elsewhere.
+        r.put("com/example/hms/service/support/DischargeOpenAlerts.java|row.getAlertMessageKey()",
+            new Open("an alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        for (String staffNotice : List.of("notice.titleKey()", "notice.bodyKey()", "bodyKey")) {
+            r.put("com/example/hms/service/support/StaffNoticeDelivery.java|" + staffNotice,
+                new Open("the *_TITLE_KEY / *_BODY_KEY constant of the caller that composes the notice"
+                    + " (StaffNoticeKeysTest resolves each in every bundle)"));
+        }
+        r.put("com/example/hms/service/support/StaffNoticeDelivery.java|key",
+            new Open("a notice argument that is itself a message key, composed with the notice (StaffNoticeKeysTest)"));
         // K4: the urgent alerts that are not obstetric: their type label, and the sentence of their type.
         r.put("com/example/hms/service/escalation/UrgentAlerts.java|TYPE_PREFIX + alertType",
             values("urgentAlert.type.", com.example.hms.service.escalation.UrgentAlerts.TYPES));
@@ -577,6 +619,10 @@ final class ComputedKeys {
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
         site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String PARTIALLY_FILLED_SUBSTITUTED_KEY = KEY_PREFIX + \"PARTIALLY_FILLED_SUBSTITUTED\"",
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
+        site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String DISPENSED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + \"DISPENSED_SUBSTITUTED_REASON\"",
+            "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
+        site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String PARTIALLY_FILLED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + \"PARTIALLY_FILLED_SUBSTITUTED_REASON\"",
+            "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
         r.put("com/example/hms/service/pro/ProScreeningEscalationService.java|text.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
         r.put("com/example/hms/service/pro/ProScreeningEscalationService.java|text.key() #2",
@@ -609,6 +655,11 @@ final class ComputedKeys {
             "VisitTimelineRows.java|pdf.record.enum.");
         site(r, d, "com/example/hms/utility/EnumQueryParam.java|\"field.label.\" + param",
             "EnumQueryParam.java|field.label.");
+        // QA R115-P3-06: what a staff reader is told about a slot closed by hand (AppointmentSlotPolicy.closedSlotNotice).
+        Domain closedSlotNotices = values("appointment.overbook.",
+            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation"));
+        r.put("com/example/hms/service/AppointmentServiceImpl.java|notice.messageKey()", closedSlotNotices);
+        r.put("com/example/hms/service/scheduling/AppointmentSlotPolicy.java|closed.messageKey()", closedSlotNotices);
         return r;
     }
 
@@ -739,12 +790,20 @@ final class ComputedKeys {
             () -> prefixed("prescription.pharmacy.event.",
                 PrescriberPharmacyNotifier.NOTIFIED_EVENTS.stream().map(Enum::name).toList(), ""),
             values("prescription.pharmacy.event.", List.of("PARTNER_TIMED_OUT", "PARTNER_DISPENSED_WITHDRAWN",
-                "DISPENSED_SUBSTITUTED", "PARTIALLY_FILLED_SUBSTITUTED"))));
+                "DISPENSED_SUBSTITUTED", "PARTIALLY_FILLED_SUBSTITUTED", "DISPENSED_SUBSTITUTED_REASON",
+                "PARTIALLY_FILLED_SUBSTITUTED_REASON"))));
 
         // ---- per role ----------------------------------------------------------------------
         r.put("EmailServiceImpl.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));
+        r.put("StaffInvitationNotifier.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));
         r.put("UserRoleHospitalAssignmentServiceImpl.java|email.role.label.",
             () -> prefixed("email.role.label.", bareRoleCodes(), ""));
+        // QA r117: the COPY_* suffixes sendActivationCopies chooses from ("" is the « sent » copy).
+        for (String copy : List.of("sms.activation.registrar", "sms.activation.registrar.platform",
+                "sms.activation.hospital")) {
+            r.put("UserRoleHospitalAssignmentServiceImpl.java|" + copy,
+                () -> prefixed(copy, List.of("", ".notSent", ".unconfirmed", ".byEmail"), ""));
+        }
         r.put("UserRoleHospitalAssignmentServiceImpl.java|role.description.",
             () -> prefixed("role.description.", seededRoles().keySet(), ""));
         r.put("UserRoleHospitalAssignmentServiceImpl.java|onboarding.checklist.", ComputedKeys::checklistKeys);

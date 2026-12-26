@@ -168,14 +168,15 @@ test.describe('all routed pages', () => {
         const shown = (el: Element) => (el as HTMLElement).getClientRects().length > 0;
         const ICON = '.material-symbols-outlined, .material-icons';
         return {
-          // QA D2791 (r65): one page title, whatever the page's own stylesheet says.
+          // QA D2791 (r65): one page title, whatever the page's own stylesheet says
+          // (styles.scss: 24 px, 20 px on a phone below 600 px).
           titles: Array.from(document.querySelectorAll('.content h1'))
             .filter(shown)
             .map((h) => {
               const style = getComputedStyle(h);
               return `${style.fontSize}/${style.fontWeight}`;
             })
-            .filter((style) => style !== '24px/700'),
+            .filter((style) => style !== (innerWidth < 600 ? '20px/700' : '24px/700')),
           // QA D2792 (r65): an icon's ligature name is not read as part of a
           // heading, a column header or a navigation link that has a name of
           // its own. (An icon that is the host's ONLY name is left readable.)
@@ -230,7 +231,10 @@ test.describe('all routed pages', () => {
       });
       expect(errors, 'route must render without application exceptions').toEqual([]);
       if (!publicPage) {
-        expect(design.titles, 'one page title: every h1 is 24px/700 (QA D2791)').toEqual([]);
+        expect(
+          design.titles,
+          'one page title: every h1 is 24px/700, 20px/700 on a phone (QA D2791)',
+        ).toEqual([]);
       }
       expect(design.spokenIcons, 'icons are hidden from screen readers (QA D2792)').toEqual([]);
       expect(

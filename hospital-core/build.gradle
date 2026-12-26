@@ -35,7 +35,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
     // Distributed scheduler locks: one instance runs a sweep, the others skip it.
     implementation 'net.javacrumbs.shedlock:shedlock-spring:7.12.0'
-    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.13.0'
 
     // Kafka
     implementation 'org.springframework.kafka:spring-kafka'
@@ -59,10 +59,13 @@ dependencies {
     implementation 'tools.jackson.datatype:jackson-datatype-hibernate7'
 
     // Hypersistence Utils (Hibernate JSON types)
-    implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.0'
+    implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.1'
 
     // PDF generation
     implementation 'org.apache.pdfbox:pdfbox:2.0.34'
+
+    // Excel export of the watch agents' findings (write only, Apache 2.0)
+    implementation 'org.dhatim:fastexcel:0.20.4'
 
     // QR / Barcode
     implementation 'com.google.zxing:core:3.5.4'
@@ -73,7 +76,7 @@ dependencies {
     implementation 'org.apache.httpcomponents.client5:httpclient5'
 
     // Twilio SMS
-    implementation 'com.twilio.sdk:twilio:13.3.0'
+    implementation 'com.twilio.sdk:twilio:13.3.1'
 
     // HAPI FHIR (R4) — interoperability layer (mounted at /fhir/*)
     implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:9.0.1'
@@ -90,7 +93,7 @@ dependencies {
     // the old deploy before starting the new one). The URLConnection HTTP client,
     // not the default Apache 4 / Netty ones: no commons-logging (excluded below)
     // and no second async stack for a synchronous client.
-    implementation platform('software.amazon.awssdk:bom:2.60.3')
+    implementation platform('software.amazon.awssdk:bom:2.61.6')
     implementation('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'apache-client'
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'

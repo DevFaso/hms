@@ -256,7 +256,9 @@ class ChartReviewServiceImplTest {
             .id(UUID.randomUUID()).build());
         patient.setAllergies("UNSCOPED-LEGACY-ALLERGY");
         var pdf = new com.example.hms.service.PatientRecordPdfService(patients, registrations, storyboard, service,
-            audits, mock(com.example.hms.repository.UserRepository.class), com.example.hms.i18n.TestMessageSources.bundles());
+            audits, mock(com.example.hms.repository.UserRepository.class), com.example.hms.i18n.TestMessageSources.bundles(),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientAllergyRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.service.allergy.LegacyAllergyImportLedger.class));
         var repository = mock(com.example.hms.repository.RoiRequestRepository.class);
         var roles = mock(com.example.hms.utility.RoleValidator.class);
         when(roles.requireActiveHospitalId()).thenReturn(HOSPITAL_ID);
@@ -1422,5 +1424,49 @@ class ChartReviewServiceImplTest {
         assertThat(rx.isControlledSubstance()).isFalse();
         assertThat(dto.getMedications()).singleElement()
             .extracting(ChartReviewDTO.MedicationEntryDTO::isControlledSubstance).isEqualTo(true);
+    }
+
+    /** QA R116-P5-02: a row recorded at another hospital names it, in its tab and in the timeline. */
+    @Test
+    void rowsRecordedAtAnotherHospitalNameTheirHospital() {
+        UUID otherId = UUID.randomUUID();
+        Hospital other = Hospital.builder().name("Centre de Santé Test Nimba").build();
+        other.setId(otherId);
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(PATIENT_ID), eq(HOSPITAL_ID)))
+            .thenReturn(Set.of(HOSPITAL_ID, otherId));
+        Encounter own = encounter(EncounterStatus.COMPLETED, LocalDateTime.now());
+        own.setHospital(hospital);
+        Encounter foreign = encounter(EncounterStatus.COMPLETED, LocalDateTime.now().minusDays(6));
+        foreign.setHospital(other);
+        when(encounterRepo.findVisitsByPatientIdAndHospitalIdIn(eq(PATIENT_ID), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(own, foreign)));
+        LabResult foreignResult = labResult(LocalDateTime.now().minusDays(5), AbnormalFlag.NORMAL, "CRP", "CRP");
+        foreignResult.getLabOrder().setHospital(other);
+        when(labResultRepo.findPatientResultsReadableAt(eq(PATIENT_ID), any(), eq(HOSPITAL_ID), eq(false), any()))
+            .thenReturn(List.of(foreignResult));
+        var foreignMedication = Prescription.builder().hospital(other).medicationName("Amoxicilline")
+            .status(PrescriptionStatus.SIGNED).build();
+        foreignMedication.setId(UUID.randomUUID());
+        when(prescriptionRepo.findByPatient_IdAndHospital_IdIn(eq(PATIENT_ID), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(foreignMedication)));
+        var foreignImaging = ImagingOrder.builder().hospital(other).studyType("Radio thorax")
+            .status(ImagingOrderStatus.COMPLETED).build();
+        foreignImaging.setId(UUID.randomUUID());
+        when(imagingOrderRepo.findByPatient_IdAndHospital_IdInOrderByOrderedAtDesc(eq(PATIENT_ID), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(foreignImaging)));
+
+        ChartReviewDTO dto = service.getChartReview(PATIENT_ID, HOSPITAL_ID, null);
+
+        assertThat(dto.getEncounters()).extracting(EncounterEntryDTO::getHospitalName)
+            .containsExactly("Centre Médical Bobo", "Centre de Santé Test Nimba");
+        assertThat(dto.getResults()).singleElement()
+            .extracting(ChartReviewDTO.ResultEntryDTO::getHospitalName).isEqualTo("Centre de Santé Test Nimba");
+        assertThat(dto.getMedications()).singleElement()
+            .extracting(ChartReviewDTO.MedicationEntryDTO::getHospitalId).isEqualTo(otherId);
+        assertThat(dto.getImaging()).singleElement()
+            .extracting(ChartReviewDTO.ImagingEntryDTO::getHospitalName).isEqualTo("Centre de Santé Test Nimba");
+        assertThat(dto.getTimeline()).filteredOn(t -> t.getId().equals(foreign.getId())).singleElement()
+            .extracting(ChartReviewDTO.TimelineEventDTO::getHospitalName).isEqualTo("Centre de Santé Test Nimba");
+        assertThat(dto.getTimeline()).allSatisfy(t -> assertThat(t.getHospitalId()).isNotNull());
     }
 }

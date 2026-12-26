@@ -150,13 +150,14 @@ class ServerComposedTextNoRawEnumGuardTest {
         when(group.getAvailable()).thenReturn(available);
         when(group.getExpiring()).thenReturn(expiring);
         var today = LocalDate.now(clock);
-        when(occurrences.observe(group, 2)).thenReturn(UUID.randomUUID());
+        var thresholds = new com.example.hms.service.transfusion.BloodStockThresholds(2, 7);
+        when(occurrences.observe(group, thresholds)).thenReturn(UUID.randomUUID());
         when(stock.findStockLevels(today, today.plusDays(7))).thenReturn(List.of(group));
         var user = new User();
         user.setId(UUID.randomUUID());
         when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(hospital), anySet())).thenReturn(List.of(user));
         new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences,
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction()).sweep();
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(), thresholds).sweep();
         var captor = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
         verify(inbox, times(1)).createItem(captor.capture());
         return captor.getValue();

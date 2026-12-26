@@ -64,13 +64,7 @@ class UnsortedPageGuardTest {
         Map.entry("DevSyntheticDataSeeder#createStaffBundle -> findByHospital_Id",
             "dev seeder: any existing staff per job title is reused; which one does not matter"),
         Map.entry("HospitalAdminDashboardServiceImpl#buildStaffingMetrics -> findByHospitalIdAndActiveTrueExcludingDeletedUsers",
-            "PageRequest.of(0, 1) read for getTotalElements() only: a count"),
-        Map.entry("HospitalAdminDashboardServiceImpl#buildInvoiceAging -> findByHospital_Id",
-            "PageRequest.of(0, Integer.MAX_VALUE): every row, bucketed - nothing is cut"),
-        Map.entry("HospitalAdminDashboardServiceImpl#buildPaymentCollectionRate -> findByHospital_Id",
-            "PageRequest.of(0, Integer.MAX_VALUE): every row, summed - nothing is cut"),
-        Map.entry("HospitalAdminDashboardServiceImpl#buildWriteOffs -> findByHospital_Id",
-            "PageRequest.of(0, Integer.MAX_VALUE): every row, summed - nothing is cut"));
+            "PageRequest.of(0, 1) read for getTotalElements() only: a count"));
 
     @Test
     @DisplayName("every PageRequest without a Sort reaches an ordered repository method")

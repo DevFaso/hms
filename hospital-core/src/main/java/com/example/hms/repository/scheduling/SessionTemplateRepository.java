@@ -27,6 +27,36 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
 
     List<SessionTemplate> findByStaff_IdAndActiveTrue(UUID staffId);
 
+    /**
+     * Review of #1732: the template's practitioner, read without loading the template (to lock them first). Only a
+     * template of {@code hospitalId} whose practitioner is of {@code hospitalId} answers (round 12): an edit never
+     * locks another hospital's staff row.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT t.staff.id FROM SessionTemplate t WHERE t.id = :id"
+        + " AND t.hospital.id = :hospitalId AND t.staff.hospital.id = :hospitalId")
+    java.util.Optional<UUID> findStaffIdByIdAndHospitalId(@org.springframework.data.repository.query.Param("id") UUID id,
+                                                          @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Review of #1732: is the template on, and still this practitioner's, read from the database now (never from
+     * a copy already loaded)? A template moved to someone else meanwhile generates nothing for the old one.
+     */
+    @org.springframework.data.jpa.repository.Query(
+        "SELECT COUNT(t) > 0 FROM SessionTemplate t WHERE t.id = :id AND t.active = true AND t.staff.id = :staffId")
+    boolean isActiveForStaffNow(@org.springframework.data.repository.query.Param("id") UUID id,
+                                @org.springframework.data.repository.query.Param("staffId") UUID staffId);
+
+    /** QA r111 P3-01 (review of #1732): stops the practitioner's weekly templates, writing only the flag. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(
+        "UPDATE SessionTemplate t SET t.active = false WHERE t.staff.id = :staffId AND t.hospital.id = :hospitalId"
+            + " AND t.active = true")
+    int stopActiveTemplates(@org.springframework.data.repository.query.Param("staffId") UUID staffId,
+                            @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /** QA r111 P3-01 (review of #1732): the practitioner's active templates at one hospital (the deactivation's). */
+    List<SessionTemplate> findByStaff_IdAndHospital_IdAndActiveTrue(UUID staffId, UUID hospitalId);
+
     /** Admin list including retired rows, in rota order. */
     List<SessionTemplate> findByHospital_IdOrderByDayOfWeekAscStartTimeAsc(UUID hospitalId);
 }

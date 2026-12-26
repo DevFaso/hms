@@ -47,6 +47,18 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
     List<PatientInsurance> findByPatient_IdAndAssignment_Hospital_Id(UUID patientId, UUID hospitalId);
 
     /**
+     * Busy screens: {@link #findByPatient_IdAndAssignment_Hospital_Id} for a set of patients in one
+     * statement, each row with its patient's id ({@code [UUID, PatientInsurance]}).
+     */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT pi.patient.id, pi FROM PatientInsurance pi
+         WHERE pi.patient.id IN :patientIds AND pi.assignment.hospital.id = :hospitalId
+        """)
+    List<Object[]> findHeldAtHospitalByPatient(
+        @org.springframework.data.repository.query.Param("patientIds") java.util.Collection<UUID> patientIds,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /**
      * Owner decision 2026-11-22: the patient's coverage rows held by the hospitals named, which the caller has
      * already narrowed to the ones RecordAccessPolicy lets it read. Untagged (shared) rows are not among them.
      */

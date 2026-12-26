@@ -1,5 +1,6 @@
 @use '../shared/styles/pharmacy-workspace' as pharmacy;
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 // r96: six counters. The pharmacy workspace fixed five columns, so « Total » sat alone on a
 // second row at 1440–1568 px. The grid now has 6, 3 or 2 columns and nothing else, by its OWN
@@ -413,6 +414,20 @@
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
 }
+/* QA R108-03: the duration's count and its unit side by side; they wrap on a narrow screen. */
+.duration-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  input {
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+  select {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+}
 .field {
   display: flex;
   flex-direction: column;
@@ -639,7 +654,7 @@ td:has(> .action-group) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1200px) {
+@include desktop-fit.compact {
   .pharmacy-workspace div.data-table > table {
     thead th,
     tbody td {
@@ -648,14 +663,106 @@ td:has(> .action-group) {
     thead th {
       white-space: normal;
     }
+    // QA r117: at its spaces only; a medicine's name is never cut inside a word.
     tbody td {
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
   }
 }
 .action-group .action-link {
   flex: 0 0 32px;
+  // In the laptop grid a button is as wide as its 32 px column (it was 36 px, over its neighbour).
+  box-sizing: border-box;
+  width: 32px;
   justify-content: center;
+}
+
+/* QA r117 RT-H Low 5, then the review of #1824 (owner's decision). A medicine's name, like
+   every word of the list, is never cut to make room (QA r117, dev: « Paracétamo / l 500 mg »),
+   and a number keeps its unit (shared/pipes/medicine-wrap.pipe.ts). So the list is at least as
+   wide as its longest words, and with real names (« Sulfaméthoxazole/triméthoprime 800 mg/160 mg
+   comprimé », a long patient with a long prescriber) one line of six buttons put « Statut »
+   under the pinned column at 1280 px. On a laptop, from 1024 to 1439 px, the strip is therefore
+   two ordered rows of three buttons: a fixed grid, never a ragged wrap. From 1440 px, and under
+   1024 px, it stays one line (r94). The inline confirmation keeps its own layout.
+   Measured in the page's font with those rows: 852 px of the 897 a 1280 px screen leaves, and
+   994 of 1057 at 1440 px. On a 1024 laptop (712 px) the list still scrolls under its pinned
+   column, its words whole. Guarded by prescriptions-list-layout.spec.ts and
+   scripts/lib/desktop-fit.test.mjs. */
+@mixin rx-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  gap: 2px;
+}
+@media (min-width: 1024px) {
+  .pharmacy-workspace div.data-table > table {
+    > thead > tr > th {
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+    > tbody > tr > td:not(:has(> .action-group)) {
+      @include desktop-fit.absorb(44px);
+    }
+  }
+  @include desktop-fit.compact {
+    .pharmacy-workspace div.data-table {
+      .action-group:not(:has(> .btn-primary)) {
+        @include rx-strip-grid;
+      }
+      // !important: the laptop inset of every table (styles.scss) is itself !important.
+      > table > thead > tr > th,
+      > table > tbody > tr > td {
+        padding-inline: 4px !important;
+      }
+    }
+  }
+  // Re-check of #1824: none of this may stop where the list still has no room. With the long
+  // rows, one line of buttons and full insets need about 1220 px (1310 with the every-hospital
+  // column), which a screen leaves from 1760 px only (1377 px; 1217 at 1600, 1297 at 1680).
+  @media (max-width: 1759px) {
+    .pharmacy-workspace div.data-table > table {
+      > thead > tr > th {
+        letter-spacing: 0;
+      }
+      > tbody > tr > td > .status-badge {
+        padding-inline: 0.5rem;
+      }
+    }
+    // The platform's view of every hospital has one column more, « Établissement »: there the
+    // strip keeps its two rows up to 1759 px and the text is a size smaller (863 px, of 897 at
+    // 1280 px and of 1057 at 1440 px; on one line it needed 1108 of 1057).
+    .pharmacy-workspace div.data-table > table:has(> thead > tr > .col-hospital) {
+      .action-group:not(:has(> .btn-primary)) {
+        @include rx-strip-grid;
+      }
+      > thead > tr > th {
+        font-size: 0.75rem;
+      }
+      > tbody > tr > td {
+        font-size: 0.8125rem;
+      }
+    }
+  }
+  // Past `snug`, the cells of the list take three quarters of their full inset.
+  @media (min-width: #{desktop-fit.$snug-max + 1px}) and (max-width: 1759px) {
+    .pharmacy-workspace div.data-table > table {
+      > thead > tr > th,
+      > tbody > tr > td {
+        padding-inline: 12px;
+      }
+    }
+  }
+}
+// QA r117: a medicine's name wraps at its spaces and is never cut, so at 1440 px, where the
+// compact insets stop, the nine columns and the one-line strip of six buttons have the least
+// room. The cells sit as close there as on a laptop (desktop-fit.snug).
+@include desktop-fit.snug {
+  .pharmacy-workspace div.data-table > table {
+    thead th,
+    tbody td {
+      padding-inline: 4px;
+    }
+  }
 }
 
 /* r94: readable populated lists at desktop and phone widths. */
@@ -710,6 +817,17 @@ td:has(> .action-group) {
 }
 
 // QA R101-02: the route does not fit the product's form (an injectable ordered by mouth).
+.cds-ways-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.strength-warning {
+  color: var(--color-danger, #b3261e);
+}
+
 .route-form-warning {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;

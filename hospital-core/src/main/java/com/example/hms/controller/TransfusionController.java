@@ -152,7 +152,10 @@ public class TransfusionController {
 
     @GetMapping("/stock-levels")
     @PreAuthorize(READER)
-    public ResponseEntity<List<com.example.hms.repository.BloodUnitRepository.StockLevel>> stockLevels() {
+    @Operation(summary = "Blood stock by product and blood group",
+               description = "Usable units of the acting hospital, with the low-stock and near-expiry state the "
+                   + "stock alert uses.")
+    public ResponseEntity<List<com.example.hms.payload.dto.transfusion.BloodStockLevelDTO>> stockLevels() {
         return ResponseEntity.ok(transfusionService.stockLevels());
     }
 

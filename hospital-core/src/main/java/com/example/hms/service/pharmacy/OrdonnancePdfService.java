@@ -141,17 +141,28 @@ public class OrdonnancePdfService {
         return pdf;
     }
 
+    /** One record, or two records of one account (review of #1788). */
+    private static boolean samePerson(Staff a, Staff b) {
+        return a != null && b != null && ((a.getId() != null && a.getId().equals(b.getId()))
+            || com.example.hms.security.CallerIdentity.sameUser(a, b));
+    }
+
     private static boolean printable(Prescription rx) {
         return rx.getStatus() != null && PRINTABLE_STATUSES.contains(rx.getStatus());
     }
 
-    /** The ordonnance is the prescriber's document: the caller's staff record here wrote the order. */
+    /**
+     * The ordonnance is the prescriber's document: the caller wrote the order, under whichever of their staff records,
+     * and still works here: a record at this hospital, or, when theirs moved to another one, a prescribing role.
+     */
     private void requireOwnPrescription(Prescription rx, UUID hospitalId) {
         UUID userId = roleValidator.getCurrentUserId();
-        UUID callerStaffId = userId == null ? null : staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
-                .map(Staff::getId).orElse(null);
-        UUID prescriberStaffId = rx.getStaff() != null ? rx.getStaff().getId() : null;
-        if (callerStaffId == null || !callerStaffId.equals(prescriberStaffId)) {
+        Staff callerHere = userId == null ? null
+                : staffRepository.findByUserIdAndHospitalId(userId, hospitalId).orElse(null);
+        boolean prescribesHere = callerHere == null && userId != null && rx.getStaff() != null
+                && rx.getStaff().getUser() != null && userId.equals(rx.getStaff().getUser().getId())
+                && roleValidator.canCreatePrescription(userId, hospitalId);
+        if (!prescribesHere && !samePerson(callerHere, rx.getStaff())) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw(NOT_PRESCRIBER));
         }
     }
@@ -166,13 +177,12 @@ public class OrdonnancePdfService {
         lines.add(rx);
         if (rx.getEncounter() != null && rx.getEncounter().getId() != null) {
             UUID patientId = rx.getPatient() != null ? rx.getPatient().getId() : null;
-            UUID prescriberId = rx.getStaff() != null ? rx.getStaff().getId() : null;
             prescriptionRepository.findByEncounter_IdAndHospital_IdAndStatusIn(
                             rx.getEncounter().getId(), hospitalId, PRINTABLE_STATUSES, Pageable.unpaged())
                     .stream()
                     .filter(p -> !Objects.equals(p.getId(), rx.getId()))
                     .filter(p -> p.getPatient() != null && Objects.equals(p.getPatient().getId(), patientId))
-                    .filter(p -> p.getStaff() != null && Objects.equals(p.getStaff().getId(), prescriberId))
+                    .filter(p -> samePerson(p.getStaff(), rx.getStaff()))
                     .filter(OrdonnancePdfService::printable)
                     .filter(p -> p.isInpatientOrder() == rx.isInpatientOrder())
                     .filter(p -> OrderReviewHoldGuard.reviewPendingSince(p) == null)
@@ -196,7 +206,7 @@ public class OrdonnancePdfService {
             pdf.field(label(locale, "pdf.ordonnance.date"),
                     prescribedOn == null ? null : date.format(prescribedOn), 11f);
             writePatient(pdf, rx, locale, date);
-            pdf.field(label(locale, "pdf.ordonnance.prescriber"), prescriberLine(rx.getStaff(), locale), 11f);
+            pdf.field(label(locale, "pdf.ordonnance.prescriber"), prescriberLine(rx, locale), 11f);
             pdf.space(6f);
             pdf.rule();
             pdf.space(4f);
@@ -302,7 +312,8 @@ public class OrdonnancePdfService {
             // and its value after it, never a loose sentence between them.
             pdf.field("   " + label(locale, "pdf.rxcopy.asNeededLabel"), asNeededValue(rx, locale), 10f);
         }
-        pdf.field("   " + label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 10f);
+        pdf.field("   " + label(locale, "pdf.rxcopy.duration"),
+                com.example.hms.service.support.TreatmentDurations.label(rx.getDuration(), locale), 10f);
         if (rx.getQuantity() != null) {
             pdf.field("   " + label(locale, "pdf.ordonnance.quantity"),
                     com.example.hms.utility.DisplayNumbers.countedUnit(rx.getQuantity(), rx.getQuantityUnit(), locale), 10f);
@@ -343,12 +354,19 @@ public class OrdonnancePdfService {
         return full != null ? full : staff.getUser().getUsername();
     }
 
-    /** The name, then the speciality and the licence number when the staff record has them. */
-    private static String prescriberLine(Staff staff, Locale locale) {
+    /**
+     * The name, then the speciality and the licence number: those the order was signed with when it keeps them (V757,
+     * the prescriber has changed profession since), else the staff record's.
+     */
+    private static String prescriberLine(Prescription rx, Locale locale) {
+        Staff staff = rx.getStaff();
         if (staff == null) {
             return null;
         }
-        return joinNonBlank(" - ", prescriberName(staff), specializationLabel(staff.getSpecialization(), locale), staff.getLicenseNumber());
+        boolean kept = rx.getPrescriberCredentialsKeptAt() != null;
+        return joinNonBlank(" - ", prescriberName(staff),
+            specializationLabel(kept ? rx.getPrescriberSpecialization() : staff.getSpecialization(), locale),
+            kept ? rx.getPrescriberLicenseNumber() : staff.getLicenseNumber());
     }
 
     /** Known catalogue codes are labels; an entered free-text specialty stays intact. */

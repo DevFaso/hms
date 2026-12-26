@@ -48,11 +48,54 @@ class DispenseLotUnitRuleGuardTest {
         assertThat(readAt).as("the dispensable-lots read").isGreaterThanOrEqualTo(0);
         String read = service.substring(readAt, SourceScan.closingBrace(service, service.indexOf('{', readAt)));
         assertThat(read).as("each lot is decided by the fill's rule for the order's unit")
-            .contains("DispenseUnitForms.fits(prescription.getQuantityUnit(), e.getKey().getInventoryItem().getUnit())");
-        assertThat(service).contains("dto.setUnitFits(unitFits);")
-            .contains("DispenseUnitForms.requireCompatible(dto.getUnit(), stockLot.getInventoryItem().getUnit());");
-        // Review F2: an item's units per pack says nothing of what one unit holds; the rule never reads it.
-        assertThat(rule).doesNotContain("unitsPerPack", "UnitsPerPack");
+            .contains("e.getKey().getInventoryItem(), e.getValue(), prescription,");
+        assertThat(service).contains("dto.setUnitFits(DispenseUnitForms.fits(orderUnit, stock.getUnit())")
+            .contains("|| (strengthShown && DispenseUnitForms.substitutes(orderUnit, stock)));")
+            // R116-P5-03: the fill reads the order's unit, as the picker does, not only the unit typed on it.
+            .containsPattern("DispenseUnitForms\\.requireLotFor\\(prescription\\.getQuantityUnit\\(\\), dto\\.getUnit\\(\\),"
+                + "\\s+stockLot\\.getInventoryItem\\(\\), isRecordedSubstitution\\(dto\\)\\);");
+        // Review F2: an item's units per pack says nothing of what one unit holds; the comparison never reads it.
+        int comparesAt = rule.indexOf("static boolean compatible(String fillUnit, String lotUnit)");
+        assertThat(comparesAt).isGreaterThanOrEqualTo(0);
+        assertThat(rule.substring(comparesAt)).doesNotContain("unitsPerPack", "UnitsPerPack");
+    }
+
+    /**
+     * R116-P5-03: an order written in packs is filled in units, so an order's total never adds the units: 30 tablets
+     * would close an order of 3 blisters ten times over. The list and the fill read the same conversion.
+     */
+    @Test
+    void anOrdersTotalCountsWhatTheFillGivesOfTheOrder() throws IOException {
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String code = SourceScan.stripComments(Files.readString(file));
+                if (code.contains("SUM(d.quantityDispensed") || code.contains("SUM(d.quantity_dispensed")) {
+                    found.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(found).as("SUM(COALESCE(d.orderQuantity, d.quantityDispensed))").isEmpty();
+        String service = SourceScan.stripComments(Files.readString(SERVICE));
+        assertThat(service).contains("DispenseUnitForms.unitsPerOrderedPack(prescription, stockLot.getInventoryItem())")
+            .contains("DispenseUnitForms.unitsPerOrderedPack(order, stock)");
+        assertThat(service.split("fill\\.stampOrderedPacks\\(dispense\\);", -1)).as("every fill written keeps its packs")
+            .hasSameSizeAs(service.split("dispenseMapper\\.toEntity\\(", -1));
+    }
+
+    /** R116-P5-03: no other fill path checks the typed unit alone. */
+    @Test
+    void onlyTheRuleItselfComparesOneUnitWithTheLots() throws IOException {
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java") && !p.endsWith("DispenseUnitForms.java"))
+                .toList()) {
+                if (SourceScan.stripComments(Files.readString(file)).contains("DispenseUnitForms.requireCompatible(")) {
+                    found.add(file.toString());
+                }
+            }
+        }
+        assertThat(found).as("use DispenseUnitForms.requireLotFor, which reads the order's unit too").isEmpty();
     }
 
     @Test
@@ -61,6 +104,16 @@ class DispenseLotUnitRuleGuardTest {
         assertThat(dispensing).contains("return lot.unitFits !== false;")
             .contains(".filter((lot) => lotFitsOrderUnit(lot))")
             .contains("!lotFitsOrderUnit(lot)");
+    }
+
+    /** R116-P5-03: a lot the list leaves out because of its unit always comes with what to do about it. */
+    @Test
+    void thePanelOffersTheStepThatOpensAPack() throws IOException {
+        String dispensing = Files.readString(DISPENSING);
+        String template = Files.readString(PHARMACY_PORTAL.resolve("dispensing.html"));
+        assertThat(dispensing).contains("!lotFitsOrderUnit(lot) && !lot.packStanding")
+            .contains("!!lot.packStanding");
+        assertThat(template).contains("<app-pack-size-step").contains("(converted)=\"onPackSizeSet()\"");
     }
 
     @Test

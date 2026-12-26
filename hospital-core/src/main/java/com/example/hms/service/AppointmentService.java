@@ -90,4 +90,14 @@ public interface AppointmentService {
      */
     String bookingTimeRefusal(java.util.UUID staffId, java.time.LocalDate date, java.time.LocalTime time,
                               java.util.UUID movedAppointmentId, java.util.Locale locale, String username);
+
+    /**
+     * QA R115-P3-06: the notice that the slot at this time was closed by hand, and why, in the reader's
+     * language; null when it was not. For staff readers only.
+     */
+    String closedSlotNotice(java.util.UUID staffId, java.time.LocalDate date, java.time.LocalTime time,
+                            java.util.Locale locale, String username);
+
+    /** QA r111 P3-01: the acting hospital's visits whose practitioner was deactivated, earliest first. */
+    org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO> appointmentsToReassign(int page, int size);
 }

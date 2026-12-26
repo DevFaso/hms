@@ -137,6 +137,13 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         this.notificationLedger = notificationLedger;
     }
 
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_APPOINTMENT_ID = "appointmentId";
     private static final String FIELD_DATE = "date";
@@ -639,10 +646,11 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @Transactional(readOnly = true)
     public List<PrescriptionResponseDTO> getMyPrescriptions(Authentication auth, Locale locale) {
         UUID patientId = resolvePatientId(auth);
-        // Same DTO as the clinician surface; the pharmacist-to-prescriber
-        // clarification exchange comes off the patient's copy (gap G7).
+        // Same DTO type as the clinician surface, rebuilt from the patient's fields: the
+        // pharmacist-to-prescriber clarification exchange (gap G7), the verification workflow
+        // and staff record ids are not on the patient's copy.
         return prescriptionService.getPrescriptionsForPortalPatient(patientId, locale).stream()
-                .map(PrescriptionResponseDTO::withoutClarificationExchange)
+                .map(com.example.hms.service.support.PatientSafeView::prescription)
                 .toList();
     }
 
@@ -833,7 +841,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             }
         } else {
             List<Staff> available = staffRepository.findActiveProvidersByHospitalAndDepartment(
-                    dto.getHospitalId(), dto.getDepartmentId());
+                    dto.getHospitalId(), dto.getDepartmentId()).stream()
+                    .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
+                    .toList();
             if (available.isEmpty()) {
                 throw new BusinessException(MessageUtil.resolve("portal.booking.noProvider"));
             }
@@ -842,7 +852,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             staff = clinicianWithPublishedSlot(available, dto);
         }
 
-        staffRepository.findLockedById(staff.getId());
+        // QA r111 P3-01: a practitioner whose hospital access was withdrawn is not booked.
+        // Under the staff row's lock, checked again as the database has them now (review of #1732).
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, staff,
+                dto.getHospitalId(), "staffId");
         java.time.LocalDateTime requestedStart = java.time.LocalDateTime.of(dto.getDate(), dto.getStartTime());
         // QA D1093: a patient's own booking takes exactly one published, free
         // slot of the clinician, at this hospital and department. The time
@@ -869,7 +882,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
 
         // Overlap check. QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), dto.getDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), dto.getDate(), null),
                 null, requestedStart, requestedEnd);
         if (hasConflict) {
             throw new BusinessException(MessageUtil.resolve("portal.booking.providerBusy"));
@@ -900,6 +913,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         appointmentRepository.flush();
         // QA D1093: the slot is taken, so nobody else is offered it.
         slotPolicy.takeSlot(slot, saved);
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, saved);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(saved);
@@ -928,7 +942,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return available.stream()
                 .filter(st -> slotted.containsKey(st.getId()))
                 .filter(st -> !com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                        appointmentRepository.findByStaff_IdAndAppointmentDate(st.getId(), dto.getDate()),
+                        com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, st.getId(), dto.getDate(), null),
                         null, start, slotted.get(st.getId()).getEndAt()))
                 .findFirst()
                 .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("startTime", "portal.booking.notAPublishedSlot"));
@@ -959,7 +973,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                         s.getStartAt(), s.getEndAt(), hospitalNow))
                 .filter(s -> !com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
                         booked.computeIfAbsent(s.getStaff().getId(),
-                                id -> appointmentRepository.findByStaff_IdAndAppointmentDate(id, date)),
+                                id -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, id, date, null)),
                         movingAppointmentId, s.getStartAt(), s.getEndAt()))
                 .map(s -> {
                     Map<String, Object> m = new java.util.LinkedHashMap<>();
@@ -1193,7 +1207,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve(PROVIDER_UNAVAILABLE_KEY));
         }
         if (com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, newStart.toLocalDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, newStart.toLocalDate(),
+                    appointment.getId()),
                 appointment.getId(), newStart, newEnd)) {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve("portal.booking.providerBusy"));
         }
@@ -1228,6 +1243,11 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         com.example.hms.service.AppointmentSlotRules.requirePatientBookable(
                 newStart, newEnd, nowAt(appointment.getHospital()));
         if (appointment.getStaff() != null) {
+            // QA r111 P3-01 (review of #1732, round 14): the visit is not moved to a new time with a practitioner
+            // who has left; checked under their lock, read fresh, as a new booking is.
+            com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(
+                staffRepository, appointment.getStaff(),
+                appointment.getHospital() != null ? appointment.getHospital().getId() : null, "newDate");
             requireProviderFreeForMove(appointment, newStart, newEnd);
             // QA D1063: nor onto a slot held for a waitlist offer.
             slotPolicy.requireNoLiveHold(appointment.getStaff().getId(), newStart, newEnd);

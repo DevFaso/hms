@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../core/enum-label.service';
 import { bareRole } from '../core/role-token';
+import { displayDate } from '../shared/pipes/date-time.pipe';
 import {
   AUDIT_DESCRIPTION_PATTERNS,
   AuditDescriptionPattern,
@@ -30,11 +31,39 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   // Review of #1411: the acknowledgement of a critical result says whether its sender, who also ordered it, gave it.
   'PUT /imaging/results/{reportId}/acknowledge-critical':
     'AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED',
+  'POST /lab-specimens/{id}/reject': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_REJECTED',
+  'POST /lab-specimens/{id}/receive': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_RECEIVED',
   'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',
+  // A culture whose sample was collected before its order was entered keeps the reason.
+  'POST /micro-cultures': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_CREATED',
+  'PUT /micro-cultures/{cultureId}': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_UPDATED',
+  // QA r117 RT-N: an allergy edit keeps the verification status before and after.
+  'PUT /patients/{id}/allergies/{allergyId}': 'AUDIT.WRITE_ROUTE.ALLERGY_UPDATED',
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
   'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+  // QA r111 P3-06: administration writes name their target ({{target}}, kept on the row's details).
+  // DELETE /staff/{id} keeps the record and switches it off: a deactivation, never « Suppression ».
+  'POST /staff': 'AUDIT.WRITE_ROUTE.STAFF_CREATED',
+  'PUT /staff/{id}': 'AUDIT.WRITE_ROUTE.STAFF_UPDATED',
+  'DELETE /staff/{id}': 'AUDIT.WRITE_ROUTE.STAFF_DEACTIVATED',
+  'POST /departments': 'AUDIT.WRITE_ROUTE.DEPARTMENT_CREATED',
+  'PUT /departments/{id}': 'AUDIT.WRITE_ROUTE.DEPARTMENT_UPDATED',
+  'DELETE /departments/{id}': 'AUDIT.WRITE_ROUTE.DEPARTMENT_DELETED',
+  'POST /session-templates': 'AUDIT.WRITE_ROUTE.TEMPLATE_CREATED',
+  'PUT /session-templates/{id}': 'AUDIT.WRITE_ROUTE.TEMPLATE_UPDATED',
+  'PUT /session-templates/{id}/deactivate': 'AUDIT.WRITE_ROUTE.TEMPLATE_DEACTIVATED',
+  'PUT /session-templates/{id}/reactivate': 'AUDIT.WRITE_ROUTE.TEMPLATE_REACTIVATED',
+  'POST /slots/generate': 'AUDIT.WRITE_ROUTE.SLOTS_GENERATED',
+  'POST /slots/{id}/block': 'AUDIT.WRITE_ROUTE.SLOT_BLOCKED',
 };
+
+/** QA r111 P3-06: one field an administration write changed, as its audit row keeps it. */
+export interface AuditFieldChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
 
 /** A write description without the API prefix some rows carry: « POST /api/x » reads as « POST /x ». */
 function routeOf(description: string): string {
@@ -68,6 +97,8 @@ export interface AuditRowDetail {
    * also ordered it; null when the row does not say.
    */
   selfAcknowledged?: boolean;
+  /** QA r111 P3-06: the fields an administration write changed, old and new. */
+  changes?: AuditFieldChange[];
 }
 
 /**
@@ -109,14 +140,53 @@ export function auditRowDetail(details: string | null | undefined): AuditRowDeta
   const sections = text('sections');
   const selfAcknowledged =
     typeof data['selfAcknowledged'] === 'boolean' ? data['selfAcknowledged'] : null;
-  if (recipients.length === 0 && !reason && !beneficiary && selfAcknowledged === null) return null;
+  const changes = auditFieldChanges(data);
+  if (
+    recipients.length === 0 &&
+    !reason &&
+    !beneficiary &&
+    selfAcknowledged === null &&
+    changes.length === 0
+  )
+    return null;
   const detail: AuditRowDetail = beneficiary
     ? { recipients, reason, attachment, beneficiary, relationship, sections }
     : { recipients, reason, attachment };
   // Review of #1411: present only on the rows of a critical acknowledgement or read-back.
   if (selfAcknowledged !== null) detail.selfAcknowledged = selfAcknowledged;
+  if (changes.length > 0) detail.changes = changes;
   return detail;
 }
+
+function auditFieldChanges(data: Record<string, unknown>): AuditFieldChange[] {
+  const raw = data['changes'];
+  if (!Array.isArray(raw)) return [];
+  const value = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+  const changes: AuditFieldChange[] = [];
+  for (const entry of raw as unknown[]) {
+    if (!entry || typeof entry !== 'object') continue;
+    const one = entry as Record<string, unknown>;
+    const field = value(one['field']);
+    if (field) changes.push({ field, from: value(one['from']), to: value(one['to']) });
+  }
+  return changes;
+}
+
+/** The row's details JSON as an object, or null. */
+function detailsObject(details: string | null | undefined): Record<string, unknown> | null {
+  if (!details) return null;
+  try {
+    const parsed: unknown = JSON.parse(details);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+/** QA r111 P3-06: a changed field whose values are dates (yyyy-MM-dd), shown in the reader's format. */
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A raw enum token in free text: ROLE_PATIENT, SUBMIT_FOR_QA, PENDING_QA_REVIEW. */
 const RAW_TOKEN = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
@@ -158,10 +228,18 @@ function labApprovalCode(value: string): string {
   return LEGACY_LAB_APPROVAL_STATUS[key] ?? value;
 }
 
+// Match the stored description first. Shorten references only in the rendered billing text.
+const BILLING_DESCRIPTION =
+  /\b(?:invoice|billing|billed|consultation fee|refund|payment|claim|payer|tariff|cash session|credit note|pre-authorisation|price list|deferral|write-off|insurance)\b/i;
+const INTERNAL_REFERENCE = /\b([a-f\d]{8})-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}\b/gi;
+
 /** The parts of an audit row its description is read from. */
 export interface DescribableAuditRow {
+  eventType?: string | null;
   eventDescription?: string | null;
   entityType?: string | null;
+  /** QA r111 P3-06: the row's details JSON, where a route names its target. */
+  details?: string | null;
 }
 
 /**
@@ -186,12 +264,38 @@ export class AuditDescriptionService {
 
   describe(row: DescribableAuditRow): string {
     const description = (row.eventDescription ?? '').trim();
+    if (
+      row.eventType !== 'LAB_SPECIMEN_UPDATED' &&
+      row.eventType?.startsWith('LAB_') &&
+      (WRITE_DESCRIPTION.test(description) ||
+        description === row.eventType ||
+        row.eventType === 'LAB_RESULT_CORRECTED')
+    ) {
+      const label = this.enumLabels.knownLabel(row.eventType, 'auditEventType');
+      if (label && row.eventType === 'LAB_RESULT_CORRECTED' && row.details) {
+        try {
+          const values = JSON.parse(row.details);
+          if (typeof values?.oldValue === 'string' && typeof values?.newValue === 'string') {
+            return `${label} · ${values.oldValue} → ${values.newValue}`;
+          }
+        } catch {
+          return label;
+        }
+      }
+      if (label) return label;
+    }
     // QA D330: a generic write row reads as the action and the entity; the
     // route stays in the tooltip.
     const write = WRITE_DESCRIPTION.exec(description);
     // QA D4226: a route that names its own action reads as that action.
     const routeKey = WRITE_ROUTE_KEYS[routeOf(description)];
-    if (routeKey) return this.translate.instant(routeKey);
+    if (routeKey) return this.routeText(routeKey, row);
+    // QA R115: an imaging write is named for what was done (report signed, patient checked in),
+    // as the laboratory's are; before, each read « created: imaging order ».
+    if (write && row.eventType?.startsWith('IMAGING_')) {
+      const label = this.enumLabels.knownLabel(row.eventType, 'auditEventType');
+      if (label) return label;
+    }
     if (write) {
       const entity = row.entityType
         ? this.entityLabel(row.entityType)
@@ -199,11 +303,82 @@ export class AuditDescriptionService {
       return this.translate.instant(WRITE_ACTION_KEYS[write[1]], { entity });
     }
     if (!description) return '--';
+    const display = (text: string): string =>
+      BILLING_DESCRIPTION.test(description) ? text.replaceAll(INTERNAL_REFERENCE, '$1…') : text;
     for (const pattern of AUDIT_DESCRIPTION_PATTERNS) {
       const match = pattern.re.exec(description);
-      if (match) return this.render(pattern, match);
+      if (match) return display(this.render(pattern, match));
     }
-    return description.replaceAll(RAW_TOKEN, (token) => this.label(token));
+    return display(description.replaceAll(RAW_TOKEN, (token) => this.label(token)));
+  }
+
+  /**
+   * QA r111 P3-06: a named route's text, with the target its row keeps (a staff member, a department, a
+   * template's day and hours, a slot) or, on a row written before targets were kept, the entity.
+   */
+  private routeText(key: string, row: DescribableAuditRow): string {
+    const data = detailsObject(row.details);
+    const text = (k: string): string =>
+      data && (typeof data[k] === 'string' || typeof data[k] === 'number') ? String(data[k]) : '';
+    if (key === 'AUDIT.WRITE_ROUTE.SLOTS_GENERATED') {
+      if (!data || typeof data['slotsCreated'] !== 'number')
+        return this.translate.instant(`${key}_PLAIN`);
+      // QA R115-P3-08: a run that reopened slots says how many; a row written before that count was kept
+      // reads as it did.
+      const countsReopened = typeof data['slotsReopened'] === 'number';
+      return this.translate.instant(countsReopened ? `${key}_REOPENED` : key, {
+        created: text('slotsCreated'),
+        reopened: text('slotsReopened'),
+        skipped: text('skippedExisting'),
+        from: this.dateText(text('from')),
+        to: this.dateText(text('to')),
+      });
+    }
+    const day = text('day');
+    const dayLabel = WEEKDAYS.includes(day) ? this.weekday(day) : '';
+    const target = [dayLabel, text('target')].filter(Boolean).join(' ');
+    return this.translate.instant(key, {
+      target: target || (row.entityType ? this.entityLabel(row.entityType) : ''),
+    });
+  }
+
+  /** QA r111 P3-06: a changed field's name in the reader's language. */
+  fieldLabel(field: string): string {
+    const slug = field.replaceAll(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
+    const label = this.lookup(slug, 'AUDIT.FIELD', true);
+    return label === slug ? field : label;
+  }
+
+  /** QA r111 P3-06: a changed field's value in the reader's language; empty reads as « — ». */
+  fieldValue(field: string, value: string | null): string {
+    if (value === null || value === '') return '—';
+    if (field === 'active') {
+      return this.translate.instant(
+        value === 'true' ? 'AUDIT.FIELD_VALUE.ACTIVE' : 'AUDIT.FIELD_VALUE.INACTIVE',
+      );
+    }
+    if (field === 'dayOfWeek' && WEEKDAYS.includes(value)) return this.weekday(value);
+    // QA r117 RT-N: an allergy's verification status, as the chart names it.
+    if (field === 'verificationStatus') {
+      return this.lookup(`VERIF_${value}`, 'CHART', false).replace(/^VERIF_/, '');
+    }
+    if (field === 'status')
+      return this.lookup(`STATUS_${value}`, 'SLOT_ADMIN', false).replace(/^STATUS_/, '');
+    if (field === 'role') return this.label(value.startsWith('ROLE_') ? value : `ROLE_${value}`);
+    if (field === 'jobTitle' || field === 'employmentType') {
+      return this.enumLabels.knownLabel(value, field) ?? value;
+    }
+    if (DATE_VALUE.test(value)) return this.dateText(value);
+    return value;
+  }
+
+  private weekday(day: string): string {
+    return this.translate.instant(`SLOT_ADMIN.DAY_${WEEKDAYS.indexOf(day) + 1}`);
+  }
+
+  private dateText(iso: string): string {
+    if (!DATE_VALUE.test(iso)) return iso;
+    return displayDate(iso, this.translate.getCurrentLang() || 'fr', 'date') || iso;
   }
 
   private render(pattern: AuditDescriptionPattern, match: RegExpExecArray): string {
@@ -232,6 +407,10 @@ export class AuditDescriptionService {
     if (domain === 'featureKey') {
       const titleKey = featureKeyTitleKey(value);
       return titleKey ? this.translate.instant(titleKey) : value;
+    }
+    if (domain === 'breakGlassOutcome') {
+      const label = this.lookup(`OUTCOME_${value}`, 'BREAK_GLASS_REVIEW', false);
+      return label === `OUTCOME_${value}` ? value : label;
     }
     if (domain === 'flagState') return this.lookup(value.toUpperCase(), 'AUDIT.FLAG_STATE', false);
     return this.label(value, domain);

@@ -41,6 +41,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { VisitSummarySectionsComponent } from '../../encounters/visit-summary-sections/visit-summary-sections.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { formatTreatmentDuration } from '../../shared/treatment-duration';
 @Component({
   selector: 'app-checkout-dialog',
   standalone: true,
@@ -255,7 +256,13 @@ export class CheckoutDialogComponent {
             .filter((rx) => rx.encounterId === enc.id)
             .filter((rx) => !CheckoutDialogComponent.WITHDRAWN_RX.has(rx.status))
             .map((rx) =>
-              [rx.medicationDisplayName || rx.medicationName, rx.dosage, rx.frequency, rx.duration]
+              [
+                rx.medicationDisplayName || rx.medicationName,
+                rx.dosage,
+                rx.frequency,
+                // QA R108-03: the duration with its unit, in the reader's language.
+                formatTreatmentDuration(rx.duration, this.translate),
+              ]
                 .filter((x) => !!x && String(x).trim())
                 .join(' '),
             )

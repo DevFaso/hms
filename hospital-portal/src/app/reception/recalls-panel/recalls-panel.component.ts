@@ -43,6 +43,7 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 type RecallFilter = 'ALL' | RecallStatus;
 
 /**
@@ -57,6 +58,7 @@ const RECALL_FIELDS = ['rc-patient', 'rc-due', 'rc-reason'];
   selector: 'app-recalls-panel',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     DateTimePipe,
     DashPipe,
@@ -91,6 +93,12 @@ export class RecallsPanelComponent implements OnInit {
   /* ── List state ─────────── */
   recalls = signal<RecallResponse[]>([]);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private recallsRequest = 0;
+  /** The status filter the recalls on screen answer; a failed read of another one drops them. */
+  private recallsView: string | null = null;
   statusFilter = signal<RecallFilter>('PENDING');
   readonly statusOptions: RecallFilter[] = [
     'ALL',
@@ -150,15 +158,25 @@ export class RecallsPanelComponent implements OnInit {
   }
 
   loadRecalls(): void {
+    const request = ++this.recallsRequest;
+    const view = this.statusFilter();
     this.loading.set(true);
     const status =
       this.statusFilter() === 'ALL' ? undefined : (this.statusFilter() as RecallStatus);
     this.receptionService.getRecalls({ status }).subscribe({
       next: (list) => {
+        if (request !== this.recallsRequest) return;
         this.recalls.set(list);
+        this.recallsView = view;
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.recallsRequest) return;
+        // QA r117: the recalls of the same filter stay, marked as possibly out of date; those of
+        // another filter go.
+        if (view !== this.recallsView) this.recalls.set([]);
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_RECALLS_FAILED'));
         this.loading.set(false);
       },

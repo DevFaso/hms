@@ -159,10 +159,14 @@ class LabOrderPrescriberCancelTest {
         order.setStatus(LabOrderStatus.RECEIVED);
         actingAs(managerId);
         when(roleValidator.isLabManager(managerId, ordering.getId())).thenReturn(true);
+        com.example.hms.service.billing.CancelledOrderBilling billing = org.mockito.Mockito.mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
 
         service.transitionLabOrderStatus(order.getId(), LabOrderStatus.CANCELLED, "Tube haemolysed", Locale.ENGLISH);
 
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.CANCELLED);
+        // QA R116-P2-01: the cancelled order leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.LAB_ORDER, order.getId(), ordering.getId());
         verify(resultReleaseNotifier).prescriberOrderWithdrawn(order, false, managerId);
     }
 
@@ -171,8 +175,13 @@ class LabOrderPrescriberCancelTest {
         order.setStatus(LabOrderStatus.COMPLETED);
         actingAs(managerId);
         when(roleValidator.isLabDirector(managerId, ordering.getId())).thenReturn(true);
+        com.example.hms.service.billing.CancelledOrderBilling billing = org.mockito.Mockito.mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
 
         service.voidLabOrder(order.getId(), "Wrong patient sampled", Locale.ENGLISH);
+
+        // QA R116-P2-01: a voided order leaves its draft invoice too.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.LAB_ORDER, order.getId(), ordering.getId());
 
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.ENTERED_IN_ERROR);
         verify(resultReleaseNotifier).prescriberOrderWithdrawn(eq(order), eq(true), anyBoolean(), eq(managerId));

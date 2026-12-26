@@ -120,6 +120,21 @@ class UrgentAlertOverviewServiceTest {
     }
 
     @Test
+    void r117_anEmergencyBloodRequestAndACriticalImagingFindingWaitWithTheAlerts() {
+        InBasketItem emergency = new InBasketItem();
+        emergency.setCreatedAt(NOW.minusMinutes(5));
+        when(items.findOpenItemsOfTypes(READER, HOSPITAL,
+            Set.of("TRANSFUSION_EMERGENCY_REQUEST", "IMAGING_CRITICAL_RESULT"))).thenReturn(List.of(emergency));
+        when(mapper.toDto(emergency)).thenReturn(InBasketItemDTO.builder().title("Demande").build());
+
+        UrgentAlertsMineDTO mine = service.mine(READER, HOSPITAL);
+
+        assertThat(mine.toAcknowledge()).isEqualTo(1);
+        assertThat(mine.oldestRaisedAt()).isEqualTo(NOW.minusMinutes(5));
+        assertThat(mine.items()).extracting(InBasketItemDTO::getTitle).containsExactly("Demande");
+    }
+
+    @Test
     void theOldestWaitCountsFromTheAlertsFirstNoticeNotFromTheReadersCopy() {
         // QA D4907 (r82): the médecin-chef's copy is filed at +32; the alert waits from its first notice.
         ObstetricAlertEscalation alert = alert(HOSPITAL);

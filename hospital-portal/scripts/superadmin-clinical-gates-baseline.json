@@ -21,10 +21,6 @@
       "count": 1,
       "why": "identification photo (PatientPhotoController)"
     },
-    "src/app/pharmacy/drug-interactions.ts::super-admin-clinical-action::canManage": {
-      "count": 1,
-      "why": "drug-interaction catalogue configuration (DrugInteractionAdminController)"
-    },
     "src/app/roi/roi.ts::super-admin-clinical-action::canDecide": {
       "count": 1,
       "why": "release of information, records office (RoiWorklistController)"

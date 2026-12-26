@@ -1,4 +1,6 @@
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
+import { holdsUnreadableNumber } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -49,7 +51,12 @@ export interface ControlledDoseWaste {
 @Component({
   selector: 'app-witness-picker',
   standalone: true,
-  imports: [FormControlStyleDirective, TranslateModule, WitnessConfirmComponent],
+  imports: [
+    FormControlStyleDirective,
+    NumberEntryDirective,
+    TranslateModule,
+    WitnessConfirmComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="witness-picker" data-testid="witness-picker">
@@ -117,11 +124,8 @@ export interface ControlledDoseWaste {
         <p class="witness-hint" [id]="inputId() + '-waste-hint'">
           {{ 'NURSE.WITNESS.WASTE_HINT' | translate }}
         </p>
-        @if (drawnInvalid() || wasteInvalid()) {
-          <p class="witness-hint witness-error" role="alert" data-testid="witness-quantity-invalid">
-            {{ 'NURSE.WITNESS.QUANTITY_INVALID' | translate }}
-          </p>
-        }
+        <!-- QA R110: a quantity that is not a number is marked under its own field by the shared check
+             (NumberEntryDirective), once; no second message here. -->
       </div>
     </div>
   `,
@@ -145,9 +149,6 @@ export interface ControlledDoseWaste {
       }
       .witness-waste .witness-hint {
         grid-column: 1 / -1;
-      }
-      .witness-error {
-        color: var(--danger, #b42318);
       }
       .witness-hint {
         font-size: 0.85rem;
@@ -215,12 +216,12 @@ export class WitnessPickerComponent implements OnInit {
   }
 
   protected setDrawn(field: HTMLInputElement): void {
-    this.drawnInvalid.set(notANumber(field));
+    this.drawnInvalid.set(holdsUnreadableNumber(field));
     this.emitWaste({ quantityDrawn: quantityOf(field.value) });
   }
 
   protected setWaste(field: HTMLInputElement): void {
-    this.wasteInvalid.set(notANumber(field));
+    this.wasteInvalid.set(holdsUnreadableNumber(field));
     this.emitWaste({ wasteQuantity: quantityOf(field.value) });
   }
 
@@ -242,14 +243,6 @@ export class WitnessPickerComponent implements OnInit {
       serverDateOrInstant(confirmation.expiresAt).getTime() > Date.now()
     );
   }
-}
-
-/**
- * Whether a number field holds text the browser cannot read as a number ("1e", "1,5,2"). Its value is then
- * the empty string, the same as a field left empty: only `validity.badInput` tells the two apart.
- */
-function notANumber(field: HTMLInputElement): boolean {
-  return !!field.validity?.badInput;
 }
 
 /** A typed quantity, or null when the field is empty or not a number. */

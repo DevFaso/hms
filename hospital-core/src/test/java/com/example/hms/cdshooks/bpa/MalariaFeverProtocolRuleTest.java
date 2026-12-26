@@ -1,6 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
+import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.model.BpaProtocol;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientProblem;
@@ -142,6 +143,38 @@ class MalariaFeverProtocolRuleTest {
         assertThat(rule.evaluate(ctx)).isEmpty();
     }
 
+    private static Prescription antimalarial(PrescriptionStatus status, int daysAgo, String duration) {
+        Prescription order = Prescription.builder().medicationName("Artemether/Lumefantrine 80/480 mg")
+            .status(status).duration(duration).build();
+        order.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
+        return order;
+    }
+
+    @Test
+    void anAntimalarialCourseIsTreatmentOnlyWhileItRuns() {
+        // QA R117-J-10 (review): "dispensed" is for ever; the course is not.
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 1, "3 jours"))))
+            .isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 30, "3 jours"))))
+            .isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 30, null))))
+            .isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 2, null))))
+            .isTrue();
+    }
+
+    @Test
+    void anAntimalarialStillWaitingForItsMedicineCountsOnlyTheDayItWasWritten() {
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.SIGNED, 0, "3 jours"))))
+            .isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours"))))
+            .isFalse();
+        // Marked out of stock an hour ago: the row changed, the order is still two days old.
+        Prescription backordered = antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");
+        backordered.setUpdatedAt(LocalDateTime.now().minusHours(1));
+        assertThat(rule.hasActiveAntimalarial(List.of(backordered))).isFalse();
+    }
+
     @Test
     void doesNotFireWhenProtocolRowIsAbsent() {
         when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER")).thenReturn(Optional.empty());
@@ -159,5 +192,84 @@ class MalariaFeverProtocolRuleTest {
         BpaRuleContext empty = new BpaRuleContext(null, UUID.randomUUID(),
             List.of(), List.of(), List.of());
         assertThat(rule.evaluate(empty)).isEmpty();
+    }
+
+    private static Prescription waiting(PrescriptionStatus status, int signedDaysAgo, String duration) {
+        Prescription order = antimalarial(status, signedDaysAgo, duration);
+        order.setId(UUID.randomUUID());
+        order.setSignedAt(LocalDateTime.now().minusDays(signedDaysAgo));
+        return order;
+    }
+
+    private static java.util.Map<UUID, BpaRuleContext.OrderSupply> supply(Prescription order,
+                                                                         LocalDateTime dispensed,
+                                                                         LocalDateTime refillReleased) {
+        return java.util.Map.of(order.getId(), new BpaRuleContext.OrderSupply(dispensed, refillReleased));
+    }
+
+    @Test
+    void aSupplyHistoryThatWasNotReadIsOneWithNoHandOver() {
+        // Waiting for its medicine, written three days ago, nothing handed over: no treatment, and no failure.
+        Prescription old = waiting(PrescriptionStatus.PENDING_STOCK, 3, "3 jours");
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(old, null)).isFalse();
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(old, BpaRuleContext.OrderSupply.NONE)).isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(old), null)).isFalse();
+        // Written today, it is fresh whatever was read.
+        Prescription fresh = waiting(PrescriptionStatus.PENDING_STOCK, 0, "3 jours");
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(fresh, null)).isTrue();
+        // An order with no date on record counts as treatment, as before.
+        Prescription undated = prescription("Coartem");
+        undated.setStatus(PrescriptionStatus.PENDING_STOCK);
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(undated, null)).isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(undated), null)).isTrue();
+    }
+
+    @Test
+    void anOrderPartlySuppliedThenWaitingForStockFollowsItsCourseFromTheLastHandOver() {
+        // Signed two days ago, part handed over yesterday, the rest out of stock: the patient is taking it.
+        Prescription partly = waiting(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        assertThat(rule.hasActiveAntimalarial(List.of(partly), supply(partly, yesterday, null))).isTrue();
+        // The same order with nothing ever handed over treats nobody after its first day.
+        assertThat(rule.hasActiveAntimalarial(List.of(partly), java.util.Map.of())).isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(partly))).isFalse();
+
+        // The supplied part was finished long ago: the three days ran from the hand-over, not for ever.
+        Prescription old = waiting(PrescriptionStatus.PENDING_STOCK, 30, "3 jours");
+        assertThat(rule.hasActiveAntimalarial(List.of(old), supply(old, LocalDateTime.now().minusDays(28), null)))
+            .isFalse();
+        // A marker on the row (updated an hour ago) does not restart a course that ended.
+        old.setUpdatedAt(LocalDateTime.now().minusHours(1));
+        assertThat(rule.hasActiveAntimalarial(List.of(old), supply(old, LocalDateTime.now().minusDays(28), null)))
+            .isFalse();
+
+        // No stated duration: seven days from the hand-over.
+        Prescription unstated = waiting(PrescriptionStatus.PENDING_STOCK, 20, null);
+        assertThat(rule.hasActiveAntimalarial(List.of(unstated),
+            supply(unstated, LocalDateTime.now().minusDays(3), null))).isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(unstated),
+            supply(unstated, LocalDateTime.now().minusDays(9), null))).isFalse();
+    }
+
+    @Test
+    void aRefillReleasedOnAnOlderOrderCountsItsFirstDayFromTheRelease() {
+        // Signed 40 days ago, its first fill long finished, a refill approved two hours ago: back to SIGNED with
+        // its old signing date. The prescriber who has just released it is not asked again.
+        Prescription refilled = waiting(PrescriptionStatus.SIGNED, 40, "3 jours");
+        LocalDateTime firstFill = LocalDateTime.now().minusDays(39);
+        assertThat(rule.hasActiveAntimalarial(List.of(refilled),
+            supply(refilled, firstFill, LocalDateTime.now().minusHours(2)))).isTrue();
+        // Released two days ago and still not collected: it treats nobody.
+        assertThat(rule.hasActiveAntimalarial(List.of(refilled),
+            supply(refilled, firstFill, LocalDateTime.now().minusDays(2)))).isFalse();
+        // The whole rule: the advisory is held back through the context the engine builds.
+        when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER")).thenReturn(Optional.of(activeProtocol()));
+        List<PatientVitalSign> fever = List.of(vitals(38.6, LocalDateTime.now().minusHours(1)));
+        BpaRuleContext released = new BpaRuleContext(patient(), UUID.randomUUID(), fever, List.of(),
+            List.of(refilled), null, List.of(), supply(refilled, firstFill, LocalDateTime.now().minusHours(2)));
+        BpaRuleContext notRead = new BpaRuleContext(patient(), UUID.randomUUID(), fever, List.of(),
+            List.of(refilled), null, List.of());
+        assertThat(rule.evaluate(released)).isEmpty();
+        assertThat(rule.evaluate(notRead)).hasSize(1);
     }
 }

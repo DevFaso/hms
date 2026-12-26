@@ -68,12 +68,23 @@ class ObservationFhirWriteServiceScopeTest {
         result = new LabResult();
         result.setId(UUID.randomUUID());
         result.setLabOrder(order);
+        result.setReleased(true);
         fhirId = "labresult-" + result.getId();
     }
 
     @AfterEach
     void clearContext() {
         HospitalContextHolder.clear();
+    }
+
+    @Test
+    void pendingResultsCannotBeChangedThroughAnObservation() {
+        scope(performing);
+        result.setReleased(false);
+        when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
+        assertThat(catchThrowable(() -> service.updateLabResult(fhirId, new Observation())))
+            .isInstanceOf(ca.uhn.fhir.rest.server.exceptions.UnprocessableEntityException.class);
+        verify(labResultRepository, never()).save(any());
     }
 
     @Test

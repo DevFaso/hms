@@ -27,6 +27,8 @@ export interface BreakGlassSession {
   reviewedAt?: string | null;
   reviewedByUserId?: string | null;
   reviewedByUserName?: string | null;
+  /** QA r111 P3-11: the reviewer's name; the username is the fallback for an account with none. */
+  reviewedByDisplayName?: string | null;
   reviewOutcome?: BreakGlassReviewOutcome | null;
   reviewNote?: string | null;
   reviewed?: boolean;

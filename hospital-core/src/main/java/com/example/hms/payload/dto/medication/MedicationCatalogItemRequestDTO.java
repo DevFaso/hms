@@ -63,6 +63,13 @@ public class MedicationCatalogItemRequestDTO {
     private boolean controlled;
 
     /**
+     * QA r117 (V779): over the counter, prescription only, or unclassified. Approved content, as the controlled
+     * flag: a change is a version awaiting approval. Left out, a new entry is unclassified and an edit keeps the
+     * class in force.
+     */
+    private com.example.hms.enums.MedicationDispensingClass dispensingClass;
+
+    /**
      * Policy 2026-11-20 (provisional): the sensitive category this medicine reveals (an
      * antiretroviral: HIV). Left out, an update keeps the tag the item has: this full-replace
      * edit must never clear it by omission. To clear it, send {@link #clearSensitivityCategory}.

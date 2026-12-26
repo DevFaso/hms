@@ -101,6 +101,17 @@ export interface PriceListLinkOptions {
   treatments: PriceListLinkOption[];
 }
 
+/** QA r117 M-02: a stay, a consultation or an act of the last 90 days with no price of its own. */
+export interface PriceLinkGap {
+  linkType: PriceListLinkType;
+  /** The system key to link; null for an act, named by {@link name}. */
+  linkKey: string | null;
+  name: string | null;
+  uses: number;
+  /** The system key whose price is taken instead; null when the line is posted at zero. */
+  billedAs: string | null;
+}
+
 export interface PriceListItemRequest {
   code: string;
   label: string;
@@ -187,6 +198,10 @@ export class PriceListService {
 
   linkOptions(): Observable<PriceListLinkOptions> {
     return this.http.get<PriceListLinkOptions>(`${this.base}/link-options`);
+  }
+
+  linkGaps(): Observable<PriceLinkGap[]> {
+    return this.http.get<PriceLinkGap[]>(`${this.base}/link-gaps`);
   }
 
   create(body: PriceListItemRequest): Observable<PriceListItem> {

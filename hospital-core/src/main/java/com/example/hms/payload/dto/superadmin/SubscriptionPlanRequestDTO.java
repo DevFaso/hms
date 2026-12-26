@@ -27,13 +27,15 @@ public class SubscriptionPlanRequestDTO {
     @Size(max = 1000)
     private String description;
 
-    @PositiveOrZero
+    @PositiveOrZero(message = "{subscription.plan.price.negative}")
     private long monthlyPriceCents;
 
+    @NotBlank(message = "{subscription.plan.currency.required}")
     @Size(max = 10)
+    @PlanCurrency
     private String currency;
 
-    @PositiveOrZero
+    @jakarta.validation.constraints.Min(value = 1, message = "{subscription.plan.seats.minimum}")
     private int includedSeats;
 
     /** Comma-separated list of feature keys this plan unlocks. */

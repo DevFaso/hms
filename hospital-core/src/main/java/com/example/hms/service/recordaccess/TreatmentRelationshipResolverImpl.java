@@ -120,22 +120,21 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
         }
         LocalDateTime now = LocalDateTime.now(clock);
         // The actor's staff row here, if any — only to mark direct attachment.
-        UUID actorStaffId = actorUserId == null ? null
-            : staffRepository.findByUserIdAndHospitalId(actorUserId, hospitalId)
-                .map(Staff::getId).orElse(null);
+        Staff actor = actorUserId == null ? null
+            : staffRepository.findByUserIdAndHospitalId(actorUserId, hospitalId).orElse(null);
 
-        Optional<TreatmentRelationship> hit = fromAdmissions(patientId, hospitalId, actorStaffId, now);
-        if (hit.isEmpty()) hit = fromEncounters(patientId, hospitalId, actorStaffId, now);
-        if (hit.isEmpty()) hit = fromAppointments(patientId, hospitalId, actorStaffId, now);
-        if (hit.isEmpty()) hit = fromPanel(patientId, hospitalId, actorStaffId);
-        if (hit.isEmpty()) hit = fromOrders(patientId, hospitalId, actorStaffId, actorUserId);
+        Optional<TreatmentRelationship> hit = fromAdmissions(patientId, hospitalId, actor, now);
+        if (hit.isEmpty()) hit = fromEncounters(patientId, hospitalId, actor, now);
+        if (hit.isEmpty()) hit = fromAppointments(patientId, hospitalId, actor, now);
+        if (hit.isEmpty()) hit = fromPanel(patientId, hospitalId, actor);
+        if (hit.isEmpty()) hit = fromOrders(patientId, hospitalId, actor, actorUserId);
         return hit;
     }
 
     // ---------------------------------------------------------------- carriers
 
     private Optional<TreatmentRelationship> fromAdmissions(UUID patientId, UUID hospitalId,
-                                                           UUID actorStaffId, LocalDateTime now) {
+                                                           Staff actor, LocalDateTime now) {
         List<Admission> rows = admissionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId);
         TreatmentRelationship best = null;
         for (Admission a : rows) {
@@ -150,10 +149,10 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
             } else {
                 continue;
             }
-            boolean attached = actorStaffId != null && (
-                idEquals(a.getAttendingPhysician(), actorStaffId)
-                    || idEquals(a.getAdmittingProvider(), actorStaffId)
-                    || idEquals(a.getDischargingProvider(), actorStaffId));
+            boolean attached = actor != null && (
+                isActor(a.getAttendingPhysician(), actor)
+                    || isActor(a.getAdmittingProvider(), actor)
+                    || isActor(a.getDischargingProvider(), actor));
             TreatmentRelationship candidate = new TreatmentRelationship(
                 TreatmentRelationshipKind.ACTIVE_ADMISSION, a.getId(), hospitalId, patientId,
                 a.getAdmissionDateTime(), expires, attached);
@@ -163,7 +162,7 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
     }
 
     private Optional<TreatmentRelationship> fromEncounters(UUID patientId, UUID hospitalId,
-                                                           UUID actorStaffId, LocalDateTime now) {
+                                                           Staff actor, LocalDateTime now) {
         List<Encounter> rows = encounterRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId);
         TreatmentRelationship best = null;
         for (Encounter e : rows) {
@@ -181,7 +180,7 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
             } else {
                 expires = null;
             }
-            boolean attached = actorStaffId != null && idEquals(e.getStaff(), actorStaffId);
+            boolean attached = actor != null && isActor(e.getStaff(), actor);
             TreatmentRelationship candidate = new TreatmentRelationship(
                 TreatmentRelationshipKind.OPEN_ENCOUNTER, e.getId(), hospitalId, patientId,
                 e.getArrivalTimestamp() != null ? e.getArrivalTimestamp() : e.getEncounterDate(),
@@ -192,7 +191,7 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
     }
 
     private Optional<TreatmentRelationship> fromAppointments(UUID patientId, UUID hospitalId,
-                                                             UUID actorStaffId, LocalDateTime now) {
+                                                             Staff actor, LocalDateTime now) {
         LocalDate today = now.toLocalDate();
         // The window is widened by the tail on the past side so a COMPLETED
         // appointment inside its tail is still fetched.
@@ -219,7 +218,7 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
             } else {
                 continue; // CANCELLED, NO_SHOW, FAILED and anything new: never a relationship
             }
-            boolean attached = actorStaffId != null && idEquals(ap.getStaff(), actorStaffId);
+            boolean attached = actor != null && isActor(ap.getStaff(), actor);
             LocalTime start = ap.getStartTime() != null ? ap.getStartTime() : LocalTime.MIDNIGHT;
             TreatmentRelationship candidate = new TreatmentRelationship(
                 TreatmentRelationshipKind.SCHEDULED_APPOINTMENT, ap.getId(), hospitalId, patientId,
@@ -229,12 +228,12 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
         return Optional.ofNullable(best);
     }
 
-    private Optional<TreatmentRelationship> fromPanel(UUID patientId, UUID hospitalId, UUID actorStaffId) {
+    private Optional<TreatmentRelationship> fromPanel(UUID patientId, UUID hospitalId, Staff actor) {
         List<PanelAssignment> rows = panelAssignmentRepository
             .findByPatient_IdAndHospital_IdAndStatus(patientId, hospitalId, PanelAssignmentStatus.ACTIVE);
         TreatmentRelationship best = null;
         for (PanelAssignment p : rows) {
-            boolean attached = actorStaffId != null && idEquals(p.getProviderStaff(), actorStaffId);
+            boolean attached = actor != null && isActor(p.getProviderStaff(), actor);
             LocalDateTime since = p.getAssignedOn() != null ? p.getAssignedOn().atStartOfDay() : null;
             best = prefer(best, new TreatmentRelationship(
                 TreatmentRelationshipKind.PANEL_ASSIGNMENT, p.getId(), hospitalId, patientId,
@@ -244,10 +243,10 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
     }
 
     private Optional<TreatmentRelationship> fromOrders(UUID patientId, UUID hospitalId,
-                                                       UUID actorStaffId, UUID actorUserId) {
+                                                       Staff actor, UUID actorUserId) {
         for (LabOrder o : labOrderRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)) {
             if (o.getStatus() == null || isTerminalByName(o.getStatus().name())) continue;
-            boolean attached = actorStaffId != null && idEquals(o.getOrderingStaff(), actorStaffId);
+            boolean attached = actor != null && isActor(o.getOrderingStaff(), actor);
             return Optional.of(new TreatmentRelationship(
                 TreatmentRelationshipKind.OPEN_ORDER, o.getId(), hospitalId, patientId,
                 o.getCreatedAt(), null, attached));
@@ -282,7 +281,9 @@ public class TreatmentRelationshipResolverImpl implements TreatmentRelationshipR
         return candidate.expiresAt().isAfter(current.expiresAt()) ? candidate : current;
     }
 
-    private static boolean idEquals(Staff staff, UUID id) {
-        return staff != null && Objects.equals(staff.getId(), id);
+    /** The actor's record here, or another of theirs (review of #1788). */
+    private static boolean isActor(Staff staff, Staff actor) {
+        return staff != null && (Objects.equals(staff.getId(), actor.getId())
+            || com.example.hms.security.CallerIdentity.sameUser(staff, actor));
     }
 }

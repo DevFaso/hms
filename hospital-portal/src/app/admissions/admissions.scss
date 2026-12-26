@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .admissions-dashboard {
   max-width: none;
@@ -299,7 +300,7 @@ select {
   overflow: auto;
   max-height: 65dvh;
   table {
-    min-width: 980px;
+    @include desktop-fit.scroll-floor(980px);
   }
   thead th {
     position: sticky;
@@ -313,9 +314,12 @@ select {
     padding: 16px;
     font-size: 0.8125rem;
   }
+  // QA R117 RT-F-01: « anywhere » lets a column shrink to one letter's width, so a name was cut
+  // mid-word once another cell of the row asked for room. A word is kept whole unless it is longer
+  // than the 240 px the column may take.
   .cell-primary {
     max-width: 240px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 }
 .pagination-bar {
@@ -786,6 +790,77 @@ select:focus-visible {
   font-size: 0.75rem;
   color: #52667b;
 }
+/* Re-test of R117-I-01: an open stay whose patient left in labour for another hospital. */
+/* QA R117 RT-F-01: the note about a stay left open is a row of its own, across every column. In the
+   name cell it took that column's width (89 px at 1280 px, 490 px tall) and its words were cut.
+   The table is wider than its scroller on a laptop, so the note keeps to the part on screen: it
+   sticks to the scroller's left edge and is never wider than the scroller (a container, for cqw). */
+.list-panel .data-table {
+  container-type: inline-size;
+  // The stay's row and its note read as one: no rule between them.
+  tbody tr.has-stay-left-note > td {
+    border-bottom: 0;
+    padding-bottom: 6px;
+  }
+  tbody tr.stay-left-row > td.stay-left-cell {
+    padding-top: 0;
+  }
+}
+.stay-left-flag {
+  position: sticky;
+  left: 16px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: fit-content;
+  max-width: calc(100cqw - 32px);
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: #92400e;
+  background: #fff3d0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  // A word moves to the next line whole; only one longer than the line is ever cut.
+  overflow-wrap: break-word;
+  .material-symbols-outlined {
+    flex: 0 0 auto;
+    font-size: 1.1rem;
+  }
+  // Debt of #1802: the sentence is a flex item, whose smallest width is its longest word. A name
+  // written without a space (longer than the line) kept that width and ran out of the note; allowed
+  // to shrink, it is cut at the edge as the rule above says.
+  .stay-left-text {
+    min-inline-size: 0;
+  }
+}
+@media (max-width: 599px) {
+  // Card mode (styles.scss): the note is the end of the stay's own card, not a card of its own.
+  .list-panel .data-table tbody tr.has-stay-left-note {
+    margin-bottom: 0 !important;
+    border-bottom: 0 !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+  }
+  .list-panel .data-table tbody tr.stay-left-row {
+    border-top: 0 !important;
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+  }
+  .stay-left-flag {
+    position: static;
+    width: auto;
+    max-width: 100%;
+  }
+}
+@media print {
+  // The print sheet drops the last cell of each row (the actions column): the note is not one.
+  .list-panel .data-table tbody tr.stay-left-row > td.stay-left-cell {
+    display: table-cell !important;
+  }
+}
 .bed-missing {
   display: inline-block;
   padding: 5px 8px;
@@ -904,4 +979,151 @@ td:has(> .action-group) {
 /* r96: a row with no action in a page that has some. */
 .no-action {
   color: var(--color-text-muted, var(--text-secondary));
+}
+
+/* QA r117 RT-G defect 5: at 1280 px the list was wider than its box (1078 px in 899), so the
+   pinned « Actions » column sat over « Statut » (and over the date). At a desktop width a table
+   fits its box (styles.scss, r64): this one could not, held open by a 980 px floor, 16 px of
+   padding on each side of every cell, a reason kept on one line and five buttons in a row.
+   From 1024 px the floor goes, the reason takes the room that is left on two lines at most (the
+   whole of it stays in the cell's title), and on a laptop the buttons wrap three to a line. Below 1024 px
+   the list scrolls under its pinned column as before, and is cards on a phone.
+   Guarded by admissions-list-layout.spec.ts. */
+@media (min-width: 1024px) {
+  .list-panel .data-table {
+    thead th,
+    tbody td {
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    thead th:first-child,
+    tbody td:first-child {
+      padding-left: 16px;
+    }
+    .complaint-cell {
+      max-width: none;
+      white-space: normal;
+    }
+    .complaint-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      // With the cell (`absorb`): the complaint wraps at its spaces; a word is never cut.
+      overflow-wrap: break-word;
+    }
+    /* The room comes from the data columns, never from the actions: each gives way down to a
+       floor (`desktop-fit.absorb`), wrapping at its spaces. QA r117: a word is never cut to
+       make room (« Modéré / e » at 1280 and 1366 px), so a column is at least as wide as its
+       longest word and the list's least width follows the font: 785 px of 897 at 1280 px and
+       646 of 706 on a 1024 laptop, at the width of the page's font. In a much wider font the
+       list scrolls under its pinned column on a 1024 laptop; it fits from 1280 px. */
+    > table > thead > tr > th {
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+    td.hospital-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    td.patient-cell {
+      @include desktop-fit.absorb(150px);
+      .id-nowrap {
+        white-space: normal;
+      }
+    }
+    td.bed-cell {
+      @include desktop-fit.absorb(74px);
+    }
+    td.type-cell {
+      @include desktop-fit.absorb(84px);
+    }
+    td.acuity-cell {
+      @include desktop-fit.absorb(76px);
+    }
+    td.complaint-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    // A day (« 24 déc. 2026 ») is one piece in the page font.
+    td.admitted-cell {
+      @include desktop-fit.absorb(90px);
+    }
+    td.status-cell {
+      @include desktop-fit.absorb(76px);
+    }
+  }
+  // r94 (e2e/layout-overflow.spec.ts): where the list has the room, at 1440 px and wider, a row's
+  // actions stay one line of icons (up to six). On a laptop they wrap three to a line, inside
+  // their own cell: the cap comes with the wrap (review of #1808).
+  @include desktop-fit.compact {
+    .list-panel .data-table .action-group {
+      @include desktop-fit.action-rows(3);
+      margin-left: auto;
+    }
+    // CI of #1824: in a much wider font on Linux the list needed 902 of the 897 px a 1280 px
+    // screen leaves. On a laptop the cells sit closer still (!important: the laptop inset of
+    // every table, in styles.scss, is itself !important).
+    .list-panel .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+      padding-inline: 4px !important;
+    }
+    .list-panel .data-table {
+      td.patient-cell {
+        min-width: 144px;
+      }
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 70px;
+      }
+      td.type-cell {
+        min-width: 80px;
+      }
+      td.admitted-cell {
+        min-width: 84px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 72px;
+      }
+      td.complaint-cell {
+        min-width: 76px;
+      }
+    }
+  }
+}
+// QA r117: a word is never cut (« Modéré / e »), so at 1440 px, beside one line of six buttons,
+// the list needed 1028 of 1057 px. The cells sit closer there (desktop-fit.snug).
+@include desktop-fit.snug {
+  .list-panel .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+// A 1024 laptop leaves ~714 px: the stay's reference and its day take two lines, the buttons two
+// to a line, so the status stays clear of the pinned column there too.
+@media (min-width: 1024px) {
+  @include desktop-fit.tight {
+    .list-panel .data-table {
+      td.patient-cell {
+        min-width: 100px;
+      }
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 60px;
+      }
+      td.type-cell,
+      td.complaint-cell {
+        min-width: 70px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 66px;
+      }
+      td.admitted-cell {
+        min-width: 44px;
+      }
+      .action-group {
+        @include desktop-fit.action-rows(2);
+      }
+    }
+  }
 }

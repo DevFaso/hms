@@ -41,8 +41,10 @@ describe('AdmissionsComponent "Libérer le lit" by mouse (QA D1122)', () => {
   function mount() {
     admissions = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'unassignBed',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(of([stay]));
     admissions.unassignBed.and.returnValue(of(stay));
     const hospitals = jasmine.createSpyObj<HospitalService>('HospitalService', [
@@ -65,7 +67,10 @@ describe('AdmissionsComponent "Libérer le lit" by mouse (QA D1122)', () => {
           useValue: { canWrite: () => true, refresh: () => undefined },
         },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },

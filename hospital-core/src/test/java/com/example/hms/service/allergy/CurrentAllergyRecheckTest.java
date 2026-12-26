@@ -279,6 +279,56 @@ class CurrentAllergyRecheckTest {
             CurrentAllergyRecheck.Gate.MAR_DOSE, null, "Amoxicillin")).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: a refuted or entered-in-error allergy raises no conflict at a renewal or any gate")
+    void anAllergyThatIsNotCurrentRaisesNoConflictAnywhere(com.example.hms.enums.AllergyVerificationStatus status) {
+        Prescription rx = order();
+        PatientAllergy penicillin = allergy("Penicillin", AllergySeverity.SEVERE);
+        penicillin.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        PatientAllergyRepository repository = mock(PatientAllergyRepository.class);
+        when(repository.findByPatient_Id(rx.getPatient().getId())).thenReturn(List.of(penicillin));
+        CurrentAllergyRecheck check = new CurrentAllergyRecheck(repository, null, null);
+
+        // Confirmed and active: the renewal's approval and every gate meet it.
+        assertThat(check.currentConflict(rx)).isPresent();
+        assertHeld(check, rx);
+        assertThat(CurrentAllergyRecheck.cards(UUID.randomUUID(), "Ceftriaxone", List.of(), List.of(penicillin))).isNotEmpty();
+        assertThat(ActiveAllergyDuplicates.find(List.of(penicillin), null, "Penicillin", null)).isPresent();
+
+        penicillin.setVerificationStatus(status);
+
+        assertThat(check.currentConflict(rx)).isEmpty();
+        for (CurrentAllergyRecheck.Gate gate : CurrentAllergyRecheck.Gate.values()) {
+            org.assertj.core.api.Assertions.assertThatCode(() -> check.requirePrescriberReview(gate, rx, "Amoxicillin"))
+                .as("gate %s", gate).doesNotThrowAnyException();
+        }
+        assertThat(CurrentAllergyRecheck.stop(UUID.randomUUID(), "Amoxicillin", List.of(), List.of(penicillin))).isEmpty();
+        assertThat(CurrentAllergyRecheck.stop(UUID.randomUUID(), "Unknown local product", List.of(), List.of(penicillin)))
+            .as("no class allergy left to be unverifiable against").isEmpty();
+        assertThat(CurrentAllergyRecheck.cards(UUID.randomUUID(), "Ceftriaxone", List.of(), List.of(penicillin)))
+            .as("no cross-reactivity advisory either").isEmpty();
+        // The same allergen may be recorded again: the erroneous row is not a duplicate of it.
+        assertThat(ActiveAllergyDuplicates.find(List.of(penicillin), null, "Penicillin", null)).isEmpty();
+        assertThat(PatientAllergySummarySync.summarize(List.of(penicillin))).isNull();
+    }
+
+    @Test
+    void onlyAnActiveRowThatIsNeitherRefutedNorEnteredInErrorCountsAsCurrent() {
+        PatientAllergy row = allergy("Penicillin", AllergySeverity.SEVERE);
+        assertThat(row.countsAsCurrent()).as("no verification status recorded").isTrue();
+        for (com.example.hms.enums.AllergyVerificationStatus status : com.example.hms.enums.AllergyVerificationStatus.values()) {
+            row.setActive(true);
+            row.setVerificationStatus(status);
+            boolean notThePatients = status == com.example.hms.enums.AllergyVerificationStatus.REFUTED
+                || status == com.example.hms.enums.AllergyVerificationStatus.ENTERED_IN_ERROR;
+            assertThat(row.countsAsCurrent()).as("active, %s", status).isEqualTo(!notThePatients);
+            row.setActive(false);
+            assertThat(row.countsAsCurrent()).as("deactivated, %s", status).isFalse();
+        }
+    }
+
     @Test
     void crossReactivityRemainsAnAdvisoryWithoutAnAcknowledgementStop() {
         var cards = CurrentAllergyRecheck.cards(UUID.randomUUID(), "Ceftriaxone", List.of(),

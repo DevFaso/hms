@@ -1,6 +1,7 @@
 package com.example.hms.service.impl;
 
 import com.example.hms.enums.InteractionSeverity;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.DrugInteractionMapper;
 import com.example.hms.model.medication.DrugInteraction;
@@ -8,6 +9,7 @@ import com.example.hms.payload.dto.medication.DrugInteractionDTO;
 import com.example.hms.repository.DrugInteractionRepository;
 import com.example.hms.service.DrugInteractionAdminService;
 import com.example.hms.service.support.DrugInteractionNames;
+import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,12 +23,12 @@ import java.util.UUID;
 @Slf4j
 public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminService {
     private static final String DRUG_INTERACTION_NOT_FOUND_KEY = "drugInteraction.notFound";
-
-
+    private static final String PLATFORM_LIST_KEY = "drugInteraction.platformList";
 
     private final DrugInteractionRepository repository;
     private final DrugInteractionMapper mapper;
     private final DrugInteractionNames names;
+    private final RoleValidator roleValidator;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,6 +56,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
     @Override
     @Transactional
     public DrugInteractionDTO create(DrugInteractionDTO request) {
+        requirePlatformAdmin();
         validate(request);
         // Order-insensitive: an interaction is a property of the PAIR, and
         // storing A+B and B+A separately means one of them eventually drifts.
@@ -76,6 +79,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
     @Override
     @Transactional
     public DrugInteractionDTO update(UUID id, DrugInteractionDTO request) {
+        requirePlatformAdmin();
         validate(request);
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
@@ -86,6 +90,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
     @Override
     @Transactional
     public DrugInteractionDTO deactivate(UUID id) {
+        requirePlatformAdmin();
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
         entity.setActive(false);
@@ -95,10 +100,22 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
     @Override
     @Transactional
     public DrugInteractionDTO reactivate(UUID id) {
+        requirePlatformAdmin();
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
         entity.setActive(true);
         return names.apply(mapper.toDTO(repository.save(entity)));
+    }
+
+    /**
+     * The list has no hospital column: every hospital's checks read the same rows, so a change by one
+     * hospital's staff would change what every other hospital is warned about. Only the verified platform
+     * administrator maintains it. The controller gate says the same; this holds for any other caller.
+     */
+    private void requirePlatformAdmin() {
+        if (!roleValidator.isSuperAdminFromJwtClaim()) {
+            throw new ClientSafeAccessDeniedException(PLATFORM_LIST_KEY);
+        }
     }
 
     private void validate(DrugInteractionDTO request) {

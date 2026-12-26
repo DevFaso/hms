@@ -98,8 +98,11 @@ export class WalkInDialogComponent implements OnInit {
     return q ? this.allStaff().filter((s) => textMatches(s.name, q)) : this.allStaff();
   });
   selectedStaff = signal<StaffResponse | null>(null);
-  /** QA D1259: Escape closed the provider list (typing opens it again). */
-  readonly staffListDismissed = signal(false);
+  /**
+   * QA D1259: Escape closed the provider list (typing opens it again). QA R117: it is closed until the provider
+   * field is entered, and again when the patient is searched: it opened by itself over the patient's results.
+   */
+  readonly staffListDismissed = signal(true);
   readonly staffListShown = computed(
     () => this.filteredStaff().length > 0 && !this.selectedStaff() && !this.staffListDismissed(),
   );
@@ -244,6 +247,7 @@ export class WalkInDialogComponent implements OnInit {
 
   onPatientQueryChange(value: string): void {
     this.patientQuery.set(value);
+    this.staffListDismissed.set(true);
     this.openVisitRequest++;
     this.loadingOpenVisit.set(false);
     this.selectedPatient.set(null);

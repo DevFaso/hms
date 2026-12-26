@@ -92,8 +92,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Hospital A owns, and B shares none of: the base's patient (registered at A only), its registration, an
  * encounter, an invoice, a lab order (and A's own lab test definition), a prescription, a pharmacy with a
- * catalogue item, an inventory item and a stock lot, a department, a staff row, and A's doctor's account and
- * assignment. The endpoints are read at runtime from Spring's {@link RequestMappingHandlerMapping}:
+ * catalogue item, an inventory item and a stock lot, a department, a staff row, an open stay with a nurse's request
+ * to discharge it and an urgent alert, and A's doctor's account and assignment. The endpoints are read at runtime from Spring's {@link RequestMappingHandlerMapping}:
  *
  * <ul>
  *   <li><b>Id in the path.</b> Each id path variable is resolved to the A-owned row of its kind, by its name
@@ -123,7 +123,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
     /** The kinds of row A owns here. */
     enum Kind {
         PATIENT, REGISTRATION, ENCOUNTER, INVOICE, PAYMENT, LAB_ORDER, LAB_TEST_DEFINITION, PRESCRIPTION, PHARMACY,
-        CATALOG_ITEM, INVENTORY_ITEM, STOCK_LOT, DEPARTMENT, STAFF, USER, ASSIGNMENT, HOSPITAL, ORGANISATION
+        CATALOG_ITEM, INVENTORY_ITEM, STOCK_LOT, DEPARTMENT, STAFF, USER, ASSIGNMENT, HOSPITAL, ORGANISATION,
+        ADMISSION, DISCHARGE_APPROVAL
     }
 
     // ── the table ─────────────────────────────────────────────────────────
@@ -162,6 +163,9 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         endpoints(Kind.ENCOUNTER, "/encounters/{id}");
         endpoints(Kind.PAYMENT, "/billing-invoices/{invoiceId}/payments/{paymentId}/receipt",
             "/me/patient/billing/invoices/{invoiceId}/payments/{paymentId}/receipt");
+        endpoints(Kind.ADMISSION, "/admissions/{admissionId}", "/admissions/{admissionId}/open-alerts",
+            "/transfers/admission/{admissionId}");
+        endpoints(Kind.DISCHARGE_APPROVAL, "/discharge-approvals/{id}", "/discharge-approvals/{id}/open-alerts");
         endpoints(Kind.INVOICE, "/billing-invoices/{id}", "/billing-invoices/{id}/email-recipients",
             "/billing-invoices/{id}/pdf");
         endpoints(Kind.LAB_ORDER, "/lab-orders/{id}", "/lab-orders/{id}/specimens",
@@ -175,7 +179,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         endpoints(Kind.INVENTORY_ITEM, "/pharmacy/inventory/items/{id}", "/pharmacy/inventory/items/{id}/price-history");
         endpoints(Kind.STOCK_LOT, "/pharmacy/inventory/lots/{id}");
         endpoints(Kind.DEPARTMENT, "/departments/{id}", "/departments/{id}/stats", "/departments/{id}/with-staff");
-        endpoints(Kind.STAFF, "/staff/{id}/active", "/staff/{id}/exists-in-hospital",
+        endpoints(Kind.STAFF, "/staff/{id}/active", "/staff/{id}/exists-in-hospital", "/staff/{id}/deactivation-impact",
             "/lookup/appointment/staff/id/{id}", "/consultations/assigned-to/{consultantId}",
             "/consultations/requested-by/{providerId}", "/discharge-summaries/provider/{providerId}",
             "/procedure-orders/ordered-by/{providerId}", "/referrals/provider/{providerId}/receiving",
@@ -234,9 +238,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     static {
-        exempt(NO_FIXTURE + " (admission, order set)", "/admissions/{admissionId}",
-            "/admissions/order-sets/{orderSetId}", "/order-sets/{id}", "/order-sets/{id}/versions",
-            "/transfers/admission/{admissionId}");
+        exempt(NO_FIXTURE + " (order set)", "/admissions/order-sets/{orderSetId}", "/order-sets/{id}",
+            "/order-sets/{id}/versions");
         exempt(NO_FIXTURE + " (appointment)", "/appointments/{id}");
         exempt(NO_FIXTURE + " (announcement)", "/announcements/{id}");
         exempt(NO_FIXTURE + " (insurer claim batch, insurer payment, payer, price list, cash session)",
@@ -253,7 +256,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         exempt(NO_FIXTURE + " (chat attachment)", "/chat/attachments/{attachmentId}/download");
         exempt(NO_FIXTURE + " (consultation, referral, discharge, treatment, nursing note, signature)",
             "/consultations/{consultationId}", "/referrals/{referralId}", "/referrals/{referralId}/events",
-            "/discharge-approvals/{id}", "/discharge-summaries/{id}", "/treatment-plans/{id}", "/treatments/{id}",
+            "/discharge-summaries/{id}", "/treatment-plans/{id}", "/treatments/{id}",
             "/nurse/notes/{noteId}", "/signatures/{signatureId}", "/signatures/{signatureId}/audit-trail",
             "/signatures/report/{reportType}/{reportId}", "/signatures/report/{reportType}/{reportId}/is-signed",
             "/mtm-reviews/{id}", "/medical-history/family/{id}", "/medical-history/immunizations/{id}",
@@ -295,8 +298,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "/service-translations/{id}", "/patient-education/resources/{id}",
             "/patient-education/resources/{resourceId}/average-rating", "/patient-education/questions/{questionId}",
             "/pharmacy-registry/{id}");
-        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}", "/super-admin/integrations/{integrationId}",
-            "/super-admin/integrations/{integrationId}/history", "/super-admin/platform/release-windows/{id}",
+        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}", "/super-admin/platform/release-windows/{id}",
             "/super-admin/providers/{providerId}", "/super-admin/providers/{providerId}/lifecycle-events",
             "/super-admin/providers/{providerId}/verifications");
         exempt(PORTAL, "/me/patient/appointments/{appointmentId}/questionnaires",
@@ -369,14 +371,6 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             {"/maternal-history/patient/{patientId}/versions", "patient", "DOCTOR NURSE"},
             {"/mtm-reviews/by-patient/{patientId}", "patient", "DOCTOR NURSE PHARMACIST"},
             {"/patient-consents/patient/{patientId}", "patient", "DOCTOR NURSE ADMIN"},
-            {"/patient-education/progress/patient/{patientId}", "patient", "DOCTOR NURSE"},
-            {"/patient-education/progress/patient/{patientId}/completed", "patient", "DOCTOR NURSE"},
-            {"/patient-education/progress/patient/{patientId}/count", "patient", "DOCTOR NURSE"},
-            {"/patient-education/progress/patient/{patientId}/in-progress", "patient", "DOCTOR NURSE"},
-            {"/patient-education/questions/patient/{patientId}", "patient", "DOCTOR NURSE"},
-            {"/patient-education/visit-documentation/patient/{patientId}", "patient", "DOCTOR NURSE"},
-            {"/patient-education/visit-documentation/patient/{patientId}/has-discussed/{category}", "patient",
-                "DOCTOR NURSE"},
             {"/patients/{patientId}/labor/episodes", "patient", "DOCTOR NURSE"},
             {"/patients/{patientId}/postpartum/newborn-assessments", "patient", "DOCTOR NURSE"},
             {"/patients/{patientId}/postpartum/newborn-assessments/recent", "patient", "DOCTOR NURSE"},
@@ -471,6 +465,11 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
     @Autowired private MedicationCatalogItemRepository catalogue;
     @Autowired private InventoryItemRepository inventory;
     @Autowired private StockLotRepository lots;
+    @Autowired private com.example.hms.repository.AdmissionRepository admissions;
+    @Autowired private com.example.hms.repository.DischargeApprovalRepository dischargeApprovals;
+    @Autowired private com.example.hms.repository.ObstetricAlertEscalationRepository urgentAlerts;
+
+    private static final String ALERT_OF_A = "NEWS2 cross fixture ";
 
     /** The row of each kind that only A holds. */
     private final Map<Kind, UUID> ownedByA = new EnumMap<>(Kind.class);
@@ -525,6 +524,30 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
                 .expiryDate(LocalDate.now().plusYears(1)).initialQuantity(new BigDecimal("100"))
                 .remainingQuantity(new BigDecimal("100")).receivedDate(LocalDate.now()).build());
 
+            // The patient's open stay, a nurse's request to discharge it, and an urgent alert nobody acknowledged:
+            // what the discharge dialogs read by the id of the stay or of the request.
+            com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
+            stay.setPatient(patient);
+            stay.setHospital(hospitalA);
+            stay.setAdmittingProvider(staffRow);
+            stay.setDepartment(department);
+            stay.setAdmissionType(com.example.hms.enums.AdmissionType.ELECTIVE);
+            stay.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+            stay.setAcuityLevel(com.example.hms.enums.AcuityLevel.LEVEL_1_MINIMAL);
+            stay.setAdmissionDateTime(LocalDateTime.now());
+            stay.setChiefComplaint("Cross-hospital isolation fixture");
+            com.example.hms.model.Admission admission = admissions.saveAndFlush(stay);
+            com.example.hms.model.DischargeApproval approval = dischargeApprovals.saveAndFlush(
+                com.example.hms.model.DischargeApproval.builder().patient(patient).hospital(hospitalA)
+                    .registration(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalA.getId())
+                        .orElseThrow())
+                    .nurse(staffRow).nurseAssignment(assignment).requestedAt(LocalDateTime.now()).build());
+            urgentAlerts.saveAndFlush(com.example.hms.model.labor.ObstetricAlertEscalation.builder()
+                .hospitalId(hospitalA.getId()).patientId(patient.getId())
+                .sourceType(com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_NEWS2)
+                .sourceId(UUID.randomUUID()).alertType("NEWS2_HIGH").alertMessage(ALERT_OF_A + tag)
+                .firstNoticeFiledAt(LocalDateTime.now()).build());
+
             ownedByA.put(Kind.PATIENT, patient.getId());
             ownedByA.put(Kind.REGISTRATION, registrations
                 .findByPatientIdAndHospitalId(patient.getId(), hospitalA.getId()).orElseThrow().getId());
@@ -544,6 +567,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             ownedByA.put(Kind.ASSIGNMENT, assignment.getId());
             ownedByA.put(Kind.HOSPITAL, hospitalA.getId());
             ownedByA.put(Kind.ORGANISATION, organisationA.getId());
+            ownedByA.put(Kind.ADMISSION, admission.getId());
+            ownedByA.put(Kind.DISCHARGE_APPROVAL, approval.getId());
 
             // What would show one of A's rows in a list B reads. Not A's hospital or organisation: a
             // directory of hospitals may name them; A's rows may not appear.
@@ -561,6 +586,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             markersOfA.put(lot.getLotNumber(), "A's lot number");
             markersOfA.put(pharmacy.getName(), "A's pharmacy name");
             markersOfA.put(department.getCode(), "A's department code");
+            markersOfA.put(ALERT_OF_A + tag, "A's urgent alert");
         } finally {
             HospitalContextHolder.clear();
         }
@@ -584,6 +610,13 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         reads.put("/departments/" + ownedByA.get(Kind.DEPARTMENT), atA.get(StaffRole.ADMIN));
         for (Map.Entry<String, Staff> read : reads.entrySet()) {
             mvc.perform(get(read.getKey()).with(as(read.getValue()))).andExpect(status().is2xxSuccessful());
+        }
+        // Not an empty list: the refusals at B are of an alert these reads do show at A.
+        for (String openAlerts : List.of("/admissions/" + ownedByA.get(Kind.ADMISSION) + "/open-alerts",
+                "/discharge-approvals/" + ownedByA.get(Kind.DISCHARGE_APPROVAL) + "/open-alerts")) {
+            mvc.perform(get(openAlerts).with(as(atA.get(StaffRole.DOCTOR)))).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                    .string(org.hamcrest.Matchers.containsString(ALERT_OF_A + tag)));
         }
     }
 

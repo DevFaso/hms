@@ -73,6 +73,28 @@ export interface PatientNotificationDeliveryPage {
   skippedCountsByReason?: Record<string, number>;
 }
 
+/**
+ * QA R115-P3-02: a patient still waiting for the portal activation whose last activation message on a
+ * channel did not reach them. Never the code, the number or the address: the patient record's own card
+ * shows and re-sends the code.
+ */
+export interface PatientActivationProblem {
+  id: string;
+  patientId: string;
+  patientName: string;
+  channel: 'SMS' | 'EMAIL';
+  outcome: 'FAILED' | 'SKIPPED' | 'UNKNOWN';
+  /** A fixed code of ActivationDeliveryLedger (PROVIDER_UNREACHABLE, …); may be absent. */
+  reasonCode?: string | null;
+  attemptedAt: string;
+  attemptCount: number;
+}
+
+export interface PatientActivationProblemPage {
+  content: PatientActivationProblem[];
+  totalElements: number;
+}
+
 interface ApiWrapper<T> {
   data: T;
 }
@@ -91,6 +113,15 @@ export class PatientNotificationDeliveryService {
       .get<ApiWrapper<PatientNotificationDeliveryPage>>('/patient-notification-deliveries', {
         params,
       })
+      .pipe(map((res) => res.data));
+  }
+
+  /** QA R115-P3-02: the hospital's undelivered patient activation messages, newest first. */
+  activationProblems(): Observable<PatientActivationProblemPage> {
+    return this.http
+      .get<ApiWrapper<PatientActivationProblemPage>>(
+        '/patient-notification-deliveries/activation-problems',
+      )
       .pipe(map((res) => res.data));
   }
 

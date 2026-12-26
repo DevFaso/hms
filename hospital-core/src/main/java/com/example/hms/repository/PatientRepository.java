@@ -229,11 +229,19 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
 
     /**
      * {@code :phonePattern} (built by {@link PatientMatchKeys#phoneContainsPattern})
-     * against the digits of either number, however it was stored.
+     * against the digits of either number, however it was stored. A record of another organisation than the
+     * caller's is never found by its numbers or its address ({@link PatientContactMatch}).
      */
     String PHONE_MATCH = "(:phonePattern IS NULL"
-        + " OR " + PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
-        + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)";
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION
+        + " AND (" + PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
+        + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)))";
+
+    /**
+     * {@code :emailPattern} (the lower-cased address inside {@code %…%}) against the e-mail address.
+     */
+    String EMAIL_MATCH = "(:emailPattern IS NULL"
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION + " AND LOWER(p.email) LIKE :emailPattern))";
 
     /**
      * Extended search for patients by MRN, name, DOB, phone, email, hospital, and active status.
@@ -247,7 +255,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
           )
           AND (:dob IS NULL OR CAST(p.dateOfBirth AS string) = :dob)
           AND """ + PHONE_MATCH + """
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
+          AND """ + EMAIL_MATCH + """
           AND (:active IS NULL OR p.active = :active)
         """ + NAME_RANK_ORDER,
         countQuery = """
@@ -258,7 +266,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
           )
           AND (:dob IS NULL OR CAST(p.dateOfBirth AS string) = :dob)
           AND """ + PHONE_MATCH + """
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
+          AND """ + EMAIL_MATCH + """
           AND (:active IS NULL OR p.active = :active)
         """
     )
@@ -741,10 +749,10 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         + " OR p.phoneSecondarySub8Bidx IN :entries ORDER BY p.createdAt DESC, p.id")
     List<Patient> indexedFindAllByPhoneSubscriber(@Param("entries") Collection<String> entries, Pageable pageable);
 
-    /** The subscriber entries of {@code "%" + digits}. */
+    /** The subscriber entries of {@code "%" + key}: the caller's key, hashed as it is (QA R109-01). */
     private static Set<String> subscriberEntries(String subscriberPattern) {
-        String digits = subscriberPattern == null ? null : subscriberPattern.replace("%", "");
-        return entriesOf(Label.PATIENT_PHONE_SUB8, nonNull(digits));
+        String key = subscriberPattern == null ? null : subscriberPattern.replace("%", "");
+        return new LinkedHashSet<>(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, key));
     }
 
     /**
@@ -895,7 +903,8 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     @Query("""
         SELECT p FROM Patient p
         WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))
-        OR LOWER(p.email) = LOWER(CAST(:identifier AS string))
+        OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+            AND LOWER(p.email) = LOWER(CAST(:identifier AS string)))
     """)
     Optional<Patient> plainFindByUsernameOrEmail(@Param("identifier") String identifier);
 
@@ -910,15 +919,22 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     }
 
     @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))"
-        + " OR p.emailBidx IN :entries")
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION + " AND p.emailBidx IN :entries)")
     Optional<Patient> indexedFindByUsernameOrEmail(@Param("identifier") String identifier,
                                                    @Param("entries") Collection<String> entries);
 
     @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))")
     Optional<Patient> indexedFindByUsername(@Param("identifier") String identifier);
 
-    /** QA CX-002: patients per hospital, by the database (no record is read or decrypted to count it). */
-    @org.springframework.data.jpa.repository.Query("SELECT p.hospitalId AS ownerId, COUNT(p) AS total FROM Patient p WHERE p.hospitalId IS NOT NULL GROUP BY p.hospitalId")
+    /**
+     * QA CX-002: patients per hospital, by the database (no record is read or decrypted to count it).
+     * QA R117-P-01: by active registration, the definition of {@link #findByHospitalId}: a patient of three
+     * hospitals counts in each. {@code Patient.hospitalId} is only the first one they were registered at.
+     */
+    @Query("""
+        SELECT r.hospital.id AS ownerId, COUNT(DISTINCT p.id) AS total FROM Patient p
+        JOIN p.hospitalRegistrations r WHERE r.active = true GROUP BY r.hospital.id
+    """)
     java.util.List<PlatformCountRows.IdCount> countPerHospital();
 
     /** QA CX-002: registrations per calendar day of a window, {@code from} included, {@code to} excluded. */

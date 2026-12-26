@@ -145,11 +145,24 @@ public class AppointmentController {
         return auth.getName();
     }
 
+    /** QA r111 P3-01: visits whose practitioner was deactivated, for reception to reassign or cancel. */
+    @GetMapping("/to-reassign")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST')")
+    @Operation(summary = "Visits to reassign: their practitioner was deactivated")
+    public ResponseEntity<org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO>> appointmentsToReassign(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "50") int size
+    ) {
+        return ResponseEntity.ok(appointmentService.appointmentsToReassign(page, size));
+    }
+
     /** QA D1474: the desk is told at once that a time cannot be booked, before it writes a reason. */
     @GetMapping("/booking-time-check")
     @PreAuthorize(APPOINTMENT_MANAGE_ROLES)
     @Operation(summary = "Why a booking at this time would be refused",
-        description = "The past, schedule and overlap rules of a booking; `refusal` is absent when it can be booked.")
+        description = "The past, schedule and overlap rules of a booking; `refusal` is absent when it can be booked. "
+            + "`closedSlotNotice` says that the slot at this time was closed by hand and why: it can still be "
+            + "overbooked, with a reason.")
     public ResponseEntity<java.util.Map<String, String>> bookingTimeCheck(
         @RequestParam java.util.UUID staffId,
         @RequestParam @org.springframework.format.annotation.DateTimeFormat(
@@ -162,12 +175,19 @@ public class AppointmentController {
     ) {
         String refusal = appointmentService.bookingTimeRefusal(staffId, date, time, movedAppointmentId,
             parseLocale(lang), getUsername(authentication));
-        return ResponseEntity.ok(refusal == null ? java.util.Map.of() : java.util.Map.of("refusal", refusal));
+        if (refusal != null) {
+            return ResponseEntity.ok(java.util.Map.of("refusal", refusal));
+        }
+        // QA R115-P3-06: bookable, but only as an overbooking of a slot closed by hand: the desk is told so.
+        String closed = appointmentService.closedSlotNotice(staffId, date, time, parseLocale(lang),
+            getUsername(authentication));
+        return ResponseEntity.ok(closed == null ? java.util.Map.of() : java.util.Map.of("closedSlotNotice", closed));
     }
 
     // ---- CREATE ----
     @PostMapping
     @PreAuthorize(APPOINTMENT_BOOK_ROLES)
+    @com.example.hms.security.audit.WriteAudited(skip = true, reason = "Service records committed creations once, excluding retries")
     public ResponseEntity<AppointmentSummaryDTO> createAppointment(
         @Valid @RequestBody AppointmentRequestDTO request,
     @RequestHeader(name = "Accept-Language", required = false) String lang,

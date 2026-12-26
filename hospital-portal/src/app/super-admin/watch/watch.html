@@ -1,0 +1,254 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>{{ 'WATCH.TITLE' | translate }}</h1>
+      <p class="subtitle">{{ 'WATCH.SUBTITLE' | translate }}</p>
+    </div>
+    @if (overview()?.enabled) {
+      <button type="button" class="btn-primary" [disabled]="busy()" (click)="download()">
+        <span class="material-symbols-outlined" aria-hidden="true">download</span>
+        {{ 'WATCH.DOWNLOAD' | translate }}
+      </button>
+    }
+  </header>
+
+  @if (failed()) {
+    <p class="notice notice-error" role="alert">{{ 'WATCH.LOAD_ERROR' | translate }}</p>
+  }
+
+  @if (overview(); as view) {
+    @if (!view.enabled) {
+      <p class="notice" data-testid="watch-off">{{ 'WATCH.OFF' | translate }}</p>
+    } @else {
+      <div class="live">
+        <section class="graph-area" [attr.aria-label]="'WATCH.GRAPH' | translate">
+          <ul class="totals">
+            @for (total of totals(); track total.state) {
+              <li>
+                <span class="dot" [attr.data-state]="total.state" aria-hidden="true">{{
+                  total.mark
+                }}</span>
+                <b>{{ total.count }}</b> {{ total.state | keyLabel: 'WATCH.STATE.' }}
+              </li>
+            }
+            <li>
+              <button type="button" class="btn-secondary btn-sm" (click)="moving.set(!moving())">
+                {{ (moving() ? 'WATCH.PAUSE' : 'WATCH.PLAY') | translate }}
+              </button>
+            </li>
+          </ul>
+          <div class="graph-box">
+            <div class="graph" [style.--rows]="graphRows()">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                @for (edge of edges(); track edge.state) {
+                  <path
+                    [attr.d]="edge.path"
+                    [attr.data-state]="edge.state"
+                    vector-effect="non-scaling-stroke"
+                  />
+                }
+              </svg>
+              @for (knot of knots(); track knot.function) {
+                <button
+                  type="button"
+                  class="knot"
+                  [class.on]="selected()?.function === knot.function"
+                  [style.--x.%]="knot.x"
+                  [style.--y.%]="knot.y"
+                  [attr.aria-pressed]="selected()?.function === knot.function"
+                  [attr.data-testid]="'knot-' + knot.function"
+                  (click)="pick(knot.function)"
+                >
+                  <span class="dot" [attr.data-state]="knot.state" aria-hidden="true">{{
+                    knot.mark
+                  }}</span>
+                  <span class="name">{{ knot.function | keyLabel: 'WATCH.FUNCTION.' }}</span>
+                  <span class="sr-only">{{ knot.state | keyLabel: 'WATCH.STATE.' }}</span>
+                </button>
+              }
+              @for (agent of agents(); track agent.name) {
+                <div
+                  class="agent"
+                  [style.--x.%]="agent.x"
+                  [style.--y.%]="agent.y"
+                  [attr.data-state]="agent.state"
+                  [attr.data-testid]="'agent-' + agent.name"
+                >
+                  {{ agent.name | keyLabel: 'WATCH.AGENT.' }}
+                </div>
+              }
+              <div class="main-agent">{{ 'WATCH.AGENT.MAIN' | translate }}</div>
+              <!-- The movement repeats what the panel says in words; a screen reader reads the panel. -->
+              @if (moving()) {
+                @for (knot of knots(); track knot.function) {
+                  @if (knot.state !== 'NOT_USED') {
+                    <span
+                      class="reading"
+                      [attr.data-state]="knot.state"
+                      [style.--x.%]="knot.x"
+                      [style.--y.%]="knot.y"
+                      [style.--to-x.%]="knot.to.x"
+                      [style.--to-y.%]="knot.to.y"
+                      [style.animation-delay.ms]="$index * 450"
+                      aria-hidden="true"
+                    ></span>
+                  }
+                }
+              }
+              @if (said(); as line) {
+                @for (turn of [line]; track turn.beat) {
+                  @if (moving()) {
+                    <span
+                      class="packet"
+                      [attr.data-state]="turn.state"
+                      [style.--x.%]="turn.from.x"
+                      [style.--y.%]="turn.from.y"
+                      [style.--to-x.%]="turn.to.x"
+                      [style.--to-y.%]="turn.to.y"
+                      aria-hidden="true"
+                    ></span>
+                  }
+                  <p
+                    class="bubble"
+                    [class.main]="turn.speaker === 'MAIN'"
+                    [class.below]="turn.below"
+                    [style.--x.%]="turn.from.x"
+                    [style.--y.%]="turn.from.y"
+                    aria-hidden="true"
+                    data-testid="bubble"
+                  >
+                    @if (turn.function) {
+                      <b>{{ turn.function | keyLabel: 'WATCH.FUNCTION.' }}</b>
+                    }
+                    {{ turn.textKey | translate: turn.params }}
+                  </p>
+                }
+              }
+            </div>
+          </div>
+        </section>
+
+        @if (selected(); as chosen) {
+          <section class="detail" aria-live="polite">
+            <h2>{{ chosen.function | keyLabel: 'WATCH.FUNCTION.' }}</h2>
+            <p class="state" [attr.data-state]="chosen.state">
+              {{ chosen.state | keyLabel: 'WATCH.STATE.' }}
+            </p>
+            <p>{{ 'WATCH.USES' | translate: { count: chosen.usesToday } }}</p>
+            @for (finding of selectedFindings(); track finding.id) {
+              <article>
+                <p class="when">
+                  {{ finding.firstSeenAt | serverTime | dateTime }}
+                  @if (finding.route) {
+                    <code>{{ address(finding) }}</code>
+                  }
+                </p>
+                @for (step of steps(finding); track $index) {
+                  <div class="step" [class.main]="step.speaker === 'MAIN'">
+                    <b>{{ step.speaker | keyLabel: 'WATCH.SPEAKER.' }}</b>
+                    <span>{{ step.textKey | translate: step.params }}</span>
+                  </div>
+                }
+              </article>
+            } @empty {
+              <p>{{ 'WATCH.NO_REPORT' | translate }}</p>
+            }
+            @if (notShown()) {
+              <p data-testid="not-shown">
+                {{ 'WATCH.NOT_SHOWN' | translate: { count: notShown() } }}
+              </p>
+            }
+            <p class="privacy">{{ 'WATCH.PRIVACY' | translate }}</p>
+          </section>
+        }
+      </div>
+
+      @if (view.dataChecks?.length) {
+        <app-watch-data-checks [checks]="view.dataChecks ?? []" [functions]="view.functions" />
+      }
+
+      <section class="findings">
+        <h2>{{ 'WATCH.FINDINGS' | translate }}</h2>
+        <div class="sheets">
+          @for (tab of sheets(); track tab.name) {
+            <button
+              type="button"
+              [attr.aria-pressed]="sheet() === tab.name"
+              (click)="sheet.set(tab.name)"
+            >
+              {{ tab.name | keyLabel: 'WATCH.SEVERITY.' }} ({{ tab.count }})
+            </button>
+          }
+        </div>
+        <div class="scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'WATCH.COLUMN.NUMBER' | translate }}</th>
+                <th scope="col">{{ 'WATCH.COLUMN.SEVERITY' | translate }}</th>
+                <th scope="col">{{ 'WATCH.COLUMN.FUNCTION' | translate }}</th>
+                <th scope="col">{{ 'WATCH.COLUMN.ISSUE' | translate }}</th>
+                <th scope="col">{{ 'WATCH.COLUMN.OCCURRENCES' | translate }}</th>
+                <th scope="col">{{ 'WATCH.COLUMN.LAST_SEEN' | translate }}</th>
+                <th scope="col">{{ 'COMMON.ACTIONS' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (finding of rows(); track finding.id) {
+                <tr>
+                  <td>{{ number(finding) }}</td>
+                  <td>{{ finding.severity | keyLabel: 'WATCH.SEVERITY.' }}</td>
+                  <td>{{ finding.function | keyLabel: 'WATCH.FUNCTION.' }}</td>
+                  <td>{{ finding.rule | keyLabel: 'WATCH.RULE.' }}</td>
+                  <td>{{ finding.occurrences }}</td>
+                  <td>{{ finding.lastSeenAt | serverTime | dateTime }}</td>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm"
+                      [disabled]="busy()"
+                      (click)="askFixed(finding)"
+                    >
+                      {{ 'WATCH.RESOLVE' | translate }}
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7">{{ 'WATCH.NO_FINDING' | translate }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+</div>
+
+@if (fixing(); as finding) {
+  <app-confirm-dialog
+    titleKey="WATCH.RESOLVE_TITLE"
+    [messageKey]="finding.referenceId ? 'WATCH.RESOLVE_RECORD_MESSAGE' : 'WATCH.RESOLVE_MESSAGE'"
+    [params]="{ number: number(finding) }"
+    confirmKey="WATCH.RESOLVE"
+    tone="primary"
+    [busy]="busy()"
+    (confirmed)="resolve(finding)"
+    (cancelled)="fixing.set(null)"
+  >
+    <div class="field">
+      <label for="watch-pull-request">{{ 'WATCH.PULL_REQUEST' | translate }}</label>
+      <input
+        #typed
+        appFocusOnRender
+        id="watch-pull-request"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [value]="pullRequest()"
+        (input)="typed.value = keepDigits(typed.value)"
+      />
+    </div>
+  </app-confirm-dialog>
+}

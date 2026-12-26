@@ -8,7 +8,7 @@
 //
 //  - hospital-core LabResultServiceImpl.requireSpecimenTaken: the order
 //    statuses a hand-entered result is refused for (no specimen);
-//  - hospital-portal lab-results.ts ORDER_STATUSES_AWAITING_SPECIMEN: the
+//  - hospital-portal awaiting-specimen.ts ORDER_STATUSES_AWAITING_SPECIMEN: the
 //    statuses the picker leaves out.
 //
 // A status the server starts refusing and the picker still offers fails here.
@@ -35,6 +35,9 @@ const SERVER = join(
   'LabResultServiceImpl.java',
 );
 const PORTAL = join(here, '..', '..', 'src', 'app', 'lab', 'lab-results', 'lab-results.ts');
+const AWAITING = join(here, '..', '..', 'src', 'app', 'shared', 'lab', 'awaiting-specimen.ts');
+const CULTURE_PICKER = join(here, '..', '..', 'src', 'app', 'micro', 'microbiology.ts');
+const CULTURES = join(dirname(SERVER), 'impl', 'MicroCultureServiceImpl.java');
 
 /** The statuses `requireSpecimenTaken` refuses (`committedStatus != LabOrderStatus.X && …` returns early). */
 export function serverNoSpecimenStatuses(java) {
@@ -47,14 +50,14 @@ export function serverNoSpecimenStatuses(java) {
 /** The statuses of the portal set named `name`. */
 export function portalSet(ts, name) {
   const m = new RegExp(`${name}[^=]*=\\s*new Set\\(\\[([^\\]]*)\\]`).exec(ts);
-  assert.ok(m, `${name} must be declared in lab-results.ts`);
+  assert.ok(m, `${name} must be declared`);
   return [...m[1].matchAll(/'(\w+)'/g)].map((s) => s[1]).sort();
 }
 
 test('QA D1204: the result picker leaves out every status the server refuses for want of a specimen', () => {
   const server = serverNoSpecimenStatuses(readFileSync(SERVER, 'utf8'));
   assert.ok(server.length >= 2, `the server rule must be read, saw ${server.join(',')}`);
-  const portal = portalSet(readFileSync(PORTAL, 'utf8'), 'ORDER_STATUSES_AWAITING_SPECIMEN');
+  const portal = portalSet(readFileSync(AWAITING, 'utf8'), 'ORDER_STATUSES_AWAITING_SPECIMEN');
   assert.deepEqual(
     portal,
     server,
@@ -80,6 +83,21 @@ test('QA D6501: a point-of-care order is offered while awaiting a specimen, as t
     readFileSync(PORTAL, 'utf8'),
     /!!o\.labTestPointOfCare \|\| !ORDER_STATUSES_AWAITING_SPECIMEN\.has\(o\.status\)/,
     'pickableOrders exempts point-of-care orders from the awaiting-specimen rule',
+  );
+});
+
+test('R117-D-06: a culture report is a result too: the server asks for the specimen, the picker offers no order without one', () => {
+  const service = readFileSync(CULTURES, 'utf8');
+  const create = service.slice(service.indexOf('MicroCultureResponseDTO createCulture('));
+  assert.match(
+    create.slice(0, create.indexOf('MicroCultureResult.builder()')),
+    /requireSpecimenTaken\(committed, order, specimenRepository\)/,
+    'createCulture must refuse an order never collected before it opens the report',
+  );
+  assert.match(
+    readFileSync(CULTURE_PICKER, 'utf8'),
+    /!!order\.labTestPointOfCare \|\| !ORDER_STATUSES_AWAITING_SPECIMEN\.has\(order\.status\)/,
+    'takesNewCulture must apply the set',
   );
 });
 

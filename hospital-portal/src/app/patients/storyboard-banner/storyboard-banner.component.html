@@ -25,10 +25,23 @@
         {{ 'STORYBOARD.RESTRICTED' | translate }}
       </p>
     } @else if (state() === 'empty') {
-      <p class="storyboard__status storyboard__status--empty" data-testid="storyboard-empty">
-        <span class="material-symbols-outlined" aria-hidden="true">info</span>
-        {{ 'STORYBOARD.EMPTY' | translate }}
-      </p>
+      <!-- QA R116-P5-04: with other hospitals' records withheld, « nothing on record » is never said:
+           a severe allergy may be held elsewhere. -->
+      @if (incomplete()) {
+        <p
+          class="storyboard__status storyboard__status--empty"
+          role="note"
+          data-testid="storyboard-empty-withheld"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+          {{ 'STORYBOARD.EMPTY_HERE_WITHHELD' | translate }}
+        </p>
+      } @else {
+        <p class="storyboard__status storyboard__status--empty" data-testid="storyboard-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          {{ 'STORYBOARD.EMPTY' | translate }}
+        </p>
+      }
     } @else if (summary(); as s) {
       @if (s.recordsWithheld) {
         <p class="storyboard__empty" role="note" data-testid="storyboard-records-withheld">
@@ -45,6 +58,7 @@
         <app-blood-group-status
           [status]="s.patient?.bloodGroup"
           [declared]="s.patient?.bloodType"
+          [withheld]="incomplete()"
         />
       </p>
       <div class="storyboard__sections">
@@ -89,10 +103,10 @@
                 </li>
               }
             </ul>
-          } @else if (!s.allergiesWithheld) {
+          } @else if (!incomplete()) {
             <p class="storyboard__empty">{{ 'STORYBOARD.NO_KNOWN_ALLERGIES' | translate }}</p>
           }
-          @if (s.allergiesWithheld) {
+          @if (incomplete()) {
             <p class="storyboard__empty" role="note">
               {{ 'CHART.ALLERGIES_WITHHELD' | translate }}
             </p>

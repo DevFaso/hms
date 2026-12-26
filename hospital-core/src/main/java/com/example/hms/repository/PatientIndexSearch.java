@@ -91,7 +91,7 @@ public final class PatientIndexSearch {
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         }
         List<String> phones = byPhone
-            ? BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, PatientMatchKeys.phoneKey(terms.phone())) : null;
+            ? BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, PatientMatchKeys.phoneKey(terms.phone())) : null;
         List<String> emails = byEmail ? BlindIndex.candidates(Label.PATIENT_EMAIL, terms.email()) : null;
         if ((byPhone && phones.isEmpty()) || (byEmail && emails.isEmpty())) {
             // A phone filter with no digit, or a blank address: it names nobody, never everybody.

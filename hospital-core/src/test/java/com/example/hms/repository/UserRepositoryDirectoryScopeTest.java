@@ -138,6 +138,36 @@ class UserRepositoryDirectoryScopeTest {
         assertThat(listed(Set.of(a.getId(), b.getId()))).contains(moved, pending, activeAtA);
     }
 
+    /**
+     * QA r112 R112-05: a patient of A who works at B was listed in A's colleagues-only directory, because the staff
+     * clause accepted a role anywhere. At A they are a patient account, so A's directory does not list them; B's
+     * does.
+     */
+    @Test
+    @DisplayName("QA r112 R112-05: a patient here who works elsewhere is not a colleague here")
+    void aPatientHereWhoWorksElsewhereIsNotListedHere() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        Role patientRole = roleRepository.findByCode("ROLE_PATIENT").orElseGet(() -> {
+            Role r = new Role();
+            r.setName("ROLE_PATIENT");
+            r.setCode("ROLE_PATIENT");
+            return roleRepository.save(r);
+        });
+        Role nurse = roleRepository.findByCode("ROLE_NURSE_DIR_TEST").orElseThrow();
+        User patientHereNurseThere = user("patient.here.fictif");
+        assign(patientHereNurseThere, patientRole, a, true);
+        assign(patientHereNurseThere, nurse, b, true);
+        HospitalContextHolder.clear();
+
+        Set<UUID> atA = Set.of(a.getId());
+        assertThat(userRepository.findStaffDirectoryPaged(true, atA, false, false, PageRequest.of(0, 50))
+            .map(User::getId).getContent()).doesNotContain(patientHereNurseThere.getId());
+        assertThat(userRepository.searchStaffDirectory("Test", null, null, null, false, false, false, true, atA,
+            PageRequest.of(0, 50)).map(User::getId).getContent()).doesNotContain(patientHereNurseThere.getId());
+        assertThat(userRepository.findStaffDirectoryPaged(true, Set.of(b.getId()), false, false, PageRequest.of(0, 50))
+            .map(User::getId).getContent()).as("a colleague at B").contains(patientHereNurseThere.getId());
+    }
+
     @Test
     @DisplayName("QA D430: the non-administrator directory lists colleagues, never a patient-only account")
     void staffDirectoryExcludesPatientOnlyAccounts() {
@@ -258,6 +288,18 @@ class UserRepositoryDirectoryScopeTest {
         assertThat(userRepository.searchUsersByStatus("user", null, null, null, true, false, false, true,
                 Set.of(a.getId()), UserRepository.DIRECTORY_STATUS_INACTIVE, PageRequest.of(0, 50)))
             .extracting(User::getId).containsExactly(pending);
+    }
+
+    @Test
+    @DisplayName("R115: only an account holding an active role assignment can be offered a support session")
+    void accountsWithAnActiveRoleAreTheOnesASupportSessionCanOpen() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        UUID noRoleAtAll = user("no.role.at.all").getId();
+        entityManager.flush();
+
+        // pending: its only assignment is inactive; moved: one inactive, one active.
+        assertThat(userRepository.findDirectoryIdsWithActiveRole(Set.of(moved, pending, activeAtA, noRoleAtAll)))
+            .containsExactlyInAnyOrder(moved, activeAtA);
     }
 
     private User user(String username) {

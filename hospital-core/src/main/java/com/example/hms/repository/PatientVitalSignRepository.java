@@ -21,6 +21,21 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(UUID patientId, UUID hospitalId);
 
     /**
+     * Busy screens: {@link #findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc} for a set of
+     * patients: each patient's rows here at their latest instant (two at the same instant both come
+     * back; the caller keeps one, as the single read keeps either).
+     */
+    @Query("""
+        SELECT v FROM PatientVitalSign v
+        WHERE v.hospital.id = :hospitalId AND v.patient.id IN :patientIds
+          AND v.recordedAt = (
+            SELECT MAX(o.recordedAt) FROM PatientVitalSign o
+            WHERE o.patient = v.patient AND o.hospital = v.hospital)
+        """)
+    List<PatientVitalSign> findLatestAtHospital(@Param("hospitalId") UUID hospitalId,
+                                                @Param("patientIds") java.util.Collection<UUID> patientIds);
+
+    /**
      * QA D1181 class (round 22): the patient's observation sets here, latest
      * first - rows carrying at least one of the readings the vitals round
      * checks (temperature, pulse, respiratory rate, blood pressure, SpO2,
@@ -73,6 +88,13 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     /** Round 18 (QA D935): the latest row that records a weight, for the paediatric dose check. */
     Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
         UUID patientId, UUID hospitalId);
+
+    /**
+     * QA R116-P5-07: the newest weighings across the readable hospitals, for the safety header and the
+     * dispense strip (the vitals tab reads the same set).
+     */
+    List<PatientVitalSign> findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+        UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable);
 
     /** Round 18 (QA D935): as above, without a hospital scope (the CDS hooks' unscoped calls). */
     Optional<PatientVitalSign> findFirstByPatient_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(UUID patientId);

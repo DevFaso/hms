@@ -1610,6 +1610,10 @@ button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
+.week-grid:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .btn-ghost:disabled {
   opacity: 0.55;
   cursor: default;
@@ -1644,4 +1648,46 @@ button:focus-visible {
 .time-hint {
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+// QA r111 P3-08: at 1024 px a day column is about 95 px wide. The card kept its avatar, its text and its
+// status badge side by side, so the text column shrank to one character and the hours stacked « 0 / 8 / : … »
+// while the badge read « PLANIFI… ». A narrow column now stacks the card: name, hours, type, then the badge,
+// each on the full width, and the hours never break inside a time.
+.day-column {
+  container: day-column / inline-size;
+}
+
+.shift-info .shift-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@container day-column (max-width: 160px) {
+  .shift-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 5px 6px;
+  }
+
+  .shift-avatar {
+    display: none;
+  }
+
+  .shift-info .shift-time {
+    // « 08:00 – 12:00 » may wrap at its spaces, never inside « 08:00 ».
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  .shift-status-badge {
+    align-self: flex-start;
+    max-width: 100%;
+    margin-top: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

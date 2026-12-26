@@ -22,8 +22,17 @@
     </div>
   </div>
 
-  @if (pharmaciesLoaded() && pharmacies().length === 0) {
-    <p class="muted" role="status">{{ 'PHARMACY.NO_PHARMACY_HINT' | translate }}</p>
+  @if (pharmaciesLoadFailed()) {
+    <!-- QA r117: a failed read is not « no pharmacy ». -->
+    <app-list-load-failed
+      data-testid="pharmacies-load-failed"
+      [retrying]="pharmaciesLoading()"
+      (retry)="loadPharmacies()"
+    />
+  } @else if (pharmaciesLoaded() && pharmacies().length === 0) {
+    <p class="muted" role="status" data-testid="no-pharmacy-hint">
+      {{ 'PHARMACY.NO_PHARMACY_HINT' | translate }}
+    </p>
   } @else {
     <div class="recon-filters" data-date-guard-region>
       <label class="field">

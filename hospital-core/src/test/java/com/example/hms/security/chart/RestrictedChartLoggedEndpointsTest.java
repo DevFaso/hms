@@ -74,6 +74,7 @@ class RestrictedChartLoggedEndpointsTest {
         "/nurse/notes?patientId=0d1e2f30-0000-4000-8000-000000000001&hospitalId=0d1e2f30-0000-4000-8000-000000000003",
         "/patients/0d1e2f30-0000-4000-8000-000000000001/vitals/recent",
         "/patients/0d1e2f30-0000-4000-8000-000000000001/storyboard",
+        "/pharmacy/dispense/prescription/0d1e2f30-0000-4000-8000-000000000004/patient/0d1e2f30-0000-4000-8000-000000000001/strip",
         "/discharge-summaries/patient/0d1e2f30-0000-4000-8000-000000000001",
         "/referrals/patient/0d1e2f30-0000-4000-8000-000000000001",
         "/mortality/patients/0d1e2f30-0000-4000-8000-000000000001/voided-closures",

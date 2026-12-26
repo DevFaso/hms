@@ -84,6 +84,7 @@ class ImagingOrderServiceImplTest {
         return user;
     }
 
+    @Mock private com.example.hms.service.AuditEventLogService auditEventLogService;
     @InjectMocks
     private ImagingOrderServiceImpl imagingOrderService;
 
@@ -147,9 +148,15 @@ class ImagingOrderServiceImplTest {
         when(encounters.findByPatient_IdAndHospital_IdAndStatusNotIn(eq(patientId), eq(hospitalId), any()))
             .thenReturn(List.of(older, today));
         ImagingOrder order = stubCreate(null);
+        imagingOrderService.setAuditEventLogService(auditEventLogService);
 
         imagingOrderService.createOrder(requestWithVisit(null), null);
 
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(event ->
+            event.getEventType() == com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED
+                && hospitalId.equals(event.getHospitalId())
+                && patientId.equals(event.getPatientId())
+                && event.getStatus() == com.example.hms.enums.AuditStatus.SUCCESS));
         assertThat(order.getEncounterId()).isEqualTo(today.getId());
     }
 
@@ -321,6 +328,8 @@ class ImagingOrderServiceImplTest {
         com.example.hms.model.User sessionUser = signer(sessionUserId, "Ada", "Session");
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(sessionUser, null, List.of()));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        imagingOrderService.setCancelledOrderBilling(billing);
         ImagingOrderResponseDTO result;
         try {
             result = imagingOrderService.updateOrderStatus(orderId, request);
@@ -328,6 +337,8 @@ class ImagingOrderServiceImplTest {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
 
+        // QA R116-P2-01: the cancelled order leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId, hospitalId);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.CANCELLED);
         assertThat(order.getCancellationReason()).isEqualTo("Duplicate order");
         assertThat(order.getCancelledByUserId()).isEqualTo(sessionUserId).isNotEqualTo(performerId);
@@ -601,6 +612,40 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    void r117_theWorklistMarksAnOrderWhoseReportCarriesACriticalFinding() {
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        when(imagingOrderMapper.toResponseDTO(order))
+            .thenAnswer(call -> ImagingOrderResponseDTO.builder().id(orderId).build());
+        when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        com.example.hms.model.ImagingReport first = new com.example.hms.model.ImagingReport();
+        first.setImagingOrder(order);
+        first.setReportVersion(1);
+        first.setCriticalResultFlaggedAt(java.time.LocalDateTime.now().minusHours(1));
+        first.setCriticalResultAcknowledgedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(first));
+
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement().satisfies(row -> {
+            assertThat(row.getCriticalFinding()).isTrue();
+            assertThat(row.getCriticalAcknowledged()).isTrue();
+        });
+
+        // A newer version raised the finding again: the row waits again, whatever the first version says.
+        com.example.hms.model.ImagingReport second = new com.example.hms.model.ImagingReport();
+        second.setImagingOrder(order);
+        second.setReportVersion(2);
+        second.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(second, first));
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement()
+            .satisfies(row -> assertThat(row.getCriticalAcknowledged()).isFalse());
+    }
+
+    @Test
     void getOrdersByHospitalReturnsAllWhenStatusNull() {
         when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of());
 
@@ -835,6 +880,147 @@ class ImagingOrderServiceImplTest {
 
         assertThat(result).isEmpty();
         verify(imagingOrderRepository).findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.CT), isNull(), any(LocalDateTime.class));
+    }
+
+    /**
+     * QA R116 RT1-L1: a pelvis X-ray picked from a catalogue whose exams carry no region was flagged as a
+     * duplicate of a chest X-ray. Without a region the exam decides: another catalogue exam (or another exam
+     * name) is no duplicate; the same exam still is.
+     */
+    @Test
+    void r116_withoutARegionTheExamNotTheModalityDecidesADuplicate() {
+        UUID chestItem = UUID.randomUUID();
+        UUID pelvisItem = UUID.randomUUID();
+        ImagingOrder chest = new ImagingOrder();
+        chest.setId(UUID.randomUUID());
+        chest.setModality(ImagingModality.XRAY);
+        chest.setStudyType("Radiographie du thorax (face)");
+        chest.setCatalogueItemId(chestItem);
+        ImagingOrder typedChest = new ImagingOrder();
+        typedChest.setId(UUID.randomUUID());
+        typedChest.setModality(ImagingModality.XRAY);
+        typedChest.setStudyType("Radiographie  du thorax (face)");
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            isNull(), any(LocalDateTime.class))).thenReturn(List.of(chest, typedChest));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du bassin", pelvisItem, 30)).as("a pelvis X-ray is not a chest X-ray").isEmpty();
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du thorax (face)", chestItem, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .as("the same exam is: by its catalogue item, and by its name for a typed order")
+            .containsExactly(chest.getId(), typedChest.getId());
+
+        // Nothing named on the new order: the modality alone still warns (shown rather than missed).
+        assertThat(imagingOrderService.previewDuplicates(patientId, hospitalId, ImagingModality.XRAY, null, 30))
+            .hasSize(2);
+    }
+
+    /** Rex on #1776: an order naming a region still finds the same exam ordered earlier without one. */
+    @Test
+    void r116_aRegionedOrderFindsTheSameExamOrderedWithoutARegion() {
+        UUID pelvisItem = UUID.randomUUID();
+        ImagingOrder earlierPelvis = new ImagingOrder();
+        earlierPelvis.setId(UUID.randomUUID());
+        earlierPelvis.setModality(ImagingModality.XRAY);
+        earlierPelvis.setCatalogueItemId(pelvisItem);
+        ImagingOrder earlierChest = new ImagingOrder();
+        earlierChest.setId(UUID.randomUUID());
+        earlierChest.setModality(ImagingModality.XRAY);
+        earlierChest.setCatalogueItemId(UUID.randomUUID());
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Bassin"), any(LocalDateTime.class))).thenReturn(List.of(earlierPelvis, earlierChest));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, "Bassin",
+            "Radiographie du bassin", pelvisItem, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .containsExactly(earlierPelvis.getId());
+    }
+
+    /** Review of #1776: a typed catalogue code is the catalogue exam in the preview, as at submission. */
+    @Test
+    void r116_aTypedCatalogueCodeIsPreviewedAsItsExam() {
+        UUID pelvisItem = UUID.randomUUID();
+        com.example.hms.service.imaging.ImagingCatalogueService catalogue =
+            org.mockito.Mockito.mock(com.example.hms.service.imaging.ImagingCatalogueService.class);
+        when(catalogue.previewOf(ImagingModality.XRAY, null, "RX-BASSIN", null, hospitalId)).thenReturn(
+            new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(ImagingModality.XRAY, null,
+                "RX-BASSIN", pelvisItem));
+        imagingOrderService.setImagingCatalogueService(catalogue);
+        ImagingOrder earlierPelvis = new ImagingOrder();
+        earlierPelvis.setId(UUID.randomUUID());
+        earlierPelvis.setModality(ImagingModality.XRAY);
+        earlierPelvis.setStudyType("Radiographie du bassin");
+        earlierPelvis.setCatalogueItemId(pelvisItem);
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            isNull(), any(LocalDateTime.class))).thenReturn(List.of(earlierPelvis));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "RX-BASSIN", null, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .containsExactly(earlierPelvis.getId());
+    }
+
+    /** Review of #1776: a picked exam whose region the form cleared is previewed with the catalogue's region. */
+    @Test
+    void r116_aClearedRegionIsPreviewedAsTheCataloguesRegion() {
+        UUID chestItem = UUID.randomUUID();
+        com.example.hms.service.imaging.ImagingCatalogueService catalogue =
+            org.mockito.Mockito.mock(com.example.hms.service.imaging.ImagingCatalogueService.class);
+        when(catalogue.previewOf(ImagingModality.XRAY, null, "Radiographie du thorax", chestItem, hospitalId))
+            .thenReturn(new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(ImagingModality.XRAY,
+                "Thorax", "Radiographie du thorax", chestItem));
+        imagingOrderService.setImagingCatalogueService(catalogue);
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Thorax"), any(LocalDateTime.class))).thenReturn(Collections.emptyList());
+
+        imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du thorax", chestItem, 30);
+
+        verify(imagingOrderRepository).findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Thorax"), any(LocalDateTime.class));
+    }
+
+    /** Rex #1776: an edit that names no exam keeps the one the order had, so its preview compares with it. */
+    @Test
+    void theExamAnEditKeepsIsTheOrdersOwnWhileItsNameStands() {
+        lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        UUID withdrawn = UUID.randomUUID();
+        ImagingOrder edited = new ImagingOrder();
+        edited.setId(UUID.randomUUID());
+        edited.setHospital(hospital);
+        edited.setStudyType("Radiographie du thorax");
+        edited.setCatalogueItemId(withdrawn);
+        when(imagingOrderRepository.findById(edited.getId())).thenReturn(Optional.of(edited));
+
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), " radiographie du thorax ")).isEqualTo(withdrawn);
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), "Radiographie du bassin")).isNull();
+        assertThat(imagingOrderService.examKeptByEdit(null, "Radiographie du thorax")).isNull();
+    }
+
+    @Test
+    void anotherHospitalsOrderTellsTheEditPreviewNothing() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        ImagingOrder foreign = new ImagingOrder();
+        foreign.setId(UUID.randomUUID());
+        foreign.setHospital(elsewhere);
+        foreign.setStudyType("Radiographie du thorax");
+        foreign.setCatalogueItemId(UUID.randomUUID());
+        when(imagingOrderRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(imagingOrderService.examKeptByEdit(foreign.getId(), "Radiographie du thorax")).isNull();
     }
 
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
@@ -2605,7 +2791,15 @@ class ImagingOrderServiceImplTest {
 
         // What a technician of A does still goes through: the worklist, the order, the exam.
         imagingOrderService.getOrder(orderId);
+        lenient().when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        lenient().when(imagingOrderMapper.toResponseDTO(order))
+            .thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
         imagingOrderService.getOrdersByHospital(hospitalId, null);
+        // R117: the finding is the report's, which a technician does not read.
+        org.mockito.Mockito.verifyNoInteractions(reports);
         imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS));
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.IN_PROGRESS);
         assertThat(order.getPerformedByUserId()).isEqualTo(caller);
@@ -2790,7 +2984,7 @@ class ImagingOrderServiceImplTest {
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
             org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
-        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.DATA_UPDATE);
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_RECORD_UPDATED);
         assertThat(event.getValue().getEntityType()).isEqualTo("IMAGING_ORDER");
         assertThat(event.getValue().getResourceId()).isEqualTo(orderId.toString());
         assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
@@ -2997,8 +3191,11 @@ class ImagingOrderServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.DRAFT);
 
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        imagingOrderService.setCancelledOrderBilling(billing);
         imagingOrderService.withdrawPendingRequest(orderId, "Demande saisie pour le mauvais patient");
 
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId, hospitalId);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.CANCELLED);
         assertThat(order.getCancelledByUserId()).isEqualTo(nurse);
         assertThat(order.getCancelledByName()).isEqualTo("Awa Infirmière");
@@ -3150,5 +3347,172 @@ class ImagingOrderServiceImplTest {
         assertThat(imagingOrderService.getAllOrders(null))
             .singleElement().extracting(ImagingOrderResponseDTO::getVisibleImageCount).isNull();
         org.mockito.Mockito.verifyNoInteractions(imagingStudyImageService);
+    }
+
+    // ── Review of #1751: the audit row says what was written, and a repeat that wrote nothing has none ──
+
+    private org.springframework.mock.web.MockHttpServletRequest inARequest() {
+        org.springframework.mock.web.MockHttpServletRequest request =
+            new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(request));
+        return request;
+    }
+
+    private static final String NO_ROW = "com.example.hms.security.audit.WriteAuditInterceptor.nothingWritten";
+
+    private static com.example.hms.enums.AuditEventType eventStatedOn(
+            org.springframework.mock.web.MockHttpServletRequest request) {
+        Object detail = request.getAttribute("com.example.hms.security.audit.WriteAuditDetail");
+        return detail == null ? null
+            : ((com.example.hms.security.audit.WriteAuditDetail.Detail) detail).eventType();
+    }
+
+    @Test
+    void review1751_aStatusWriteIsNamedFromTheStatusTheOrderHad_aNoteOnARunningExamIsNotASecondStart() {
+        try {
+            ImagingOrder order = studyOfAnotherProvider(ImagingOrderStatus.SCHEDULED);
+            signInAs(UUID.randomUUID(), "ROLE_RADIOLOGIST");
+
+            org.springframework.mock.web.MockHttpServletRequest start = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS));
+            assertThat(eventStatedOn(start)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_STARTED);
+            com.example.hms.security.audit.WriteAuditDetail.Detail stated =
+                (com.example.hms.security.audit.WriteAuditDetail.Detail) start.getAttribute(
+                    "com.example.hms.security.audit.WriteAuditDetail");
+            assertThat(stated.resourceId()).isEqualTo(orderId);
+            assertThat(stated.patientId()).isEqualTo(patientId);
+            assertThat(stated.details()).isNull();
+
+            // The room of the running exam is corrected: the status is sent again, unchanged.
+            org.springframework.mock.web.MockHttpServletRequest location = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.IN_PROGRESS).appointmentLocation("Salle 2").build());
+            assertThat(order.getAppointmentLocation()).isEqualTo("Salle 2");
+            assertThat(eventStatedOn(location))
+                .isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+
+            org.springframework.mock.web.MockHttpServletRequest done = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.COMPLETED));
+            assertThat(eventStatedOn(done)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_COMPLETED);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_aScheduledExamMovedToAnotherDayReadsScheduled_aNoteOnItReadsAStatusUpdate() {
+        try {
+            ImagingOrder order = studyOfAnotherProvider(ImagingOrderStatus.ORDERED);
+            signInAs(UUID.randomUUID(), "ROLE_RADIOLOGIST");
+            java.time.LocalDate day = java.time.LocalDate.now().plusDays(3);
+
+            org.springframework.mock.web.MockHttpServletRequest booked = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day).build());
+            assertThat(eventStatedOn(booked)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_SCHEDULED);
+
+            org.springframework.mock.web.MockHttpServletRequest note = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day).workflowNotes("porte B").build());
+            assertThat(eventStatedOn(note))
+                .isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+
+            org.springframework.mock.web.MockHttpServletRequest moved = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day.plusDays(1)).build());
+            assertThat(order.getScheduledDate()).isEqualTo(day.plusDays(1));
+            assertThat(eventStatedOn(moved)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_SCHEDULED);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_aSecondCheckInWritesNothingAndLeavesNoRow_theFirstLeavesItsRow() {
+        try {
+            studyOfAnotherProvider(ImagingOrderStatus.SCHEDULED);
+            UUID technician = UUID.randomUUID();
+            signer(technician, "Awa", "Kone");
+            signInAs(technician, TECHNICIAN);
+
+            org.springframework.mock.web.MockHttpServletRequest arrival = inARequest();
+            imagingOrderService.checkInPatient(orderId);
+            assertThat(arrival.getAttribute(NO_ROW)).as("the arrival is recorded").isNull();
+
+            // A colleague sends it again: the arrival keeps its author, and the journal names nobody else.
+            signInAs(UUID.randomUUID(), TECHNICIAN);
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.checkInPatient(orderId);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_theSignersOwnRepeatLeavesNoRow_aSignatureLeavesItsRow() {
+        try {
+            UUID physician = UUID.randomUUID();
+            ImagingOrder order = orderAt(hospital);
+            order.setOrderingProviderUserId(physician);
+            signer(physician, "First", "Doctor");
+            signInAs(physician, "ROLE_DOCTOR");
+            when(imagingOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+            org.mockito.Mockito.lenient().when(imagingOrderRepository.save(order)).thenReturn(order);
+            ImagingOrderSignatureRequestDTO body =
+                ImagingOrderSignatureRequestDTO.builder().attestationConfirmed(Boolean.TRUE).build();
+
+            org.springframework.mock.web.MockHttpServletRequest signature = inARequest();
+            imagingOrderService.captureProviderSignature(orderId, body, physician);
+            assertThat(order.getProviderSignedAt()).isNotNull();
+            assertThat(signature.getAttribute(NO_ROW)).as("the signature is recorded").isNull();
+
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.captureProviderSignature(orderId, body, physician);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+            verify(imagingOrderRepository, times(1)).save(order);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_theSameAuthorisationNumberSentAgainLeavesNoRow_unlessAnInvoiceLineTakesIt() {
+        try {
+            followUpMock();
+            com.example.hms.service.billing.InvoiceLinePreAuthorisations lines =
+                mock(com.example.hms.service.billing.InvoiceLinePreAuthorisations.class);
+            imagingOrderService.setInvoiceLinePreAuthorisations(lines);
+            ImagingOrder order = awaitingAuthorisation(ImagingOrderPriority.STAT, ImagingOrderStatus.COMPLETED);
+            order.setAuthorizationPendingSince(LocalDateTime.now().minusHours(2));
+            com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO number =
+                com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO.builder()
+                    .authorizationNumber("CNAMU-2026-001").build();
+
+            org.springframework.mock.web.MockHttpServletRequest first = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(first.getAttribute(NO_ROW)).as("the number is recorded").isNull();
+
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+
+            // The visit was billed meanwhile: the same number now reaches a line, which is a write.
+            when(lines.copyFromOrder(eq(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER), eq(orderId),
+                eq(hospitalId), eq("CNAMU-2026-001"), any())).thenReturn(1);
+            org.springframework.mock.web.MockHttpServletRequest billed = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(billed.getAttribute(NO_ROW)).isNull();
+
+            // Another number is a new record.
+            org.springframework.mock.web.MockHttpServletRequest other = inARequest();
+            imagingOrderService.recordAuthorization(orderId,
+                com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO.builder()
+                    .authorizationNumber("CNAMU-2026-002").build());
+            assertThat(other.getAttribute(NO_ROW)).isNull();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
     }
 }

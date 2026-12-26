@@ -76,6 +76,60 @@ public enum AuditEventType {
     LAB_ORDER_DUPLICATE_PLACED,
     /** QA D429: a specimen collected or received. */
     LAB_SPECIMEN_UPDATED,
+    LAB_SPECIMEN_COLLECTED,
+    LAB_SPECIMEN_RECOLLECTED,
+    LAB_SPECIMEN_RECEIVED,
+    LAB_SPECIMEN_REJECTED,
+    LAB_RESULT_RETURNED,
+    LAB_RETURN_REASON,
+    LAB_RESULT_CORRECTED,
+    LAB_RESULT_RESUBMITTED,
+    LAB_RESULT_SIGNED,
+    LAB_RESULT_DELETED,
+    LAB_AMENDMENT_SUBMITTED,
+    LAB_AMENDMENT_APPLIED,
+    LAB_CRITICAL_READ_BACK,
+    LAB_ESCALATION_RUN,
+    LAB_QC_RECORDED,
+    LAB_QC_TARGET_SAVED,
+    LAB_ORDER_DELETED,
+    LAB_ORDER_TRANSITIONED,
+    LAB_INSTRUMENT_REACTIVATED,
+    LAB_INSTRUMENT_CREATED,
+    LAB_INSTRUMENT_UPDATED,
+    LAB_INSTRUMENT_DEACTIVATED,
+    LAB_ITEM_CREATED,
+    LAB_ITEM_UPDATED,
+    LAB_ITEM_DEACTIVATED,
+    LAB_LOT_RECEIVED,
+    LAB_LOT_UPDATED,
+    LAB_LOT_REMOVED,
+    LAB_RULE_CREATED,
+    LAB_RULE_UPDATED,
+    LAB_TESTS_IMPORTED,
+    LAB_TEST_CREATED,
+    LAB_TEST_UPDATED,
+    LAB_TEST_DELETED,
+    LAB_RANGES_UPDATED,
+    LAB_STUDY_CREATED,
+    LAB_STUDY_UPDATED,
+    LAB_STUDY_DELETED,
+    LAB_POC_CHANGED,
+    LAB_SENSITIVITY_CHANGED,
+    LAB_APPROVAL_STEP,
+    LAB_NOTE_APPENDED,
+    LAB_RESULT_INGESTED,
+    LAB_OUTBOX_RETRIED,
+    LAB_OUTBOX_VIEWED,
+    LAB_MESSAGE_PARSED,
+    LAB_CULTURE_CREATED,
+    LAB_CULTURE_UPDATED,
+    LAB_CULTURE_FINALIZED,
+    LAB_ISOLATE_ADDED,
+    LAB_ISOLATE_UPDATED,
+    LAB_ISOLATE_REMOVED,
+    LAB_SUSCEPTIBILITY_ADDED,
+    LAB_SUSCEPTIBILITY_REMOVED,
     /** QA D429: a lab result entered. */
     LAB_RESULT_CREATED,
     /** QA D429: a lab result acknowledged or its critical value read back. */
@@ -188,6 +242,11 @@ public enum AuditEventType {
     INVOICE_LINE_PRICE_RESTORED,
     /** Review #1197 M2: a draft line deleted (ids only; the reason, required for a price-list line, in details). */
     INVOICE_LINE_DELETED,
+    /**
+     * QA R116-P2-01: a line of an issued invoice whose order was cancelled afterwards, flagged for a credit note
+     * (ids only; the line's amount is unchanged).
+     */
+    INVOICE_LINE_ORDER_CANCELLED,
 
     // Pharmacy & inventory
     STOCK_RECEIPT,
@@ -221,6 +280,17 @@ public enum AuditEventType {
     PRESCRIPTION_SIGN_REAUTHENTICATION,
     /** Round 19 (QA D1096): a pharmacist or physician recorded the paediatric dose review an order needed. */
     PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED,
+    /**
+     * Owner decision 2026-12-24: the name of an order and its catalogue item stated two strengths, and the
+     * prescriber reconciled them: which of the three ways, and both strengths.
+     */
+    PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED,
+    /**
+     * Owner decision 2026-12-24: a nurse gave a dose of an order whose name and catalogue item state two
+     * strengths, on a documented reason: the order, the item, both strengths, the strength given and whether the
+     * medicine is controlled. The reason itself stays on the dose.
+     */
+    MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT,
     PHARMACY_DEACTIVATED,
     MTM_REVIEW_STARTED,
     MTM_INTERVENTION_RECORDED,
@@ -324,6 +394,18 @@ public enum AuditEventType {
     // the verification status only: never a business number or a name.
     PROVIDER_CREATED,
     PROVIDER_EVIDENCE_RESUBMITTED,
+    PROVIDER_SUSPENDED,
+    PROVIDER_RESTORED,
+    PLAN_CREATED,
+    PLAN_UPDATED,
+    PLAN_DEACTIVATED,
+    PLAN_REACTIVATED,
+    PLAN_ASSIGNED,
+    SUBSCRIPTION_UPDATED,
+    SUBSCRIPTION_ENDED,
+    HL7_SENDER_ADDED,
+    HL7_SENDER_UPDATED,
+    HL7_SENDER_DEACTIVATED,
     PROVIDER_VERIFIED,
     PROVIDER_REJECTED,
     PROVIDER_VERIFICATION_REVOKED,
@@ -403,6 +485,8 @@ public enum AuditEventType {
     PHARMACY_REFUND_CANCELLED,
     /** Review of #1239 (V311): a pharmacy's selling price set or changed, with the reason (price history). */
     PHARMACY_PRICE_CHANGED,
+    /** QA r117 (V779): a counter sale recorded against a paper prescription (ids and counts, no name). */
+    PHARMACY_SALE_PAPER_PRESCRIPTION,
     /** Policy 2026-11-20 (V347): a clinician released a minor's sensitive result to a verified parent or guardian (ids and category only). */
     SENSITIVE_RESULT_RELEASED_TO_PROXY,
     /** Policy 2026-11-20 (V347): staff verified that the holder of a family-access grant is the patient's parent or guardian. */
@@ -450,6 +534,56 @@ public enum AuditEventType {
      * hospital, after the person was identified at the desk (ids, document type).
      */
     EXISTING_ACCOUNT_LINKED_TO_PATIENT,
+    /**
+     * V755: a hospital admin asked to invite a staff member of another hospital. Written for every request, matched
+     * or not, with the invitation id, role and department only: never whether an account matched, nor whom.
+     */
+    STAFF_INVITATION_SENT,
+    /** V755: the invited person accepted; the assignment at the inviting hospital exists (ids only). */
+    STAFF_INVITATION_ACCEPTED,
+    /** V755: the invited person declined; nothing was granted (ids only). */
+    STAFF_INVITATION_DECLINED,
+    /** V755: an invitation passed its date unanswered; nothing was granted (ids only). */
+    STAFF_INVITATION_EXPIRED,
+    /** V755: an admin of the inviting hospital took an invitation back before an acceptance (ids only). */
+    STAFF_INVITATION_WITHDRAWN,
+    /**
+     * QA R115: each imaging write is named for what was done, as the laboratory's are; before, the journal read
+     * every one of them « created: imaging order ». Ids only, never a study's name, a finding or a patient's name.
+     */
+    IMAGING_ORDER_UPDATED,
+    /** QA R115: an imaging exam given its date. */
+    IMAGING_ORDER_SCHEDULED,
+    /** QA R115: an imaging order called off, or an exam in progress discontinued. */
+    IMAGING_ORDER_CANCELLED,
+    /** QA R115: an imaging order's status written to a step that has no name of its own. */
+    IMAGING_ORDER_STATUS_UPDATED,
+    /** QA R115: an imaging request withdrawn by who placed it, before a physician authorised it. */
+    IMAGING_ORDER_WITHDRAWN,
+    /** QA R115: an imaging order signed by its ordering physician. */
+    IMAGING_ORDER_SIGNED,
+    /** QA R115: the pre-authorisation number of an imaging order recorded. */
+    IMAGING_AUTHORIZATION_RECORDED,
+    /** QA R115: the patient checked in for an imaging exam. */
+    IMAGING_PATIENT_CHECKED_IN,
+    /** QA R115: an imaging exam started. */
+    IMAGING_EXAM_STARTED,
+    /** QA R115: an imaging exam completed. */
+    IMAGING_EXAM_COMPLETED,
+    /** QA R115: how an imaging exam went (the note, the contrast flag, the dose) recorded; what changed, never the texts. */
+    IMAGING_EXAM_RECORD_UPDATED,
+    /** QA R115: an imaging report written. */
+    IMAGING_REPORT_CREATED,
+    /** QA R115: an unsigned imaging report revised. */
+    IMAGING_REPORT_UPDATED,
+    /** QA R115: an imaging report signed. */
+    IMAGING_REPORT_SIGNED,
+    /** QA R115: an unsigned imaging report cancelled or marked in error, with a reason. */
+    IMAGING_REPORT_VOIDED,
+    /** QA R115: a critical imaging finding acknowledged by a clinician (and whether by its own author). */
+    IMAGING_CRITICAL_ACKNOWLEDGED,
+    /** QA R115: the critical imaging escalation check run by an operator. */
+    IMAGING_CRITICAL_ESCALATION_RUN,
 
     OTHER
 }

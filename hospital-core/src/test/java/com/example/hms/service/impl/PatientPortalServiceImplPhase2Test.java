@@ -175,6 +175,14 @@ class PatientPortalServiceImplPhase2Test {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Resolve the explicit caller locale using real bundles, independent of the previous test.
         savedMessageSource = (MessageSource) org.springframework.test.util.ReflectionTestUtils.getField(com.example.hms.utility.MessageUtil.class, "messageSource");
         savedLocaleContext = org.springframework.context.i18n.LocaleContextHolder.getLocaleContext();
@@ -755,6 +763,11 @@ class PatientPortalServiceImplPhase2Test {
 
             com.example.hms.model.Staff clinician = new com.example.hms.model.Staff();
             clinician.setId(UUID.randomUUID());
+            // Review of #1739: the visit is at a hospital, and its clinician one of that hospital's staff, as real ones are.
+            Hospital visitHospital = new Hospital();
+            visitHospital.setId(UUID.randomUUID());
+            appointment.setHospital(visitHospital);
+            clinician.setHospital(visitHospital);
             appointment.setStaff(clinician);
             when(staffAvailabilityService.isStaffAvailable(eq(clinician.getId()), any())).thenReturn(true);
             assertThatThrownBy(() -> service.rescheduleMyAppointment(auth, dto, Locale.ENGLISH))
@@ -1269,7 +1282,8 @@ class PatientPortalServiceImplPhase2Test {
                 mock(com.example.hms.utility.RoleValidator.class);
             lenient()
                 .when(renewalRoles.canApproveRenewal(prescriberUser.getId(), atHospital, false)).thenReturn(mayRenew);
-            service.setRenewalAlertRouting(new com.example.hms.service.pharmacy.RenewalAlertRouting(renewalRoles));
+            service.setRenewalAlertRouting(new com.example.hms.service.pharmacy.RenewalAlertRouting(renewalRoles,
+                mock(com.example.hms.repository.StaffRepository.class)));
         }
 
         @Test
@@ -1933,6 +1947,29 @@ class PatientPortalServiceImplPhase2Test {
             verify(staffRepository, never()).findLockedById(any());
             verify(appointmentRepository, never()).save(any());
             verify(slotPolicy, never()).takeSlot(any(), any());
+        }
+
+        @Test
+        @DisplayName("review of #1739: a clinician moved to another hospital while the booking waited for the lock is refused")
+        void scheduleRefusesAClinicianMovedUnderTheLock() {
+            stubSchedulingBasics();
+            when(staffRepository.findByIdAndActiveTrue(staffId)).thenReturn(Optional.of(staff));
+            org.mockito.Mockito.lenient().when(staffAvailabilityService.isStaffAvailable(eq(staffId), any())).thenReturn(true);
+            when(staffRepository.belongsToHospitalNow(staffId, hospitalId)).thenReturn(false);
+            PortalBookAppointmentRequestDTO dto = PortalBookAppointmentRequestDTO.builder()
+                    .hospitalId(hospitalId)
+                    .departmentId(departmentId)
+                    .staffId(staffId)
+                    .date(BOOKING_DATE)
+                    .startTime(LocalTime.of(10, 0))
+                    .reason("Annual checkup")
+                    .build();
+
+            assertThatThrownBy(() -> service.scheduleMyAppointment(auth, dto, Locale.ENGLISH))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+            org.mockito.Mockito.verify(staffRepository).findLockedById(staffId);
+            org.mockito.Mockito.verify(appointmentRepository, org.mockito.Mockito.never()).save(any(Appointment.class));
         }
 
         @Test

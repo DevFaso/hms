@@ -164,14 +164,18 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         // sender cannot forge or break a log line with it.
         String loggedControlId = MllpRecordingContext.quotedControlId(controlId);
         if (controlId != null && senderApp != null && senderFac != null) {
-            Optional<LabResult> existing = labResultRepository
-                .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            List<LabResult> existing = labResultRepository
+                .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                     senderApp, senderFac, controlId);
-            if (existing.isPresent()) {
-                log.info("MLLP ORU^R01 replay — sender={}/{} controlId={} already persisted (labResult {}); ACCEPTED without re-insert",
-                    senderApp, senderFac, loggedControlId, existing.get().getId());
-                recordInboundMessage(integrationId, organizationId, rawMessageBody,
-                    IntegrationMessageStatus.RECEIVED, "duplicate (sender, MSH-10); replayed");
+            if (!existing.isEmpty()) {
+                if (existing.stream().anyMatch(row -> row.getLabOrder() == null
+                        || !row.getLabOrder().isHandledBy(hospitalId))) {
+                    recordInboundMessage(integrationId, organizationId, null,
+                        IntegrationMessageStatus.FAILED, "cross-tenant rejection");
+                    return MllpInboundOutcome.REJECTED_NOT_FOUND;
+                }
+                recordAccepted(integrationId, organizationId, rawMessageBody,
+                    IntegrationMessageStatus.REPLAYED, existing);
                 return MllpInboundOutcome.ACCEPTED;
             }
         }
@@ -301,8 +305,8 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         log.info("MLLP ORU^R01 persisted {} observation(s) — orders={} sender={}/{} hospital={} msgCtrlId={}",
             saved.size(), ordersByPlacer.keySet(),
             sendingApplication, sendingFacility, hospitalId, loggedControlId);
-        recordInboundMessage(integrationId, organizationId, rawMessageBody,
-            IntegrationMessageStatus.RECEIVED, null);
+        recordAccepted(integrationId, organizationId, rawMessageBody, IntegrationMessageStatus.RECEIVED,
+            saved);
         for (LabResult savedResult : saved) {
             emitAudit(savedResult, hospitalId, integrationId, controlId);
             if (savedResult.isReleased()) {
@@ -552,43 +556,60 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
     /**
      * Best-effort audit emission. Failure to write the audit row must
      * NOT roll back the LabResult save — the clinical write is the
-     * load-bearing operation; audit is observation.
+     * load-bearing operation; audit is observation. Written once the ingest
+     * commits: a message rolled back ingested nothing.
      */
     private void emitAudit(LabResult saved, UUID hospitalId, String integrationId, String controlId) {
         try {
             AuditEventRequestDTO request = AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.LAB_RESULT_UPDATED)
+                .eventType(AuditEventType.LAB_RESULT_INGESTED)
                 .status(AuditStatus.SUCCESS)
                 .eventDescription("ORU^R01 ingested via " + describedSource(integrationId, controlId))
                 .entityType("LabResult")
                 .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+                .hospitalId(hospitalId)
                 .build();
-            auditEventLogService.logEvent(request);
+            logAfterCommit(request, hospitalId, integrationId);
         } catch (RuntimeException ex) {
             log.warn("MLLP ORU^R01 audit emission failed for labResult={} hospital={} integration={}",
                 saved.getId(), hospitalId, integrationId, ex);
         }
     }
 
+    /** The request holds ids and text only: nothing of the closed session is read after the commit. */
+    private void logAfterCommit(AuditEventRequestDTO request, UUID hospitalId, String integrationId) {
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(request);
+            } catch (RuntimeException ex) {
+                log.warn("MLLP ORU^R01 audit emission failed for labResult={} hospital={} integration={}",
+                    request.getResourceId(), hospitalId, integrationId, ex);
+            }
+        });
+    }
+
     /**
      * A release is a release whoever made it: the manual path's row is
      * recorded by the write-audit convention on its endpoint, so a
      * system auto-release must leave its own {@code LAB_RESULT_RELEASED}
-     * row — SYSTEM actor (the MLLP label), no value, no patient.
-     * Best-effort like {@link #emitAudit}.
+     * row — SYSTEM actor (no user name: one would be looked up among the
+     * accounts; the description names the source), no value, no patient, at the
+     * hospital the sender is allowlisted for (S1753-6: without it the row
+     * was counted for no hospital).
+     * Best-effort and after commit, like {@link #emitAudit}.
      */
     private void emitAutoReleaseAudit(LabResult released, UUID hospitalId, String integrationId, String controlId) {
         try {
             AuditEventRequestDTO request = AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.LAB_RESULT_RELEASED)
                 .status(AuditStatus.SUCCESS)
-                .userName(released.getActorLabel())
                 .eventDescription(AUTO_RELEASE_DISPLAY + " on analyzer flag N via "
                     + describedSource(integrationId, controlId))
                 .entityType("LabResult")
                 .resourceId(released.getId() != null ? released.getId().toString() : null)
+                .hospitalId(hospitalId)
                 .build();
-            auditEventLogService.logEvent(request);
+            logAfterCommit(request, hospitalId, integrationId);
         } catch (RuntimeException ex) {
             log.warn("MLLP ORU^R01 auto-release audit emission failed for labResult={} hospital={} integration={}",
                 released.getId(), hospitalId, integrationId, ex);
@@ -687,4 +708,20 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
             default -> null;
         };
     }
+
+    private void recordAccepted(String sender, UUID organization, String message,
+                                IntegrationMessageStatus status, List<LabResult> panel) {
+        if (messageRecorder == null) return;
+        try {
+            // The database can return a panel in any order. Use the same stable key on both paths.
+            UUID resultId = panel.stream().map(LabResult::getId).filter(java.util.Objects::nonNull)
+                .min(UUID::compareTo).orElse(null);
+            String link = resultId == null ? null : "lab-result:" + resultId;
+            messageRecorder.recordMessage(sender, organization, IntegrationMessageDirection.INBOUND,
+                "ORU^R01", message, status, null, link);
+        } catch (RuntimeException failure) {
+            log.warn("MLLP result journal unavailable ({})", failure.getClass().getSimpleName());
+        }
+    }
+
 }

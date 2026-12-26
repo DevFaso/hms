@@ -155,7 +155,8 @@ public class BirthPlanServiceImpl implements BirthPlanService {
         // hospitals when the caller acts in one; a super-admin in global view
         // (and a patient reading their own) keeps the unscoped read.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return birthPlanRepository.findByPatientIdOrderByCreatedAtDesc(patientId).stream()
                 .map(birthPlanMapper::toResponseDTO)
@@ -180,7 +181,8 @@ public class BirthPlanServiceImpl implements BirthPlanService {
 
         // E9 #59d — the most recent plan across the readable hospitals.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return birthPlanRepository.findFirstByPatient_IdAndWithdrawnAtIsNullOrderByCreatedAtDesc(patientId)
                 .map(birthPlanMapper::toResponseDTO)

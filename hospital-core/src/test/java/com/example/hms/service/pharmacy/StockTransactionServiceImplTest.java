@@ -87,8 +87,19 @@ class StockTransactionServiceImplTest {
     private StockLot stockLot;
     private User user;
 
+    private static void actAs(String... roles) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("caller", null, roles));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void signOut() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
+        actAs("ROLE_PHARMACIST");
         // MessageUtil is static: without its own source this class only passed when an
         // earlier test had installed one, and asserted on raw keys when run alone.
         MessageUtil.setMessageSource(TestMessageSources.bundles());
@@ -1149,6 +1160,51 @@ class StockTransactionServiceImplTest {
         }
 
         @Test
+        @DisplayName("S1777-1: a counter sale of 2 blisters recorded before the conversion takes back up to 20 tablets")
+        void s1777_aReturnOfAPackSaleIsCappedInUnits() {
+            java.time.LocalDateTime setAt = convertToTablets();
+            var sale = saleOf("2", com.example.hms.enums.PharmacySaleStatus.COMPLETED, stockLot);
+            sale.setCreatedAt(setAt.minusDays(1));
+            StockTransactionRequestDTO dto = returnOfSale(sale, "15");
+            stubCommonMocks(dto, true);
+            stubLotMovements(new BigDecimal("40.00"), BigDecimal.ZERO);
+            when(stockTransactionRepository.sumQuantityForReferenceAndLot(sale.getId(), stockLotId,
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.ZERO);
+
+            service.recordTransaction(dto);
+
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.QUARANTINE
+                            && row.getQuantity().compareTo(new BigDecimal("15")) == 0));
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN"})
+        @DisplayName("R1754-03: an administrator alone takes back neither a customer's sale nor a patient's fill")
+        void anAdministratorAloneTakesNothingBackFromAPatient(String role) {
+            actAs(role);
+            var sale = saleOf("10", com.example.hms.enums.PharmacySaleStatus.COMPLETED, stockLot);
+            StockTransactionRequestDTO ofSale = returnOfSale(sale, "4");
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            assertThatThrownBy(() -> service.recordTransaction(ofSale))
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                    .hasMessage("error.access.patientReturnRoleRequired");
+
+            com.example.hms.model.pharmacy.Dispense fill = new com.example.hms.model.pharmacy.Dispense();
+            fill.setId(UUID.randomUUID());
+            fill.setStatus(com.example.hms.enums.DispenseStatus.COMPLETED);
+            when(dispenseRepository.findLockedById(fill.getId())).thenReturn(Optional.of(fill));
+            StockTransactionRequestDTO ofFill = buildRequest(StockTransactionType.RETURN, new BigDecimal("1.00"));
+            ofFill.setReferenceId(fill.getId());
+            assertThatThrownBy(() -> service.recordTransaction(ofFill))
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                    .hasMessage("error.access.patientReturnRoleRequired");
+            verify(stockTransactionRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("QA D2676: a return above what the sale took and was not returned yet is refused")
         void refusesAReturnAboveTheSale() {
             var sale = saleOf("10", com.example.hms.enums.PharmacySaleStatus.COMPLETED, stockLot);
@@ -1207,6 +1263,75 @@ class StockTransactionServiceImplTest {
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, inventoryItemRepository);
             order.verify(dispenseRepository).findLockedById(dispense.getId());
             order.verify(inventoryItemRepository).lockById(inventoryItemId);
+        }
+
+        /** S1777-1: the item counted blisters until its pack size (10 tablets) was set. */
+        private java.time.LocalDateTime convertToTablets() {
+            java.time.LocalDateTime setAt = java.time.LocalDateTime.of(2026, 12, 20, 10, 0);
+            inventoryItem.setUnit("comprimé");
+            inventoryItem.setPackUnit("plaquette");
+            inventoryItem.setUnitsPerPack(10);
+            inventoryItem.setPackSizeSetAt(setAt);
+            return setAt;
+        }
+
+        @Test
+        @DisplayName("S1777-1: a fill of 3 blisters recorded before the conversion takes back up to 30 tablets")
+        void s1777_aReturnAgainstAPackFillIsCappedInUnits() {
+            java.time.LocalDateTime setAt = convertToTablets();
+            var dispense = dispenseOf(new BigDecimal("3"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
+            dispense.setCreatedAt(setAt.minusDays(1));
+            StockTransactionRequestDTO dto = returnAgainst(dispense, "25");
+            stubCommonMocks(dto, true);
+            stubLotMovements(new BigDecimal("40.00"), BigDecimal.ZERO);
+            when(dispenseRepository.findLockedById(dispense.getId())).thenReturn(Optional.of(dispense));
+            when(stockTransactionRepository.sumQuantityForReference(dispense.getId(),
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.ZERO);
+
+            service.recordTransaction(dto);
+
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.QUARANTINE
+                            && row.getQuantity().compareTo(new BigDecimal("25")) == 0));
+        }
+
+        @Test
+        @DisplayName("S1777-1: 31 tablets against a fill of 3 blisters of 10 are refused, with what is left in tablets")
+        void s1777_aReturnAboveAPackFillIsRefusedInUnits() {
+            java.time.LocalDateTime setAt = convertToTablets();
+            var dispense = dispenseOf(new BigDecimal("3"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
+            dispense.setCreatedAt(setAt.minusDays(1));
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            stubHospitalScope();
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            when(dispenseRepository.findLockedById(dispense.getId())).thenReturn(Optional.of(dispense));
+            when(stockTransactionRepository.sumQuantityForReference(dispense.getId(),
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.TEN);
+
+            StockTransactionRequestDTO request = returnAgainst(dispense, "21");
+            assertThatThrownBy(() -> service.recordTransaction(request))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "stockTransaction.return.exceedsDispensed")
+                    .hasMessageContaining("20");
+        }
+
+        @Test
+        @DisplayName("S1777-1: a fill recorded since the conversion is capped as recorded")
+        void s1777_aFillRecordedInUnitsIsCappedAsRecorded() {
+            java.time.LocalDateTime setAt = convertToTablets();
+            var dispense = dispenseOf(new BigDecimal("3"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
+            dispense.setCreatedAt(setAt.plusDays(1));
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            stubHospitalScope();
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            when(dispenseRepository.findLockedById(dispense.getId())).thenReturn(Optional.of(dispense));
+            when(stockTransactionRepository.sumQuantityForReference(dispense.getId(),
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.ZERO);
+
+            StockTransactionRequestDTO request = returnAgainst(dispense, "4");
+            assertThatThrownBy(() -> service.recordTransaction(request))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "stockTransaction.return.exceedsDispensed");
         }
 
         /** An inpatient order's fill from the hospital's own store: the only fill the sign-off applies to. */

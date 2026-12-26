@@ -46,7 +46,7 @@ public class PharmacySaleController {
     private final PharmacySaleService saleService;
 
     @PostMapping
-    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST')")
     @Operation(summary = "Record a new OTC walk-in sale")
     @com.example.hms.security.tenant.RequestBodyScopeExempt(fields = "patientId",
         reason = "an over-the-counter sale: the patient is optional and the service resolves it through the hospital-scoped finder")

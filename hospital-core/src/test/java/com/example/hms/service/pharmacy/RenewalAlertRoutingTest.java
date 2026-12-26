@@ -26,7 +26,8 @@ import static org.mockito.Mockito.when;
 class RenewalAlertRoutingTest {
 
     private final RoleValidator roles = mock(RoleValidator.class);
-    private final RenewalAlertRouting routing = new RenewalAlertRouting(roles);
+    private final com.example.hms.repository.StaffRepository records = mock(com.example.hms.repository.StaffRepository.class);
+    private final RenewalAlertRouting routing = new RenewalAlertRouting(roles, records);
 
     private Hospital hospital;
     private Staff prescriber;
@@ -52,6 +53,26 @@ class RenewalAlertRoutingTest {
 
     private void mayRenew(Staff staff, boolean allowed) {
         when(roles.canApproveRenewal(staff.getUser().getId(), hospital.getId(), false)).thenReturn(allowed);
+    }
+
+    @Test
+    @DisplayName("review of #1788: signed under a record since moved, the request is judged by the prescriber's record here")
+    void aMovedRecordIsJudgedByTheOneHere() {
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        Staff moved = staff(elsewhere, new Department());
+        moved.setUser(prescriber.getUser());
+        prescription.setStaff(moved);
+        when(records.findByUserIdAndHospitalId(prescriber.getUser().getId(), hospital.getId()))
+            .thenReturn(java.util.Optional.of(prescriber));
+        assertThat(routing.answererOf(prescription)).as("told at the hospital of the prescription").containsSame(prescriber);
+        assertThat(routing.isCoverOf(head.getId(), prescription)).isFalse();
+
+        prescriber.setActive(false);
+        assertThat(routing.noLongerAnswering(head, java.util.List.of(prescriber), hospital.getId()))
+            .as("listed to the cover").containsExactly(prescriber.getId());
+        assertThat(routing.answererOf(prescription)).as("told").containsSame(head);
+        assertThat(routing.isCoverOf(head.getId(), prescription)).as("and may decide").isTrue();
     }
 
     private static Staff staff(Hospital at, Department in) {

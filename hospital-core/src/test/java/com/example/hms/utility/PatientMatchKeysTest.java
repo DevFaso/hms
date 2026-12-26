@@ -170,13 +170,4 @@ class PatientMatchKeysTest {
         assertThat(PatientMatchKeys.nameWords(null)).isEmpty();
         assertThat(PatientMatchKeys.nameWords("  ")).isEmpty();
     }
-
-    /** QA R101-01: the hospital typeahead's prefix: folded, its wildcards escaped, open at the end only. */
-    @Test
-    void aPrefixPatternFoldsAndEscapes() {
-        assertThat(PatientMatchKeys.textStartsWithPattern(" Hôpital Ré ")).isEqualTo("hopital re%");
-        assertThat(PatientMatchKeys.textStartsWithPattern("100%_x\\")).isEqualTo("100\\%\\_x\\\\%");
-        assertThat(PatientMatchKeys.textStartsWithPattern("  ")).isNull();
-        assertThat(PatientMatchKeys.textStartsWithPattern(null)).isNull();
-    }
 }

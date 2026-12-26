@@ -12,12 +12,17 @@ import { RevealOnShowDirective } from './reveal-on-show.directive';
     @if (shownFocusable()) {
       <div appRevealOnShow tabindex="0" data-testid="own-tabindex">Déjà focalisable</div>
     }
+    @if (answered()) {
+      <div [appRevealOnShow]="answer()" data-testid="answer">Vérifications cliniques</div>
+    }
     <button type="button" data-testid="create">Créer</button>
   `,
 })
 class HostComponent {
   readonly shown = signal(false);
   readonly shownFocusable = signal(false);
+  readonly answered = signal(false);
+  readonly answer = signal<string[] | null>(null);
 }
 
 describe('RevealOnShowDirective (QA R105-04)', () => {
@@ -78,6 +83,38 @@ describe('RevealOnShowDirective (QA R105-04)', () => {
       }
     });
   }
+
+  it('QA R117-D-02: a block that stays on screen is revealed again by each new answer', async () => {
+    const { fixture, host } = mount();
+    const button = host.querySelector<HTMLButtonElement>('[data-testid="create"]')!;
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    try {
+      // Nothing answered yet: focus stays where the reader is.
+      fixture.componentInstance.answered.set(true);
+      await settle();
+      expect(document.activeElement).toBe(button);
+      expect(scrolled).not.toHaveBeenCalled();
+
+      for (const answer of [['dose'], ['allergie']]) {
+        button.focus();
+        scrolled.calls.reset();
+        fixture.componentInstance.answer.set(answer);
+        await settle();
+        expect(document.activeElement?.getAttribute('data-testid')).toBe('answer');
+        expect(scrolled).toHaveBeenCalledTimes(1);
+      }
+
+      // The same answer drawn again does not take focus back.
+      button.focus();
+      await settle();
+      expect(document.activeElement).toBe(button);
+    } finally {
+      fixture.nativeElement.remove();
+    }
+  });
 
   it('keeps a tabindex the block already has', async () => {
     const { fixture, host } = mount();

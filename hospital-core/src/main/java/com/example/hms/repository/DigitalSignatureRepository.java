@@ -44,13 +44,23 @@ public interface DigitalSignatureRepository extends JpaRepository<DigitalSignatu
     /**
      * Find all signatures by a specific staff member
      */
-    List<DigitalSignature> findBySignedBy_IdOrderBySignatureDateTimeDesc(UUID staffId);
+    @org.springframework.data.jpa.repository.Query("SELECT s FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
+            + " AND s.hospital.id = :hospitalId"
+            + " ORDER BY s.signatureDateTime DESC")
+    List<DigitalSignature> findBySignedBy_IdOrderBySignatureDateTimeDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find signatures by staff member and status
      */
+    @org.springframework.data.jpa.repository.Query("SELECT s FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
+            + " AND s.hospital.id = :hospitalId"
+            + " AND s.status = :status ORDER BY s.signatureDateTime DESC")
     List<DigitalSignature> findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(
-        UUID staffId, SignatureStatus status);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") SignatureStatus status);
 
     /**
      * Find signatures by status and report type
@@ -101,7 +111,7 @@ public interface DigitalSignatureRepository extends JpaRepository<DigitalSignatu
      */
     @Query("SELECT CASE WHEN COUNT(ds) > 0 THEN true ELSE false END " +
            "FROM DigitalSignature ds WHERE ds.reportId = :reportId " +
-           "AND ds.reportType = :reportType AND ds.signedBy.id = :staffId " +
+           "AND ds.reportType = :reportType AND ds.signedBy.user.id" + StaffRepository.PERSON + " " +
            "AND ds.status = 'SIGNED'")
     boolean existsSignedByStaff(
         @Param("reportId") UUID reportId,
@@ -129,7 +139,13 @@ public interface DigitalSignatureRepository extends JpaRepository<DigitalSignatu
     /**
      * Count signatures by staff member and status
      */
-    long countBySignedBy_IdAndStatus(UUID staffId, SignatureStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(s) FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
+            + " AND s.hospital.id = :hospitalId"
+            + " AND s.status = :status")
+    long countBySignedBy_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") SignatureStatus status);
 
     /**
      * Count signatures by hospital and date range

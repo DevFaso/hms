@@ -234,3 +234,148 @@ describe('MedicalHistoryTabComponent — past PEV doses (QA D1003)', () => {
     });
   });
 });
+
+describe('MedicalHistoryTabComponent — entries recorded at another hospital (QA r120 D-2, D-3)', () => {
+  let history: jasmine.SpyObj<MedicalHistoryService>;
+
+  const OWN = { hospitalId: 'h1', hospitalName: 'Hôpital B' };
+  const OTHER = { hospitalId: 'h2', hospitalName: 'Hôpital A' };
+
+  function render(section: 'social' | 'family' | 'immunizations') {
+    const fixture = TestBed.createComponent(MedicalHistoryTabComponent);
+    fixture.componentInstance.patientId = 'p1';
+    fixture.componentInstance.section.set(section);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function rows(root: HTMLElement): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('tbody tr'));
+  }
+
+  beforeEach(async () => {
+    history = jasmine.createSpyObj('MedicalHistoryService', [
+      'currentSocialHistory',
+      'socialHistoryForPatient',
+      'familyHistoryForPatient',
+      'immunizationsForPatient',
+      'updateFamilyHistory',
+      'updateImmunization',
+      'markReminderSent',
+    ]);
+    history.currentSocialHistory.and.returnValue(
+      of({ id: 's1', patientId: 'p1', occupation: 'Commerçante', versionNumber: 1, ...OTHER }),
+    );
+    history.socialHistoryForPatient.and.returnValue(of([]));
+    history.familyHistoryForPatient.and.returnValue(
+      of([
+        { id: 'f-own', patientId: 'p1', relationship: 'Père', conditionDisplay: 'Diabète', ...OWN },
+        {
+          id: 'f-other',
+          patientId: 'p1',
+          relationship: 'Mère',
+          conditionDisplay: 'Hypertension',
+          ...OTHER,
+        },
+      ]),
+    );
+    history.immunizationsForPatient.and.returnValue(
+      of([
+        {
+          id: 'im-own',
+          patientId: 'p1',
+          vaccineDisplay: 'BCG',
+          nextDoseDueDate: '2999-01-01',
+          ...OWN,
+        },
+        {
+          id: 'im-other',
+          patientId: 'p1',
+          vaccineDisplay: 'VPO',
+          nextDoseDueDate: '2999-01-01',
+          ...OTHER,
+        },
+      ]),
+    );
+    const auth = jasmine.createSpyObj('AuthService', ['getUserProfile']);
+    auth.getUserProfile.and.returnValue({ staffId: 'staff-me' });
+    await TestBed.configureTestingModule({
+      imports: [MedicalHistoryTabComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MedicalHistoryService, useValue: history },
+        { provide: AuthService, useValue: auth },
+        {
+          provide: RoleContextService,
+          useValue: roleContextStub({
+            superAdmin: false,
+            hospitalId: 'h1',
+            roles: ['ROLE_DOCTOR'],
+          }),
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+      ],
+    }).compileComponents();
+  });
+
+  it('each family entry names the hospital that recorded it', () => {
+    const cells = Array.from(
+      render('family').nativeElement.querySelectorAll('[data-testid="family-hospital"]'),
+    ).map((cell) => (cell as HTMLElement).textContent?.trim());
+    expect(cells).toEqual(['Hôpital B', 'Hôpital A']);
+  });
+
+  it('the social history names the hospital that recorded it', () => {
+    const named = render('social').nativeElement.querySelector('[data-testid="social-hospital"]');
+    expect(named).not.toBeNull();
+  });
+
+  it('each immunization names the hospital that recorded it', () => {
+    const cells = Array.from(
+      render('immunizations').nativeElement.querySelectorAll(
+        '[data-testid="immunization-hospital"]',
+      ),
+    ).map((cell) => (cell as HTMLElement).textContent?.trim());
+    expect(cells).toEqual(['Hôpital B', 'Hôpital A']);
+  });
+
+  it('a family entry is edited where it was recorded: no edit action on another hospital’s entry', () => {
+    const fixture = render('family');
+    const [own, other] = rows(fixture.nativeElement);
+    expect(own.querySelector('[data-testid="family-edit"]')).not.toBeNull();
+    expect(own.querySelector('[data-testid="family-read-only"]')).toBeNull();
+    expect(other.querySelector('[data-testid="family-edit"]')).toBeNull();
+    expect(other.querySelector('[data-testid="family-read-only"]')).not.toBeNull();
+
+    const component = fixture.componentInstance;
+    component.openEditFamily({ id: 'f-other', patientId: 'p1', ...OTHER });
+    expect(component.showFamilyModal()).toBeFalse();
+    component.openEditFamily({ id: 'f-own', patientId: 'p1', ...OWN });
+    expect(component.showFamilyModal()).toBeTrue();
+  });
+
+  it('an immunization is edited, and its reminder marked, where it was recorded', () => {
+    const fixture = render('immunizations');
+    const [own, other] = rows(fixture.nativeElement);
+    expect(own.querySelector('[data-testid="immunization-edit"]')).not.toBeNull();
+    expect(own.querySelectorAll('button').length).toBe(2);
+    expect(other.querySelectorAll('button').length).toBe(0);
+    expect(other.querySelector('[data-testid="immunization-read-only"]')).not.toBeNull();
+
+    const component = fixture.componentInstance;
+    component.openEditImmunization({ id: 'im-other', patientId: 'p1', ...OTHER });
+    expect(component.showImmunizationModal()).toBeFalse();
+    component.markReminderSent({ id: 'im-other', patientId: 'p1', ...OTHER });
+    expect(history.markReminderSent).not.toHaveBeenCalled();
+  });
+
+  it('an entry with no hospital on it stays editable, as before', () => {
+    const component = render('family').componentInstance;
+    expect(component.canChangeFamily({})).toBeTrue();
+    expect(component.canChangeImmunization({})).toBeTrue();
+  });
+});

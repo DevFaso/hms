@@ -31,4 +31,6 @@ public class InvoiceLineRemovalDTO {
     private String reason;
     private String removedByName;
     private LocalDateTime removedAt;
+    /** QA R116-P2-01: the kind of order whose cancellation took the line off (LAB_ORDER, ...); null when a person did. */
+    private String cancelledOrderType;
 }

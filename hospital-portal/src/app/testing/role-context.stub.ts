@@ -93,6 +93,15 @@ export function roleContextStub(initial: RoleContextStubState): RoleContextStub 
       const id = hospitalId();
       return id ? [id] : [];
     },
+    // One hospital at most: nothing to choose among (QA r118, Y-1).
+    hospitalChoices: computed(() => []),
+    hospitalChoicePending: computed(() => false),
+    activeHospitalName: computed(() => null),
+    workHospitals: [],
+    chosenHospitalId: null,
+    chooseHospital: () => false,
+    forgetChosenHospital: () => undefined,
+    setWorkHospitals: () => undefined,
     hasRole,
     isReceptionist: () => hasRole('ROLE_RECEPTIONIST') || hasRole('RECEPTIONIST'),
     // Same rules as the real service, doctor equivalence included, so a spec

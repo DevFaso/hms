@@ -101,6 +101,11 @@ public class MicroCultureResult extends BaseEntity {
     @Column(name = "collected_at")
     private LocalDateTime collectedAt;
 
+    /** Why this sample was collected before its order was entered; null when it was not (V770). */
+    @Size(max = 500)
+    @Column(name = "collected_before_order_reason", length = 500)
+    private String collectedBeforeOrderReason;
+
     /* ── Report ────────────────────────────────────────────────────────── */
 
     @Enumerated(EnumType.STRING)

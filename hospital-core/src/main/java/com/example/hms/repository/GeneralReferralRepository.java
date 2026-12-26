@@ -42,14 +42,22 @@ public interface GeneralReferralRepository extends JpaRepository<GeneralReferral
      */
     List<GeneralReferral> findByReferringProviderIdOrderByCreatedAtDesc(UUID referringProviderId);
 
-    List<GeneralReferral> findByReferringProviderIdAndHospitalIdOrderByCreatedAtDesc(UUID referringProviderId, UUID hospitalId);
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM GeneralReferral r WHERE r.referringProvider.user.id" + StaffRepository.PERSON
+            + " AND r.hospital.id = :hospitalId ORDER BY r.createdAt DESC")
+    List<GeneralReferral> findByReferringProviderIdAndHospitalIdOrderByCreatedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find referrals by receiving provider
      */
     List<GeneralReferral> findByReceivingProviderIdOrderByCreatedAtDesc(UUID receivingProviderId);
 
-    List<GeneralReferral> findByReceivingProviderIdAndHospitalIdOrderByCreatedAtDesc(UUID receivingProviderId, UUID hospitalId);
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM GeneralReferral r WHERE r.receivingProvider.user.id" + StaffRepository.PERSON
+            + " AND r.hospital.id = :hospitalId ORDER BY r.createdAt DESC")
+    List<GeneralReferral> findByReceivingProviderIdAndHospitalIdOrderByCreatedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find referrals by hospital and status
@@ -112,12 +120,6 @@ public interface GeneralReferralRepository extends JpaRepository<GeneralReferral
         @Param("hospitalId") UUID hospitalId,
         @Param("cutoff") LocalDateTime cutoff);
 
-    /**
-     * Find pending referrals for provider
-     */
-    @Query("SELECT r FROM GeneralReferral r WHERE r.receivingProvider.id = :providerId " +
-           "AND r.status IN ('SUBMITTED', 'ACKNOWLEDGED', 'SCHEDULED') ORDER BY r.urgency DESC, r.submittedAt ASC")
-    List<GeneralReferral> findPendingForProvider(@Param("providerId") UUID providerId);
 
     /**
      * Count referrals by status and date range
@@ -140,6 +142,13 @@ public interface GeneralReferralRepository extends JpaRepository<GeneralReferral
      * Find referrals received by a hospital (the hospital is the destination/receiving hospital)
      */
     List<GeneralReferral> findByReceivingHospitalIdOrderByCreatedAtDesc(UUID receivingHospitalId);
+
+    /**
+     * QA R116-P5-11: the patient's referrals ADDRESSED to a hospital, for that hospital's by-patient list: the
+     * receiving hospital is a party to the referral, as on its queue and on the by-id read.
+     */
+    List<GeneralReferral> findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(UUID patientId,
+                                                                                      UUID receivingHospitalId);
 
     List<GeneralReferral> findByReceivingHospitalIdAndStatusOrderByCreatedAtDesc(UUID receivingHospitalId, ReferralStatus status);
 

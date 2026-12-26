@@ -97,6 +97,93 @@ class LabOrderRoutingNotifierTest {
     }
 
     @Test
+    void r116p202_aReflexOrderNoLongerIndicatedIsFlaggedToTheLabThatRunsIt() {
+        order.setReflexParentOrderId(UUID.randomUUID());
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setOrderNumber("LAB-000038");
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(ordering.getId()), any()))
+            .thenReturn(List.of("sci1"));
+
+        notifier.notifyReflexNoLongerIndicated(order);
+
+        // In-house: the ordering hospital's own laboratory is told, naming both orders by number.
+        verify(notificationService).createNotification(LabOrderRoutingNotifier.REFLEX_NO_LONGER_INDICATED_KEY,
+            new Object[]{"CBC", "LAB-000038", "LAB-000037"}, "sci1",
+            LabOrderRoutingNotifier.REFLEX_NO_LONGER_INDICATED_TYPE);
+    }
+
+    /** R116 RT2-L4: the « no longer indicated » flag has its own type and reaches the laboratory director. */
+    @Test
+    void r116rt2_theNoLongerIndicatedFlagHasItsOwnTypeAndReachesTheDirector() {
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setOrderNumber("LAB-000038");
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(ordering.getId()), any())).thenReturn(List.of());
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(ordering.getId(), "ROLE_LAB_DIRECTOR"))
+            .thenReturn(List.of("director"));
+
+        notifier.notifyReflexNoLongerIndicated(order);
+
+        verify(notificationService).createNotification(LabOrderRoutingNotifier.REFLEX_NO_LONGER_INDICATED_KEY,
+            new Object[]{"CBC", "LAB-000038", "LAB-000037"}, "director", "LAB_REFLEX_NO_LONGER_INDICATED");
+        verify(notificationService, never()).createNotification(any(), any(), any(),
+            eq(LabOrderRoutingNotifier.NOTIFICATION_TYPE));
+    }
+
+    /** R116 RT2-L4: a reflex order added in-house is announced to the lab users and the director, once each. */
+    @Test
+    void r116rt2_aReflexOrderAddedIsAnnouncedToTheLaboratoryAndItsDirector() {
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setOrderNumber("LAB-000038");
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(ordering.getId(), "ROLE_LAB_SCIENTIST"))
+            .thenReturn(List.of("sci1"));
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(ordering.getId(), "ROLE_LAB_TECHNICIAN"))
+            .thenReturn(List.of("tech1", "sci1"));
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(ordering.getId(), "ROLE_LAB_MANAGER"))
+            .thenReturn(List.of());
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(ordering.getId(), "ROLE_LAB_DIRECTOR"))
+            .thenReturn(List.of("director"));
+
+        notifier.notifyReflexOrderAdded(order);
+
+        Object[] args = {"CBC", "LAB-000038", "LAB-000037"};
+        for (String recipient : List.of("sci1", "tech1", "director")) {
+            verify(notificationService).createNotification(LabOrderRoutingNotifier.REFLEX_ADDED_KEY, args, recipient,
+                "LAB_REFLEX_ORDER_ADDED");
+        }
+        verify(notificationService, org.mockito.Mockito.times(3)).createNotification(any(), any(), any(), any());
+    }
+
+    /** R116 RT2-L4: another hospital's laboratory is announced the order by notifyPerformingLab, not twice. */
+    @Test
+    void r116rt2_aReflexOrderSentToAnotherLaboratoryIsNotAnnouncedTwice() {
+        order.setPerformingHospital(performing);
+
+        notifier.notifyReflexOrderAdded(order);
+        notifier.notifyReflexOrderAdded(null);
+
+        verify(staffRepository, never()).findActiveUsernamesByHospitalAndRole(any(), any());
+        verify(notificationService, never()).createNotification(any(), any(), any(), any());
+    }
+
+    @Test
+    void r116p202_aReflexFlagWithNoRecipientOrNoOrderTellsNobody() {
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(ordering.getId()), any())).thenReturn(List.of());
+
+        notifier.notifyReflexNoLongerIndicated(order);
+        notifier.notifyReflexNoLongerIndicated(null);
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any());
+    }
+
+    @Test
+    void r116p202_aFailingLookupForTheReflexFlagNeverPropagates() {
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(any(), any()))
+            .thenThrow(new IllegalStateException("db down"));
+
+        assertThatCode(() -> notifier.notifyReflexNoLongerIndicated(order)).doesNotThrowAnyException();
+    }
+
+    @Test
     void inHouseOrderNotifiesNobody() {
         notifier.notifyPerformingLab(order);
 

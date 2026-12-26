@@ -172,6 +172,28 @@ describe('MyVitalsComponent', () => {
     expect(groups[0].vitals.length).toBe(2);
   });
 
+  it('QA R116-P5-09: names the hospital that took each group of readings', () => {
+    component.vitals.set([
+      {
+        id: 'a-weight',
+        type: 'WEIGHT',
+        value: '62',
+        unit: 'kg',
+        recordedAt: '2026-12-17T10:00:00Z',
+        source: 'NURSE_STATION',
+        groupId: 'group-a',
+        hospitalName: 'Clinique Test Nongr-Maasem',
+      },
+    ]);
+    fixture.detectChanges();
+
+    expect(component.groupedVitals()[0].hospitalName).toBe('Clinique Test Nongr-Maasem');
+    const shown = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="vitals-hospital"]',
+    );
+    expect(shown?.textContent?.trim()).toBe('Clinique Test Nongr-Maasem');
+  });
+
   it('should return correct vital icon', () => {
     expect(component.getVitalIcon('BLOOD_PRESSURE')).toBe('vital_signs');
     expect(component.getVitalIcon('HEART_RATE')).toBe('heart_check');

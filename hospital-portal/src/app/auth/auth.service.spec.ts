@@ -92,6 +92,86 @@ describe('AuthService — S-01 refresh-token cookie behaviour', () => {
     req.flush({ accessToken: 'a', refreshToken: 'b' });
   });
 
+  /** A token whose payload carries the given claims; the signature is not read by the portal. */
+  const supportToken = (claims: Record<string, unknown>): string =>
+    `h.${btoa(JSON.stringify(claims)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}.s`;
+
+  it('R115: after a dropped support session the refresh names that session, until one succeeds', () => {
+    service.noteSupportSessionDropped(supportToken({ sub: 'nurse.alice', jti: 'imp-jti-1' }));
+
+    service.refreshTokenRequest().subscribe({ error: () => undefined });
+    const refused = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(refused.request.headers.get('X-Session-Restore')).toBe('support-session:imp-jti-1');
+    expect(refused.request.withCredentials).toBeTrue();
+    refused.flush(null, { status: 503, statusText: 'Unavailable' });
+
+    // Not delivered: the next refresh still says it.
+    service.refreshTokenRequest().subscribe();
+    const accepted = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(accepted.request.headers.get('X-Session-Restore')).toBe('support-session:imp-jti-1');
+    accepted.flush({ accessToken: 'a', refreshToken: 'b' });
+
+    // Delivered: an ordinary refresh again.
+    service.refreshTokenRequest().subscribe();
+    const ordinary = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(ordinary.request.headers.has('X-Session-Restore')).toBeFalse();
+    ordinary.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
+  it('R115: a dropped session that cannot be named says nothing to the server', () => {
+    for (const unnamed of [
+      null,
+      'not-a-token',
+      supportToken({ sub: 'nurse.alice' }),
+      supportToken({ sub: 'nurse.alice', jti: 'two words' }),
+      supportToken({ sub: 'nurse.alice', jti: 42 }),
+    ]) {
+      service.noteSupportSessionDropped(unnamed);
+      service.refreshTokenRequest().subscribe();
+      const req = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+      expect(req.request.headers.has('X-Session-Restore')).toBeFalse();
+      req.flush({ accessToken: 'a', refreshToken: 'b' });
+    }
+  });
+
+  it('R115: a session dropped while a refresh is in flight is still named on the next one', () => {
+    service.noteSupportSessionDropped(supportToken({ jti: 'imp-jti-1' }));
+    service.refreshTokenRequest().subscribe();
+    const first = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    // Another support session started and was dropped before the first refresh answered.
+    service.noteSupportSessionDropped(supportToken({ jti: 'imp-jti-2' }));
+    first.flush({ accessToken: 'a', refreshToken: 'b' });
+
+    service.refreshTokenRequest().subscribe();
+    const second = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(second.request.headers.get('X-Session-Restore')).toBe('support-session:imp-jti-2');
+    second.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
+  it('R115: an ordinary refresh carries no session-restore header', () => {
+    service.refreshTokenRequest().subscribe();
+
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(req.request.headers.has('X-Session-Restore')).toBeFalse();
+    req.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
+  it('R115: a new support session, or the end of the session, forgets the notice', () => {
+    service.noteSupportSessionDropped(supportToken({ jti: 'imp-jti-1' }));
+    service.holdOriginalSession('super-admin.jwt', null);
+    service.refreshTokenRequest().subscribe();
+    const afterStart = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(afterStart.request.headers.has('X-Session-Restore')).toBeFalse();
+    afterStart.flush({ accessToken: 'a', refreshToken: 'b' });
+
+    service.noteSupportSessionDropped(supportToken({ jti: 'imp-jti-1' }));
+    service.endLocalSession();
+    service.refreshTokenRequest().subscribe();
+    const afterSignOut = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(afterSignOut.request.headers.has('X-Session-Restore')).toBeFalse();
+    afterSignOut.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
   it('clearRefreshToken removes any legacy storage entries', () => {
     localStorage.setItem('auth_refresh_token', 'x');
     sessionStorage.setItem('auth_refresh_token', 'y');
@@ -446,6 +526,29 @@ describe('AuthService — getHospitalId follows the effective scope', () => {
     roleContext.scopeToHospital('h2');
     expect(service.getHospitalId()).toBe('h2');
   });
+
+  it("names the person's staff record at the hospital they act at, else the session's", () => {
+    roleContext.setRoles(['ROLE_DOCTOR']);
+    service.setUserProfile({
+      id: 'u1',
+      username: 'dr.demo',
+      email: '',
+      roles: ['ROLE_DOCTOR'],
+      active: true,
+      staffId: 'staff-1',
+      staffRecords: [
+        { hospitalId: 'h1', staffId: 'staff-1' },
+        { hospitalId: 'h2', staffId: 'staff-2' },
+      ],
+    });
+
+    roleContext.activeHospitalId = 'h1';
+    expect(service.getUserProfile()?.staffId).toBe('staff-1');
+    roleContext.activeHospitalId = 'h2';
+    expect(service.getUserProfile()?.staffId).toBe('staff-2');
+    roleContext.activeHospitalId = 'h3';
+    expect(service.getUserProfile()?.staffId).withContext('no record there').toBe('staff-1');
+  });
 });
 
 /**
@@ -552,6 +655,21 @@ describe('AuthService — logout revokes the server session', () => {
     expect(thrown).toBeNull();
     expect(service.getToken()).toBeNull();
     expect(service.getUserProfile()).toBeNull();
+  });
+
+  it('R116-P4-L2: sends one request however many callers sign the session out', () => {
+    service.setToken('current.jwt.token');
+    service.logout();
+    // A request still on its way at the click answers 401 and signs out again (error interceptor).
+    service.logout();
+    httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout')).flush(null);
+
+    // The next session in this tab has its own sign-out.
+    service.setToken('next.jwt.token');
+    service.logout();
+    const next = httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout'));
+    expect(next.request.headers.get('Authorization')).toBe('Bearer next.jwt.token');
+    next.flush(null);
   });
 
   it('sends no Authorization header when there is no token to revoke', () => {

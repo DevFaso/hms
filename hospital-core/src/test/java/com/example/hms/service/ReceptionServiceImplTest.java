@@ -725,6 +725,43 @@ class ReceptionServiceImplTest {
             assertThat(board.getArrived()).isEmpty();
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+            names = {"ARRIVED", "TRIAGE", "WAITING_FOR_PHYSICIAN"})
+        @DisplayName("QA r117: a booked visit shown « Arrivé » carries its wait in each waiting status, like a walk-in")
+        void aBookedVisitWaitsInEveryWaitingStatus(EncounterStatus waiting) {
+            Appointment appt = makeAppointment(AppointmentStatus.CONFIRMED);
+            Encounter visit = makeEncounter(waiting, appt);
+            lenient().when(visit.getArrivalTimestamp()).thenReturn(LocalDateTime.now().minusMinutes(50));
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(List.of(visit));
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            stubEmptyInsuranceAndInvoices();
+
+            ReceptionQueueItemDTO row = service.getQueue(today, hospitalId, "ALL", null, null).get(0);
+
+            assertThat(row.getStatus()).isEqualTo("ARRIVED");
+            assertThat(row.getWaitMinutes()).isBetween(50, 51);
+        }
+
+        @Test
+        @DisplayName("QA r117: a booked visit being seen is not waiting")
+        void aBookedVisitBeingSeenDoesNotWait() {
+            Appointment appt = makeAppointment(AppointmentStatus.CONFIRMED);
+            Encounter visit = makeEncounter(EncounterStatus.IN_PROGRESS, appt);
+            lenient().when(visit.getArrivalTimestamp()).thenReturn(LocalDateTime.now().minusMinutes(50));
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(List.of(visit));
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            stubEmptyInsuranceAndInvoices();
+
+            assertThat(service.getQueue(today, hospitalId, "ALL", null, null).get(0).getWaitMinutes()).isZero();
+        }
+
         @Test
         @DisplayName("round 13: an appointment whose visit was left without being seen reads LEFT_WITHOUT_BEING_SEEN, not the appointment's CANCELLED")
         void anAppointmentLeftWithoutBeingSeen() {
@@ -761,6 +798,7 @@ class ReceptionServiceImplTest {
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).isHasInsuranceIssue()).isTrue();
+            assertThat(result.get(0).getInsuranceIssueType()).as("R116-P1-09").isEqualTo("MISSING_INSURANCE");
             assertThat(result.get(0).isHasOutstandingBalance()).isFalse();
         }
 
@@ -784,6 +822,7 @@ class ReceptionServiceImplTest {
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).isHasInsuranceIssue()).isFalse();
+            assertThat(result.get(0).getInsuranceIssueType()).isNull();
             assertThat(result.get(0).isHasOutstandingBalance()).isTrue();
         }
 
@@ -1781,6 +1820,7 @@ class ReceptionServiceImplTest {
             req.setPreferredProviderId(staffId);
             Staff clinician = mock(Staff.class);
             when(clinician.getHospital()).thenReturn(hospital);
+            when(clinician.isActive()).thenReturn(true);
             when(staffRepo.findByIdAndActiveTrue(staffId)).thenReturn(Optional.of(clinician));
             org.mockito.ArgumentCaptor<AppointmentWaitlist> saved =
                 org.mockito.ArgumentCaptor.forClass(AppointmentWaitlist.class);
@@ -1835,8 +1875,13 @@ class ReceptionServiceImplTest {
     // ── waitlist offer lifecycle (P3 #22) ────────────────────────────────────
 
     private AppointmentSlot offerSlot(LocalDateTime startAt) {
+        // Review of #1734: the slot's practitioner works at the slot's hospital (an offer of it lapsing reopens it).
+        com.example.hms.model.Staff practitioner = new com.example.hms.model.Staff();
+        practitioner.setId(UUID.randomUUID());
+        practitioner.setHospital(hospital);
         AppointmentSlot slot = AppointmentSlot.builder()
                 .hospital(hospital)
+                .staff(practitioner)
                 .slotDate(startAt.toLocalDate())
                 .startAt(startAt)
                 .endAt(startAt.plusMinutes(30))
@@ -2044,6 +2089,42 @@ class ReceptionServiceImplTest {
             verify(entry).setStatus("WAITING");
             verify(entry).setOfferedSlot(null);
         }
+
+        @Test
+        @DisplayName("review of #1734: a lapsed offer of a practitioner who moved to another hospital keeps the slot blocked")
+        void aLapsedOfferOfAMovedPractitionerStaysBlocked() {
+            AppointmentWaitlist entry = waitingEntry(UUID.randomUUID());
+            AppointmentSlot slot = offerSlot(LocalDateTime.now().plusDays(1));
+            Hospital elsewhere = mock(Hospital.class);
+            lenient().when(elsewhere.getId()).thenReturn(UUID.randomUUID());
+            slot.getStaff().setHospital(elsewhere);
+            slot.setStatus(SlotStatus.HELD);
+            when(entry.getOfferedSlot()).thenReturn(slot);
+            when(waitlistRepo.findByStatusAndOfferExpiresAtBefore(eq("OFFERED"), any(LocalDateTime.class)))
+                    .thenReturn(List.of(entry));
+
+            assertThat(service.reconcileExpiredWaitlistOffers()).isEqualTo(1);
+
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getBlockedReason()).isEqualTo(StaffDeactivationEffects.BLOCKED_REASON);
+            verify(entry).setStatus("WAITING");
+        }
+
+        @Test
+        @DisplayName("review of #1734: a lapsed offer of a practitioner who has left keeps the slot blocked")
+        void aLapsedOfferOfADeactivatedPractitionerStaysBlocked() {
+            AppointmentWaitlist entry = waitingEntry(UUID.randomUUID());
+            AppointmentSlot slot = offerSlot(LocalDateTime.now().plusDays(1));
+            slot.getStaff().setActive(false);
+            slot.setStatus(SlotStatus.HELD);
+            when(entry.getOfferedSlot()).thenReturn(slot);
+            when(waitlistRepo.findByStatusAndOfferExpiresAtBefore(eq("OFFERED"), any(LocalDateTime.class)))
+                    .thenReturn(List.of(entry));
+
+            service.reconcileExpiredWaitlistOffers();
+
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        }
     }
 
     // ── closeWaitlistEntry ───────────────────────────────────────────────────
@@ -2230,7 +2311,7 @@ class ReceptionServiceImplTest {
             when(assignment.getRole()).thenReturn(receptionistRole);
             Staff adminStaff = mock(Staff.class);
             when(adminStaff.getAssignment()).thenReturn(assignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode("receptionist1"))
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("receptionist1"), any()))
                     .thenReturn(Optional.of(adminStaff));
 
             service.updateEncounterStatus(encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1");
@@ -2246,7 +2327,86 @@ class ReceptionServiceImplTest {
             when(assignment.getRole()).thenReturn(receptionistRole);
             Staff adminStaff = mock(Staff.class);
             when(adminStaff.getAssignment()).thenReturn(assignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode(username)).thenReturn(Optional.of(adminStaff));
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq(username), any())).thenReturn(Optional.of(adminStaff));
+        }
+
+        /** Review of #1788: a record of another hospital says who they are, never what they may do here. */
+        @org.junit.jupiter.params.ParameterizedTest(name = "record elsewhere: {0}, role here: {1}, moves any visit: {2}")
+        @org.junit.jupiter.params.provider.CsvSource({
+            "ROLE_RECEPTIONIST, ROLE_DOCTOR, false", "ROLE_DOCTOR, ROLE_RECEPTIONIST, true"})
+        @DisplayName("without a record at the hospital, the role held there decides")
+        void theRoleHeldHereDecides(String elsewhere, String here, boolean allowed) {
+            UUID encounterId = UUID.randomUUID();
+            Encounter encounter = encounterIn(encounterId, EncounterStatus.TRIAGE);
+            com.example.hms.model.Hospital other = new com.example.hms.model.Hospital();
+            other.setId(UUID.randomUUID());
+            com.example.hms.model.User person = new com.example.hms.model.User();
+            person.setId(UUID.randomUUID());
+            Staff record = new Staff();
+            record.setId(UUID.randomUUID());
+            record.setUser(person);
+            record.setHospital(other);
+            record.setAssignment(holding(elsewhere));
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode("both", hospitalId)).thenReturn(Optional.of(record));
+            com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+                mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+            when(assignments.findAllByUser_IdAndHospital_IdAndActiveTrue(person.getId(), hospitalId))
+                .thenReturn(java.util.List.of(holding(here)));
+            service.setAssignmentRepo(assignments);
+
+            if (allowed) {
+                service.updateEncounterStatus(encounterId, EncounterStatus.ARRIVED, hospitalId, "both");
+                verify(encounter).setStatus(EncounterStatus.ARRIVED);
+            } else {
+                assertThatThrownBy(() -> service.updateEncounterStatus(encounterId, EncounterStatus.ARRIVED, hospitalId, "both"))
+                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+                verify(encounter, never()).setStatus(any());
+            }
+        }
+
+        /** Review of #1807: at the desk and a clinician here, with no record here: their own visit is theirs to move on. */
+        @org.junit.jupiter.params.ParameterizedTest(name = "desk and {0}")
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON", "ROLE_NURSE", "ROLE_MIDWIFE"})
+        @DisplayName("both roles here, no record here: a clinical status on their own visit, not on a colleague's")
+        void bothRolesHere(String clinical) {
+            com.example.hms.model.Hospital other = new com.example.hms.model.Hospital();
+            other.setId(UUID.randomUUID());
+            com.example.hms.model.User person = new com.example.hms.model.User();
+            person.setId(UUID.randomUUID());
+            Staff record = new Staff();
+            record.setId(UUID.randomUUID());
+            record.setUser(person);
+            record.setHospital(other);
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode("both", hospitalId)).thenReturn(Optional.of(record));
+            com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+                mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+            when(assignments.findAllByUser_IdAndHospital_IdAndActiveTrue(person.getId(), hospitalId))
+                .thenReturn(java.util.List.of(holding("ROLE_RECEPTIONIST"), holding(clinical)));
+            service.setAssignmentRepo(assignments);
+            UUID own = UUID.randomUUID();
+            Encounter ownVisit = encounterIn(own, EncounterStatus.IN_PROGRESS);
+            when(ownVisit.getStaff()).thenReturn(record);
+            UUID theirs = UUID.randomUUID();
+            Encounter colleaguesVisit = encounterIn(theirs, EncounterStatus.IN_PROGRESS);
+            Staff colleague = new Staff();
+            colleague.setId(UUID.randomUUID());
+            colleague.setUser(new com.example.hms.model.User());
+            colleague.getUser().setId(UUID.randomUUID());
+            org.mockito.Mockito.lenient().when(colleaguesVisit.getStaff()).thenReturn(colleague);
+
+            service.updateEncounterStatus(own, EncounterStatus.AWAITING_RESULTS, hospitalId, "both");
+            verify(ownVisit).setStatus(EncounterStatus.AWAITING_RESULTS);
+            assertThatThrownBy(() -> service.updateEncounterStatus(theirs, EncounterStatus.AWAITING_RESULTS, hospitalId, "both"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+            verify(colleaguesVisit, never()).setStatus(any());
+        }
+
+        private UserRoleHospitalAssignment holding(String code) {
+            Role role = new Role();
+            role.setCode(code);
+            UserRoleHospitalAssignment assignment = new UserRoleHospitalAssignment();
+            assignment.setRole(role);
+            return assignment;
         }
 
         private Encounter encounterIn(UUID encounterId, EncounterStatus status) {
@@ -2377,7 +2537,7 @@ class ReceptionServiceImplTest {
             Staff callerStaff = mock(Staff.class);
             when(callerStaff.getId()).thenReturn(callerStaffId);
             when(callerStaff.getAssignment()).thenReturn(callerAssignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode("doctor1"))
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("doctor1"), any()))
                     .thenReturn(Optional.of(callerStaff));
 
             assertThatThrownBy(() ->

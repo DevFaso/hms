@@ -61,6 +61,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
     static final String FEFO_NOTE_PREFIX = "FEFO: ";
     private static final String FIELD_ITEM = "medicationCatalogItemId";
     private static final String FIELD_UNIT_PRICE = "unitPrice";
+    private static final String AUDIT_ENTITY = "PHARMACY_SALE";
 
     private final PharmacySaleRepository saleRepository;
     private final PharmacyRepository pharmacyRepository;
@@ -79,9 +80,12 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
     private final InventoryItemRepository inventoryItemRepository;
     /** QA D2670 (r65): the SALE movement each line writes. */
     private final StockTransactionRepository stockTransactionRepository;
+    /** S1753-6: a sale is money received at the till, audited and counted like a dispense payment. */
+    private final PharmacyServiceSupport support;
 
     @Override
     public PharmacySaleResponseDTO createSale(PharmacySaleRequestDTO dto) {
+        support.requireDispensingRole();
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (!activeHospitalId.equals(dto.getHospitalId())) {
             throw new com.example.hms.exception.FieldBusinessException("hospitalId", "pharmacy.sale.hospitalMismatch");
@@ -155,6 +159,16 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         for (SaleLineRequestDTO lineDto : dto.getLines()) {
             priced.add(price(lineDto, pharmacy));
         }
+        // QA r117 (provisional rule): a prescription-only medicine is sold against the paper prescription the
+        // seller records, or not at all. Judged here, on the catalogue's class, whatever the portal listed.
+        CounterSalePaperPrescription paper = CounterSalePaperPrescription.of(dto,
+                com.example.hms.utility.HospitalCalendar.today(hospital));
+        long prescriptionOnlyLines = requirePaperPrescription(priced, paper);
+        if (paper != null) {
+            sale.setPaperPrescriberName(paper.prescriberName());
+            sale.setPaperPrescriptionDate(paper.prescriptionDate());
+            sale.setPaperPrescriberReference(paper.prescriberReference());
+        }
         BigDecimal runningTotal = BigDecimal.ZERO;
         // What the sale's lines take off each lot (nothing moves until the
         // sale is saved), so FEFO judges each line on what the others leave,
@@ -177,9 +191,42 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         // QA D2670 (r65): the sale takes its stock in the same transaction; a lot emptied meanwhile refuses the
         // whole sale (it rolls back), never records one the shelf cannot give.
         moveStock(saved, priced, soldBy);
+        // A measured quantity can round to nothing to pay: no money received, no payment.
+        if (saved.getTotalAmount().signum() > 0) {
+            support.logPaymentPostedAfterCommit("Pharmacy counter sale " + saved.getPaymentMethod() + " "
+                    + saved.getTotalAmount() + " " + saved.getCurrency(), saved.getId(), AUDIT_ENTITY, activeHospitalId);
+        }
+        if (paper != null) {
+            // Ids and the fact only: neither the prescriber's name nor the patient's is written to the trail.
+            support.logCounterSalePaperPrescriptionAfterCommit(saved.getId(), prescriptionOnlyLines,
+                    saved.getLines().size(), activeHospitalId);
+        }
         log.info("Recorded pharmacy sale {} ({} lines, total {})",
                 saved.getId(), saved.getLines().size(), saved.getTotalAmount());
         return withNotice(mapper.toResponseDTO(saved), activeHospitalId);
+    }
+
+    /**
+     * QA r117: the number of prescription-only lines of the sale. With one or more and no paper prescription
+     * stated, the sale is refused on the prescriber's field, naming the first such medicine. An unclassified
+     * medicine is sold as before; an over-the-counter one needs nothing.
+     */
+    private static long requirePaperPrescription(java.util.List<PricedLine> lines,
+                                                 CounterSalePaperPrescription paper) {
+        long prescriptionOnly = 0;
+        for (PricedLine line : lines) {
+            if (line.item().getDispensingClass()
+                    != com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY) {
+                continue;
+            }
+            if (paper == null) {
+                throw new com.example.hms.exception.FieldBusinessException(
+                        CounterSalePaperPrescription.FIELD_NAME, "pharmacy.sale.prescriptionOnlyNeedsPaper",
+                        com.example.hms.utility.DrugDisplayNames.forReader(line.item()));
+            }
+            prescriptionOnly++;
+        }
+        return prescriptionOnly;
     }
 
     /** QA D4186: the receipt counter. Setter-injected so hand-built test instances keep working. */
@@ -279,7 +326,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
 
     /**
      * Billing plan PR 11 (QA D2430): the sale this request's key already recorded at this hospital, when it is
-     * the same sale (same pharmacy, payment method, patient and number of lines). The key on another sale is
+     * the same sale (same pharmacy, payment method, patient, lines and paper prescription). The key on another sale is
      * refused, never answered with the sale it first named.
      */
     private PharmacySale findKeyedSale(UUID hospitalId, Pharmacy pharmacy, PharmacySaleRequestDTO dto) {
@@ -296,7 +343,8 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
                 && prior.getPaymentMethod() == dto.getPaymentMethod()
                 && java.util.Objects.equals(priorPatient, dto.getPatientId())
                 && prior.getLines().size() == dto.getLines().size()
-                && sameBasket(prior, dto, pharmacy);
+                && sameBasket(prior, dto, pharmacy)
+                && CounterSalePaperPrescription.sameAsRecorded(prior, dto);
         if (!same) {
             throw new com.example.hms.exception.ConflictException(
                     com.example.hms.utility.MessageUtil.resolve("billing.payment.clientRequestReused"));

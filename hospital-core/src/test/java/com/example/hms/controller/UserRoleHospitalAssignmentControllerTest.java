@@ -28,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -142,6 +143,24 @@ class UserRoleHospitalAssignmentControllerTest {
     }
 
     @Test
+    void theDeliveryProblemFilterReachesTheScopedListing_R112K302() throws Exception {
+        when(assignmentService.getAllAssignments(any(), any()))
+            .thenReturn(org.springframework.data.domain.Page.empty());
+
+        mockMvc.perform(get("/assignments").param("deliveryProblem", "true"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/assignments").param("deliveryProblem", "false"))
+            .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.assignment.AssignmentSearchCriteria> criteria =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.assignment.AssignmentSearchCriteria.class);
+        verify(assignmentService, org.mockito.Mockito.times(2)).getAllAssignments(any(), criteria.capture());
+        org.assertj.core.api.Assertions.assertThat(criteria.getAllValues())
+            .extracting(com.example.hms.payload.dto.assignment.AssignmentSearchCriteria::getDeliveryProblem)
+            .containsExactly(Boolean.TRUE, null);
+    }
+
+    @Test
     void aMisspeltTermFieldIsRefused_D3753() throws Exception {
         mockMvc.perform(post("/assignments/term-search")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -185,6 +204,36 @@ class UserRoleHospitalAssignmentControllerTest {
 
         mockMvc.perform(post("/assignments/{assignmentId}/resend-notification", assignmentId))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void createAssignmentReturnsTheDeliveryReportOfItsInvitation_r117() throws Exception {
+        // QA r117: the invitation goes out while the creation is answered; what became of it is in
+        // the body, so the page never announces a send that did not happen.
+        UUID assignmentId = UUID.randomUUID();
+        com.example.hms.payload.dto.UserRoleHospitalAssignmentRequestDTO request =
+            new com.example.hms.payload.dto.UserRoleHospitalAssignmentRequestDTO();
+        request.setUserId(UUID.randomUUID());
+        request.setRoleId(UUID.randomUUID());
+        request.setHospitalId(UUID.randomUUID());
+        when(assignmentService.assignRole(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> {
+            com.example.hms.utility.ActivationDeliveryTracker.report(
+                com.example.hms.payload.dto.NotificationDeliveryStatusDTO.builder()
+                    .channel("SMS").purpose("ACTIVATION").outcome("RECIPIENT_NOT_ALLOWED")
+                    .target("+226*****02").build());
+            return UserRoleHospitalAssignmentResponseDTO.builder().id(assignmentId).assignmentCode("ASG-1").build();
+        });
+
+        mockMvc.perform(post("/assignments")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.assignmentCode").value("ASG-1"))
+            .andExpect(jsonPath("$.activationDelivery[0].channel").value("SMS"))
+            .andExpect(jsonPath("$.activationDelivery[0].outcome").value("RECIPIENT_NOT_ALLOWED"))
+            .andExpect(jsonPath("$.activationDelivery[0].target").value("+226*****02"));
+        // Nothing is left on the request thread for a later request to drain.
+        org.assertj.core.api.Assertions.assertThat(com.example.hms.utility.ActivationDeliveryTracker.close()).isEmpty();
     }
 
     @Test

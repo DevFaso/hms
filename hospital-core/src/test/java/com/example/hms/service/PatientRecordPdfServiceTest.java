@@ -57,6 +57,8 @@ class PatientRecordPdfServiceTest {
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private UserRepository userRepository;
     @Mock private MessageSource messageSource;
+    @Mock private com.example.hms.repository.PatientAllergyRepository allergyRepository;
+    @Mock private com.example.hms.service.allergy.LegacyAllergyImportLedger allergyImportLedger;
     @InjectMocks private PatientRecordPdfService service;
 
     private final UUID patientId = UUID.randomUUID();
@@ -105,6 +107,95 @@ class PatientRecordPdfServiceTest {
         echoKeys();
     }
 
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: the registration's allergy text is printed only for a patient with no allergy row")
+    void theDerivedAllergyTextDoesNotStandInForRowsThatNoLongerCount() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of());
+        assertThat(textOf(service.render(patientId))).contains("pdf.record.allergies.summary Penicillin");
+
+        // A row exists (refuted since, so it is off the storyboard) and the import has processed the
+        // patient: the text is the rows' summary, and the stale text no longer names it.
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(new com.example.hms.model.PatientAllergy()));
+        when(allergyImportLedger.awaitsImport(patientId, "Penicillin")).thenReturn(false);
+        assertThat(textOf(service.render(patientId))).doesNotContain("Penicillin");
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: free text the import has not processed yet is printed beside the rows, never dropped")
+    void textNotImportedYetIsPrintedEvenWhenRowsExist() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Arachide, Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+        // The only row is the refuted penicillin, which the storyboard leaves out.
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(new com.example.hms.model.PatientAllergy()));
+        when(allergyImportLedger.awaitsImport(patientId, "Arachide, Penicillin")).thenReturn(true);
+
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        assertThat(textOf(service.render(patientId))).contains("pdf.record.allergies.summary Arachide, Penicillin");
+
+        // With a visible row: the row and the text.
+        when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(PatientStoryboardDTO.builder()
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Latex").build())).build());
+        assertThat(textOf(service.render(patientId)))
+            .contains("Latex", "pdf.record.allergies.summary Arachide, Penicillin");
+
+        // Withheld by the patient's opt-out: the notice, and the text stays withheld with the rows.
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).allergiesWithheld(true).build());
+        assertThat(textOf(service.render(patientId)))
+            .contains("pdf.record.allergies.withheld").doesNotContain("Arachide");
+
+        // Once the import has recorded the patient, the rows decide.
+        when(allergyImportLedger.awaitsImport(patientId, "Arachide, Penicillin")).thenReturn(false);
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        assertThat(textOf(service.render(patientId))).doesNotContain("Arachide");
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: a summary derived from the rows is not registration text, whatever the import ledger says")
+    void aSummaryDerivedFromTheRowsIsNotPrintedAsRegistrationText() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+        // An allergy recorded on the chart: the write derived the summary from the row, and the
+        // import, which runs at start-up, has no ledger entry for the patient yet.
+        com.example.hms.model.PatientAllergy row = new com.example.hms.model.PatientAllergy();
+        row.setAllergenDisplay("Penicillin");
+        row.setActive(true);
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(row));
+        org.mockito.Mockito.lenient().when(allergyImportLedger.awaitsImport(any(), any())).thenReturn(true);
+        when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(PatientStoryboardDTO.builder()
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Penicillin").build())).build());
+
+        assertThat(textOf(service.render(patientId)))
+            .contains("Penicillin").doesNotContain("pdf.record.allergies.summary");
+
+        // Text that names what no current row holds is not that summary: it is printed.
+        patient.setAllergies("Arachide, Penicillin");
+        assertThat(textOf(service.render(patientId)))
+            .contains("pdf.record.allergies.summary Arachide, Penicillin");
+    }
+
     private void stubHappyPath() {
         stubCommonPath();
         when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(storyboard());
@@ -138,7 +229,8 @@ class PatientRecordPdfServiceTest {
         when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart);
         var bundles = com.example.hms.i18n.TestMessageSources.bundles();
         var realLabels = new PatientRecordPdfService(patientRepository, registrationRepository,
-            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles);
+            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles, allergyRepository,
+            allergyImportLedger);
         String text = textOf(realLabels.render(patientId));
         assertThat(text).contains("Original conclusion", "v1", "v2", "END-OF-CONCLUSION",
             PdfLabels.of(bundles, locale).fmt(signed), PdfLabels.of(bundles, locale).fmt(signed.plusHours(1)))
@@ -560,6 +652,28 @@ class PatientRecordPdfServiceTest {
         byte[] pdf = PatientRecordPdfService.write(board, emptyChart, "Penicillin",
             PdfLabels.of(messageSource, Locale.FRENCH));
         assertThat(textOf(pdf)).contains("pdf.record.allergies.summary Penicillin");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: allergies withheld by the patient's opt-out are never printed as none recorded")
+    void withheldAllergiesAreSaidNotPrintedAsNone() throws Exception {
+        echoKeys();
+        ChartReviewDTO emptyChart = ChartReviewDTO.builder().build();
+        PatientStoryboardDTO nothingShown = PatientStoryboardDTO.builder().allergies(List.of()).allergiesWithheld(true).build();
+        String text = textOf(PatientRecordPdfService.write(nothingShown, emptyChart, null,
+            PdfLabels.of(messageSource, Locale.FRENCH)));
+        int section = text.indexOf("pdf.record.section.allergies");
+        String allergies = text.substring(section, text.indexOf("pdf.record.section.", section + 1));
+        assertThat(allergies).contains("pdf.record.allergies.withheld").doesNotContain("pdf.record.none");
+
+        PatientStoryboardDTO oneShown = PatientStoryboardDTO.builder().allergiesWithheld(true)
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Latex").build())).build();
+        assertThat(textOf(PatientRecordPdfService.write(oneShown, emptyChart, null, PdfLabels.of(messageSource, Locale.FRENCH))))
+            .contains("pdf.record.allergies.withheld", "Latex");
+
+        PatientStoryboardDTO notWithheld = PatientStoryboardDTO.builder().allergies(List.of()).build();
+        assertThat(textOf(PatientRecordPdfService.write(notWithheld, emptyChart, null, PdfLabels.of(messageSource, Locale.FRENCH))))
+            .doesNotContain("pdf.record.allergies.withheld");
     }
 
     /** QA D2260 (r63): an addendum prints under its note, dated and signed, in the reader's language. */

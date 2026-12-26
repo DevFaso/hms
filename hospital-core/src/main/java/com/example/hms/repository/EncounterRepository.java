@@ -34,7 +34,6 @@ public interface EncounterRepository
         JOIN FETCH e.patient p
         JOIN FETCH p.user pu
         LEFT JOIN FETCH pu.patientProfile
-        LEFT JOIN FETCH pu.staffProfile
         LEFT JOIN FETCH e.staff s
         LEFT JOIN FETCH s.user su
         LEFT JOIN FETCH su.patientProfile
@@ -66,7 +65,6 @@ public interface EncounterRepository
         JOIN FETCH e.patient p
         JOIN FETCH p.user pu
         LEFT JOIN FETCH pu.patientProfile
-        LEFT JOIN FETCH pu.staffProfile
         JOIN FETCH e.staff s
         JOIN FETCH s.user su
         LEFT JOIN FETCH su.patientProfile
@@ -77,12 +75,29 @@ public interface EncounterRepository
     """)
     List<Encounter> findByStaff_Id(@org.springframework.data.repository.query.Param("staffId") UUID staffId);
 
+    /** The visits of the clinician of this record at one hospital, under any of their records. */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT e FROM Encounter e
+        JOIN FETCH e.patient p
+        JOIN FETCH p.user pu
+        LEFT JOIN FETCH pu.patientProfile
+        JOIN FETCH e.staff s
+        JOIN FETCH s.user su
+        LEFT JOIN FETCH su.patientProfile
+        LEFT JOIN FETCH e.department d
+        LEFT JOIN FETCH e.hospital h
+        LEFT JOIN FETCH e.appointment a
+        WHERE su.id = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)
+          AND h.id = :hospitalId
+    """)
+    List<Encounter> findByStaff_IdAndHospital_Id(@org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
     // Advanced filtering for performance
     Page<Encounter> findByHospital_IdAndStatus(UUID hospitalId, EncounterStatus status, Pageable pageable);
 
     Page<Encounter> findByPatient_IdAndHospital_Id(UUID patientId, UUID hospitalId, Pageable pageable);
 
-    Page<Encounter> findByStaff_IdAndHospital_Id(UUID staffId, UUID hospitalId, Pageable pageable);
 
     Optional<Encounter> findFirstByPatient_IdAndStaff_IdAndHospital_IdOrderByEncounterDateDesc(
         UUID patientId,
@@ -146,8 +161,31 @@ public interface EncounterRepository
 
     Optional<Encounter> findByCode(String code);
 
+    /** The visit a code names at {@code hospitalId} (any, when null), without loading it: it is locked before it is read. */
+    @Query("SELECT e.id FROM Encounter e WHERE e.code = :code AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId)")
+    Optional<UUID> findIdByCode(@Param("code") String code, @Param("hospitalId") UUID hospitalId);
+
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
-    List<Encounter> findByStaff_IdAndStatus(UUID staffId, EncounterStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
+            + " AND e.hospital.id = :hospitalId"
+            + " AND e.status = :status")
+    List<Encounter> findByStaff_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") EncounterStatus status);
+
+    /**
+     * The same person's visits at the same hospital as {@link #findByStaff_IdAndStatus}, in any of
+     * {@code statuses}, each visit once: one read, so a visit that changes status meanwhile is not
+     * met under two of them.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
+            + " AND e.hospital.id = :hospitalId"
+            + " AND e.status IN :statuses")
+    List<Encounter> findByStaff_IdAndStatusIn(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("statuses") Collection<EncounterStatus> statuses);
 
     /**
      * The patient's visits still open, with the clinician who holds each: the
@@ -328,7 +366,6 @@ public interface EncounterRepository
         JOIN FETCH e.patient p
         JOIN FETCH p.user pu
         LEFT JOIN FETCH pu.patientProfile
-        LEFT JOIN FETCH pu.staffProfile
         LEFT JOIN FETCH e.staff s
         LEFT JOIN FETCH s.user su
         LEFT JOIN FETCH su.patientProfile
@@ -364,20 +401,20 @@ public interface EncounterRepository
      * hospital) so we avoid N+1 lookups on the rendered rows. Sort + limit
      * are applied at the DB level via the {@link Pageable} argument.
      */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     Page<Encounter> findByPatient_IdOrderByEncounterDateDesc(UUID patientId, Pageable pageable);
 
     /** Hospital-scoped paged variant for the chart-review aggregator. */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     Page<Encounter> findByPatient_IdAndHospital_IdOrderByEncounterDateDesc(
         UUID patientId, UUID hospitalId, Pageable pageable);
 
     /** E9 #59e — across the readable hospitals ({@code RecordAccessPolicy.readableHospitalIds}). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     List<Encounter> findByPatient_IdAndHospital_IdInOrderByEncounterDateDesc(UUID patientId, Collection<UUID> hospitalIds);
 
     /** E9 #60 — the paged sibling, for the chart review. */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     Page<Encounter> findByPatient_IdAndHospital_IdInOrderByEncounterDateDesc(
         UUID patientId, Collection<UUID> hospitalIds, Pageable pageable);
 
@@ -447,14 +484,14 @@ public interface EncounterRepository
                                                        Pageable pageable);
 
     /** QA D791: the chart review's Encounters tab ("Revue de dossier"), visits only, newest first. */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     @Query(value = "SELECT e FROM Encounter e WHERE e.patient.id = :patientId AND " + NOT_PRESCRIPTION_ANCHOR
             + " ORDER BY e.encounterDate DESC",
         countQuery = "SELECT COUNT(e) FROM Encounter e WHERE e.patient.id = :patientId AND " + NOT_PRESCRIPTION_ANCHOR)
     Page<Encounter> findVisitsByPatientId(@Param("patientId") UUID patientId, Pageable pageable);
 
     /** QA D791: the same across the readable hospitals ({@code RecordAccessPolicy.readableHospitalIds}). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "department", "hospital"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "department", "hospital"})
     @Query(value = "SELECT e FROM Encounter e WHERE e.patient.id = :patientId AND e.hospital.id IN :hospitalIds AND "
             + NOT_PRESCRIPTION_ANCHOR + " ORDER BY e.encounterDate DESC",
         countQuery = "SELECT COUNT(e) FROM Encounter e WHERE e.patient.id = :patientId AND e.hospital.id IN :hospitalIds AND "
@@ -465,6 +502,33 @@ public interface EncounterRepository
 
     /** E8 #48 — every encounter of this patient here; the resolver applies the status/decay rule. */
     List<Encounter> findByPatient_IdAndHospital_Id(UUID patientId, UUID hospitalId);
+
+    /**
+     * R116-P1-01: the visits of this patient here closed between two times (begun, for one not closed), a stay's own
+     * left out. Read only by the one assembly of an admission's episode ({@code ConsultationFeeDecision#episodeMembers}).
+     */
+    @Query("SELECT e FROM Encounter e WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId "
+        + "AND e.admissionId IS NULL AND COALESCE(e.checkoutTimestamp, e.encounterDate) BETWEEN :from AND :to AND " + NOT_PRESCRIPTION_ANCHOR
+        + " ORDER BY e.encounterDate, e.id")
+    List<Encounter> findDeskVisitsClosedBetween(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
+                                                @Param("from") java.time.LocalDateTime from,
+                                                @Param("to") java.time.LocalDateTime to);
+
+    /** V742: {@code id} was billed without a consultation because {@code feeVisitId}'s invoice carries the fee. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Encounter e SET e.consultationFeeVisitId = :feeVisitId WHERE e.id = :id")
+    void recordConsultationFeeVisit(@Param("id") UUID id, @Param("feeVisitId") UUID feeVisitId);
+
+    /** V742: the visit whose fee this one relied on, without loading either: they are locked first. */
+    @Query("SELECT e.consultationFeeVisitId FROM Encounter e WHERE e.id = :id")
+    Optional<UUID> findConsultationFeeVisitIdOf(@Param("id") UUID id);
+
+    /** The admission the visit is the stay of, or led to: the episode its checkout locks before the visit. */
+    @Query("SELECT COALESCE(e.admissionId, e.ledToAdmissionId) FROM Encounter e WHERE e.id = :id")
+    Optional<UUID> findEpisodeAdmissionIdOf(@Param("id") UUID id);
+
+    /** V742: the visits here billed without a consultation because this one's invoice carries it. */
+    List<Encounter> findByConsultationFeeVisitIdAndHospital_Id(UUID feeVisitId, UUID hospitalId);
 
 
     /** QA CX-002: visits per department (the same definition as {@link #countVisits}). */

@@ -1,0 +1,105 @@
+@if (failed()) {
+  <section class="unbilled" data-testid="unbilled-orders-failed">
+    <p role="alert">{{ 'BILLING.UNBILLED.LOAD_FAILED' | translate }}</p>
+    <button type="button" class="btn-secondary btn-sm" (click)="load()">
+      {{ 'COMMON.RETRY' | translate }}
+    </button>
+  </section>
+} @else if (total() > 0) {
+  <section class="unbilled" data-testid="unbilled-orders" aria-labelledby="unbilled-orders-title">
+    <h2 id="unbilled-orders-title">
+      {{ 'BILLING.UNBILLED.TITLE' | translate: { count: total() } }}
+    </h2>
+    <p class="hint">{{ 'BILLING.UNBILLED.HINT' | translate }}</p>
+    <div class="kinds">
+      @for (kind of types(); track kind) {
+        <button
+          type="button"
+          class="btn-secondary btn-sm"
+          [attr.aria-pressed]="type() === kind"
+          [attr.data-testid]="'unbilled-kind-' + kind"
+          (click)="show(kind)"
+        >
+          {{ kind | keyLabel: 'BILLING.UNBILLED.TYPES.' }} ({{ counts()[kind] }})
+        </button>
+      }
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'BILLING.UNBILLED.PATIENT' | translate }}</th>
+            <th scope="col">{{ 'BILLING.UNBILLED.ORDER' | translate }}</th>
+            <th scope="col">{{ 'BILLING.UNBILLED.SERVED_AT' | translate }}</th>
+            @if (canBill()) {
+              <th scope="col">{{ 'COMMON.ACTIONS' | translate }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.orderId) {
+            <tr [attr.data-testid]="'unbilled-' + row.orderId">
+              <td>{{ row.patientName | dash }}</td>
+              <td>{{ row.label | dash }}</td>
+              <td>{{ row.servedAt | serverTime | dateTime: 'dateTime' }}</td>
+              @if (canBill()) {
+                <td>
+                  <div class="actions">
+                    @if (settingAside() === row.orderId) {
+                      @for (reason of reasons; track reason) {
+                        <button
+                          type="button"
+                          class="btn-secondary btn-sm"
+                          [disabled]="busy() !== null"
+                          [attr.data-testid]="'set-aside-' + reason"
+                          (click)="setAside(row, reason)"
+                        >
+                          {{ reason | keyLabel: 'BILLING.UNBILLED.REASONS.' }}
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="btn-secondary btn-sm"
+                        [disabled]="busy() !== null"
+                        (click)="settingAside.set(null)"
+                      >
+                        {{ 'COMMON.CANCEL' | translate }}
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-primary btn-sm"
+                        [disabled]="busy() !== null"
+                        data-testid="bill-order"
+                        (click)="bill(row)"
+                      >
+                        {{ 'BILLING.UNBILLED.BILL' | translate }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-secondary btn-sm"
+                        [disabled]="busy() !== null"
+                        data-testid="set-aside"
+                        (click)="settingAside.set(row.orderId)"
+                      >
+                        {{ 'BILLING.UNBILLED.SET_ASIDE' | translate }}
+                      </button>
+                    }
+                  </div>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-range-pager
+      testId="unbilled-pager"
+      [page]="page()"
+      [size]="pageSize"
+      [total]="typeTotal()"
+      [busy]="busy() !== null"
+      (pageChange)="show(type()!, $event)"
+    />
+  </section>
+}

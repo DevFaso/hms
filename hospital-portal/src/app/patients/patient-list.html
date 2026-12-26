@@ -60,13 +60,18 @@
           }}
         </p>
       </div>
-      @if (hospitals().length > 0) {
+      @if (listedHospital(); as hospital) {
+        <p class="hospital-control" data-testid="listed-hospital">
+          {{ 'ENCOUNTERS.HOSPITAL' | translate }}
+          <strong>{{ hospital.name }}</strong>
+        </p>
+      } @else if (hospitals().length > 0) {
         <label class="hospital-control" for="directoryHospital"
           >{{ 'ENCOUNTERS.HOSPITAL' | translate
           }}<select
             id="directoryHospital"
             [(ngModel)]="hospitalFilter"
-            (ngModelChange)="onFilterChange()"
+            (ngModelChange)="onHospitalChange()"
           >
             <option value="">{{ 'PATIENTS.LOADED_HOSPITALS' | translate }}</option>
             @for (h of hospitals(); track h.id) {
@@ -390,15 +395,17 @@
           <tbody>
             @for (patient of pagedFiltered; track patient.id) {
               <tr>
-                <td class="name-cell">
-                  <div class="avatar-sm">
-                    {{ patient.firstName.charAt(0) }}{{ patient.lastName.charAt(0) }}
-                  </div>
-                  <div class="name-stack">
-                    <span class="name-primary">{{ patient | personName }}</span>
-                    @if (patient.hospitalName) {
-                      {{ ' ' }}<span class="name-sub">{{ patient.hospitalName }}</span>
-                    }
+                <td class="patient-name">
+                  <div class="name-cell">
+                    <div class="avatar-sm">
+                      {{ patient.firstName.charAt(0) }}{{ patient.lastName.charAt(0) }}
+                    </div>
+                    <div class="name-stack">
+                      <span class="name-primary">{{ patient | personName }}</span>
+                      @if (patient.hospitalName) {
+                        {{ ' ' }}<span class="name-sub">{{ patient.hospitalName }}</span>
+                      }
+                    </div>
                   </div>
                 </td>
                 <td>

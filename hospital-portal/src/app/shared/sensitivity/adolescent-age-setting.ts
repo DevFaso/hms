@@ -19,6 +19,7 @@ import { SubmitGuardDirective } from '../forms/submit-guard.directive';
 import { refuseFields } from '../forms/invalid-fields';
 import { refusalReason, refusedFieldReasons } from '../refusal-reason';
 import { RuleStatusComponent } from '../rule-status/rule-status.component';
+import { NumberEntryDirective } from '../forms/number-entry.directive';
 
 const AGE_FIELD_ID = 'adolescent-age-input';
 
@@ -32,7 +33,13 @@ const AGE_FIELD_ID = 'adolescent-age-input';
 @Component({
   selector: 'app-adolescent-age-setting',
   standalone: true,
-  imports: [RuleStatusComponent, FormsModule, TranslateModule, SubmitGuardDirective],
+  imports: [
+    NumberEntryDirective,
+    RuleStatusComponent,
+    FormsModule,
+    TranslateModule,
+    SubmitGuardDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './adolescent-age-setting.scss',
   template: `

@@ -7,7 +7,11 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import fr from '../../../assets/i18n/fr.json';
 import { PriceListComponent, imagingLinkLabel, imagingLinkModality } from './price-list.component';
-import { PriceListItem, PriceListLinkOptions } from '../../services/price-list.service';
+import {
+  PriceLinkGap,
+  PriceListItem,
+  PriceListLinkOptions,
+} from '../../services/price-list.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { roleContextStub } from '../../testing/role-context.stub';
@@ -80,8 +84,13 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
   let fixture: ComponentFixture<PriceListComponent>;
   let http: HttpTestingController;
   let previousLang: string | null;
+  /** What the server says is used with no price of its own. */
+  let gaps: PriceLinkGap[] = [];
+  let answersGaps = true;
 
   beforeEach(() => {
+    gaps = [];
+    answersGaps = true;
     previousLang = localStorage.getItem('lang');
     localStorage.setItem('lang', 'fr');
     resetStoredLangForTests();
@@ -116,14 +125,22 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     http.expectOne((r) => r.method === 'GET' && r.url === BASE).flush(rows);
+    answerGaps();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  /** The list and what it leaves unpriced are read together, by whoever may change the list. */
+  function answerGaps(): void {
+    if (!answersGaps) return;
+    http.match(`${BASE}/link-gaps`).forEach((request) => request.flush(gaps));
   }
 
   afterEach(() => {
     if (previousLang === null) localStorage.removeItem('lang');
     else localStorage.setItem('lang', previousLang);
     resetStoredLangForTests();
+    if (http) answerGaps();
     http?.verify();
     (fixture?.nativeElement as HTMLElement | undefined)?.remove();
   });
@@ -222,12 +239,62 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     expect(host.querySelector('[data-testid="price-list-hospital"]')).toBeNull();
   });
 
+  it('QA r117 M-02: names what is used without a price of its own, and what it is billed at', () => {
+    gaps = [
+      {
+        linkType: 'SYSTEM',
+        linkKey: 'BED_DAY_OBSERVATION',
+        name: null,
+        uses: 3,
+        billedAs: 'BED_DAY',
+      },
+      { linkType: 'PROCEDURE_CODE', linkKey: null, name: 'Suture simple', uses: 2, billedAs: null },
+    ];
+    const host = setup(['ROLE_ACCOUNTANT']);
+    const lines = [...host.querySelectorAll('[data-testid="price-link-gap"]')].map((line) =>
+      (line.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toContain(fr.PORTAL.ENUM.PRICE_LIST_SYSTEM_KEY.BED_DAY_OBSERVATION);
+    expect(lines[0]).toContain(fr.PORTAL.ENUM.PRICE_LIST_SYSTEM_KEY.BED_DAY);
+    expect(lines[0]).not.toContain('BED_DAY');
+    expect(lines[1]).toContain('Suture simple');
+    expect(lines[1]).toContain(fr.BILLING.PRICE_LIST.GAPS.AT_ZERO);
+  });
+
+  it('QA r117 M-02: shows no warning when everything used has its price', () => {
+    const host = setup(['ROLE_HOSPITAL_ADMIN']);
+    expect(host.querySelector('[data-testid="price-link-gaps"]')).toBeNull();
+  });
+
+  it('QA r117 M-02: whoever cannot link a price does not ask for them', () => {
+    answersGaps = false;
+    setup(['ROLE_BILLING_SPECIALIST']);
+    http.expectNone(`${BASE}/link-gaps`);
+  });
+
+  it('QA r117 M-10: a clicked price opens right under its own line, and takes the focus', async () => {
+    const host = setup(['ROLE_ACCOUNTANT'], false, [
+      CS_GEN,
+      { ...CS_GEN, id: 'item-2', code: 'CS-SPE', label: 'Consultation spécialiste' },
+    ]);
+    openDetail();
+    const row = host.querySelector('[data-testid="price-list-row-CS-GEN"]')!;
+    expect(
+      row.nextElementSibling?.querySelector('[data-testid="price-list-detail"]'),
+    ).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="price-list-detail"]').length).toBe(1);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement?.id).toBe('pl-detail-title');
+  });
+
   it('opens the item with its price history: who, when, why and the status', () => {
     setup(['ROLE_RECEPTIONIST']);
     openDetail();
     const history = el().querySelector('[data-testid="price-list-history"]')!;
     expect(el().textContent).toContain('Historique des prix');
-    const rows = history.querySelectorAll('tbody tr');
+    const rows = history.querySelectorAll(':scope tbody tr');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Prévu');
     expect(rows[0].textContent).toContain('Nouvelle convention');

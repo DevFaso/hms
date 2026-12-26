@@ -79,7 +79,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
+@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.BloodStockThresholds.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
     com.example.hms.service.transfusion.PositiveAntibodyScreenService.class, TransfusionMapper.class, com.example.hms.security.EncryptionKeyHolder.class,
     TransfusionEmergencyReleasePostgresIT.Config.class})
 @org.junit.jupiter.api.extension.ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
@@ -128,6 +128,8 @@ class TransfusionEmergencyReleasePostgresIT {
     @MockitoBean private AuditEventLogService auditEventLogService;
     /** QA D4141: the second checker's own confirmation; its rules are BedsideVerifierConfirmationTest's. */
     @MockitoBean private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+    /** QA r117: the baseline vital signs of a bedside start are charted; its rules are MaternityVitalChartingTest's. */
+    @MockitoBean private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
 
     private final UUID hospital = UUID.randomUUID();
     private final UUID patient = UUID.randomUUID();
@@ -366,7 +368,7 @@ class TransfusionEmergencyReleasePostgresIT {
 
     private TransfusionAdministrationResponseDTO hang(UUID requestId, UUID bagId) {
         actingAs(nurseUser);
-        TransfusionAdministrationResponseDTO running = service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationResponseDTO running = service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(requestId).bloodUnitId(bagId).verifiedByUserId(verifierUser).build());
         actingAs(techUser);
         return running;

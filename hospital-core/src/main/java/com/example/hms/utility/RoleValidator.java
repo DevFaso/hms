@@ -196,13 +196,32 @@ public class RoleValidator {
         return expandCodes(base);
     }
 
+    /**
+     * True when {@code userId} is the caller and the request acts at a hospital other than
+     * {@code hospitalId}: a role they hold at {@code hospitalId} does not count on this request
+     * ({@link com.example.hms.security.tenant.TenantOwnership#actsAtAnotherHospitalThan}). The
+     * roles of anyone else (a signer named in a body, a colleague) are read as they are.
+     */
+    private static boolean callerActsElsewhere(UUID userId, UUID hospitalId) {
+        return userId != null
+            && userId.equals(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty()
+                .getPrincipalUserId())
+            && com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId);
+    }
+
     private boolean hasAnyCode(UUID userId, UUID hospitalId, String baseCode) {
+        if (callerActsElsewhere(userId, hospitalId)) {
+            return false;
+        }
         return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
             userId, hospitalId, expandCodesForDb(baseCode));
     }
 
     /** Any of several base codes, in ONE query (the repository takes the whole set). */
     private boolean hasAnyCode(UUID userId, UUID hospitalId, String... baseCodes) {
+        if (callerActsElsewhere(userId, hospitalId)) {
+            return false;
+        }
         var wanted = new HashSet<String>();
         for (var base : baseCodes) wanted.addAll(expandCodesForDb(base));
         return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(userId, hospitalId, wanted);
@@ -275,12 +294,6 @@ public class RoleValidator {
         return hasAnyCode(userId, hospitalId, DOCTOR_ROLE, PHYSICIAN_ROLE, SURGEON_ROLE, NURSE_ROLE, MIDWIFE_ROLE, PHARMACIST_ROLE);
     }
     public boolean isHospitalAdmin(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE); }
-    /** QA D4087: the hospitals {@code userId} administers (an active hospital-admin assignment there). */
-    public java.util.List<com.example.hms.repository.UserRoleHospitalAssignmentRepository.HeldHospital>
-            hospitalsAdministeredBy(UUID userId) {
-        return userId == null ? java.util.List.of()
-            : assignmentRepository.findActiveHospitalsByUserAndAnyRoleCode(userId, expandCodesForDb(HOSPITAL_ADMIN_ROLE));
-    }
     public boolean isLabScientist(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_SCIENTIST"); }
     public boolean isLabTechnician(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_TECHNICIAN"); }
     public boolean isLabManager(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_MANAGER"); }
@@ -298,7 +311,8 @@ public class RoleValidator {
      * {@code roleCodes} (bare or {@code ROLE_}-prefixed). One query; false for no user, no hospital or no role.
      */
     public boolean holdsAnyRoleAt(UUID userId, UUID hospitalId, java.util.Collection<String> roleCodes) {
-        if (userId == null || hospitalId == null || roleCodes == null || roleCodes.isEmpty()) {
+        if (userId == null || hospitalId == null || roleCodes == null || roleCodes.isEmpty()
+            || callerActsElsewhere(userId, hospitalId)) {
             return false;
         }
         var wanted = new HashSet<String>();
@@ -399,12 +413,12 @@ public class RoleValidator {
 
     /**
      * Policy rule 6 (provisional; QA D2675): who may hand a fill over unpaid on a logged « urgence » override, with a
-     * reason that finance reviews afterwards: a pharmacist or a hospital admin assignment at {@code hospitalId}
-     * (never a verifier or the super-admin alone). This is the ONLY way the counter lets an unpaid fill go on its
+     * reason that finance reviews afterwards: a pharmacist assignment at {@code hospitalId}
+     * (never a verifier, nor an administrator alone: R1754-03). This is the ONLY way the counter lets an unpaid fill go on its
      * own word; every other deferral is approved by somebody else first.
      */
     public boolean canOverrideDispenseBillingForUrgency(UUID userId, UUID hospitalId) {
-        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE);
+        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE);
     }
 
     /**

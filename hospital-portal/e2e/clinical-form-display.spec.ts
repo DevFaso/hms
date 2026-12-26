@@ -3,6 +3,7 @@ import { test, expect } from './fixtures/test-fixtures';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import fr from '../src/assets/i18n/fr.json';
+import { DRAWER_MAX_WIDTH, testWidths } from './helpers/suite-widths';
 
 test.use({ storageState: { cookies: [], origins: [] }, locale: 'fr-FR' });
 
@@ -15,14 +16,14 @@ async function capture(
 ): Promise<void> {
   await expect(controls.first()).toBeVisible();
   expect(await controls.count()).toBeGreaterThan(0);
-  for (const width of widths) {
+  for (const width of testWidths(widths)) {
     await page.setViewportSize({ width, height: 1000 });
     // A desktop-to-phone resize opens the existing navigation drawer. Close
     // that drawer on inline pages so the evidence actually shows the form.
     const sidebar = page.locator('aside.sidebar');
     const phoneMenu = page.locator('aside.sidebar[role="dialog"]');
     const inDialog = await controls.first().evaluate((el) => !!el.closest('[role="dialog"]'));
-    if (width === 390 && !inDialog) {
+    if (width <= DRAWER_MAX_WIDTH && !inDialog) {
       await expect
         .poll(async () => {
           const right = await sidebar.evaluate((el) => el.getBoundingClientRect().right);
@@ -698,7 +699,7 @@ test('imaging exam and staged/existing image captions use shared controls withou
   );
   await page.getByTestId('imaging-drawer-author').click();
   await expect(page.locator('#rep-technique')).toHaveValue('Synthetic technique');
-  for (const width of [390, 1024, 1440]) {
+  for (const width of testWidths([390, 1024, 1440])) {
     await page.setViewportSize({ width, height: 1000 });
     const technique = page.locator('#rep-technique');
     await expect(technique).toBeVisible();
@@ -760,7 +761,10 @@ test('nurse consciousness and controlled-dose witness controls remain unsaved', 
   await page.locator('.action-record').first().click();
   await capture(page, info, 'nurse-consciousness', page.locator('#vf-consciousness'));
   await page.keyboard.press('Escape');
-  await page.locator('[data-focus-place="nurse-sections"] button').nth(1).click();
+  // A phone shows the sections as one picker instead of tabs.
+  const picker = page.locator('.section-picker select');
+  if (await picker.isVisible()) await picker.selectOption('medications');
+  else await page.locator('[data-focus-place="nurse-sections"] button').nth(1).click();
   await page.locator('.action-give').first().click();
   await capture(page, info, 'nurse-witness', page.getByTestId('witness-select'));
 });

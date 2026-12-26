@@ -333,4 +333,29 @@ class PatientControllerTest {
             controller.listPatientChartUpdates(patientId, null, pageable, auth)
                 .getHeaders().getFirst(PatientController.RECORDS_WITHHELD_HEADER));
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_LAB_TECHNICIAN", "ROLE_LAB_DIRECTOR"})
+    void bloodGroupPickerIsPinnedAndOnlySendsIdentificationAndDeclaredGroup(String role) throws Exception {
+        UUID hospital = UUID.randomUUID();
+        var auth = new org.springframework.security.authentication.TestingAuthenticationToken("staff", null, role);
+        var method = PatientController.class.getMethod("bloodGroupPicker",
+            com.example.hms.payload.dto.identifiersearch.SearchTermRequestDTO.class, String.class,
+            org.springframework.security.core.Authentication.class);
+        org.assertj.core.api.Assertions.assertThat(method.getAnnotation(
+            org.springframework.security.access.prepost.PreAuthorize.class).value()).contains("'" + role + "'");
+        var term = new com.example.hms.payload.dto.identifiersearch.SearchTermRequestDTO("test");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> controller.bloodGroupPicker(term, "fr", auth));
+        when(authUtils.resolveHospitalScope(auth, null, true)).thenReturn(hospital);
+        var criteria = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.PatientSearchCriteria.class);
+        when(patientService.searchPatients(criteria.capture(), eq(0), org.mockito.ArgumentMatchers.anyInt(),
+            any(Locale.class))).thenReturn(List.of(PatientResponseDTO.builder().id(UUID.randomUUID()).bloodType("A+").build()));
+        var rows = controller.bloodGroupPicker(term, "fr", auth).getBody();
+        assertEquals(hospital, criteria.getValue().getHospitalId());
+        assertEquals("A+", rows.getFirst().bloodType());
+        org.assertj.core.api.Assertions.assertThat(PatientController.BloodGroupCandidate.class.getRecordComponents())
+            .extracting(java.lang.reflect.RecordComponent::getName)
+            .containsExactly("patientId", "firstName", "lastName", "mrn", "bloodType");
+    }
 }

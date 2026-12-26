@@ -176,6 +176,18 @@ describe('active medications (QA R96-N5)', () => {
       expect(page.querySelector('h4')?.textContent).toContain('Médicaments en cours');
     });
 
+    it('QA R116-P5-04: an empty list never says « none » while other hospitals are withheld', () => {
+      service.getChartReview.and.returnValue(of(chart([])));
+      const page = render(['ROLE_DOCTOR']);
+      const empty = () =>
+        page.querySelector('[data-testid="active-medications-empty"]')?.textContent ?? '';
+      const none = empty().trim();
+      fixture.componentRef.setInput('withheld', true);
+      fixture.detectChanges();
+      expect(empty().trim()).not.toBe(none);
+      expect(empty()).toContain(fr.PATIENTS.ACTIVE_MEDICATIONS_EMPTY_WITHHELD);
+    });
+
     it('QA Low 2026-12-16: follows the hospital zone that arrives after the medications', () => {
       // 03:00 UTC on Dec 17 is still Dec 16, 19:00 in Los Angeles. A one-day treatment begun on
       // Dec 15 at 20:00 UTC (Dec 15 in both zones) ran out on Dec 16: over in UTC, today in LA.

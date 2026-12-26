@@ -70,6 +70,10 @@ class PrescriberPharmacyNotificationWriterTest {
         verify(notificationService).created(
                 "Pharmacie : Amoxicilline 500 mg (Aminata Diallo) a été entièrement délivré.",
                 "dr.awa", "PHARMACY_EVENT");
+        // Review of #1807: it names its prescription, which says at which hospital the inbox shows it.
+        verify(notificationService).createNotification(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("dr.awa"),
+                org.mockito.ArgumentMatchers.eq("PHARMACY_EVENT"), org.mockito.ArgumentMatchers.eq(prescriptionId));
     }
 
     @Test
@@ -87,6 +91,26 @@ class PrescriberPharmacyNotificationWriterTest {
         verify(notificationService).created(
                 "Pharmacie : Amoxicilline 500 mg (Aminata Diallo) a été entièrement délivré, remplacé par "
                         + "Amoxicilline 500 mg comprimé.",
+                "dr.awa", "PHARMACY_EVENT");
+    }
+
+    @Test
+    @DisplayName("R117-D-12: the notice of a substituted fill says why, as the pharmacist recorded it")
+    void dispensedWithASubstituteSaysWhy() {
+        when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
+        com.example.hms.repository.pharmacy.DispenseRepository dispenses =
+                mock(com.example.hms.repository.pharmacy.DispenseRepository.class);
+        when(dispenses.findSubstitutedProductNames(prescriptionId))
+                .thenReturn(java.util.List.of("Amoxicilline 500 mg comprimé"));
+        when(dispenses.findSubstitutionReasons(prescriptionId))
+                .thenReturn(java.util.List.of(" Gélules en rupture ", ""));
+        writer.setDispenseRepository(dispenses);
+
+        assertThat(writer.write(prescriptionId, PrescriptionStatus.DISPENSED)).isTrue();
+
+        verify(notificationService).created(
+                "Pharmacie : Amoxicilline 500 mg (Aminata Diallo) a été entièrement délivré, remplacé par "
+                        + "Amoxicilline 500 mg comprimé. Motif : Gélules en rupture",
                 "dr.awa", "PHARMACY_EVENT");
     }
 

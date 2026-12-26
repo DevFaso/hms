@@ -95,7 +95,7 @@ struct MedicationsView: View {
                                 HStack {
                                     Text(med.displayName).font(.headline)
                                     Spacer()
-                                    StatusBadge(text: med.statusEnum.localizedLabel,
+                                    StatusBadge(text: med.displayStatus,
                                                 color: med.statusEnum.tone.badgeColor)
                                 }
                                 if let dosage = med.regimen {
@@ -153,7 +153,7 @@ struct MedicationsView: View {
                                 HStack {
                                     Text(rx.displayName).font(.headline)
                                     Spacer()
-                                    StatusBadge(text: rx.statusEnum.localizedLabel,
+                                    StatusBadge(text: rx.displayStatus,
                                                 color: rx.statusEnum.tone.badgeColor)
                                 }
                                 if let dosage = rx.regimen {
@@ -322,7 +322,7 @@ struct RefillRequestSheet: View {
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
                         Spacer()
-                        StatusBadge(text: prescription.statusEnum.localizedLabel,
+                        StatusBadge(text: prescription.displayStatus,
                                     color: prescription.statusEnum.tone.badgeColor)
                     }
                 }
@@ -382,7 +382,7 @@ struct MedicationDetailSheet: View {
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
                         Spacer()
-                        StatusBadge(text: medication.statusEnum.localizedLabel,
+                        StatusBadge(text: medication.displayStatus,
                                     color: medication.statusEnum.tone.badgeColor)
                     }
                 }
@@ -461,7 +461,7 @@ struct PrescriptionDetailSheet: View {
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
                         Spacer()
-                        StatusBadge(text: prescription.statusEnum.localizedLabel,
+                        StatusBadge(text: prescription.displayStatus,
                                     color: prescription.statusEnum.tone.badgeColor)
                     }
                 }

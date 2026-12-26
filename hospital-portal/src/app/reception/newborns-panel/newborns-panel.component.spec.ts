@@ -61,6 +61,33 @@ describe('NewbornsPanelComponent', () => {
     input.dispatchEvent(new Event('blur'));
   }
 
+  it('QA R109-06: names the newborns in the plural for twins, and the newborn in the singular for one baby', () => {
+    const root = render([TWINS, { ...TWINS, deliveryRecordId: 'd2', babiesToRegister: 1 }]);
+    const rowButtons = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-testid="register-newborn"]'),
+    );
+    expect(rowButtons.map((b) => b.textContent!.trim())).toEqual([
+      'RECEPTION.NEWBORN_REGISTER_OTHER',
+      'RECEPTION.NEWBORN_REGISTER_ONE',
+    ]);
+
+    rowButtons[0].click();
+    fixture.detectChanges();
+    const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    const title = root.querySelector<HTMLElement>('#' + dialog.getAttribute('aria-labelledby'))!;
+    expect(title.textContent!.trim()).toBe('RECEPTION.NEWBORN_REGISTER_OTHER');
+    expect(
+      root.querySelector<HTMLButtonElement>('[data-testid="newborn-submit"]')!.textContent!.trim(),
+    ).toBe('RECEPTION.NEWBORN_REGISTER_OTHER');
+
+    fixture.componentInstance.close();
+    rowButtons[1].click();
+    fixture.detectChanges();
+    expect(root.querySelector('#nb-dialog-title')!.textContent!.trim()).toBe(
+      'RECEPTION.NEWBORN_REGISTER_ONE',
+    );
+  });
+
   it('lists a waiting birth, opens an empty contact form, and registers its babies with what the desk typed', async () => {
     const root = render([TWINS]);
     let reread = 0;

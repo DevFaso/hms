@@ -67,7 +67,7 @@ import java.util.Objects;
 @ToString(exclude = {"patient", "staff", "encounter", "assignment", "hospital", "structuredInstructions", "alerts", "transmissions",
     "pediatricDoseReviewedBy", "pediatricDoseReviewReason"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class Prescription extends BaseEntity {
+public class Prescription extends WorkOfStaff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false,
@@ -79,6 +79,20 @@ public class Prescription extends BaseEntity {
     @JoinColumn(name = "staff_id", nullable = false,
         foreignKey = @ForeignKey(name = "fk_rx_staff"))
     private Staff staff;
+
+    /**
+     * V757: the licence and the specialization this order was signed with, copied from the prescriber's record before it
+     * is taken up again in another profession. Read only when {@link #prescriberCredentialsKeptAt} is set: until then
+     * the record still says them. Written by {@code keepSigningCredentials} alone: a save of the order never clears them.
+     */
+    @Column(name = "prescriber_license_number", length = 100, updatable = false)
+    private String prescriberLicenseNumber;
+
+    @Column(name = "prescriber_specialization", length = 100, updatable = false)
+    private String prescriberSpecialization;
+
+    @Column(name = "prescriber_credentials_kept_at", updatable = false)
+    private LocalDateTime prescriberCredentialsKeptAt;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false,
@@ -662,8 +676,7 @@ public class Prescription extends BaseEntity {
     }
 
     private void validateContextIntegrity() {
-        if (hospital == null || staff == null || staff.getHospital() == null
-            || !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Staff.hospital must match Prescription.hospital");
         }
         if (assignment == null || assignment.getHospital() == null
@@ -682,7 +695,9 @@ public class Prescription extends BaseEntity {
         // doctor leading it. This invariant refused every one of them with a
         // 500 after the service had already allowed the order.
         if (encounter.getAdmissionId() == null
-            && !Objects.equals(encounter.getStaff().getId(), staff.getId())) {
+            && !Objects.equals(encounter.getStaff().getId(), staff.getId())
+            // Review of #1788: the prescriber's own visit, under another of their staff records.
+            && !com.example.hms.security.CallerIdentity.sameUser(encounter.getStaff(), staff)) {
             throw new IllegalStateException("Encounter.staff must match Prescription.staff");
         }
     }
@@ -698,5 +713,15 @@ public class Prescription extends BaseEntity {
             return false;
         }
         return status == null || status.isRefillable();
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

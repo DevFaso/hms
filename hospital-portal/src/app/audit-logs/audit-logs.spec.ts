@@ -288,14 +288,14 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     details: '',
   };
 
-  function mount() {
+  function mount(first: AuditEventLog = mailed) {
     TestBed.configureTestingModule({
       imports: [AuditLogsComponent, TranslateModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
           useValue: {
-            list: () => of({ content: [mailed, plain], totalElements: 2, totalPages: 1 }),
+            list: () => of({ content: [first, plain], totalElements: 2, totalPages: 1 }),
             getEventTypeStatus: () => of([]),
           },
         },
@@ -309,6 +309,22 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('identifies the sender in a critical lab read-back detail', () => {
+    const fixture = mount({
+      ...plain,
+      eventType: 'LAB_CRITICAL_READ_BACK',
+      eventDescription: 'POST /lab-results/{id}/critical-read-back',
+      entityType: 'LabResult',
+      details: JSON.stringify({ criticalReadBack: true, selfAcknowledged: true }),
+    });
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('button.desc-toggle')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="audit-detail-self-ack"]')?.textContent?.trim()).toBe(
+      'AUDIT.ACKNOWLEDGED_BY_AUTHOR',
+    );
+  });
 
   it('a mailed invoice row opens a detail with the masked recipient, its kind and the reason', () => {
     const fixture = mount();

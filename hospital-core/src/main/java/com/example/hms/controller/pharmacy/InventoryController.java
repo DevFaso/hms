@@ -77,8 +77,10 @@ public class InventoryController {
     @ApiResponse(responseCode = "200", description = "Inventory items retrieved")
     public ResponseEntity<ApiResponseWrapper<Page<InventoryItemResponseDTO>>> listByPharmacy(
             @PathVariable UUID pharmacyId,
-            @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(ApiResponseWrapper.success(inventoryService.listByPharmacy(pharmacyId, pageable)));
+            @io.swagger.v3.oas.annotations.Parameter(description = "Resume in ascending ID order after this inventory item")
+            @RequestParam(required = false) UUID afterId,
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(inventoryService.listByPharmacy(pharmacyId, pageable, afterId)));
     }
 
     @PutMapping("/items/{id}")

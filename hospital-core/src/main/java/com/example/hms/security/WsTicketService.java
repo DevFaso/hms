@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -17,10 +19,17 @@ import java.util.concurrent.ConcurrentHashMap;
  * browser sees {@code POST /api/auth/ws-ticket} and {@code GET /api/ws-chat?ticket=…}):
  * <ol>
  *   <li>Authenticated user calls {@code POST /auth/ws-ticket}</li>
- *   <li>Server generates a random ticket, stores it mapped to the user's username</li>
+ *   <li>Server generates a random ticket, stores it mapped to the session it was issued to:
+ *       the username, the session's roles and the hospital the request acted at</li>
  *   <li>Frontend connects to {@code /ws-chat?ticket=<ticket>} (i.e. {@code /api/ws-chat?…} from the browser)</li>
- *   <li>Filter calls {@link #redeem(String)} — returns the username if the ticket is valid</li>
+ *   <li>Filter calls {@link #redeem(String)} — returns that session if the ticket is valid</li>
  * </ol>
+ *
+ * <p><b>The ticket is the session's, not the account's.</b> A staff member with several roles
+ * opens a session with one of them (and an identity-provider session carries its token's roles);
+ * the live-update socket the ticket opens acts through exactly those roles, at the hospital the
+ * issuing request acted at, never through every role the account holds. There is no way to issue
+ * a ticket without them.
  *
  * <p>Tickets are reusable within the {@value #TICKET_TTL_MS}-ms TTL window. SockJS opens
  * the same handshake URL twice (once for {@code /info} transport negotiation, once for the
@@ -44,33 +53,50 @@ public class WsTicketService {
     private static final int TICKET_BYTE_LENGTH = 32;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    /** ticket → TicketEntry(username, expiresAt) */
+    /**
+     * The session a ticket was issued to.
+     *
+     * @param username   the account
+     * @param roles      the session's roles ({@link ActingHospitalRoles#sessionRolesOf}): never
+     *                   {@code null}, empty for a session with no role
+     * @param hospitalId the hospital the issuing request acted at, or {@code null} when it was
+     *                   pinned to none (a super-admin's global view, a patient's own records)
+     */
+    public record Session(String username, Set<String> roles, UUID hospitalId) {
+        public Session {
+            roles = roles == null ? Set.of() : Set.copyOf(roles);
+        }
+    }
+
+    /** ticket → TicketEntry(session, expiresAt) */
     private final Map<String, TicketEntry> tickets = new ConcurrentHashMap<>();
 
     /**
-     * Generate a short-lived ticket for the given user. The same ticket may be
+     * Generate a short-lived ticket for the given session. The same ticket may be
      * redeemed multiple times until its TTL expires (see class Javadoc).
      *
-     * @param username the authenticated user's username
+     * @param username     the authenticated user's username
+     * @param sessionRoles the session's roles ({@link ActingHospitalRoles#sessionRolesOf})
+     * @param hospitalId   the hospital the issuing request acted at, or {@code null}
      * @return an opaque, URL-safe ticket string
      */
-    public String issue(String username) {
+    public String issue(String username, Set<String> sessionRoles, UUID hospitalId) {
         byte[] bytes = new byte[TICKET_BYTE_LENGTH];
         SECURE_RANDOM.nextBytes(bytes);
         String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         long expiresAt = System.currentTimeMillis() + TICKET_TTL_MS;
-        tickets.put(ticket, new TicketEntry(username, expiresAt));
+        tickets.put(ticket, new TicketEntry(new Session(username, sessionRoles, hospitalId), expiresAt));
         log.debug("[WS-TICKET] Issued ticket expiresAt={}", expiresAt);
         return ticket;
     }
 
     /**
-     * Redeem a ticket. Returns the username if the ticket is valid and not expired.
+     * Redeem a ticket. Returns the session it was issued to if the ticket is valid and not expired.
      * The entry stays in the map until its TTL expires so SockJS can reuse the ticket
      * across the {@code /info} negotiation and the actual transport handshake.
      * Returns {@code null} for unknown or expired tickets.
      */
-    public String redeem(String ticket) {
+    public Session redeem(String ticket) {
         if (ticket == null || ticket.isBlank()) {
             return null;
         }
@@ -94,7 +120,7 @@ public class WsTicketService {
             return null;
         }
         log.debug("[WS-TICKET] Redeemed ticket");
-        return entry.username();
+        return entry.session();
     }
 
     /** Evict expired tickets every 60 seconds. */
@@ -109,5 +135,5 @@ public class WsTicketService {
         }
     }
 
-    private record TicketEntry(String username, long expiresAt) {}
+    private record TicketEntry(Session session, long expiresAt) {}
 }

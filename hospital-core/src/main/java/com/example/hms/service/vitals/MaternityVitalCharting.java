@@ -5,6 +5,7 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.model.PatientVitalSign;
 import com.example.hms.model.Staff;
+import com.example.hms.model.TransfusionAdministration;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.model.labor.LaborPartographEntry;
 import com.example.hms.model.neonatal.NewbornAssessment;
@@ -49,6 +50,8 @@ public class MaternityVitalCharting {
     public static final String SOURCE_LABOR = "LABOR_PARTOGRAPH";
     public static final String SOURCE_POSTPARTUM = "POSTPARTUM";
     public static final String SOURCE_NEWBORN = "NEWBORN_ASSESSMENT";
+    /** QA r117: the vital signs taken at the bedside before a blood unit is started. */
+    public static final String SOURCE_TRANSFUSION_BASELINE = "TRANSFUSION_BASELINE";
 
     private final PatientVitalSignRepository vitalSignRepository;
     private final VitalSignJudgement vitalSignJudgement;
@@ -146,6 +149,39 @@ public class MaternityVitalCharting {
                 || a.getSeverity() == NewbornAlertSeverity.URGENT),
             VitalSignJudgement.MaternityCover.of(
                 alerts.stream().anyMatch(a -> a.getSeverity() == NewbornAlertSeverity.URGENT)));
+    }
+
+    /**
+     * QA r117: the vital signs a nurse takes before starting a blood unit, on the patient's chart. Unlike the
+     * maternity screens, the transfusion raised no alert of its own for them: the row is judged and escalated
+     * exactly like a set taken at the nurse station, so an abnormal baseline warns and pages without ever
+     * refusing the start. A start with no vital sign charts nothing (the transfusion shows it as missing).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PatientVitalSign chartTransfusionBaseline(TransfusionAdministration administration) {
+        if (administration == null || administration.getPatient() == null || administration.hasNoBaselineVitals()) {
+            return null;
+        }
+        PatientVitalSign vital = base(administration.getPatient(), administration.getHospital(), null,
+            administration.getAdministeredBy(), administration.getStartedAt(), SOURCE_TRANSFUSION_BASELINE);
+        vital.setTemperatureCelsius(administration.getBaselineTemperatureCelsius() == null ? null
+            : administration.getBaselineTemperatureCelsius().doubleValue());
+        vital.setHeartRateBpm(administration.getBaselineHeartRateBpm());
+        vital.setSystolicBpMmHg(administration.getBaselineSystolicBpMmHg());
+        vital.setDiastolicBpMmHg(administration.getBaselineDiastolicBpMmHg());
+        vital.setRespiratoryRateBpm(administration.getBaselineRespiratoryRateBpm());
+        vital.setSpo2Percent(administration.getBaselineSpo2Percent());
+        // QA D1077: the measure rules every vitals write holds (this row carries no head or fundal measure,
+        // so they refuse nothing here and the start is never blocked by them).
+        com.example.hms.service.support.PatientMeasureRules.requireVitalSignApplicable(
+            vital, null, java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+        VitalSignJudgement.Judgement judged = vitalSignJudgement.judge(vital);
+        PatientVitalSign saved = vitalSignRepository.save(vital);
+        Staff staff = saved.getRecordedByStaff();
+        String recorder = staff != null && staff.getUser() != null ? staff.getUser().getUsername() : null;
+        vitalSignJudgement.escalate(saved, judged, saved.getPatient().getId(),
+            saved.getHospital() != null ? saved.getHospital().getId() : null, recorder, null);
+        return saved;
     }
 
     private PatientVitalSign base(Patient patient, Hospital hospital, PatientHospitalRegistration registration,

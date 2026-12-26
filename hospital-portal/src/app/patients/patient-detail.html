@@ -19,6 +19,24 @@
     </section>
   }
 
+  @if (!loading() && loadFailed()) {
+    <section class="restricted-state" data-testid="chart-load-failed" role="alert">
+      <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+      <h2>{{ 'PATIENTS.CHART_LOAD_FAILED_TITLE' | translate }}</h2>
+      <p data-testid="chart-load-failed-reason">
+        {{ loadFailureReason() ?? ('PATIENTS.CHART_LOAD_FAILED_BODY' | translate) }}
+      </p>
+      <button
+        type="button"
+        class="btn-secondary"
+        data-testid="chart-load-retry"
+        (click)="retryLoadPatient()"
+      >
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </section>
+  }
+
   @if (!loading() && restricted()) {
     <section class="restricted-state" data-testid="restricted-chart" role="alert">
       <span class="material-symbols-outlined">lock</span>
@@ -32,7 +50,7 @@
     </section>
   }
 
-  @if (!loading() && !restricted() && patient(); as p) {
+  @if (!loading() && !restricted() && !loadFailed() && !unavailable() && patient(); as p) {
     <!-- Header -->
     <div class="detail-header">
       <app-patient-photo
@@ -214,6 +232,8 @@
               [class.active]="activeSection() === section.key"
               [attr.aria-current]="activeSection() === section.key ? 'page' : null"
               [attr.data-testid]="section.key + '-section-button'"
+              [appRevealOnArrival]="arrivalSection() === section.key"
+              (revealed)="arrivalTab.set(null)"
               (click)="setSection(section.key)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
@@ -231,6 +251,8 @@
               [class.active]="activeTab() === tab.key"
               [attr.aria-current]="activeTab() === tab.key ? 'page' : null"
               [attr.data-testid]="tab.key + '-tab-button'"
+              [appRevealOnArrival]="arrivalTab() === tab.key"
+              (revealed)="arrivalTab.set(null)"
               [attr.title]="tab.fullLabel ? (tab.fullLabel | translate) : null"
               [attr.aria-label]="
                 tab.fullLabel
@@ -450,7 +472,10 @@
                 <div class="info-row">
                   <span class="label">{{ 'PATIENTS.BLOOD_TYPE' | translate }}</span>
                   <span class="value" data-testid="essentials-blood-group"
-                    ><app-blood-group-status [status]="p.bloodGroup" [declared]="p.bloodType"
+                    ><app-blood-group-status
+                      [status]="p.bloodGroup"
+                      [declared]="p.bloodType"
+                      [withheld]="!!p.recordsWithheld || !!p.allergiesWithheld"
                   /></span>
                 </div>
                 <div class="info-row">
@@ -465,6 +490,7 @@
               <app-active-medications-summary
                 [patientId]="p.id"
                 [hospitalId]="recordHospitalId()"
+                [withheld]="!!p.recordsWithheld"
               />
               <div class="quick-links">
                 <button type="button" class="btn-outline" (click)="setTab('medical')">
@@ -602,7 +628,11 @@
               <span class="material-symbols-outlined" aria-hidden="true">family_restroom</span>
               {{ 'PATIENTS.GUARDIAN_CONTACT' | translate }}
             </h3>
-            @if (!p.emergencyContactName && !p.emergencyContactPhone) {
+            @if (contactsWithheld()) {
+              <p class="address-history-empty" data-testid="guardian-withheld">
+                {{ 'PATIENTS.EC_WITHHELD' | translate }}
+              </p>
+            } @else if (!p.emergencyContactName && !p.emergencyContactPhone) {
               <p class="address-history-empty">{{ 'PATIENTS.EC_NONE' | translate }}</p>
             } @else {
               <div class="info-rows">
@@ -701,7 +731,10 @@
                 <span class="label">{{ 'PATIENTS.BLOOD_TYPE' | translate }}</span><span
                   class="value"
                   data-testid="details-blood-group"
-                  ><app-blood-group-status [status]="p.bloodGroup" [declared]="p.bloodType"
+                  ><app-blood-group-status
+                    [status]="p.bloodGroup"
+                    [declared]="p.bloodType"
+                    [withheld]="!!p.recordsWithheld || !!p.allergiesWithheld"
                 /></span>
               </div>
               <div class="info-row">
@@ -709,7 +742,7 @@
                   class="value"
                   >{{
                     p.allergies ||
-                      ((p.allergiesWithheld
+                      ((p.allergiesWithheld || p.recordsWithheld
                         ? 'CHART.ALLERGIES_WITHHELD'
                         : 'PATIENT_SAFETY.NO_KNOWN_ALLERGIES'
                       ) | translate)
@@ -1079,7 +1112,20 @@
         <div class="empty-state">
           <span class="material-symbols-outlined empty-icon">medical_information</span>
           <h3>{{ 'PATIENTS.NO_ENCOUNTERS' | translate }}</h3>
-          <p>{{ 'PATIENTS.NO_ENCOUNTERS_DESC' | translate }}</p>
+          <!-- QA R116-P5-10: visits at other hospitals are pointed to, never hidden behind « none ». -->
+          @if (otherHospitalEncounters() > 0) {
+            <p data-testid="encounters-elsewhere">
+              {{
+                'PATIENTS.NO_ENCOUNTERS_HERE_OTHERS'
+                  | translate: { count: otherHospitalEncounters() }
+              }}
+            </p>
+            <button type="button" class="btn-outline" (click)="setTab('chart-review')">
+              {{ 'PATIENTS.OPEN_CHART_REVIEW' | translate }}
+            </button>
+          } @else {
+            <p>{{ 'PATIENTS.NO_ENCOUNTERS_DESC' | translate }}</p>
+          }
         </div>
       }
       <!-- QA D927: the nursing care notes, readable from the chart by the next

@@ -58,8 +58,4 @@ public interface SocialHistoryRepository extends JpaRepository<PatientSocialHist
      */
     List<PatientSocialHistory> findByPatient_IdAndAlcoholUseTrueOrderByRecordedDateDesc(UUID patientId);
 
-    /**
-     * Find social histories by recorded staff member
-     */
-    List<PatientSocialHistory> findByRecordedBy_IdOrderByRecordedDateDesc(UUID staffId);
 }

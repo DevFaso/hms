@@ -3,10 +3,16 @@ package com.example.hms.service;
 import com.example.hms.enums.StaffLeaveStatus;
 import com.example.hms.enums.StaffLeaveType;
 import com.example.hms.mapper.StaffSchedulingMapper;
+import com.example.hms.exception.BusinessRuleException;
 import com.example.hms.model.Department;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Staff;
 import com.example.hms.model.StaffLeaveRequest;
+import com.example.hms.model.StaffShift;
+import com.example.hms.security.context.HospitalContext;
+import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.security.tenant.ActingScope;
+import com.example.hms.security.tenant.ActingScopeTestSupport;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.StaffLeaveResponseDTO;
 import com.example.hms.repository.DepartmentRepository;
@@ -17,6 +23,7 @@ import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.StaffShiftRepository;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.utility.RoleValidator;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,8 +45,11 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -56,6 +66,7 @@ class StaffLeavePrivacyTest {
 
     private static final Path MAIN = Path.of("src/main/java/com/example/hms");
 
+    private final StaffShiftRepository shifts = mock(StaffShiftRepository.class);
     private final StaffLeaveRequestRepository leaves = mock(StaffLeaveRequestRepository.class);
     private final StaffRepository staffRepository = mock(StaffRepository.class);
     private final RoleValidator roles = mock(RoleValidator.class);
@@ -85,7 +96,7 @@ class StaffLeavePrivacyTest {
 
     @BeforeEach
     void setUp() {
-        service = new StaffSchedulingServiceImpl(mock(StaffShiftRepository.class), leaves, staffRepository,
+        service = new StaffSchedulingServiceImpl(shifts, leaves, staffRepository,
             mock(HospitalRepository.class), mock(DepartmentRepository.class), mock(StaffAvailabilityRepository.class),
             new StaffSchedulingMapper(), roles, mock(MessageSource.class), mock(UserRepository.class),
             Clock.systemDefaultZone());
@@ -107,6 +118,128 @@ class StaffLeavePrivacyTest {
         when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(any())).thenReturn(Optional.empty());
         when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(head.getId())).thenReturn(Optional.of(headStaff));
         when(roles.isHospitalAdmin(administrator.getId(), hospitalId)).thenReturn(true);
+        // The list's hospitalId is the acting one: HospitalIdNarrowingInterceptor pins it.
+        ActingScopeTestSupport.actingAt(administrator.getId(), hospitalId);
+    }
+
+    @AfterEach
+    void clearTheScope() {
+        ActingScopeTestSupport.clear();
+    }
+
+    /** The planning of the person on leave, and of their department, asked with no hospital named. */
+    private List<Integer> rowsByPersonAndDepartment() {
+        UUID person = sickLeave.getStaff().getId();
+        UUID ward = sickLeave.getDepartment().getId();
+        return List.of(
+            service.findLeaves(null, null, person, null, null, Locale.ENGLISH).size(),
+            service.findLeaves(null, ward, null, null, null, Locale.ENGLISH).size(),
+            service.findShifts(null, null, person, null, null, Locale.ENGLISH).size(),
+            service.findShifts(null, ward, null, null, null, Locale.ENGLISH).size());
+    }
+
+    @Test
+    @DisplayName("review of #1759: with no filter, a refused scope is asked for a hospital, never read as global view")
+    void aRefusedScopeIsNotGlobalView() {
+        when(roles.isSuperAdminFromAuth()).thenReturn(true);
+        worksAtNoneSelected(administrator.getId(), hospitalId, UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.findLeaves(null, null, null, null, null, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.findShifts(null, null, null, null, null, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        verify(leaves, never()).findByStartDateBetweenOrderByStartDateAsc(any(), any());
+        verify(shifts, never()).findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any());
+    }
+
+    /** The leave, and a shift of the same person, found by person and by department. */
+    private void aPlannedShiftAndLeave() {
+        StaffShift shift = StaffShift.builder().staff(sickLeave.getStaff()).hospital(sickLeave.getHospital())
+            .department(sickLeave.getDepartment()).shiftDate(LocalDate.now())
+            .startTime(java.time.LocalTime.of(8, 0)).endTime(java.time.LocalTime.of(16, 0))
+            .notes("Covers the night desk").build();
+        when(leaves.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+            .thenReturn(List.of(sickLeave));
+        when(leaves.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+            .thenReturn(List.of(sickLeave));
+        when(shifts.findByStaff_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any(), any()))
+            .thenReturn(List.of(shift));
+        when(shifts.findByDepartment_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any(), any()))
+            .thenReturn(List.of(shift));
+    }
+
+    /** A caller who works at these hospitals and has selected none. */
+    private static void worksAtNoneSelected(UUID caller, UUID... hospitals) {
+        ActingScopeTestSupport.clear();
+        HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(caller)
+            .permittedHospitalIds(java.util.Set.of(hospitals)).staffHospitalIds(java.util.Set.of(hospitals))
+            .scopeRefusal(ActingScope.Reason.AMBIGUOUS).build());
+    }
+
+    @Test
+    @DisplayName("review of #1759: everyone reads their own shifts and leaves, whichever hospital they act at")
+    void onesOwnPlanningIsReadEverywhere() {
+        aPlannedShiftAndLeave();
+        UUID self = nurseOnLeave.getId();
+        when(roles.getCurrentUserId()).thenReturn(self);
+
+        // By person: their own rows. By department: the acting hospital only.
+        ActingScopeTestSupport.actingAt(self, UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 0, 1, 0);
+        worksAtNoneSelected(self, UUID.randomUUID(), UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 0, 1, 0);
+    }
+
+    @Test
+    @DisplayName("review of #1759: with none selected, a colleague's planning is read at the hospitals the caller works at")
+    void aCallerOfSeveralHospitalsReadsWhereTheyWork() {
+        aPlannedShiftAndLeave();
+        UUID caller = colleague.getId();
+        when(roles.getCurrentUserId()).thenReturn(caller);
+
+        worksAtNoneSelected(caller, hospitalId, UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 0, 1, 0);
+        worksAtNoneSelected(caller, UUID.randomUUID(), UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(0, 0, 0, 0);
+        // A colleague still reads « Absence », not why.
+        worksAtNoneSelected(caller, hospitalId, UUID.randomUUID());
+        assertThat(service.findLeaves(null, null, sickLeave.getStaff().getId(), null, null, Locale.ENGLISH).get(0)
+            .reason()).isNull();
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: leaves and shifts asked by person or department stay in the acting hospital")
+    void aPersonOrDepartmentIsReadAtTheActingHospital() {
+        aPlannedShiftAndLeave();
+        UUID caller = UUID.randomUUID();
+
+        ActingScopeTestSupport.actingAt(caller, hospitalId);
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 1, 1, 1);
+        ActingScopeTestSupport.actingAt(caller, UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(0, 0, 0, 0);
+
+        when(roles.isSuperAdminFromAuth()).thenReturn(true);
+        ActingScopeTestSupport.superAdminAt(caller, UUID.randomUUID());
+        assertThat(rowsByPersonAndDepartment()).containsExactly(0, 0, 0, 0);
+        ActingScopeTestSupport.superAdminAt(caller, hospitalId);
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 1, 1, 1);
+        ActingScopeTestSupport.clear();
+        ActingScopeTestSupport.globalSuperAdmin(caller);
+        assertThat(rowsByPersonAndDepartment()).containsExactly(1, 1, 1, 1);
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: with no filter, a super-admin who selected a hospital reads that one's planning")
+    void theUnfilteredPlanningFollowsTheSelectedHospital() {
+        when(roles.isSuperAdminFromAuth()).thenReturn(true);
+        when(roles.getCurrentHospitalId()).thenReturn(hospitalId);
+        ActingScopeTestSupport.superAdminAt(UUID.randomUUID(), hospitalId);
+
+        assertThat(service.findLeaves(null, null, null, null, null, Locale.ENGLISH)).hasSize(1);
+        service.findShifts(null, null, null, null, null, Locale.ENGLISH);
+
+        verify(leaves, never()).findByStartDateBetweenOrderByStartDateAsc(any(), any());
+        verify(shifts, never()).findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any());
     }
 
     private StaffLeaveResponseDTO readBy(User reader) {

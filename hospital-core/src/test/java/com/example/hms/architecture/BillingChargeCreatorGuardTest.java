@@ -52,7 +52,11 @@ class BillingChargeCreatorGuardTest {
             + "not on it (paid at the pharmacy checkout); its lines come from the registry of billable order "
             + "types, one charge source each (QA D972 round 18); a birth's draft on the visit takes the stay's "
             + "lines (EpisodeInvoice, owner decision 2026-12-15) - EncounterCheckoutChargeListenerTest, "
-            + "BillableOrderRegistryGuardTest, VisitCompletionBillingGuardTest");
+            + "BillableOrderRegistryGuardTest, VisitCompletionBillingGuardTest",
+        "service/billing/OrderChargeService.java#newDraft",
+        "QA r115: an order no checkout bills - the patient's registration is locked, the units already on a live line "
+            + "naming the order are subtracted, an order set aside is left alone, and an order of an open visit or one "
+            + "placed before its visit's checkout is the visit invoice's - OrderWithoutVisitChargePostgresIT");
 
     @Test
     void everyInvoiceCreatorStatesItsNoDoubleChargeRule() throws IOException {
@@ -85,6 +89,7 @@ class BillingChargeCreatorGuardTest {
     private static final Map<String, String> EPISODE = Map.of(
         "service/DeliveryChargeService.java#chargeDelivery", "REUSES",
         "service/billing/EncounterCheckoutChargeListener.java#chargeVisit", "REUSES",
+        "service/billing/OrderChargeService.java#newDraft", "REUSES",
         "service/BillingInvoiceServiceImpl.java#doRecordCheckInCopay",
         "SEPARATE: money taken at the desk, issued and paid at once; folded into the visit invoice when issued",
         "mapper/BillingInvoiceMapper.java#toBillingInvoice",

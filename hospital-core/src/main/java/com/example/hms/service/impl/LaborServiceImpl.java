@@ -496,7 +496,8 @@ public class LaborServiceImpl implements LaborService {
             callerUserId, "Labour episode transferred to another hospital with a handover", destination.getId());
         auditTransfer(com.example.hms.enums.AuditEventType.LABOR_EPISODE_TRANSFERRED_IN, continued, destination.getId(),
             callerUserId, "Labour episode received from another hospital with a handover", sourceHospitalId);
-        raiseTransferNotice(continued, destination.getId(), callerUserId, "TRANSFER_IN",
+        raiseTransferNotice(continued, destination.getId(), callerUserId,
+            com.example.hms.service.maternity.ObstetricAlertCurrency.TRANSFER_IN,
             messageSource.getMessage("labor.alert.type.TRANSFER_IN", null, NotificationLocales.STAFF),
             "labor.transfer.notice.in", hospitalName(source.getHospital()));
         return withSafeguardingMark(laborMapper.toEpisodeResponse(continued, 0, false), continued);

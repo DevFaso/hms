@@ -36,8 +36,18 @@
     align-items: center;
     margin-bottom: 0.75rem;
 
-    label {
+    label,
+    .form-label {
       font-weight: 500;
+    }
+
+    // QA R110-02: the amount of a priced fill, as text (it is the server's price, never typed).
+    .amount-fixed {
+      grid-column: 2;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     input,
@@ -70,16 +80,20 @@
   .dispense-summary dl,
   .receipt-body dl {
     display: grid;
-    grid-template-columns: 180px 1fr;
+    // RT-B-06: the label column gives way on a phone, and a long value wraps inside the card.
+    grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
     gap: 0.4rem 1rem;
     margin: 0;
 
     dt {
       font-weight: 600;
+      overflow-wrap: anywhere;
     }
 
     dd {
       margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -125,6 +139,8 @@
 
     .total-row {
       display: flex;
+      flex-wrap: wrap;
+      gap: 0 1rem;
       justify-content: space-between;
       font-size: 1.2rem;
       font-weight: 700;
@@ -174,6 +190,7 @@
       textarea,
       select,
       button,
+      .amount-fixed,
       .radio-group {
         grid-column: 1;
         min-width: 0;
@@ -182,6 +199,21 @@
 
     .radio-group {
       flex-wrap: wrap;
+    }
+  }
+}
+
+// RT-B-06: at 390 px the receipt card overflowed: less padding, and the labels beside narrower values.
+@media (max-width: 480px) {
+  .pharmacy-checkout {
+    .receipt {
+      padding: 1rem;
+    }
+
+    .dispense-summary dl,
+    .receipt-body dl {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 0.4rem 0.5rem;
     }
   }
 }

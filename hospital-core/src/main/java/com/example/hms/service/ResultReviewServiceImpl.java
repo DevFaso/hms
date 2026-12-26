@@ -122,7 +122,9 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<DoctorResultQueueItemDTO> getResultReviewQueue(UUID userId, UUID hospitalId) {
         log.info("Building result review queue for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        // still answers for the results of what they ordered here (review of #1788).
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }
@@ -136,18 +138,13 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         // orders for this staff id, and with them every patient name, id and
         // released value on them.
         //
-        // That it leaks is not obvious, so it is worth writing down. A user has
-        // exactly ONE Staff row for the whole platform — uq_staff_user on
-        // (user_id) in the entity plus the uq_staff_user_id index V8 created
-        // after deleting the duplicates; uq_staff_user_hospital is subsumed by
-        // it and cannot make a second row. Multi-hospital membership is
-        // UserRoleHospitalAssignment, not a second staff row. Meanwhile
-        // buildLabOrder takes the ORDER's hospital from the encounter (or the
-        // requested hospitalId) and never compares it to staff.getHospital().
-        // So the one staff id of a clinician assigned at two hospitals owns
-        // orders at both, and this finder unions them — including orders from
-        // a hospital whose assignment has since been revoked, because the staff
-        // row outlives the assignment.
+        // That it leaks is not obvious, so it is worth writing down. A person
+        // has one staff row per hospital (V743), but had one in all before
+        // that, and a row can move: orders of several hospitals can hang on
+        // one row, including a hospital whose assignment has since been
+        // revoked, because the staff row outlives the assignment. The other
+        // way round, orders placed here can hang on a row that has moved
+        // away, so the finder reads the person's orders, under any row.
         //
         // Scoped to the acting hospital instead. Scope is a property of the
         // CALLER: deriving it from staff.getHospital() would pin the queue to
@@ -247,7 +244,8 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         if (hospitalId == null) {
             return 0;
         }
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return 0;
         }
@@ -293,12 +291,14 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<ClinicalInboxItemDTO> getInboxItems(UUID userId) {
         log.info("Building clinical inbox items for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
-        if (staffOpt.isEmpty()) {
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty()) {
             return Collections.emptyList();
         }
-        Staff staff = staffOpt.get();
-        UUID staffId = staff.getId();
+        UUID staffId = workOpt.get().staffId();
+        UUID workHospitalId = workOpt.get().hospitalId();
+        // Their record here: null when it moved to another hospital. The co-signature queue is the hospital's, not theirs.
+        Staff staffHere = com.example.hms.service.support.StaffRecords.here(staffRepository, userId).orElse(null);
         List<ClinicalInboxItemDTO> items = new ArrayList<>();
         // The inbox is rendered for the clinician making the request, so
         // every label below follows the request locale.
@@ -324,7 +324,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 2. Pending consult requests (where this doctor is consultant)
         try {
-            consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED)
+            consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, workHospitalId, ConsultationStatus.REQUESTED)
                     .forEach(consult -> {
                         items.add(ClinicalInboxItemDTO.builder()
                                 .id(consult.getId())
@@ -348,7 +348,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 3. Documents to sign — one inbox item per pending signature with document-type label
         try {
-            digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING)
+            digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, workHospitalId, SignatureStatus.PENDING)
                     .forEach(sig -> {
                         String docLabel = formatSignatureType(sig.getReportType(), locale);
                         items.add(ClinicalInboxItemDTO.builder()
@@ -370,7 +370,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         // every clinician at the hospital sees the pending notes, minus their
         // own (self-cosign is refused by the ceremony anyway).
         try {
-            UUID hospitalId = staff.getHospital() != null ? staff.getHospital().getId() : null;
+            UUID hospitalId = staffHere != null && staffHere.getHospital() != null ? staffHere.getHospital().getId() : null;
             if (hospitalId != null) {
                 encounterNoteRepository
                         .findByHospital_IdAndRequiresCosignTrueAndCosignedAtIsNullAndSignedAtIsNotNullOrderBySignedAtAsc(hospitalId)
@@ -397,7 +397,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         }
 
         // 4. Active encounters as tasks
-        encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS).forEach(enc -> {
+        encounterRepository.findByStaff_IdAndStatus(staffId, workHospitalId, EncounterStatus.IN_PROGRESS).forEach(enc -> {
             items.add(ClinicalInboxItemDTO.builder()
                     .id(enc.getId())
                     .category("TASK")
@@ -413,7 +413,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 5. Pharmacy clarification requests — prescriptions awaiting physician response
         try {
-            long clarificationCount = prescriptionRepository.countByStaff_IdAndStatus(staffId, PrescriptionStatus.PENDING_CLARIFICATION);
+            long clarificationCount = prescriptionRepository.countByStaff_IdAndStatus(staffId, workHospitalId, PrescriptionStatus.PENDING_CLARIFICATION);
             if (clarificationCount > 0) {
                 items.add(ClinicalInboxItemDTO.builder()
                         .id(UUID.randomUUID())
@@ -436,11 +436,11 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         //     a new category rather than a second PHARMACY_CLARIFICATION
         //     count; the portal lists it in its category order.
         try {
-            String username = staff.getUser() != null ? staff.getUser().getUsername() : null;
+            String username = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId)
+                    .map(Staff::getUser).map(com.example.hms.model.User::getUsername).orElse(null);
             if (username != null) {
                 notificationRepository
-                        .findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
-                                username, PHARMACY_EVENT_NOTIFICATION_TYPE)
+                        .findUnreadPrescriptionNotices(username, userId, PHARMACY_EVENT_NOTIFICATION_TYPE, workHospitalId)
                         .stream()
                         // QA D1286: rendered from its key in the reader's language,
                         // not the staff-language copy stored with the row.
@@ -464,7 +464,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         //    triaged those, so re-listing them would make the inbox un-clearable.
         try {
             refillRequestRepository
-                    .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED)
+                    .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, workHospitalId, RefillStatus.REQUESTED)
                     .forEach(refill -> {
                         String medication = refill.getPrescription() != null
                                 && refill.getPrescription().getMedicationName() != null

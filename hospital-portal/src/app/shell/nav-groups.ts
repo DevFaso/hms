@@ -184,6 +184,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/super-admin/platform': 'PLATFORM',
   '/super-admin/integrations': 'PLATFORM',
   '/super-admin/integration-messages': 'PLATFORM',
+  '/super-admin/watch': 'PLATFORM',
   '/admin/adt-intake-configs': 'PLATFORM',
   '/super-admin/cost': 'PLATFORM',
   '/super-admin/audit-search': 'PLATFORM',

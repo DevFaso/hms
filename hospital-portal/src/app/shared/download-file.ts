@@ -30,14 +30,51 @@ export function cleanFilename(name: string): string {
   return base.replace(/[<>:"|?*]+/g, '_').trim();
 }
 
-/** Saves a blob under the given name through a temporary link. */
+/**
+ * Saves a blob under the given name through a temporary link.
+ *
+ * Every file the portal saves goes through here (scripts/lib/blob-download.test.mjs).
+ * Firefox and Safari start reading the file only after `click()` returns: a
+ * URL revoked in the same task can leave an empty or failed download there,
+ * while Chrome had already read it. The URL is released on the next task, and
+ * the link is in the document while it is clicked (older Firefox ignores a
+ * click on a detached link).
+ */
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = cleanFilename(filename);
+  a.hidden = true;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** How long a document opened in a new tab keeps its URL: the viewer reads it after it opens. */
+const OPENED_URL_LIFETIME_MS = 60_000;
+
+/**
+ * Opens a blob (a PDF to read or print) in a new tab. A browser may refuse a
+ * tab opened once the document has arrived from the server rather than
+ * straight from the click (Safari's pop-up blocker does). Nothing is saved
+ * then: a patient's document is written to disk only when the reader asks
+ * (shared/blocked-pdf/blocked-pdf.service.ts offers the save, and is the
+ * one caller: scripts/lib/blob-download.test.mjs). Returns whether a tab
+ * opened.
+ */
+export function openBlob(blob: Blob): boolean {
+  const url = URL.createObjectURL(blob);
+  const tab = window.open(url, '_blank');
+  if (!tab) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  // `noopener` would hide whether the tab opened; the link is cut here instead.
+  tab.opener = null;
+  setTimeout(() => URL.revokeObjectURL(url), OPENED_URL_LIFETIME_MS);
+  return true;
 }
 
 /** Saves a downloaded document under the server's name, else the readable fallback. */

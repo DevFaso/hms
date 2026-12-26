@@ -110,11 +110,21 @@
     />
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'LAB.LOADING' | translate }}</p>
     </div>
+  }
+
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not an empty work list. -->
+    <app-list-load-failed
+      data-testid="lab-orders-load-failed"
+      [stale]="orders().length > 0"
+      [retrying]="loading()"
+      (retry)="loadOrders()"
+    />
   }
 
   @if (!loading() && filtered().length > 0) {
@@ -171,6 +181,12 @@
               </td>
               <td [attr.data-testid]="'lab-prescriber-' + order.id">
                 {{ order.orderingStaffName || '—' }}
+                @if (order.reflexOrder) {
+                  <!-- R116-P2-02: a reflex rule, not the prescriber, added this order. -->
+                  <div class="cell-secondary" [attr.data-testid]="'lab-reflex-' + order.id">
+                    {{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }}
+                  </div>
+                }
               </td>
               @if (showHospitalColumn()) {
                 <td>
@@ -286,8 +302,8 @@
     />
   }
 
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !(loadFailed() && orders().length === 0) && filtered().length === 0) {
+    <div class="empty-state" data-testid="lab-orders-empty">
       <span class="material-symbols-outlined empty-icon">science</span>
       <h3>{{ 'LAB.NO_RESULTS' | translate }}</h3>
       <p>
@@ -309,7 +325,8 @@
       >
         <div class="panel-header">
           <h2 id="lab-dialog-title-1">
-            {{ 'LAB.ORDER' | translate }} {{ shortOrderCode(o.labOrderCode) }}
+            {{ 'LAB.ORDER' | translate }}
+            <span class="id-nowrap">{{ shortOrderCode(o.labOrderCode) }}</span>
           </h2>
           <button
             class="close-btn"
@@ -369,6 +386,15 @@
                 >{{ o.orderingStaffName || '—' }}</span
               >
             </div>
+            @if (o.reflexOrder) {
+              <!-- R116-P2-02: added by a reflex rule; the parent is named by its number, never its id. -->
+              <div class="detail-field" data-testid="detail-reflex">
+                <span class="field-label">{{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }}</span><span
+                  class="field-value"
+                  >{{ reflexOrigin(o).key | translate: reflexOrigin(o).params }}</span
+                >
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'LAB.ORDER_DATE' | translate }}</span><span
                 class="field-value"
@@ -500,6 +526,11 @@
                     <span class="timeline-at">{{ step.at | serverTime | dateTime }}</span>
                     @if (step.by) {
                       <span class="cell-secondary">{{ step.by }}</span>
+                    }
+                    @if (step.beforeOrderReason) {
+                      <span class="cell-secondary" data-testid="timeline-before-order">{{
+                        'LAB.BEFORE_ORDER.SHOWN' | translate: { reason: step.beforeOrderReason }
+                      }}</span>
                     }
                   </li>
                 }
@@ -859,7 +890,7 @@
           <ul>
             @for (d of duplicateMatches(); track d.orderId) {
               <li>
-                {{ d.labOrderCode }} · {{ d.labTestName }} ·
+                <span class="id-nowrap">{{ d.labOrderCode }}</span> · {{ d.labTestName }} ·
                 {{ d.status | enumLabel: 'labOrderStatus' }}
                 @if (d.orderDatetime) {
                   · {{ d.orderDatetime | serverTime | dateTime }}
@@ -966,7 +997,7 @@
       <div class="modal-body">
         <p class="delete-warning">
           {{ 'LAB.VOID.EXPLAIN' | translate }}
-          <strong>{{ shortOrderCode(vo.labOrderCode) }}</strong>
+          <strong class="id-nowrap">{{ shortOrderCode(vo.labOrderCode) }}</strong>
         </p>
         <div class="field">
           <label for="lab-void-reason">{{ 'LAB.VOID.REASON' | translate }} *</label>
@@ -1033,7 +1064,7 @@
       <div class="modal-body">
         <p class="delete-warning">
           {{ 'LAB.DELETE_CONFIRM' | translate }}
-          <strong>{{ shortOrderCode(deletingOrder()?.labOrderCode) }}</strong>
+          <strong class="id-nowrap">{{ shortOrderCode(deletingOrder()?.labOrderCode) }}</strong>
           {{ 'COMMON.CANNOT_UNDO' | translate }}
         </p>
       </div>
@@ -1071,7 +1102,8 @@
     >
       <div class="modal-header">
         <h2 id="lab-dialog-title-4">
-          {{ 'LAB.SPECIMENS' | translate }} — {{ shortOrderCode(specimensOrder()?.labOrderCode) }}
+          {{ 'LAB.SPECIMENS' | translate }} —
+          <span class="id-nowrap">{{ shortOrderCode(specimensOrder()?.labOrderCode) }}</span>
         </h2>
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"
@@ -1117,6 +1149,17 @@
                     </td>
                     <td>
                       {{ s.collectedAt ? (s.collectedAt | serverTime | dateTime) : '—' }}
+                      @if (s.collectedBeforeOrderReason) {
+                        <div
+                          class="cell-secondary"
+                          [attr.data-testid]="'specimen-before-order-' + s.id"
+                        >
+                          {{
+                            'LAB.BEFORE_ORDER.SHOWN'
+                              | translate: { reason: s.collectedBeforeOrderReason }
+                          }}
+                        </div>
+                      }
                     </td>
                     <td>{{ s.currentLocation || '—' }}</td>
                     <td>
@@ -1209,6 +1252,36 @@
             </div>
           </div>
           <div class="field">
+            <label for="specimen-collected">{{ 'LAB.COLLECTED_AT' | translate }}</label>
+            <app-date-time-field
+              id="specimen-collected"
+              data-testid="specimen-collected"
+              data-server-field="collectedAt"
+              [(ngModel)]="specimenForm.collectedAt"
+            />
+            <small class="field-hint">{{ 'LAB.BEFORE_ORDER.TIME_HINT' | translate }}</small>
+          </div>
+          @if (specimenBeforeOrder()) {
+            <div class="field">
+              <label for="specimen-before-order"
+                >{{ 'LAB.BEFORE_ORDER.LABEL' | translate }} *</label
+              >
+              <textarea
+                required
+                id="specimen-before-order"
+                data-testid="specimen-before-order"
+                data-server-field="collectedBeforeOrderReason"
+                rows="2"
+                [maxlength]="beforeOrderReasonMax"
+                aria-describedby="specimen-before-order-hint"
+                [(ngModel)]="specimenForm.collectedBeforeOrderReason"
+              ></textarea>
+              <small id="specimen-before-order-hint" class="field-hint" role="status">{{
+                'LAB.BEFORE_ORDER.HINT' | translate
+              }}</small>
+            </div>
+          }
+          <div class="field">
             <label for="specimen-notes">{{ 'COMMON.NOTES' | translate }}</label>
             <!-- QA D1050: each field holds what its column holds (50 / 100 / 2048) -->
             <textarea
@@ -1229,8 +1302,8 @@
             class="btn-primary"
             (click)="collectSpecimen()"
             [disabled]="specimenSaving()"
-            [appSubmitGuard]="!specimenForm.specimenType.trim()"
-            [submitGuardFields]="['specimen-type']"
+            [appSubmitGuard]="specimenRefusal()"
+            [submitGuardFields]="['specimen-type', 'specimen-before-order']"
           >
             {{ 'LAB.COLLECT' | translate }}
           </button>

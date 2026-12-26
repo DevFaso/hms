@@ -245,7 +245,7 @@ export class SchedulingComponent implements OnInit {
     // Load staff list once (only if not already loaded)
     if (this.allStaff.length === 0) {
       this.staffLoading.set(true);
-      this.staffService.list().subscribe({
+      this.staffService.assignable().subscribe({
         next: (staff) => {
           this.allStaff = staff;
           this.staffLoading.set(false);

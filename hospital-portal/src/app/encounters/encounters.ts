@@ -39,6 +39,7 @@ import { StaffService, StaffResponse, isClinicalProvider } from '../services/sta
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { DepartmentLookupService, DepartmentOption } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { AuthService } from '../auth/auth.service';
 import { VitalSignService } from '../services/vital-sign.service';
 import { NursingNotesPanelComponent } from './nursing-notes-panel/nursing-notes-panel.component';
@@ -68,10 +69,12 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import {
   isNeverSeenVisit,
+  isStartableVisit,
   mayEndExamination,
   mayStartVisit,
   StartActor,
 } from '../core/encounter-start';
+import { UntriagedStartService } from '../core/untriaged-start.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
@@ -82,6 +85,7 @@ import { SensitivityCategory, SensitivityTag } from '../shared/sensitivity/sensi
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-encounters',
   standalone: true,
@@ -117,6 +121,10 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 })
 export class EncountersComponent implements OnInit {
   private readonly encounterService = inject(EncounterService);
+  /** Review of #1729: another visit lets the previous visit's certificate download go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The visit whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   private readonly hospitalService = inject(HospitalService);
   private readonly staffService = inject(StaffService);
   private readonly departmentLookup = inject(DepartmentLookupService);
@@ -125,6 +133,7 @@ export class EncountersComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
   protected readonly capabilities = inject(ActingCapabilitiesService);
+  private readonly untriagedStart = inject(UntriagedStartService);
   private readonly route = inject(ActivatedRoute);
   private readonly scopeUrl = inject(HospitalScopeUrlService);
   private readonly translate = inject(TranslateService);
@@ -488,7 +497,13 @@ export class EncountersComponent implements OnInit {
     if (deepLinkId) {
       this.encounterService.getById(deepLinkId).subscribe({
         next: (enc) => this.selectEncounter(enc),
-        error: () => this.toast.error(this.translate.instant('ENCOUNTERS.NOT_FOUND')),
+        // QA r121 S-1: "not found" only on the server's 404; any other failure is a failed read.
+        error: (err: unknown) =>
+          this.toast.error(
+            this.translate.instant(
+              isRecordAbsent(err) ? 'ENCOUNTERS.NOT_FOUND' : 'COMMON.RECORD_LOAD_FAILED',
+            ),
+          ),
       });
     }
 
@@ -921,6 +936,10 @@ export class EncountersComponent implements OnInit {
   }
 
   selectEncounter(enc: EncounterResponse): void {
+    // Review of #1729: another visit (another patient's, often) on the same page: the previous
+    // visit's medical certificate still on its way is cancelled.
+    if (this.documentSubjectId !== enc.id) this.documentContext.subjectChanged();
+    this.documentSubjectId = enc.id;
     this.selectedEncounter.set(enc);
     this.showNoteForm.set(false);
     this.showAddendumForm.set(false);
@@ -1313,10 +1332,13 @@ export class EncountersComponent implements OnInit {
 
   /* ── Status transitions ── */
 
-  /** D96: a doctor picks up a patient who is waiting for one. */
+  /**
+   * D96: a doctor picks up a patient who is waiting for one. QA r118 (M-4):
+   * triaged or not, the server's rule (core/encounter-start isStartableVisit).
+   */
   canStartEncounter(enc: EncounterResponse): boolean {
     if (
-      enc.status !== 'WAITING_FOR_PHYSICIAN' ||
+      !isStartableVisit(enc.status) ||
       !this.capabilities.canWrite('clinicalWrite') ||
       !this.auth.hasAnyRole(actionRoles('encounterStart'))
     ) {
@@ -1358,6 +1380,11 @@ export class EncountersComponent implements OnInit {
 
   startEncounter(enc: EncounterResponse): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    // QA r118 (M-4): a visit started before its triage records none; the clinician confirms it.
+    this.untriagedStart.start(enc.status, () => this.sendStart(enc));
+  }
+
+  private sendStart(enc: EncounterResponse): void {
     this.transitioning.set(true);
     this.encounterService.startEncounter(enc.id).subscribe({
       next: (updated) => {

@@ -56,6 +56,7 @@ public class LabTestDefinitionController {
 
     // Only ADMIN/LAB_MANAGER/SCIENTIST/SUPER_ADMIN can create lab tests
     @PostMapping("/batch")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_TESTS_IMPORTED)
     @PreAuthorize(MANAGE_ROLES)
     @Operation(summary = "Create multiple Lab Test Definitions")
     public ResponseEntity<ApiResponseWrapper<List<LabTestDefinitionResponseDTO>>> createBatch(
@@ -85,6 +86,7 @@ public class LabTestDefinitionController {
     }
 
     @PostMapping
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_TEST_CREATED)
     @PreAuthorize(MANAGE_ROLES)
     @Operation(summary = "Create a Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<LabTestDefinitionResponseDTO>> create(
@@ -130,6 +132,7 @@ public class LabTestDefinitionController {
 
     // Only ADMIN/LAB_MANAGER/SCIENTIST can update lab tests
     @PutMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_TEST_UPDATED)
     @PreAuthorize(MANAGE_ROLES)
     @Operation(summary = "Update Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<LabTestDefinitionResponseDTO>> update(
@@ -140,6 +143,7 @@ public class LabTestDefinitionController {
 
     // Only ADMIN/LAB_MANAGER/SCIENTIST can delete lab tests
     @DeleteMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_TEST_DELETED)
     @PreAuthorize(MANAGE_ROLES)
     @Operation(summary = "Delete Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<String>> delete(@PathVariable UUID id) {
@@ -155,7 +159,7 @@ public class LabTestDefinitionController {
     @PostMapping("/{id}/approval")
     @PreAuthorize(APPROVAL_ROLES)
     @com.example.hms.security.audit.WriteAudited(skip = true,
-        reason = "QA D638: the service writes one CONFIGURATION_CHANGED row naming the step; a generic DATA_CREATE row would not")
+        reason = "QA D638: the service writes one LAB_APPROVAL_STEP row naming the step; a generic DATA_CREATE row would not")
     @Operation(summary = "Process an approval action on a Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<LabTestDefinitionResponseDTO>> processApproval(
         @PathVariable UUID id,
@@ -172,13 +176,14 @@ public class LabTestDefinitionController {
     @PostMapping("/{id}/new-version")
     @PreAuthorize(MANAGE_ROLES)
     @com.example.hms.security.audit.WriteAudited(skip = true,
-        reason = "QA D1120: the service writes one CONFIGURATION_CHANGED row naming the NEW_VERSION step")
+        reason = "QA D1120: the service writes one LAB_APPROVAL_STEP row naming the NEW_VERSION step")
     @Operation(summary = "Create a new draft version of an active Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<LabTestDefinitionResponseDTO>> createNewVersion(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponseWrapper.success(service.createNewVersion(id)));
     }
 
     @PutMapping("/{id}/reference-ranges")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_RANGES_UPDATED)
     @PreAuthorize(MANAGE_ROLES)
     @Operation(summary = "Update reference ranges for a Lab Test Definition")
     public ResponseEntity<ApiResponseWrapper<LabTestDefinitionResponseDTO>> updateReferenceRanges(

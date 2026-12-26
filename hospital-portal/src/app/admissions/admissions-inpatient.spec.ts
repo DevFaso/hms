@@ -1,6 +1,6 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError, EMPTY } from 'rxjs';
 import { AdmissionsComponent } from './admissions';
 import { DepartmentLookupService } from '../services/department-lookup.service';
@@ -51,7 +51,10 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
         },
         { provide: DepartmentLookupService, useValue: departments },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },
@@ -85,6 +88,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     departments.getActiveDepartments.and.returnValue(of([{ id: 'd1', name: 'Médecine' }]));
     admissions = jasmine.createSpyObj('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'create',
       'update',
       'delete',
@@ -92,6 +96,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
       'assignBed',
       'unassignBed',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(
       of([adm(), adm({ id: 'a2', status: 'DISCHARGED', patientName: 'Moussa Diallo' })]),
     );
@@ -205,6 +210,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
   });
 
   it('reports a failed list load', () => {
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(throwError(() => new Error('x')));
     const component = setup();
     component.load();
@@ -237,6 +243,59 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     tick(250);
     expect(component.patientSearchLoading()).toBeFalse();
   }));
+
+  it('QA R117 RT-F-02: the admission time takes no later than now at the hospital, and the server refusal of a future time is said with the field name', () => {
+    setup();
+    // Two minutes before midnight at the hospital (UTC here): the bound is ten minutes on, the next day.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date('2026-12-24T23:58:00Z'));
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.openCreate();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const dayInput = host.querySelector<HTMLInputElement>(
+      'input.date-time-field__date#adm-dateTime',
+    )!;
+    const bound = (): string | null =>
+      (component as unknown as { admissionTimeMax(): string | null }).admissionTimeMax();
+    // The default is now at the hospital; the field takes what the server takes: now plus its clock
+    // tolerance, so 23:58 (and a ward clock a few minutes ahead) is not refused by a PC at 00:02.
+    expect(component.form.admissionDateTime).toBe('2026-12-24T23:58');
+    expect(bound()).toBe('2026-12-25T00:08');
+    expect(dayInput.getAttribute('max')).toBe('2026-12-25');
+    // Entered again later, the bound follows the clock.
+    jasmine.clock().mockDate(new Date('2026-12-25T00:02:00Z'));
+    dayInput.dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(bound()).toBe('2026-12-25T00:12');
+    jasmine.clock().uninstall();
+
+    // A time the server finds in the future (a PC clock far ahead): its words, after the field's label.
+    admissions.create.and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: {
+          error: 'Validation Failed',
+          message: 'Cette heure ne peut pas être dans le futur.',
+          fieldErrors: { admissionDateTime: 'Cette heure ne peut pas être dans le futur.' },
+        },
+      })),
+    );
+    component.submitForm();
+    expect(toast.error).toHaveBeenCalledOnceWith('FIELD_LIMITS.FIELD_REASON');
+    expect(component.saving()).toBeFalse();
+
+    // A stay being edited shows its own time, read only: no bound to refuse it.
+    component.closeModal();
+    component.openEdit(adm({ admissionDateTime: '2026-10-01T10:00:00' }));
+    fixture.detectChanges();
+    expect(
+      host
+        .querySelector<HTMLInputElement>('input.date-time-field__date#adm-dateTime')!
+        .getAttribute('max'),
+    ).toBeNull();
+  });
 
   it('creates and updates an admission, and reports a failed save', () => {
     const component = setup();
@@ -357,5 +416,153 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
       'acuity-low',
     ]);
     expect(Object.keys(component.acuityLabel).length).toBe(5);
+  });
+
+  it('re-test of R117-I-01: an open stay whose patient left in labour for another hospital is flagged in the list; a closed one is not', () => {
+    admissions.leftInLabour.and.returnValue(
+      of([
+        {
+          admissionId: 'a1',
+          patientId: 'p1',
+          destinationHospitalName: 'Hôpital B',
+          leftAt: '2026-08-20T09:00:00',
+          handedOver: true,
+          bedHeld: true,
+        },
+        // A row for a stay that is closed by the time the list is read is not shown as one to close.
+        {
+          admissionId: 'a2',
+          patientId: 'p2',
+          destinationHospitalName: 'Hôpital B',
+          leftAt: '2026-08-20T09:00:00',
+          handedOver: false,
+          bedHeld: false,
+        },
+      ]),
+    );
+    setup();
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const flag = el.querySelector('[data-testid="admission-left-in-labour-a1"]');
+    expect(flag?.textContent).toContain('ADMISSIONS.LEFT_IN_LABOUR.TRANSFERRED');
+    expect(flag?.textContent).toContain('ADMISSIONS.LEFT_IN_LABOUR.TO_CLOSE');
+    expect(el.querySelector('[data-testid="admission-left-in-labour-a2"]')).toBeNull();
+    expect(el.querySelectorAll('.stay-left-flag').length).toBe(1);
+  });
+
+  const leftRow = {
+    admissionId: 'a1',
+    patientId: 'p1',
+    destinationHospitalName: 'Centre de Santé Test Koulga — FICTIF',
+    leftAt: '2026-08-20T09:00:00',
+    handedOver: true,
+    bedHeld: true,
+  };
+
+  for (const globalView of [false, true]) {
+    it(`QA R117 RT-F-01: the note of a stay left in labour is a row of its own across every column, never inside the name cell (global view: ${globalView})`, () => {
+      admissions.leftInLabour.and.returnValue(of([leftRow]));
+      setup(globalView);
+      if (globalView) TestBed.inject(RoleContextService).enableGlobalView();
+      const fixture = TestBed.createComponent(AdmissionsComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      const flag = el.querySelector<HTMLElement>('[data-testid="admission-left-in-labour-a1"]')!;
+      const cell = flag.closest('td')!;
+      const row = cell.closest('tr')!;
+      const headers = el.querySelectorAll('.data-table thead th').length;
+      // Its own row, one cell, as wide as the table has columns (the hospital and actions columns come and go).
+      expect(row.classList).toContain('stay-left-row');
+      expect(row.cells.length).toBe(1);
+      expect(cell.colSpan).toBe(headers);
+      // Each view has its own set of columns: the global view adds the hospital and has no action to offer.
+      const headerText = el.querySelector('.data-table thead')!.textContent ?? '';
+      expect(headerText.includes('HOSPITAL_SCOPE.HOSPITAL_COLUMN')).toBe(globalView);
+      expect(headerText.includes('COMMON.ACTIONS')).toBe(!globalView);
+      expect(headers).toBe(8);
+      // Right under the stay it is about, which holds no note in any of its own cells.
+      const stayRow = row.previousElementSibling as HTMLTableRowElement;
+      expect(stayRow.classList).toContain('data-row');
+      expect(stayRow.classList).toContain('has-stay-left-note');
+      expect(stayRow.textContent).toContain('Awa Traore');
+      expect(stayRow.querySelector('.stay-left-flag')).toBeNull();
+      // Read alone (a screen reader, a phone's card), the note still says whose stay it is.
+      expect(flag.querySelector('.sr-only')?.textContent).toContain('Awa Traore');
+      // The stay with no such note is an ordinary row.
+      expect(el.querySelectorAll('tr.has-stay-left-note').length).toBe(1);
+      expect(el.querySelectorAll('tr.stay-left-row').length).toBe(1);
+    });
+  }
+
+  it('QA R117 RT-F-01: on a laptop-wide list the note takes the width on screen, not a column 89 px wide', () => {
+    admissions.leftInLabour.and.returnValue(of([leftRow]));
+    setup();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      ADMISSIONS: {
+        LEFT_IN_LABOUR: {
+          TRANSFERRED: 'Transférée en travail à {{hospital}}',
+          TO_CLOSE: 'séjour toujours ouvert ici : un médecin doit prononcer la sortie',
+        },
+      },
+    });
+    translate.use('fr');
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    fixture.detectChanges();
+    const flag = host.querySelector<HTMLElement>('[data-testid="admission-left-in-labour-a1"]')!;
+    // The glyph font is not loaded in a test: its ligature name would be measured as text.
+    flag.querySelector<HTMLElement>('.material-symbols-outlined')!.style.display = 'none';
+    const scroller = host.querySelector<HTMLElement>('.data-table')!;
+
+    // The list's width at 1024, 1280 (where it was 89 px wide and 490 px tall), 1366 and 1440.
+    for (const width of [560, 746, 830, 1100]) {
+      host.style.width = `${width}px`;
+      const visible = scroller.getBoundingClientRect();
+      const box = flag.getBoundingClientRect();
+      const words = 'séjour toujours ouvert ici : un médecin doit prononcer la sortie';
+      expect(flag.textContent).withContext(`${width}px`).toContain(words);
+      // As wide as its sentence needs, up to the width on screen: a few lines at most, never a column.
+      expect(box.width)
+        .withContext(`width at ${width}px`)
+        .toBeGreaterThan(Math.min(visible.width, 600) * 0.8);
+      expect(box.height).withContext(`height at ${width}px`).toBeLessThan(90);
+      // And all of it on screen, although the table is wider than its scroller.
+      expect(box.left).withContext(`left at ${width}px`).toBeGreaterThanOrEqual(visible.left);
+      expect(box.right)
+        .withContext(`right at ${width}px`)
+        .toBeLessThanOrEqual(visible.right + 1);
+    }
+  });
+  it('debt of #1802: a destination written without a space stays inside the note', () => {
+    admissions.leftInLabour.and.returnValue(
+      of([{ ...leftRow, destinationHospitalName: 'CentreHospitalierUniversitaire'.repeat(6) }]),
+    );
+    setup();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      ADMISSIONS: { LEFT_IN_LABOUR: { TRANSFERRED: 'Transférée en travail vers {{hospital}}' } },
+    });
+    translate.use('fr');
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '560px';
+    fixture.detectChanges();
+    const flag = host.querySelector<HTMLElement>('[data-testid="admission-left-in-labour-a1"]')!;
+    flag.querySelector<HTMLElement>('.material-symbols-outlined')!.style.display = 'none';
+    const text = flag.querySelector<HTMLElement>('.stay-left-text')!;
+    const visible = host.querySelector<HTMLElement>('.data-table')!.getBoundingClientRect();
+
+    expect(text.textContent).toContain('CentreHospitalierUniversitaire');
+    // The sentence ends where the note ends, and the note where the list does.
+    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+      flag.getBoundingClientRect().right,
+    );
+    expect(flag.getBoundingClientRect().right).toBeLessThanOrEqual(visible.right + 1);
   });
 });

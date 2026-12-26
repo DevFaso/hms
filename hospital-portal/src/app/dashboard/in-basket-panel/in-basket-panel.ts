@@ -48,6 +48,14 @@ export const IMAGING_PREAUTH_REFERENCE = 'IMAGING_PREAUTH';
  */
 export const IMAGING_AWAITING_PHYSICIAN_REFERENCE = 'IMAGING_AWAITING_PHYSICIAN';
 
+/** QA R117-D-03: a critical imaging finding; its reference is the report, where it is acknowledged. */
+export const IMAGING_CRITICAL_REFERENCE = 'IMAGING_CRITICAL_RESULT';
+/** QA R117-D-14: a signed report with no critical finding, told to the clinician who ordered the study. */
+export const IMAGING_SIGNED_REFERENCE = 'IMAGING_REPORT_SIGNED';
+
+/** QA R117-I-08: a nursing handover waiting for the nurse it was given to. */
+export const NURSE_HANDOFF_REFERENCE = 'NURSE_HANDOFF';
+
 /** QA D4953 / D4167: the blood bank's tasks (requests, bags to recover, releases), opened on the blood bank. */
 const BLOOD_BANK_REFERENCE_PREFIXES = ['TRANSFUSION_', 'BLOOD_UNIT_'];
 
@@ -185,7 +193,24 @@ export class InBasketPanelComponent {
         labelKey: 'inBasket.openImagingRequest',
       };
     }
+    if (
+      (item.referenceType === IMAGING_CRITICAL_REFERENCE ||
+        item.referenceType === IMAGING_SIGNED_REFERENCE) &&
+      item.referenceId
+    ) {
+      return {
+        path: ['/imaging'],
+        query: { report: item.referenceId },
+        labelKey: 'inBasket.openImagingReport',
+      };
+    }
     const type = item.referenceType ?? '';
+    if (type === NURSE_HANDOFF_REFERENCE) {
+      // The nurse station's own roles (app.routes.ts): a doctor reads the notice without the link.
+      return this.roleContext.hasAnyActiveRoleExactly(['ROLE_NURSE', 'ROLE_MIDWIFE'])
+        ? { path: ['/nurse-station'], labelKey: 'inBasket.openNurseStation' }
+        : null;
+    }
     if (type === 'NEWBORN_REGISTRATION') {
       // The births whose babies reception registers: the desk's own tab.
       return this.roleContext.hasAnyActiveRoleExactly(['ROLE_RECEPTIONIST', 'ROLE_HOSPITAL_ADMIN'])

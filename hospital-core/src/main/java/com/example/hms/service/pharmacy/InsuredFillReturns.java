@@ -158,8 +158,10 @@ public class InsuredFillReturns {
         if (fill == null || fill.getId() == null) {
             return Optional.empty();
         }
+        // RT-B-02: read through the receipt's rule, which counts a fill recorded in packs in the unit it was priced in.
         Optional<BigDecimal> kept = paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(fill.getId())
-                .map(PharmacyPayment::getChargedLineTotal);
+                .map(payment -> PharmacyReceiptDetails.chargedOf(payment, inventoryItemRepository, false))
+                .map(PharmacyReceiptDetails.Charged::lineTotal);
         return kept.isPresent() ? kept : DispenseCharge.of(fill, inventoryItemRepository);
     }
 

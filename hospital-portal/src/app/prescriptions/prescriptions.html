@@ -116,7 +116,16 @@
   <small class="field-hint" id="prescriptions-name-search-help">{{
     'COMMON.NAME_WORD_PREFIX_HINT' | translate
   }}</small>
-  @if (loading() && filtered().length === 0) {
+  @if (listLoadFailed()) {
+    <app-list-load-failed
+      data-testid="rx-list-load-failed"
+      [stale]="filtered().length > 0"
+      [staleKey]="searchRefused() ? 'PRESCRIPTIONS.SEARCH_READ_FAILED' : 'COMMON.LIST_STALE'"
+      [retrying]="loading()"
+      (retry)="retryList()"
+    />
+  }
+  @if (loading() && filtered().length === 0 && !listLoadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <!-- QA D1441: a search reads the whole tab, which takes a while on a large one. -->
@@ -125,8 +134,8 @@
       </p>
     </div>
   }
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !listLoadFailed() && filtered().length === 0) {
+    <div class="empty-state" data-testid="rx-list-empty">
       <span class="material-symbols-outlined empty-icon">medication</span>
       @if (isSuperAdmin() && globalView()) {
         <h3>{{ 'HOSPITAL_SCOPE.EMPTY_GLOBAL.PRESCRIPTIONS' | translate }}</h3>
@@ -189,7 +198,9 @@
         <thead>
           <tr>
             @if (isSuperAdmin() && globalView()) {
-              <th scope="col">{{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}</th>
+              <th scope="col" class="col-hospital">
+                {{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}
+              </th>
             }
             <th scope="col">{{ 'PATIENTS.PATIENT_NAME' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.MEDICATION' | translate }}</th>
@@ -216,9 +227,30 @@
                 </div>
               </td>
               <td>
-                <strong>{{ p.medicationDisplayName || p.medicationName }}</strong>
+                <!-- QA r117: the name wraps at spaces and signs; a number keeps its unit. -->
+                <strong class="medicine-name">{{
+                  p.medicationDisplayName || p.medicationName | medicineWrap
+                }}</strong>
+                @if (p.strengthInName) {
+                  <!-- A name and a catalogue item that state two strengths: not confirmed. -->
+                  {{ ' '
+                  }}<span
+                    class="cell-sub strength-warning"
+                    data-testid="rx-row-strength-conflict"
+                    >{{
+                      'PRESCRIPTIONS.STRENGTH_NOT_CONFIRMED_SHORT'
+                        | translate: { named: p.strengthInName, item: p.strengthOfCatalogItem }
+                    }}</span
+                  >
+                } @else if (!p.medicationCatalogItemId) {
+                  <!-- Written without a catalogue item: no product's limits check the dose. -->
+                  {{ ' '
+                  }}<span class="cell-sub" data-testid="rx-row-no-catalogue-item">{{
+                    'PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT' | translate
+                  }}</span>
+                }
               </td>
-              <td>{{ p.dosage || '—' }}</td>
+              <td>{{ (p.dosage | medicineWrap) || '—' }}</td>
               <td data-testid="rx-created-date">{{ p.createdAt | serverTime | dateTime }}</td>
               <td>
                 {{ p.frequency || '—' }}
@@ -237,7 +269,7 @@
                   }}</span>
                 }
               </td>
-              <td>{{ p.duration || '—' }}</td>
+              <td>{{ (p.duration | treatmentDuration) || '—' }}</td>
               <td>
                 {{ p.staffFullName || '—' }}
                 @if (isForeign(p)) {
@@ -258,7 +290,9 @@
               </td>
               <td>
                 <span class="status-badge {{ getStatusClass(p.status) }}">{{
-                  p.status | enumLabel: 'prescriptionStatus'
+                  p.stoppedAfterAllergyReview
+                    ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                    : (p.status | enumLabel: 'prescriptionStatus')
                 }}</span>
                 <!-- Gap G7: the response has named the holding pharmacy since
                      wave 1 and the row rendered only the status, so "sent to
@@ -544,7 +578,7 @@
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.DURATION' | translate }}</span><span
                 class="field-value"
-                >{{ rx.duration || '—' }}</span
+                >{{ (rx.duration | treatmentDuration) || '—' }}</span
               >
             </div>
             <!-- Gap G13: what was ordered, and how many refills of it. -->
@@ -575,7 +609,9 @@
               <span class="field-label">{{ 'COMMON.STATUS' | translate }}</span><span
                 class="field-value"
                 ><span class="status-badge {{ getStatusClass(rx.status) }}">{{
-                  rx.status | enumLabel: 'prescriptionStatus'
+                  rx.stoppedAfterAllergyReview
+                    ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                    : (rx.status | enumLabel: 'prescriptionStatus')
                 }}</span></span
               >
             </div>
@@ -925,7 +961,24 @@
                           <td>
                             {{ d.dispensedAt ? (d.dispensedAt | serverTime | dateTime) : '—' }}
                           </td>
-                          <td>{{ d.medicationName || '—' }}</td>
+                          <td>
+                            {{ d.medicationName || '—' }}
+                            @if (d.substitution) {
+                              <!-- R117-D-12: the prescriber sees that another product was given, and why. -->
+                              <br /><span
+                                class="status-badge"
+                                data-testid="rx-dispense-substitution"
+                                >{{ 'PRESCRIPTIONS.HISTORY.SUBSTITUTED' | translate }}</span
+                              >
+                              @if (d.substitutionReason; as why) {
+                                {{ ' '
+                                }}<small>
+                                  {{ 'PRESCRIPTIONS.HISTORY.SUBSTITUTION_REASON' | translate
+                                  }}{{ 'COMMON.COLON' | translate }} {{ why }}</small
+                                >
+                              }
+                            }
+                          </td>
                           <td>
                             {{ d.quantityDispensed }} /
                             {{ d.quantityRequested | countUnit: d.unit }}
@@ -1497,13 +1550,47 @@
           <div class="form-row">
             <div class="field">
               <label for="rx-duration">{{ 'PRESCRIPTIONS.DURATION' | translate }}</label>
-              <input
-                id="rx-duration"
-                type="text"
-                [(ngModel)]="form.duration"
-                [readonly]="editingSigned()"
-                [placeholder]="'PRESCRIPTIONS.DURATION_PLACEHOLDER' | translate"
-              />
+              <!-- QA R108-03: a count and its unit (« 3 » alone was shown as « Durée du traitement : 3 »). -->
+              <div class="duration-input" data-testid="rx-duration-fields">
+                @if (durationUnit === 'TEXT') {
+                  <input
+                    id="rx-duration"
+                    type="text"
+                    [(ngModel)]="durationText"
+                    (ngModelChange)="onDurationChange()"
+                    [readonly]="editingSigned()"
+                    [placeholder]="'PRESCRIPTIONS.DURATION_PLACEHOLDER' | translate"
+                  />
+                } @else {
+                  <input
+                    id="rx-duration"
+                    type="number"
+                    min="1"
+                    max="9999"
+                    step="1"
+                    inputmode="numeric"
+                    [(ngModel)]="durationCount"
+                    (ngModelChange)="onDurationChange()"
+                    [readonly]="editingSigned()"
+                  />
+                }
+                <select
+                  id="rx-duration-unit"
+                  [attr.aria-label]="'PRESCRIPTIONS.DURATION_UNIT' | translate"
+                  [(ngModel)]="durationUnit"
+                  (ngModelChange)="onDurationChange()"
+                  [disabled]="editingSigned()"
+                >
+                  @for (unit of durationUnits; track unit) {
+                    <option [ngValue]="unit">
+                      {{ durationUnitKeys[unit] | translate }}
+                    </option>
+                  }
+                  <option ngValue="TEXT">
+                    {{ 'PRESCRIPTIONS.DURATION_UNITS.TEXT' | translate }}
+                  </option>
+                </select>
+              </div>
             </div>
             <div class="field">
               <label for="rx-status">{{ 'COMMON.STATUS' | translate }}</label>
@@ -1621,10 +1708,51 @@
         </fieldset>
 
         @if (cdsAdvisories().length > 0 && !isWithdrawing()) {
-          <div class="field cds-advisories" data-testid="cds-advisories">
-            <h4 class="cds-advisories__heading">{{ 'CDS.SECTION_LABEL' | translate }}</h4>
+          <!-- QA R117-D-02: the answer to the save, out of sight in a long form: brought into view
+               and focused, again on each new answer. -->
+          <div
+            class="field cds-advisories"
+            role="group"
+            aria-labelledby="cds-advisories-heading"
+            data-testid="cds-advisories"
+            [appRevealOnShow]="cdsAdvisories()"
+          >
+            <h4 class="cds-advisories__heading" id="cds-advisories-heading">
+              {{ 'CDS.SECTION_LABEL' | translate }}
+            </h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
-            @if (cdsCriticalBlocked() && cdsHardStop()) {
+            @if (strengthAnswerPending() && cdsAdvisories().length) {
+              <!-- The strength alert was answered; the cards left were raised before the answer and
+                   still stand until the save has checked the order again. -->
+              <p class="field-hint" role="status" data-testid="cds-recheck-pending">
+                {{ 'CDS.RECHECK_ON_SAVE' | translate }}
+              </p>
+            }
+            @if (cdsCriticalBlocked() && strengthConflictCard()) {
+              <!-- The name states one strength, the catalogue item another: the fix is here, one
+                   step each, and no reason passes it. -->
+              <p class="form-error" role="alert" data-testid="cds-strength-conflict">
+                {{ 'CDS.STRENGTH_CONFLICT' | translate }}
+              </p>
+              <div class="cds-ways-out" data-testid="cds-strength-ways-out">
+                @for (way of strengthWaysOut(); track way.uuid) {
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    [disabled]="saving()"
+                    [attr.data-testid]="'cds-strength-' + way.uuid"
+                    (click)="resolveStrengthConflict(way)"
+                  >
+                    {{ way.label }}
+                  </button>
+                }
+              </div>
+              @if (choosingOtherItem()) {
+                <p class="field-hint" role="status" data-testid="cds-strength-choosing">
+                  {{ 'CDS.STRENGTH_CONFLICT_CHOOSING' | translate }}
+                </p>
+              }
+            } @else if (cdsCriticalBlocked() && cdsHardStop()) {
               <!-- Round 18 (QA D935): an absolute maximum is never overridden. -->
               <p class="form-error" role="alert" data-testid="cds-hard-stop">
                 {{ 'CDS.HARD_STOP' | translate }}
@@ -1927,6 +2055,24 @@
             {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_RECORDED' | translate }}
           </p>
         }
+        <!-- The strength was not confirmed: the name contradicts the catalogue item, or the order
+             names no catalogue item. The pharmacist reads it before validating. -->
+        @if (verifyTarget()?.strengthInName) {
+          <p class="route-form-warning" role="alert" data-testid="rx-verify-strength-conflict">
+            {{
+              'PRESCRIPTIONS.STRENGTH_NOT_CONFIRMED'
+                | translate
+                  : {
+                      named: verifyTarget()?.strengthInName,
+                      item: verifyTarget()?.strengthOfCatalogItem,
+                    }
+            }}
+          </p>
+        } @else if (verifyTarget() && !verifyTarget()?.medicationCatalogItemId) {
+          <p class="route-form-warning" data-testid="rx-verify-no-catalogue-item">
+            {{ 'PRESCRIPTIONS.NO_CATALOGUE_ITEM' | translate }}
+          </p>
+        }
         <!-- QA D1101: the verifying pharmacist sees why an alert was passed. -->
         @if (verifyTarget()?.overrideReason) {
           <p data-testid="rx-verify-override-reason">
@@ -2130,7 +2276,11 @@
           <!-- QA D1183 (round 23): the allergy stop at the signature. Its cards
                (summary and detail, in the reader's language) and the reason. -->
           @if (signAllergyCards().length) {
-            <div role="alert" data-testid="rx-sign-allergy-cards">
+            <div
+              role="alert"
+              data-testid="rx-sign-allergy-cards"
+              [appRevealOnShow]="signAllergyCards()"
+            >
               <app-cds-card-list [cards]="signAllergyCards()" />
             </div>
             <div class="field">

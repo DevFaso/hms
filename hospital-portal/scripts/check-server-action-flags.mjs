@@ -20,6 +20,12 @@
  * of the guard is AssignmentAvailableActionsAgreementTest (the flag agrees
  * with the endpoint).
  *
+ * QA R108-01: the desk's « Compte portail » card on the patient page offered
+ * « Afficher le code d'activation » and « Renvoyer l'activation » whatever the
+ * endpoints would answer. Its template is inline in the component (`inline`)
+ * and its actions take no row (`rowVar: null`: the triggers are `show()` /
+ * `resend()`); the server half is PatientActivationAvailableActionsAgreementTest.
+ *
  * Usage: node scripts/check-server-action-flags.mjs
  */
 import { readFileSync } from 'node:fs';
@@ -51,6 +57,20 @@ export const ADMIN_ROW_ACTION_SCREENS = [
     },
   },
   {
+    // QA R108-01: the patient page's activation card (one record, no row variable).
+    template: 'src/app/patients/portal-activation/patient-portal-activation.component.ts',
+    component: 'src/app/patients/portal-activation/patient-portal-activation.component.ts',
+    inline: true,
+    rowVar: null,
+    // The state comes from the server's activation state, never from the SMS status alone.
+    componentMust: ['readonly can = serverAllows', 'getPortalActivationState('],
+    triggers: {
+      'show()': "can(state(), 'REVEAL_CODE')",
+      'resend()': "can(state(), 'RESEND_ACTIVATION')",
+    },
+    exempt: {},
+  },
+  {
     template: 'src/app/staff/staff-list.html',
     component: 'src/app/staff/staff-list.ts',
     rowVar: 'member',
@@ -58,6 +78,7 @@ export const ADMIN_ROW_ACTION_SCREENS = [
     triggers: {
       'confirmDelete(member)': "can(member, 'DEACTIVATE')",
       'reactivationHref(member)': "can(member, 'REACTIVATE')",
+      'activationCodeHref(member)': "can(member, 'REGENERATE_CODE')",
     },
     exempt: {
       'openEdit(member)':
@@ -186,13 +207,17 @@ export function screenFindings(screen, html, componentText) {
   const findings = [];
   const conditionsAt = blockConditions(html);
   const rowVar = screen.rowVar;
-  const call = new RegExp(`\\b([A-Za-z_]\\w*)\\(\\s*${rowVar}\\s*[,)]`, 'g');
+  // A screen of one record (rowVar null) checks its no-argument handlers: `show()`.
+  const call = rowVar
+    ? new RegExp(`\\b([A-Za-z_]\\w*)\\(\\s*${rowVar}\\s*[,)]`, 'g')
+    : /\b([A-Za-z_]\w*)\(\s*\)/g;
+  const keyOf = (name) => (rowVar ? `${name}(${rowVar})` : `${name}()`);
   const seen = new Set();
   // Every (click) handler that takes the row.
   const clicks = new RegExp(`\\(click\\)="([^"]*)"`, 'g');
   for (const m of html.matchAll(clicks)) {
     for (const c of m[1].matchAll(call)) {
-      checkTrigger(`${c[1]}(${rowVar})`, m.index + '(click)="'.length + c.index);
+      checkTrigger(keyOf(c[1]), m.index + '(click)="'.length + c.index);
     }
   }
   // A registered trigger also counts where it is used outside a click (a link built in an @if header).
@@ -234,9 +259,23 @@ export function serverActionFlagFindings(
   screens = ADMIN_ROW_ACTION_SCREENS,
   read = readPortalFile,
 ) {
-  return screens.flatMap((screen) =>
-    screenFindings(screen, read(screen.template), read(screen.component)),
-  );
+  return screens.flatMap((screen) => {
+    const component = read(screen.component);
+    const template = screen.inline ? inlineTemplate(component) : read(screen.template);
+    if (template === null) {
+      return [`${screen.component}: no inline \`template:\` found to check`];
+    }
+    return screenFindings(screen, template, component);
+  });
+}
+
+/** The inline template of a component (`template: \`…\``), or null. */
+export function inlineTemplate(componentText) {
+  const start = componentText.indexOf('template: `');
+  if (start < 0) return null;
+  const from = start + 'template: `'.length;
+  const end = componentText.indexOf('`', from);
+  return end < 0 ? null : componentText.slice(from, end);
 }
 
 function readPortalFile(rel) {
@@ -247,7 +286,9 @@ function readPortalFile(rel) {
 export function checkServerActionFlags() {
   const findings = serverActionFlagFindings();
   if (findings.length === 0) {
-    console.log('✓ server action flags: every admin row action waits for the server (QA R107-07)');
+    console.log(
+      '✓ server action flags: every admin row action and patient activation button waits for the server (QA R107-07, R108-01)',
+    );
     return true;
   }
   console.error('✗ server action flags (QA R107-07):');

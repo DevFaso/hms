@@ -198,4 +198,102 @@ class BpaRuleEngineTest {
         assertThat(ctx.hasPatient()).isTrue();
         assertThat(ctx.activeProblems()).isEmpty();
     }
+
+    /** QA R117-J-10 (follow-up): the supply history of the waiting orders is read once, whatever their number. */
+    @Test
+    void theSupplyHistoryOfEveryWaitingOrderIsReadInOneQuery() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Prescription partly = order(com.example.hms.enums.PrescriptionStatus.PENDING_STOCK);
+        Prescription refilled = order(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        Prescription neverSupplied = order(com.example.hms.enums.PrescriptionStatus.SENT_TO_PARTNER);
+        Prescription dispensed = order(com.example.hms.enums.PrescriptionStatus.DISPENSED);
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId))
+            .thenReturn(List.of(partly, refilled, neverSupplied, dispensed));
+        java.time.LocalDateTime handedOver = java.time.LocalDateTime.now().minusDays(1);
+        java.time.LocalDateTime released = java.time.LocalDateTime.now().minusHours(2);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<java.util.Collection<UUID>> asked =
+            org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
+        when(prescriptions.findSupplyHistory(asked.capture(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                new Object[] {partly.getId(), handedOver, null},
+                new Object[] {refilled.getId(), handedOver.minusDays(30), released},
+                new Object[] {neverSupplied.getId(), null, null}));
+
+        BpaRuleEngine engine = new BpaRuleEngine(List.of(), vitals, problems, prescriptions);
+        BpaRuleContext ctx = engine.buildContext(patient(patientId), hospitalId);
+
+        org.mockito.Mockito.verify(prescriptions, org.mockito.Mockito.times(1)).findSupplyHistory(
+            org.mockito.ArgumentMatchers.any(),
+            eq(java.util.EnumSet.of(com.example.hms.enums.DispenseStatus.COMPLETED,
+                com.example.hms.enums.DispenseStatus.PARTIAL)),
+            eq(java.util.EnumSet.of(com.example.hms.enums.RefillStatus.APPROVED,
+                com.example.hms.enums.RefillStatus.DISPENSED)));
+        // An order already dispensed has its own dates: it is not asked about.
+        assertThat(asked.getValue())
+            .containsExactlyInAnyOrder(partly.getId(), refilled.getId(), neverSupplied.getId());
+        assertThat(ctx.supplyOf(partly).lastDispensedAt()).isEqualTo(handedOver);
+        assertThat(ctx.supplyOf(refilled).lastRefillReleasedAt()).isEqualTo(released);
+        assertThat(ctx.supplyOf(neverSupplied)).isEqualTo(BpaRuleContext.OrderSupply.NONE);
+        assertThat(ctx.supplyOf(dispensed)).isEqualTo(BpaRuleContext.OrderSupply.NONE);
+    }
+
+    /** Review: a failed read of the supply history costs that history only, never the other advisories. */
+    @Test
+    void aFailedSupplyHistoryReadLeavesTheOtherAdvisoriesStanding() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Prescription waiting = order(com.example.hms.enums.PrescriptionStatus.PENDING_STOCK);
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(waiting));
+        when(prescriptions.findSupplyHistory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any()))
+            .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("no connection"));
+        PatientVitalSign fever = PatientVitalSign.builder()
+            .recordedAt(LocalDateTime.now().minusMinutes(10)).temperatureCelsius(40.2).build();
+        when(vitals.findWithinRange(eq(patientId), eq(hospitalId), any(), any(), any())).thenReturn(List.of(fever));
+        // An advisory that reads the vital signs and nothing of the pharmacy.
+        BpaRule vitalSignRule = new BpaRule() {
+            @Override public String id() { return "vital-sign-advisory"; }
+            @Override public List<CdsCard> evaluate(BpaRuleContext c) {
+                return c.recentVitals().stream().anyMatch(v -> v.getTemperatureCelsius() > 39.5)
+                    ? List.of(card("High fever")) : List.of();
+            }
+        };
+        BpaRuleEngine engine = new BpaRuleEngine(List.of(vitalSignRule), vitals, problems, prescriptions);
+
+        BpaRuleContext ctx = engine.buildContext(patient(patientId), hospitalId);
+
+        assertThat(engine.evaluate(ctx)).extracting(CdsCard::summary).containsExactly("High fever");
+        // No history: the order reads as never supplied, so the malaria advisory leans to firing.
+        assertThat(ctx.activePrescriptions()).containsExactly(waiting);
+        assertThat(ctx.supplyOf(waiting)).isEqualTo(BpaRuleContext.OrderSupply.NONE);
+
+        // Under fail-fast (the tests' setting) the failure is not swallowed.
+        engine.setFailFast(true);
+        Patient sameOne = patient(patientId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.buildContext(sameOne, hospitalId))
+            .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+    }
+
+    @Test
+    void noSupplyHistoryIsReadWhenNoOrderIsWaiting() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId))
+            .thenReturn(List.of(order(com.example.hms.enums.PrescriptionStatus.DISPENSED)));
+
+        new BpaRuleEngine(List.of(), vitals, problems, prescriptions).buildContext(patient(patientId), hospitalId);
+
+        org.mockito.Mockito.verify(prescriptions, org.mockito.Mockito.never()).findSupplyHistory(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    private static Prescription order(com.example.hms.enums.PrescriptionStatus status) {
+        Prescription order = Prescription.builder().medicationName("Artesunate").status(status).build();
+        order.setId(UUID.randomUUID());
+        order.setSignedAt(java.time.LocalDateTime.now().minusDays(3));
+        order.setCreatedAt(java.time.LocalDateTime.now().minusDays(3));
+        return order;
+    }
 }

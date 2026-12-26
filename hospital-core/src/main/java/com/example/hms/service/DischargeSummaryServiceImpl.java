@@ -79,6 +79,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
     private final CrossHospitalReachRecorder reachRecorder;
     /** QA D2553: a stay's summary lists its take-home orders, whoever writes it first. */
     private final DischargeTakeHomeMedicines takeHomeMedicines;
+    /** QA R117 RT-K: when the stay a summary closes began; a typed discharge day is never before it. */
+    private final com.example.hms.repository.AdmissionRepository admissionRepository;
 
     /**
      * Optional Micrometer registry. Auto-configured by spring-boot-starter-actuator in
@@ -146,6 +148,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(request.getAssignmentId())
             .orElseThrow(() -> new ResourceNotFoundException("roleAssignment.notFound", request.getAssignmentId()));
 
+        requireDischargeNotBeforeStart(encounter, request, null);
+
         DischargeApproval approvalRecord = null;
         if (request.getApprovalRecordId() != null) {
             approvalRecord = dischargeApprovalRepository.findById(request.getApprovalRecordId())
@@ -197,6 +201,100 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         return toDto(saved);
     }
 
+    /**
+     * QA R117 RT-K: a summary edited to a discharge day before the stay's admission was saved (« Résumé mis à
+     * jour »). The day somebody types is never before the day the stay began (the admission of an inpatient
+     * stay, else the visit's own start); for a stay, a stated discharge time is not before the admission time
+     * either. A visit's time of day is not compared: it is seen when the patient arrives, not at the booked hour.
+     *
+     * <p>The time is compared only when this request states another one than the summary holds
+     * ({@code heldTime}; null for a new summary): the portal offers no field for it and sends the stored value
+     * back, so a draft whose stored time is before a corrected admission stays editable, day and all. The two
+     * are compared to the second: the stored time carries fractions the portal does not send back.
+     */
+    private void requireDischargeNotBeforeStart(Encounter encounter, DischargeSummaryRequestDTO request,
+                                                LocalDateTime heldTime) {
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
+            "dischargeDate", request.getDischargeDate(), startOf(encounter));
+        if (encounter != null && encounter.getAdmissionId() != null
+                && !java.util.Objects.equals(toTheSecond(request.getDischargeTime()), toTheSecond(heldTime))) {
+            com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
+                "dischargeTime", request.getDischargeTime(), startOf(encounter));
+        }
+    }
+
+    /**
+     * The time an edit leaves on the summary. The portal sends the stored time back, having no field for it: when
+     * that unchanged time is before the stay's admission (a draft from before the rule, or an admission corrected
+     * since), it is dropped, so the corrected day stands alone and the summary can be signed. A time the request
+     * states itself was checked above and is kept.
+     */
+    private LocalDateTime timeToKeep(Encounter encounter, DischargeSummaryRequestDTO request, LocalDateTime heldTime) {
+        LocalDateTime sent = request.getDischargeTime();
+        boolean unchanged = java.util.Objects.equals(toTheSecond(sent), toTheSecond(heldTime));
+        if (unchanged && encounter != null && encounter.getAdmissionId() != null
+                && com.example.hms.service.support.StayTimeRule.endsBeforeStart(toTheSecond(sent), toTheSecond(startOf(encounter)))) {
+            return null;
+        }
+        return sent;
+    }
+
+    private static LocalDateTime toTheSecond(LocalDateTime time) {
+        return time == null ? null : time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    }
+
+    /** When the summarised stay began: its admission, else the visit's own start; null when neither is known. */
+    private LocalDateTime startOf(Encounter encounter) {
+        if (encounter == null) {
+            return null;
+        }
+        LocalDateTime admittedAt = encounter.getAdmissionId() == null ? null
+            : admissionRepository.findById(encounter.getAdmissionId())
+                .map(com.example.hms.model.Admission::getAdmissionDateTime).orElse(null);
+        return admittedAt != null ? admittedAt : encounter.getEncounterDate();
+    }
+
+    /**
+     * A summary is signed with dates that can be true: a draft saved before the rule above, or one dated ahead
+     * for a planned discharge, is corrected before its signature. "Today" is the hospital's own day (a summary
+     * dated today is not "future" just after local midnight east of the server's clock), read with the clock
+     * tolerance every clinical time has.
+     */
+    private void requireSignableDischargeDay(DischargeSummary summary) {
+        java.time.LocalDate day = summary.getDischargeDate();
+        if (com.example.hms.service.support.StayTimeRule.endsBeforeStart(day, startOf(summary.getEncounter()))) {
+            throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
+                com.example.hms.utility.DisplayDates.date(startOf(summary.getEncounter()).toLocalDate()));
+        }
+        // The stored time of a stay too (review of #1814): a draft whose day was corrected kept a time before
+        // the admission. Saving the summary again drops such a time (the portal has no field for it).
+        Encounter encounter = summary.getEncounter();
+        if (encounter != null && encounter.getAdmissionId() != null
+                && com.example.hms.service.support.StayTimeRule.endsBeforeStart(
+                    toTheSecond(summary.getDischargeTime()), toTheSecond(startOf(encounter)))) {
+            throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
+                com.example.hms.utility.DisplayDates.date(startOf(encounter).toLocalDate()));
+        }
+        java.time.LocalDate latest = latestSignableDay(LocalDateTime.now(java.time.Clock.systemDefaultZone()),
+            com.example.hms.utility.HospitalTime.zoneOf(summary.getHospital()));
+        if (day != null && day.isAfter(latest)) {
+            throw new BusinessException("dischargeSummary.dischargeDate.future");
+        }
+    }
+
+    /**
+     * The last day a summary signed at {@code serverNow} may carry, tolerance included: the later of the day it
+     * is in {@code zone} (east of the server's clock the hospital is already tomorrow) and the server's own day
+     * (the summary written automatically at a discharge is dated with it, which west of the server's clock is
+     * tomorrow for the hospital).
+     */
+    static java.time.LocalDate latestSignableDay(LocalDateTime serverNow, java.time.ZoneId zone) {
+        LocalDateTime latest = serverNow.plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW);
+        java.time.LocalDate serverDay = latest.toLocalDate();
+        java.time.LocalDate hospitalDay = com.example.hms.utility.HospitalTime.at(latest, zone).toLocalDate();
+        return hospitalDay.isAfter(serverDay) ? hospitalDay : serverDay;
+    }
+
     private void addMedications(DischargeSummary summary, DischargeSummaryRequestDTO request) {
         if (request.getMedicationReconciliation() == null || request.getMedicationReconciliation().isEmpty()) return;
         for (MedicationReconciliationDTO dto : request.getMedicationReconciliation()) {
@@ -234,10 +332,11 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             throw new BusinessException("dischargeSummary.finalized.noUpdate");
         }
         takeOverFromNonPhysician(existing);
+        requireDischargeNotBeforeStart(existing.getEncounter(), request, existing.getDischargeTime());
 
         // Update fields
         existing.setDischargeDate(request.getDischargeDate());
-        existing.setDischargeTime(request.getDischargeTime());
+        existing.setDischargeTime(timeToKeep(existing.getEncounter(), request, existing.getDischargeTime()));
         existing.setDisposition(request.getDisposition());
         existing.setDischargeDiagnosis(request.getDischargeDiagnosis());
         existing.setHospitalCourse(request.getHospitalCourse());
@@ -301,7 +400,9 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         // QA D1112: a colleague's summary is refused with the authorship rule, not "act in your own name".
         com.example.hms.security.CallerIdentity.requireAuthor(dischargeSummary.getDischargingProvider(),
             "dischargeSummary.finalize.authorOnly");
-        if (providerId != null && !dischargeSummary.getDischargingProvider().getId().equals(providerId)) {
+        if (providerId != null && !dischargeSummary.getDischargingProvider().getId().equals(providerId)
+                && !com.example.hms.service.support.StaffRecords.isTheirs(staffRepository,
+                    dischargeSummary.getDischargingProvider(), providerId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("identity.notCaller"));
         }
@@ -310,6 +411,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         if (Boolean.TRUE.equals(dischargeSummary.getIsFinalized())) {
             throw new BusinessException("dischargeSummary.alreadyFinalized");
         }
+        requireSignableDischargeDay(dischargeSummary);
 
         // Finalize
         dischargeSummary.finalizeSummary(providerSignature);
@@ -550,6 +652,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         DischargeSummaryResponseDTO dto = dischargeSummaryMapper.toResponseDTO(summary);
         if (dto != null) {
             dto.setEditableByCaller(editableByCaller(summary));
+            dto.setWrittenByCaller(com.example.hms.security.CallerIdentity.isCaller(summary.getDischargingProvider()));
             dto.setPendingSignature(awaitsSignature(summary, pendingSignature));
         }
         return dto;

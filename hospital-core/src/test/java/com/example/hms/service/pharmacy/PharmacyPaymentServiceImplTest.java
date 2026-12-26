@@ -1034,8 +1034,8 @@ class PharmacyPaymentServiceImplTest {
         assertThat(service.createPayment(rest)).isNotNull();
 
         verify(paymentRepository).save(any());
-        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PAYMENT_POSTED),
-                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment CASH"), any(), eq("PHARMACY_PAYMENT"));
+        verify(support).logPaymentPostedAfterCommit(
+                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment CASH"), any(), eq("PHARMACY_PAYMENT"), eq(hospitalId));
     }
 
     @Test
@@ -1049,8 +1049,8 @@ class PharmacyPaymentServiceImplTest {
         assertThat(service.createPayment(difference)).isNotNull();
 
         verify(paymentRepository).save(any());
-        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PAYMENT_POSTED),
-                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment"), any(), any());
+        verify(support).logPaymentPostedAfterCommit(
+                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment"), any(), any(), eq(hospitalId));
     }
 
     @Test

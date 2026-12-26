@@ -36,7 +36,6 @@ import java.util.UUID;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +84,8 @@ class LabResultServiceImplWorkflowTest {
 
     /** r63 D2304: the QC release gate; a mock answers "not blocked". */
     @Mock private com.example.hms.service.LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: a release reconciles the order's reflex rules; a mock has none. */
+    @Mock private com.example.hms.repository.LabReflexRuleRepository labReflexRuleRepository;
 
     @InjectMocks
     private LabResultServiceImpl labResultService;
@@ -265,7 +266,10 @@ class LabResultServiceImplWorkflowTest {
         actor.setId(actorId);
         actor.setFirstName("Casey");
         actor.setLastName("Clinician");
-        resultAssignment.setUser(actor);
+        UserRoleHospitalAssignment reviewer = new UserRoleHospitalAssignment();
+        reviewer.setUser(actor);
+        reviewer.setHospital(labOrder.getHospital());
+
 
         LabResultResponseDTO responseDTO = LabResultResponseDTO.builder()
             .id(labResultId.toString())
@@ -277,7 +281,7 @@ class LabResultServiceImplWorkflowTest {
         when(authService.getCurrentUserId()).thenReturn(actorId);
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
         when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(actorId, hospitalId))
-            .thenReturn(Optional.of(resultAssignment));
+            .thenReturn(Optional.of(reviewer));
         when(labResultRepository.save(labResult)).thenReturn(labResult);
         when(labResultMapper.toResponseDTO(labResult)).thenReturn(responseDTO);
 
@@ -306,15 +310,15 @@ class LabResultServiceImplWorkflowTest {
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
 
         assertThatThrownBy(() -> labResultService.releaseLabResult(labResultId, false, Locale.US))
-            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
         assertThat(labResult.isReleased()).isFalse();
         verify(labResultRepository, never()).save(any());
         verify(auditEventLogService, never()).logEvent(any());
     }
 
-    /** D58: a confirmed self-release goes through and leaves its own audit row. */
+    /** D58: the author releasing their own result even with a legacy confirmation is refused, not released. */
     @Test
-    void releaseLabResult_confirmedSelfRelease_isReleasedAndAuditedAsASelfRelease() {
+    void releaseLabResult_byItsAuthorWithLegacyConfirmation_isRefusedAndNothingIsReleased() {
         UUID labResultId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
         LabResult labResult = buildLabResult(labResultId);
@@ -325,22 +329,12 @@ class LabResultServiceImplWorkflowTest {
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
         when(authService.getCurrentUserId()).thenReturn(actorId);
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
-        when(labResultRepository.save(labResult)).thenReturn(labResult);
-        when(labResultMapper.toResponseDTO(labResult)).thenReturn(LabResultResponseDTO.builder().build());
 
-        labResultService.releaseLabResult(labResultId, true, Locale.US);
-
-        assertThat(labResult.isReleased()).isTrue();
-        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
-            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(auditEventLogService).logEvent(audit.capture());
-        assertThat(audit.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_RESULT_SELF_RELEASED);
-        assertThat(audit.getValue().getUserId()).isEqualTo(actorId);
-        assertThat(audit.getValue().getResourceId()).isEqualTo(labResultId.toString());
-        assertThat(audit.getValue().getEventDescription()).startsWith("Self-release");
-        // QA D638: the row is anchored at the hospital and names the patient by id.
-        assertThat(audit.getValue().getHospitalId()).isNotNull();
-        assertThat(audit.getValue().getPatientId()).isNotNull();
+        assertThatThrownBy(() -> labResultService.releaseLabResult(labResultId, true, Locale.US))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(labResult.isReleased()).isFalse();
+        verify(labResultRepository, never()).save(any());
+        verify(auditEventLogService, never()).logEvent(any());
     }
 
     /** D58: a second person's release needs no confirmation and is no self-release. */
@@ -566,7 +560,7 @@ class LabResultServiceImplWorkflowTest {
         UUID labResultId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
 
-        LabResult labResult = buildLabResult(labResultId);
+        LabResult labResult = buildReleasedLabResult(labResultId);
 
         User actor = new User();
         actor.setId(actorId);
@@ -575,6 +569,7 @@ class LabResultServiceImplWorkflowTest {
         resultAssignment.setUser(actor);
 
         LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(labResult.getWorkflowVersion())
             .signature("  SignedBySeema  ")
             .notes(" Reviewed and approved ")
             .build();
@@ -607,6 +602,50 @@ class LabResultServiceImplWorkflowTest {
         assertThat(labResult.getAcknowledgedByUserId()).isEqualTo(actorId);
         assertThat(labResult.getAcknowledgedByDisplay()).isEqualTo(SIGNER_FULL_NAME);
         verify(labResultRepository).save(labResult);
+    }
+
+    @Test
+    void signLabResultRefusesAValueTheSignerWasNotShown() {
+        UUID labResultId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        LabResult labResult = buildReleasedLabResult(labResultId);
+        // Returned and resubmitted elsewhere while the signature form was open.
+        org.springframework.test.util.ReflectionTestUtils.setField(labResult, "workflowVersion", 3L);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
+
+        LabResultSignatureRequestDTO stale = LabResultSignatureRequestDTO.builder().workflowVersion(1L).build();
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> labResultService.signLabResult(labResultId, stale, Locale.US));
+        LabResultSignatureRequestDTO unversioned = new LabResultSignatureRequestDTO();
+        assertThrows(com.example.hms.exception.FieldBusinessException.class,
+            () -> labResultService.signLabResult(labResultId, unversioned, Locale.US));
+        assertThrows(com.example.hms.exception.FieldBusinessException.class,
+            () -> labResultService.signLabResult(labResultId, null, Locale.US));
+
+        assertThat(labResult.getSignedAt()).isNull();
+        assertThat(labResult.isAcknowledged()).isFalse();
+        verify(labResultRepository, never()).save(any(LabResult.class));
+    }
+
+    @Test
+    void aClinicianDoesNotSignAResultBeforeItsRelease() {
+        UUID labResultId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        LabResult draft = buildLabResult(labResultId);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(draft));
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
+
+        LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(draft.getWorkflowVersion()).build();
+        assertThrows(ResourceNotFoundException.class,
+            () -> labResultService.signLabResult(labResultId, request, Locale.US));
+
+        assertThat(draft.getSignedAt()).isNull();
+        assertThat(draft.isAcknowledged()).isFalse();
+        verify(labResultRepository, never()).save(any(LabResult.class));
     }
 
     @Test
@@ -666,6 +705,7 @@ class LabResultServiceImplWorkflowTest {
         LabResult critical = new LabResult();
         critical.setId(labResultId);
         critical.setLabOrder(order);
+        critical.setReleased(true);
         critical.setCriticalNotifiedAt(java.time.LocalDateTime.now().minusMinutes(5));
 
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(critical));
@@ -682,6 +722,7 @@ class LabResultServiceImplWorkflowTest {
             .thenReturn(LabResultResponseDTO.builder().id(labResultId.toString()).build());
 
         LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(critical.getWorkflowVersion())
             .signature("signed")
             .build();
         labResultService.signLabResult(labResultId, request, Locale.US);

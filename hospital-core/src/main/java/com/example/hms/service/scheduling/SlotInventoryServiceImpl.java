@@ -22,6 +22,7 @@ import com.example.hms.repository.scheduling.SessionTemplateRepository;
 import com.example.hms.service.AppointmentSlotRules;
 import com.example.hms.utility.RoleValidator;
 import com.example.hms.utility.DisplayDates;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -48,6 +49,11 @@ import java.util.UUID;
 @Slf4j
 public class SlotInventoryServiceImpl implements SlotInventoryService {
 
+    private static final String FIELD_SLOT = "slotId";
+    /** QA r111 P3-06: the slot time in an audit target, "2026-12-19 09:00" (data for the journal, not a notice). */
+    private static final java.time.format.DateTimeFormatter AUDIT_SLOT_TIME =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", java.util.Locale.ROOT);
+
     /**
      * V312: the booking confirmation SMS, queued in the patient notification
      * ledger once the booking commits. Setter-injected so unit tests that
@@ -58,6 +64,13 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     @org.springframework.beans.factory.annotation.Autowired
     void setNotificationLedger(com.example.hms.service.notification.PatientNotificationLedger notificationLedger) {
         this.notificationLedger = notificationLedger;
+    }
+
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
     }
 
 
@@ -88,6 +101,49 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /** QA D1073: the person who booked from a slot (the desk, or the waitlist accept) is its creator. */
     private final com.example.hms.repository.UserRepository userRepository;
 
+    /** Review of #1732: the staff row lock a deactivation holds. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.repository.StaffRepository staffRepository;
+
+    /** Review of #1732, round 11: re-reads a template under the practitioner's lock. Null in plain unit tests. */
+    private jakarta.persistence.EntityManager entityManager;
+
+    @jakarta.persistence.PersistenceContext
+    void setEntityManager(jakarta.persistence.EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStaffRepository(com.example.hms.repository.StaffRepository staffRepository) {
+        this.staffRepository = staffRepository;
+    }
+
+    /**
+     * Review of #1732: may this template still generate? Under the practitioner's lock, read from the database
+     * now: a deactivation that committed after the templates were listed stopped the template and blocked the
+     * slots, and generation must not add new open ones behind it. A template handed to another practitioner
+     * meanwhile generates nothing for the old one either. A template that may still generate is then read again
+     * from the database, so an edit of its hours that committed first is what generation slices (review of #1732,
+     * round 11: the copy listed before the lock still had the old hours).
+     */
+    private boolean stillGenerates(SessionTemplate template) {
+        if (staffRepository == null) {
+            return true;
+        }
+        UUID staffId = template.getStaff().getId();
+        staffRepository.findLockedById(staffId);
+        // Review of #1739: and the practitioner still belongs to the template's hospital, as the database has the
+        // row once the lock is held (a move that committed while this waited generates nothing at the old one).
+        if (!staffRepository.isActivePractitionerNow(staffId)
+            || !staffRepository.belongsToHospitalNow(staffId, template.getHospital().getId())
+            || !templateRepository.isActiveForStaffNow(template.getId(), staffId)) {
+            return false;
+        }
+        if (entityManager != null && entityManager.contains(template)) {
+            entityManager.refresh(template);
+        }
+        return true;
+    }
+
     @Override
     @Transactional
     public SlotGenerationResultDTO generate(LocalDate from, LocalDate to) {
@@ -103,12 +159,24 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             throw new FieldBusinessException("to", "slot.generation.tooLong", MAX_GENERATION_DAYS);
         }
 
-        List<SessionTemplate> templates = templateRepository.findByHospital_IdAndActiveTrue(hospitalId);
+        // Locked one practitioner at a time, always in the same order, so two runs never wait on each other.
+        List<SessionTemplate> templates = templateRepository.findByHospital_IdAndActiveTrue(hospitalId).stream()
+            .sorted(java.util.Comparator.comparing((SessionTemplate t) -> String.valueOf(t.getStaff().getId()))
+                .thenComparing(t -> String.valueOf(t.getId())))
+            .toList();
         int created = 0;
         int skipped = 0;
+        int reopened = 0;
         int applied = 0;
 
         for (SessionTemplate template : templates) {
+            // QA r111 P3-01: a practitioner who has left gets no new slots, even from a template still on file,
+            // nor one deactivated while this run was going (review of #1732).
+            // Review of #1734: nor one left at a hospital the practitioner no longer belongs to.
+            if (!ActivePractitionerGuard.servesAt(template.getStaff(), template.getHospital())
+                || !stillGenerates(template)) {
+                continue;
+            }
             boolean used = false;
             for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
                 if (!template.appliesOn(date)) {
@@ -122,8 +190,17 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                     LocalDateTime startAt = LocalDateTime.of(date, t);
                     // Idempotent, and the same check the unique index enforces:
                     // one clinician cannot be in two places at one moment.
-                    if (slotRepository.existsByStaff_IdAndStartAt(template.getStaff().getId(), startAt)) {
-                        skipped++;
+                    java.util.Optional<AppointmentSlot> existing =
+                        slotRepository.findFirstByStaff_IdAndStartAt(template.getStaff().getId(), startAt);
+                    if (existing.isPresent()) {
+                        // R113S-N1: a slot the deactivation closed comes back for the practitioner who serves again;
+                        // anything else already there (hand-closed, booked, held, past) stays as it is.
+                        if (reopensAfterDeactivation(existing.get(), template)) {
+                            reopen(existing.get(), template);
+                            reopened++;
+                        } else {
+                            skipped++;
+                        }
                         continue;
                     }
                     slotRepository.save(buildSlot(template, date, startAt));
@@ -135,15 +212,57 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             }
         }
 
-        log.info("Slot generation for hospital {}: {} template(s), {} created, {} already present",
-            hospitalId, applied, created, skipped);
+        log.info("Slot generation for hospital {}: {} template(s), {} created, {} reopened, {} already present",
+            hospitalId, applied, created, reopened, skipped);
+
+        // QA r111 P3-06: the journal says how many slots were made and how many already existed, over which days;
+        // a run that made none reads as such, not as « Création : Créneau ».
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("slotsCreated", created);
+        details.put("skippedExisting", skipped);
+        details.put("slotsReopened", reopened);
+        details.put("templatesApplied", applied);
+        details.put("from", start.toString());
+        details.put("to", end.toString());
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, (UUID) null, null, details);
 
         return SlotGenerationResultDTO.builder()
             .from(start).to(end)
             .templatesApplied(applied)
             .slotsCreated(created)
             .skippedExisting(skipped)
+            .slotsReopened(reopened)
             .build();
+    }
+
+    /**
+     * R113S-N1: true only for a slot closed by a deactivation (its reason is the one
+     * {@link com.example.hms.service.StaffDeactivationEffects#BLOCKED_REASON} the deactivation writes, which a
+     * manual block may not use), never booked, still ahead, and at the template's hospital.
+     */
+    private boolean reopensAfterDeactivation(AppointmentSlot slot, SessionTemplate template) {
+        return slot.getStatus() == SlotStatus.BLOCKED
+            && com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equals(slot.getBlockedReason())
+            && slot.getAppointment() == null
+            // Review of #1749: slot times are the hospital's wall clock, as the deactivation that closed them read it.
+            && slot.getStartAt() != null && slot.getStartAt().isAfter(LocalDateTime.now(
+                clock.withZone(com.example.hms.utility.HospitalCalendar.zoneOf(slot.getHospital(), clock))))
+            && slot.getHospital() != null && template.getHospital() != null
+            && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId())
+            // Review of #1749: only a slot of the template's own length; a longer one would run into the next
+            // slot, which may have been closed by hand. A slot of another length stays as it is.
+            // Wall-clock times, compared the way buildSlot sets the end: start plus the template's minutes.
+            && slot.getStartAt().plusMinutes(template.getSlotMinutes()).equals(slot.getEndAt());
+    }
+
+    /** Opens the slot for the template; its times are unchanged (the same length, checked above). */
+    private void reopen(AppointmentSlot slot, SessionTemplate template) {
+        slot.setStatus(SlotStatus.OPEN);
+        slot.setBlockedReason(null);
+        slot.setSessionTemplate(template);
+        slot.setDepartment(template.getDepartment());
+        slot.setVisitType(template.getVisitType());
+        slotRepository.save(slot);
     }
 
     private AppointmentSlot buildSlot(SessionTemplate template, LocalDate date, LocalDateTime startAt) {
@@ -221,6 +340,9 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 // Never offer a slot in the past, even on today's date.
                 now, now, Pageable.unpaged())
             .stream()
+            // QA r111 P3-01: never offer a slot of a practitioner who has left, nor (review of #1734) one left at a
+            // hospital they have moved from.
+            .filter(slot -> ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital()))
             .filter(slot -> !clinicianBookedOver(slot, booked))
             .sorted(Comparator.comparing(AppointmentSlot::getStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(AppointmentSlot::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -241,14 +363,20 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             return false;
         }
         List<Appointment> sameDay = cache.computeIfAbsent(staff.getId() + "|" + slot.getSlotDate(),
-            k -> appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), slot.getSlotDate()));
+            k -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), slot.getSlotDate(), null));
+        return bookedOver(slot, sameDay);
+    }
+
+    private static boolean bookedOver(AppointmentSlot slot, List<Appointment> sameDay) {
         UUID own = slot.getAppointment() != null ? slot.getAppointment().getId() : null;
         return AppointmentSlotRules.overlapsHeldSlot(sameDay, own, slot.getStartAt(), slot.getEndAt());
     }
 
     /** QA D1013: refuses a slot whose clinician is already booked over its time, in the desk's words. */
     private void requireClinicianFree(AppointmentSlot slot) {
-        if (clinicianBookedOver(slot, new HashMap<>())) {
+        Staff staff = slot.getStaff();
+        if (staff != null && staff.getId() != null && bookedOver(slot, com.example.hms.service.support.ClinicianBookings
+                .toBook(staffRepository, appointmentRepository, staff.getId(), slot.getSlotDate(), null))) {
             // QA D1367 class (round 31): the slot is named, as every other slot refusal is about it.
             throw new com.example.hms.exception.FieldBusinessException("slotId", "appointment.staff.unavailable",
                 slot.getStaff().getId(),
@@ -272,6 +400,12 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         // QA D1013: a waitlist offer holds the slot first; never hold a time
         // the clinician is already booked over.
         requireClinicianFree(slot);
+        Staff staff = ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
+        // Review of #1739: under the staff row's lock, read fresh, at the slot's hospital, as every booking path is.
+        // Without the repository (plain unit tests) the loaded copy above is what is checked.
+        if (staffRepository != null) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, slot.getHospital().getId(), FIELD_SLOT);
+        }
 
         int minutes = holdMinutes > 0 ? holdMinutes : 10;
         slot.setStatus(SlotStatus.HELD);
@@ -301,10 +435,23 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         if (slot.getStatus() == SlotStatus.BOOKED) {
             throw new BusinessException("slot.booked.block");
         }
+        // R113S-N1: the deactivation's reason marks the slots a template may reopen; a hand-closed slot never carries it.
+        if (reason != null && com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON
+                .equalsIgnoreCase(reason.trim())) {
+            throw new FieldBusinessException("reason", "slot.block.reasonReserved");
+        }
         clearHold(slot);
+        List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+        com.example.hms.security.audit.AdminAuditDetail.change(changes, "status", slot.getStatus(), SlotStatus.BLOCKED);
         slot.setStatus(SlotStatus.BLOCKED);
         slot.setBlockedReason(reason);
-        return toDto(slotRepository.save(slot));
+        AppointmentSlot saved = slotRepository.save(slot);
+        // QA r111 P3-06: the journal names the slot blocked (its practitioner and time), with its status change.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, saved.getId(), null,
+            com.example.hms.security.audit.AdminAuditDetail.of(
+                ActivePractitionerGuard.displayName(saved.getStaff()) + " · "
+                    + AUDIT_SLOT_TIME.format(saved.getStartAt()), changes));
+        return toDto(saved);
     }
 
     @Override
@@ -355,7 +502,11 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
 
-        Staff staff = slot.getStaff();
+        Staff staff = ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
+        // Review of #1739: under the staff row's lock, read fresh, at the slot's hospital, as every booking path is.
+        if (staffRepository != null) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospitalId, FIELD_SLOT);
+        }
         if (staff.getUser() == null) {
             throw new BusinessException("slot.clinician.noUser");
         }
@@ -383,6 +534,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         clearHold(slot);
         slot.setStatus(SlotStatus.BOOKED);
         slot.setAppointment(appointment);
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, appointment);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(appointment);
@@ -408,10 +560,15 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 clearHold(slot);
                 // A slot whose time has passed must not re-enter circulation:
                 // searchOpen would never return it, but OPEN would misstate it.
-                slot.setStatus(slot.getStartAt().isBefore(LocalDateTime.now(clock))
-                    ? SlotStatus.BLOCKED : SlotStatus.OPEN);
-                if (slot.getStatus() == SlotStatus.BLOCKED) {
+                boolean passed = slot.getStartAt().isBefore(LocalDateTime.now(clock));
+                // Review of #1734: nor one whose practitioner has left, or moved to another hospital: reception
+                // reassigning their visit must not put the old slot back on sale.
+                boolean practitionerGone = !ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital());
+                slot.setStatus(passed || practitionerGone ? SlotStatus.BLOCKED : SlotStatus.OPEN);
+                if (passed) {
                     slot.setBlockedReason("Appointment cancelled after the slot time passed");
+                } else if (practitionerGone) {
+                    slot.setBlockedReason(com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
                 }
                 slotRepository.save(slot);
                 log.info("Freed slot {} after appointment {} was cancelled or moved",

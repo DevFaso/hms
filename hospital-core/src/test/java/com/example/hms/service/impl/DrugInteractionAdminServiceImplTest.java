@@ -2,12 +2,14 @@ package com.example.hms.service.impl;
 
 import com.example.hms.enums.InteractionSeverity;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.mapper.DrugInteractionMapper;
 import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.payload.dto.medication.DrugInteractionDTO;
 import com.example.hms.repository.DrugInteractionRepository;
 import com.example.hms.repository.MedicationCatalogItemRepository;
 import com.example.hms.service.support.DrugInteractionNames;
+import com.example.hms.utility.RoleValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,12 +42,14 @@ class DrugInteractionAdminServiceImplTest {
 
     @Mock private DrugInteractionRepository repository;
     @Mock private MedicationCatalogItemRepository catalogue;
+    @Mock private RoleValidator roleValidator;
 
     private DrugInteractionAdminServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DrugInteractionAdminServiceImpl(repository, new DrugInteractionMapper(), new DrugInteractionNames(catalogue));
+        service = new DrugInteractionAdminServiceImpl(repository, new DrugInteractionMapper(), new DrugInteractionNames(catalogue), roleValidator);
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(repository.save(any(DrugInteraction.class))).thenAnswer(i -> i.getArgument(0));
         when(repository.findAnyInteractionBetween(anyString(), anyString())).thenReturn(Optional.empty());
     }
@@ -266,5 +270,26 @@ class DrugInteractionAdminServiceImplTest {
         // A row a person has edited is shown exactly as they typed it.
         assertThat(fr.get(1).getDisplayRecommendation()).isEqualTo("Paracétamol en première intention.");
         assertThat(es.get(1).getDisplayDescription()).isEqualTo("Texte revu par la pharmacie.");
+    }
+
+    /**
+     * The list has no hospital column, so every hospital's checks read the same rows. Only the verified
+     * platform administrator changes it, whoever the caller is (the controller gate says the same).
+     */
+    @Test
+    void onlyThePlatformAdministratorChangesTheSharedList() {
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        UUID id = UUID.randomUUID();
+        DrugInteraction row = new DrugInteraction();
+        row.setActive(true);
+        when(repository.findById(id)).thenReturn(Optional.of(row));
+
+        assertThatThrownBy(() -> service.create(valid())).isInstanceOf(ClientSafeAccessDeniedException.class)
+            .hasMessage("drugInteraction.platformList");
+        assertThatThrownBy(() -> service.update(id, valid())).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(() -> service.deactivate(id)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(() -> service.reactivate(id)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        verify(repository, never()).save(any(DrugInteraction.class));
+        assertThat(row.isActive()).isTrue();
     }
 }

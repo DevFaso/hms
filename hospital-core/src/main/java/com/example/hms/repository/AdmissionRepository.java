@@ -29,6 +29,40 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     @Query(value = "SELECT CAST(id AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<String> lockById(@Param("id") UUID id);
 
+    /**
+     * The discharge lock: the same row lock as {@link #lockById}, answering the stay's status as it is
+     * committed at the moment the lock is granted. Two discharges of one stay take it one after the other,
+     * and the second reads what the first committed, whatever it had loaded before: a stay is closed, and
+     * its discharge audited, once. Empty when there is no such admission.
+     */
+    @Query(value = "SELECT CAST(status AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> lockStatusById(@Param("id") UUID id);
+
+    /**
+     * The ids of the admissions an inbound ADT message names (sender, facility, visit number, hospital),
+     * without loading them: the projection locks each ({@link #lockStatusById}) and only then reads the row,
+     * so what it reads is what is committed.
+     */
+    @Query("SELECT a.id FROM Admission a WHERE a.externalSendingApplication = :app"
+        + " AND a.externalSendingFacility = :facility AND a.externalVisitNumber = :visit"
+        + " AND a.hospital.id = :hospitalId ORDER BY a.id")
+    List<UUID> findIdsByExternalVisit(@Param("app") String app, @Param("facility") String facility,
+                                      @Param("visit") String visit, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Review of #1775: when the patient's last earlier stay here ended, null when there was none. {@code notEpisodes}
+     * are the statuses of a stay that is no earlier episode ({@code service.billing.EpisodeOrigin}).
+     */
+    @Query("SELECT MAX(a.actualDischargeDateTime) FROM Admission a WHERE a.patient.id = :patientId"
+        + " AND a.hospital.id = :hospitalId AND a.id <> :id AND a.admissionDateTime < :admittedAt"
+        + " AND a.status NOT IN :notEpisodes")
+    java.time.LocalDateTime findLastDischargeBefore(@Param("patientId") UUID patientId,
+        @Param("hospitalId") UUID hospitalId, @Param("id") UUID id,
+        @Param("admittedAt") java.time.LocalDateTime admittedAt,
+        @Param("notEpisodes") java.util.Collection<com.example.hms.enums.AdmissionStatus> notEpisodes);
+
+    boolean existsByIdAndStatusIn(UUID id, java.util.Collection<com.example.hms.enums.AdmissionStatus> statuses);
+
     /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
     @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"
         + " a.admissionType, a.admissionDateTime, a.createdAt, a.originatingEncounterId)"
@@ -52,11 +86,11 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Find admissions by patient
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByPatientIdOrderByAdmissionDateTimeDesc(UUID patientId);
 
     /** E9 #59e — across the readable hospitals ({@code RecordAccessPolicy.readableHospitalIds}). */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByPatient_IdAndHospital_IdInOrderByAdmissionDateTimeDesc(UUID patientId, java.util.Collection<UUID> hospitalIds);
 
     List<Admission> findByPatient_IdAndHospital_IdAndStatusIn(
@@ -73,7 +107,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
      * and a bed marked OCCUPIED with no admission pointing at it is a defect
      * the board should make visible rather than hide.
      */
-    @EntityGraph(attributePaths = {"patient", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile"})
     @Query("SELECT a FROM Admission a "
         + "WHERE a.hospital.id = :hospitalId AND a.bed IS NOT NULL AND a.status IN :statuses")
     List<Admission> findBedHoldingAdmissions(@Param("hospitalId") UUID hospitalId,
@@ -82,13 +116,13 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Find admissions by hospital
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByHospitalIdOrderByAdmissionDateTimeDesc(UUID hospitalId);
 
     /**
      * Find active admissions for a hospital
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     @Query("SELECT a FROM Admission a WHERE a.hospital.id = :hospitalId AND a.status IN ('ACTIVE', 'ON_LEAVE') ORDER BY a.admissionDateTime DESC")
     List<Admission> findActiveAdmissionsByHospital(@Param("hospitalId") UUID hospitalId);
 
@@ -101,8 +135,13 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Find admissions by admitting provider
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
-    List<Admission> findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(UUID admittingProviderId);
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Admission a WHERE a.admittingProvider.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId"
+            + " ORDER BY a.admissionDateTime DESC")
+    List<Admission> findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find active/awaiting-discharge admissions for a given admitting provider (doctor patient-flow board).
@@ -110,27 +149,28 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
      */
     @Query("SELECT a FROM Admission a " +
            "JOIN FETCH a.patient p " +
-           "WHERE a.admittingProvider.id = :staffId " +
+           "WHERE a.admittingProvider.user.id" + StaffRepository.PERSON +
+           " AND a.hospital.id = :hospitalId " +
            "AND a.status IN ('ACTIVE', 'AWAITING_DISCHARGE', 'ON_LEAVE') " +
            "ORDER BY a.admissionDateTime DESC")
-    List<Admission> findActiveByAdmittingProvider(@Param("staffId") UUID staffId);
+    List<Admission> findActiveByAdmittingProvider(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId);
 
     /**
      * Find admissions by department/ward
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByDepartmentIdAndStatusOrderByAdmissionDateTimeDesc(UUID departmentId, AdmissionStatus status);
 
     /**
      * Find admissions by status
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByStatusOrderByAdmissionDateTimeDesc(AdmissionStatus status);
 
     /**
      * Find admissions by hospital and status
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByHospitalIdAndStatusOrderByAdmissionDateTimeDesc(UUID hospitalId, AdmissionStatus status);
 
     /**
@@ -151,7 +191,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Find admissions by admission type and date range
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     @Query("SELECT a FROM Admission a WHERE a.hospital.id = :hospitalId AND a.admissionType = :admissionType " +
            "AND a.admissionDateTime BETWEEN :startDate AND :endDate ORDER BY a.admissionDateTime DESC")
     List<Admission> findByHospitalAndTypeAndDateRange(
@@ -168,12 +208,45 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     Optional<Admission> findCurrentAdmissionByPatient(@Param("patientId") UUID patientId);
 
     /**
-     * QA D304: a patient holds at most one open stay. Every status that is not
-     * closed counts (PENDING, ACTIVE, ON_LEAVE, AWAITING_DISCHARGE).
+     * QA D304: a patient holds at most one open stay. Every status that is not closed counts (PENDING, ACTIVE,
+     * ON_LEAVE, AWAITING_DISCHARGE). These are her open stays, at every hospital; which of them refuses an
+     * admission is {@code OpenStayRule}'s, read with {@link #findLabourEpisodeLinks} (QA R117-I-01: not the stay
+     * she left in labour for the admitting hospital). The database only refuses a second open stay at the SAME
+     * hospital (V771): callers take the patient row lock first.
      */
-    @Query("SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId "
-        + "AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')")
-    boolean existsOpenAdmissionForPatient(@Param("patientId") UUID patientId);
+    @Query("""
+        SELECT new com.example.hms.payload.dto.OpenStayRow(a.id, a.patient.id, a.hospital.id, a.admissionDateTime, a.roomBed, b.id)
+        FROM Admission a LEFT JOIN a.bed b
+        WHERE a.patient.id = :patientId AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+    """)
+    List<com.example.hms.payload.dto.OpenStayRow> findOpenStayRowsOfPatient(@Param("patientId") UUID patientId);
+
+    /**
+     * Re-test of QA R117-I-01: the open stays of a hospital whose patient has a labour episode there that went on
+     * to another hospital since the stay began. Candidates only: whether she is still away is read from her whole
+     * chain ({@code LabourWhereabouts}), she may have come back.
+     */
+    @Query("""
+        SELECT new com.example.hms.payload.dto.OpenStayRow(a.id, a.patient.id, a.hospital.id, a.admissionDateTime, a.roomBed, b.id)
+        FROM Admission a LEFT JOIN a.bed b
+        WHERE a.hospital.id = :hospitalId AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+        AND EXISTS (SELECT e.id FROM LaborEpisode e WHERE e.patient.id = a.patient.id AND e.hospital.id = a.hospital.id
+            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER') AND e.transferredAt >= a.admissionDateTime)
+    """)
+    List<com.example.hms.payload.dto.OpenStayRow> findOpenStayRowsWithALabourDeparture(@Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Every labour episode of the patients, at every hospital, as links of their transfer chains. The chain is read
+     * from the episodes' own columns (where it was handed to, which episode it continues); only the name is joined.
+     */
+    @Query("""
+        SELECT new com.example.hms.payload.dto.LabourEpisodeLink(e.id, e.patient.id, e.hospital.id, e.status,
+            e.admittedAt, e.transferredAt, e.transferHospital.id, th.name, e.transferredFrom.id)
+        FROM LaborEpisode e LEFT JOIN e.transferHospital th
+        WHERE e.patient.id IN :patientIds
+    """)
+    List<com.example.hms.payload.dto.LabourEpisodeLink> findLabourEpisodeLinks(
+        @Param("patientIds") java.util.Collection<UUID> patientIds);
 
     /**
      * Count active admissions by hospital
@@ -203,7 +276,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Find admissions awaiting discharge
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     @Query("SELECT a FROM Admission a WHERE a.status = 'AWAITING_DISCHARGE' AND a.hospital.id = :hospitalId ORDER BY a.admissionDateTime ASC")
     List<Admission> findAwaitingDischarge(@Param("hospitalId") UUID hospitalId);
 
@@ -221,13 +294,13 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     );
 
     @Override
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findAll();
 
     /**
      * Find admissions with room/bed assignment
      */
-    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.staffProfile", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.staffProfile", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.staffProfile", "dischargingProvider.user.patientProfile"})
+    @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     List<Admission> findByHospitalIdAndRoomBedContainingIgnoreCaseOrderByRoomBed(UUID hospitalId, String roomBedSearch);
 
     /**

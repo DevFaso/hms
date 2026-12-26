@@ -43,13 +43,14 @@ import java.util.UUID;
         @Index(name = "idx_lab_order_hospital", columnList = "hospital_id"),
         @Index(name = "idx_lab_order_performing_hospital", columnList = "performing_hospital_id"),
         @Index(name = "idx_lab_order_status", columnList = "status"),
+        @Index(name = "idx_lab_order_reflex_parent", columnList = "reflex_parent_order_id"),
         @Index(name = "idx_lab_order_datetime", columnList = "order_datetime")
     }
 )
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 @ToString(exclude = {"patient", "orderingStaff", "encounter", "labTestDefinition", "assignment", "hospital", "performingHospital"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class LabOrder extends BaseEntity {
+public class LabOrder extends WorkOfStaff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false,
@@ -180,6 +181,29 @@ public class LabOrder extends BaseEntity {
     @Column(name = "cancellation_reason", length = 1000)
     private String cancellationReason;
 
+    /**
+     * R116-P2-02: set only on an order a reflex rule added. The order whose validated result fired the rule
+     * (a plain id; V725), its readable number (LAB-000037) so the portal names it without a second lookup,
+     * and the rule. The ordering clinician stays the responsible prescriber; the portal labels the order
+     * « Ajout automatique (règle réflexe) » from these.
+     */
+    @Column(name = "reflex_parent_order_id")
+    private UUID reflexParentOrderId;
+
+    @Column(name = "reflex_parent_order_number", length = 20)
+    private String reflexParentOrderNumber;
+
+    @Column(name = "reflex_rule_id")
+    private UUID reflexRuleId;
+
+    /**
+     * QA R116 RT2-L1 (V746): TRUE on a reflex order added on a VALIDATED result, the only way one is added since
+     * R116-P2-02. NULL on a reflex order from before (backfilled by V725), which fired on a result only typed:
+     * the portal then names its parent without saying « validé ».
+     */
+    @Column(name = "reflex_after_validation")
+    private Boolean reflexAfterValidation;
+
     /** Context (role@hospital) of the ordering user. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assignment_id", nullable = false,
@@ -294,8 +318,7 @@ public class LabOrder extends BaseEntity {
             || !Objects.equals(assignment.getHospital().getId(), hospital.getId())) {
             throw new IllegalStateException("LabOrder.assignment.hospital must match LabOrder.hospital");
         }
-        if (orderingStaff == null || orderingStaff.getHospital() == null
-            || !Objects.equals(orderingStaff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Ordering staff must belong to LabOrder.hospital");
         }
         if (performingHospital != null && Objects.equals(performingHospital.getId(), hospital.getId())) {
@@ -396,5 +419,15 @@ public class LabOrder extends BaseEntity {
         if (standingOrderReviewDueAt == null) {
             standingOrderReviewDueAt = standingOrderLastReviewedAt.plusDays(standingOrderReviewIntervalDays);
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return orderingStaff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

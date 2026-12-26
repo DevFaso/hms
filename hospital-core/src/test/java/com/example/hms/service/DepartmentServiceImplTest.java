@@ -76,6 +76,9 @@ class DepartmentServiceImplTest {
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private RoleValidator roleValidator;
 
+    /** Review of #1739: a head is named under the staff row lock. */
+    @Mock private com.example.hms.repository.StaffRepository staffRepository;
+
     @InjectMocks
     private DepartmentServiceImpl departmentService;
 
@@ -113,6 +116,12 @@ class DepartmentServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         routeMessageUtilToTheMock();
         // findClinicalById answers as the database does: the stubbed row, when it is a hospital.
         lenient().when(hospitalRepository.findClinicalById(any()))
@@ -221,6 +230,23 @@ class DepartmentServiceImplTest {
 
         assertThat(result).isNotNull();
         verify(staffService).updateStaffDepartment("doctor@test.com", "Cardiology", "Test Hospital", locale);
+    }
+
+    /** Review of #1739: a head moved to another hospital while the naming waited for the staff row's lock. */
+    @Test
+    void reviewOf1739_aHeadMovedToAnotherHospitalUnderTheLockIsRefused() {
+        department.setHeadOfDepartment(null);
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(department));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+        when(staffRepository.belongsToHospitalNow(staffId, hospitalId)).thenReturn(false);
+
+        assertThatThrownBy(() -> departmentService.updateDepartmentHead(deptId, staffId, locale))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staffId);
+        order.verify(staffRepository).belongsToHospitalNow(staffId, hospitalId);
+        verify(departmentRepository, never()).save(any());
     }
 
     @Test
@@ -711,6 +737,7 @@ class DepartmentServiceImplTest {
         UUID userId = UUID.randomUUID();
         StaffResponseDTO staffDto = new StaffResponseDTO();
         staffDto.setId(staffId.toString());
+        staffDto.setHospitalId(hospitalId.toString());
         UserRoleHospitalAssignment assignment = UserRoleHospitalAssignment.builder()
             .user(user).hospital(hospital).active(true).build();
         DepartmentResponseDTO responseDto = new DepartmentResponseDTO();
@@ -1030,31 +1057,127 @@ class DepartmentServiceImplTest {
         verify(userRepository, never()).findById(any());
     }
 
+    /**
+     * QA r112 R112-01 (behaviour change): an address that matches nobody at this hospital used to be dropped
+     * silently on create, so the department was saved without the head the form asked for. It is refused on the
+     * field, as an edit already did (R48).
+     */
     @Test
-    void createDepartment_headStaffNotFoundByEmail_skipsHead() {
+    void createDepartment_headStaffNotFoundByEmail_isRefusedOnTheField() {
         DepartmentRequestDTO dto = new DepartmentRequestDTO();
         dto.setHospitalId(hospitalId);
         dto.setName("Test");
-        dto.setHeadOfDepartmentEmail("unknown@test.com");
-
-        UUID userId = UUID.randomUUID();
-        UserRoleHospitalAssignment assignment = UserRoleHospitalAssignment.builder()
-            .user(user).hospital(hospital).active(true).build();
-        DepartmentResponseDTO responseDto = new DepartmentResponseDTO();
+        dto.setHeadOfDepartmentEmail("unknown@example.test");
 
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(departmentRepository.existsByNameIgnoreCaseAndHospitalId("Test", hospitalId)).thenReturn(false);
-        when(staffService.getStaffByUserEmail("unknown@test.com", locale)).thenReturn(List.of());
-        when(authService.getCurrentUserId()).thenReturn(userId);
-        when(roleAssignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(userId, hospitalId))
-            .thenReturn(Optional.of(assignment));
-        when(departmentMapper.toDepartment(any(), eq(hospital), isNull(), eq(assignment))).thenReturn(department);
-        when(departmentRepository.save(department)).thenReturn(department);
-        when(departmentMapper.toDepartmentResponseDTO(eq(department), any(Locale.class))).thenReturn(responseDto);
+        when(staffService.getStaffByUserEmail("unknown@example.test", locale)).thenReturn(List.of());
 
-        departmentService.createDepartment(dto, locale);
-
+        assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("department.head.emailUnknown");
         verify(staffService, never()).getStaffEntityById(any(), any());
+        verify(departmentRepository, never()).save(any());
+    }
+
+    /** QA r112 R112-01: on create the head was the first staff row anywhere, another hospital's included. */
+    @Test
+    void createDepartment_anotherHospitalsStaffMemberIsNeverMadeHead() {
+        DepartmentRequestDTO dto = new DepartmentRequestDTO();
+        dto.setHospitalId(hospitalId);
+        dto.setName("Test");
+        dto.setHeadOfDepartmentEmail("doctor@test.com");
+        StaffResponseDTO elsewhere = new StaffResponseDTO();
+        elsewhere.setId(UUID.randomUUID().toString());
+        elsewhere.setHospitalId(UUID.randomUUID().toString());
+
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(departmentRepository.existsByNameIgnoreCaseAndHospitalId("Test", hospitalId)).thenReturn(false);
+        when(staffService.getStaffByUserEmail("doctor@test.com", locale)).thenReturn(List.of(elsewhere));
+
+        assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("department.head.emailUnknown");
+        verify(staffService, never()).getStaffEntityById(any(), any());
+        verify(departmentRepository, never()).save(any());
+    }
+
+    /** QA r112 R112-01: a staff member who has left is never named head of a new department. */
+    @Test
+    void createDepartment_refusesAHeadWhoHasLeft() {
+        DepartmentRequestDTO dto = new DepartmentRequestDTO();
+        dto.setHospitalId(hospitalId);
+        dto.setName("Test");
+        dto.setHeadOfDepartmentEmail("doctor@test.com");
+        StaffResponseDTO staffDto = new StaffResponseDTO();
+        staffDto.setId(staffId.toString());
+        staffDto.setHospitalId(hospitalId.toString());
+        staff.setActive(false);
+
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(departmentRepository.existsByNameIgnoreCaseAndHospitalId("Test", hospitalId)).thenReturn(false);
+        when(staffService.getStaffByUserEmail("doctor@test.com", locale)).thenReturn(List.of(staffDto));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+
+        assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        verify(departmentRepository, never()).save(any());
+    }
+
+    /** QA r112 R112-01: PUT /departments/{id}/update-head/{staffId} named anyone of the hospital, left or not. */
+    @Test
+    void updateDepartmentHead_refusesAStaffMemberWhoHasLeft() {
+        department.setHeadOfDepartment(null);
+        staff.setActive(false);
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(department));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+
+        assertThatThrownBy(() -> departmentService.updateDepartmentHead(deptId, staffId, locale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        verify(departmentRepository, never()).save(any());
+        verify(staffService, never()).updateStaffDepartment(any(), any(), any(), any());
+    }
+
+    /** QA r112 R112-01: re-assigning the department's own head is no new work; it stays editable after they left. */
+    @Test
+    void updateDepartmentHead_keepsTheCurrentHeadWhoHasLeft() {
+        department.setHeadOfDepartment(staff);
+        staff.setActive(false);
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(department));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+        when(departmentRepository.save(department)).thenReturn(department);
+        when(departmentMapper.toDepartmentResponseDTO(eq(department), any(Locale.class))).thenReturn(new DepartmentResponseDTO());
+
+        assertThat(departmentService.updateDepartmentHead(deptId, staffId, locale)).isNotNull();
+    }
+
+    /** QA r112 R112-01: naming a new head on an edit refuses one who has left. */
+    @Test
+    void updateDepartment_refusesANewHeadWhoHasLeft() {
+        DepartmentRequestDTO dto = new DepartmentRequestDTO();
+        dto.setName("Updated");
+        dto.setHospitalId(hospitalId);
+        dto.setCode("UPD");
+        dto.setHeadOfDepartmentEmail("doctor@test.com");
+        StaffResponseDTO staffDto = new StaffResponseDTO();
+        staffDto.setId(staffId.toString());
+        staffDto.setHospitalId(hospitalId.toString());
+        staff.setActive(false);
+        Staff currentHead = new Staff();
+        currentHead.setId(UUID.randomUUID());
+        department.setHeadOfDepartment(currentHead);
+
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(department));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(staffService.getStaffByUserEmail("doctor@test.com", locale)).thenReturn(List.of(staffDto));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+
+        assertThatThrownBy(() -> departmentService.updateDepartment(deptId, dto, locale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        verify(departmentRepository, never()).save(any());
     }
 
     @Test

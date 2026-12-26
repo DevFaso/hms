@@ -6,7 +6,12 @@
         ><span>{{ 'PHARMACY_WORKSPACE.LABEL' | translate }}</span>
       </p>
       <h1 class="page-title">{{ 'PHARMACY.STOCK_ROUTING' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY.STOCK_ROUTING_DESC' | translate }}</p>
+      <p class="page-subtitle" data-testid="routing-subtitle">
+        {{
+          (canAct ? 'PHARMACY.STOCK_ROUTING_DESC' : 'PHARMACY.STOCK_ROUTING_DESC_READ_ONLY')
+            | translate
+        }}
+      </p>
     </div>
   </div>
 
@@ -313,7 +318,7 @@
                           {{
                             partner.hasOnFormulary
                               ? ('PHARMACY.ON_FORMULARY' | translate)
-                              : ('PHARMACY.NOT_ON_FORMULARY' | translate)
+                              : ('PHARMACY.FORMULARY_UNKNOWN' | translate)
                           }}
                         </span>
                       </td>
@@ -322,11 +327,7 @@
                           class="btn-sm btn-primary"
                           (click)="openPartnerForm(partner)"
                           [disabled]="saving()"
-                          [appSubmitGuard]="
-                            !partner.hasOnFormulary
-                              ? ('SUBMIT_GUARD.NOT_ON_FORMULARY' | translate)
-                              : routeBlockReason()
-                          "
+                          [appSubmitGuard]="routeBlockReason()"
                           [attr.data-testid]="'route-here-' + partner.pharmacyId"
                         >
                           {{ 'PHARMACY.ROUTE_HERE' | translate }}
@@ -364,6 +365,12 @@
         >
         <span class="value">{{ selectedPartner()?.pharmacyName }}</span>
       </div>
+      @if (selectedPartner() && !selectedPartner()!.hasOnFormulary) {
+        <!-- QA r115: nothing on file says what this partner stocks: it can be chosen, and the desk is told. -->
+        <p role="status" class="field-hint" data-testid="partner-formulary-unknown">
+          {{ 'PHARMACY.FORMULARY_UNKNOWN_NOTICE' | translate }}
+        </p>
+      }
       <div class="form-group">
         <label for="routingReason">{{ 'PHARMACY.REASON' | translate }}</label>
         <textarea
@@ -488,7 +495,9 @@
             <th>{{ 'PHARMACY.STATUS' | translate }}</th>
             <th>{{ 'PHARMACY.REASON' | translate }}</th>
             <th>{{ 'PHARMACY.DECIDED_AT' | translate }}</th>
-            <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            @if (canAct) {
+              <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -535,36 +544,38 @@
                 }
               </td>
               <td>{{ d.decidedAt | serverTime | dateTime }}</td>
-              <td>
-                @if (canAct && d.status === 'PENDING' && d.routingType === 'PARTNER') {
-                  <button
-                    class="btn btn-sm btn-success"
-                    (click)="respondToPartner(d.id, true)"
-                    [disabled]="saving()"
-                    [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
-                  >
-                    {{ 'PHARMACY.ACCEPT' | translate }}
-                  </button>
-                  <button
-                    class="btn-sm btn-danger"
-                    (click)="respondToPartner(d.id, false)"
-                    [disabled]="saving()"
-                    [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
-                  >
-                    {{ 'PHARMACY.REJECT' | translate }}
-                  </button>
-                }
-                @if (canAct && d.status === 'ACCEPTED' && d.routingType === 'PARTNER') {
-                  <button
-                    class="btn btn-sm btn-success"
-                    (click)="confirmPartnerDispense(d.id)"
-                    [disabled]="saving()"
-                    [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
-                  >
-                    {{ 'PHARMACY.CONFIRM_DISPENSE' | translate }}
-                  </button>
-                }
-              </td>
+              @if (canAct) {
+                <td>
+                  @if (d.status === 'PENDING' && d.routingType === 'PARTNER') {
+                    <button
+                      class="btn btn-sm btn-success"
+                      (click)="respondToPartner(d.id, true)"
+                      [disabled]="saving()"
+                      [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
+                    >
+                      {{ 'PHARMACY.ACCEPT' | translate }}
+                    </button>
+                    <button
+                      class="btn-sm btn-danger"
+                      (click)="respondToPartner(d.id, false)"
+                      [disabled]="saving()"
+                      [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
+                    >
+                      {{ 'PHARMACY.REJECT' | translate }}
+                    </button>
+                  }
+                  @if (d.status === 'ACCEPTED' && d.routingType === 'PARTNER') {
+                    <button
+                      class="btn btn-sm btn-success"
+                      (click)="confirmPartnerDispense(d.id)"
+                      [disabled]="saving()"
+                      [appSubmitGuard]="!scopeReady() && ('SUBMIT_GUARD.SCOPE' | translate)"
+                    >
+                      {{ 'PHARMACY.CONFIRM_DISPENSE' | translate }}
+                    </button>
+                  }
+                </td>
+              }
             </tr>
           }
         </tbody>

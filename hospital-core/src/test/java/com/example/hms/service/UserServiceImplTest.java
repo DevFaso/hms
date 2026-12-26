@@ -1037,6 +1037,27 @@ class UserServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA r111 P3-01 (review): a deleted account's staff records hand their future work over")
+        void deletedAccountHandsStaffWorkOver() {
+            StaffDeactivationEffects effects = mock(StaffDeactivationEffects.class);
+            userService.setDeactivationEffects(effects);
+            user.setDeleted(false);
+            user.setActive(true);
+            Staff activeStaff = new Staff();
+            activeStaff.setId(UUID.randomUUID());
+            activeStaff.setUser(user);
+            activeStaff.setActive(true);
+
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(staffRepository.findByUserId(userId)).thenReturn(List.of(activeStaff));
+
+            userService.deleteUser(userId);
+
+            verify(effects).applyToNoLongerActive(List.of(activeStaff));
+        }
+
+        @Test
         @DisplayName("throws ResourceNotFoundException when user does not exist")
         void throwsWhenUserNotFound() {
             when(userRepository.findById(userId)).thenReturn(Optional.empty());
@@ -2485,7 +2506,7 @@ class UserServiceImplTest {
             staff.setJobTitle(com.example.hms.enums.JobTitle.values()[0]);
             staff.setEmploymentType(com.example.hms.enums.EmploymentType.values()[0]);
             staff.setSpecialization("Pediatrics");
-            user.setStaffProfile(staff);
+            user.setStaffRecords(java.util.Set.of(staff));
             when(userRepository.findByIdWithRolesAndProfiles(userId)).thenReturn(Optional.of(user));
             when(accountAccess.canView(user)).thenReturn(true);
             when(accountAccess.canViewStaffDetailsAt(user, hospital.getId())).thenReturn(true);
@@ -2511,7 +2532,7 @@ class UserServiceImplTest {
             staff.setJobTitle(com.example.hms.enums.JobTitle.values()[0]);
             staff.setEmploymentType(com.example.hms.enums.EmploymentType.values()[0]);
             staff.setSpecialization("Pediatrics");
-            user.setStaffProfile(staff);
+            user.setStaffRecords(java.util.Set.of(staff));
             when(userRepository.findByIdWithRolesAndProfiles(userId)).thenReturn(Optional.of(user));
             // Admin of A: the account is active at A, so canView admits them...
             when(accountAccess.canView(user)).thenReturn(true);
@@ -2802,9 +2823,35 @@ class UserServiceImplTest {
             when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
             when(userRepository.findPrivilegedDirectoryIds(any())).thenReturn(Set.of(account.getId()));
+            when(userRepository.findDirectoryIdsWithActiveRole(any())).thenReturn(Set.of(account.getId()));
             when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
                 .id(account.getId()).active(true).accessActive(true).roleName("ROLE_NURSE").build());
             assertThat(userService.getAllUsers(0, 10, false, false).getContent().getFirst().getImpersonationEligible()).isFalse();
+        }
+
+        /** R115: a support session acts through one active role; an account with none is not offered one. */
+        private Boolean supportSessionOffered(boolean holdsAnActiveRole) {
+            User account = new User(); account.setId(UUID.randomUUID()); account.setActive(true);
+            when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(true, Set.of(), true));
+            when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
+            when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
+            when(userRepository.findPrivilegedDirectoryIds(any())).thenReturn(Set.of());
+            when(userRepository.findDirectoryIdsWithActiveRole(any()))
+                .thenReturn(holdsAnActiveRole ? Set.of(account.getId()) : Set.of());
+            when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+                .id(account.getId()).active(true).build());
+            return userService.getAllUsers(0, 10, false, false).getContent().getFirst().getImpersonationEligible();
+        }
+
+        @Test
+        void anAccountWithNoActiveRoleIsNotOfferedASupportSession() {
+            assertThat(supportSessionOffered(false)).isFalse();
+        }
+
+        @Test
+        void anActiveAccountWithAnActiveRoleIsOfferedASupportSession() {
+            assertThat(supportSessionOffered(true)).isTrue();
         }
 
         @Test
@@ -2850,7 +2897,7 @@ class UserServiceImplTest {
         @DisplayName("QA D198: an account that is a patient stays masked even when it also has a staff record")
         void patientWithStaffRecordStaysMasked() {
             User account = new User();
-            account.setStaffProfile(new com.example.hms.model.Staff());
+            account.setStaffRecords(java.util.Set.of(new com.example.hms.model.Staff()));
             account.setPatientProfile(new com.example.hms.model.Patient());
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
@@ -2868,7 +2915,7 @@ class UserServiceImplTest {
         @DisplayName("QA D347: a non-administrator gets the minimal row for a staff account too")
         void nonAdministratorGetsMinimalRowForStaffAccounts() {
             User staffAccount = new User();
-            staffAccount.setStaffProfile(new com.example.hms.model.Staff());
+            staffAccount.setStaffRecords(java.util.Set.of(new com.example.hms.model.Staff()));
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
@@ -2903,19 +2950,78 @@ class UserServiceImplTest {
                     anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
         }
 
+        /**
+         * QA r112 R112-05 (behaviour change): a hospital administrator's Users page listed every patient account of
+         * the hospital beside the staff (QA D125 chose the patient-including query on the contact flag). It lists
+         * colleagues only now; their contact details stay visible to the administrator, as before.
+         */
         @Test
-        @DisplayName("QA D125: an administrator keeps a patient account's contact")
-        void administratorSeesPatientContacts() {
-            User patientAccount = new User();
+        @DisplayName("QA r112 R112-05: an administrator's directory lists colleagues only, with their contacts")
+        void administratorListsColleaguesOnlyWithTheirContacts() {
+            User colleague = new User();
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), true));
-            when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
-                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(patientAccount)));
-            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(patientAccount), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
-                    .builder().email("p@example.com").build());
+            when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(colleague)));
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(colleague), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+                    .builder().email("collegue@example.test").build());
 
             assertThat(userService.getAllUsers(0, 10, false, false).getContent().get(0).getEmail())
-                    .isEqualTo("p@example.com");
+                    .isEqualTo("collegue@example.test");
+            verify(userRepository, never()).findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
+        }
+
+        @Test
+        @DisplayName("QA r112 R112-05: no list or search of a hospital administrator's directory reads patient accounts")
+        void noDirectoryReadOfAnAdministratorListsPatients() {
+            UUID hospital = UUID.randomUUID();
+            when(accountAccess.requireDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(hospital), true));
+            org.mockito.Mockito.lenient().when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(),
+                    anyBoolean(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.findStaffDirectoryPagedByStatus(anyBoolean(), any(),
+                    anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.searchStaffDirectory(any(), any(), any(), any(),
+                    anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.searchStaffDirectoryByStatus(any(), any(), any(), any(),
+                    anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), any())).thenReturn(onePage);
+
+            userService.getAllUsers(0, 10, false, false);
+            userService.getAllUsers(0, 10, false, false, "ACTIVE");
+            userService.getUsersAtHospital(hospital, 0, 10);
+            userService.getUsersAtHospital(hospital, 0, 10, "INACTIVE");
+            userService.searchUsers("ami", null, null, 0, 10, false, false);
+            userService.searchUsers("ami", null, null, 0, 10, false, false, "ACTIVE");
+
+            verify(userRepository, never()).findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository, never()).findAllPagedByStatus(anyBoolean(), anyBoolean(), anyBoolean(), any(), any(),
+                    any());
+            verify(userRepository, never()).searchUsers(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository, never()).searchUsersByStatus(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any(), any());
+            // The whole directory and the one hospital's list, both through the colleagues-only query.
+            verify(userRepository, org.mockito.Mockito.times(2))
+                    .findStaffDirectoryPaged(eq(true), eq(Set.of(hospital)), eq(false), eq(false), any());
+            // CI of #1739: it still finds its colleagues by e-mail, username or phone (QA D198), as before.
+            verify(userRepository).searchStaffDirectory(any(), any(), any(), any(), eq(true), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository).searchStaffDirectoryByStatus(any(), any(), any(), any(), eq(true), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("QA D198: a reader who may not see contacts still matches them on staff rows only")
+        void aColleaguesOnlyReaderSearchesNoContactBeyondStaffRows() {
+            when(accountAccess.requireDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
+            when(userRepository.searchStaffDirectory(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+
+            userService.searchUsers("ami", null, null, 0, 10, false, false);
+
+            verify(userRepository).searchStaffDirectory(any(), any(), any(), any(), eq(false), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
         }
 
         @Test
@@ -3044,6 +3150,39 @@ class UserServiceImplTest {
                     assertThat(r.getPurpose()).isEqualTo("ACTIVATION");
                     assertThat(r.getOutcome()).isEqualTo("QUEUED");
                 });
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+        @DisplayName("QA r117: the welcome mail's after-commit step records its REAL result in the ledger, per invitation")
+        void theWelcomeCallbackRecordsTheMailResultInTheLedger(boolean queued) {
+            // The invitation's SMS step reads this row to word the registrar's and the hospital's copies.
+            var ledger = org.mockito.Mockito.mock(com.example.hms.service.activation.ActivationDeliveryLedger.class);
+            userService.setActivationDeliveryLedger(ledger);
+            stubCreation(superAdminRole);
+            UserRoleHospitalAssignment withCodes = new UserRoleHospitalAssignment();
+            withCodes.setId(UUID.randomUUID());
+            withCodes.setRole(superAdminRole);
+            withCodes.setAssignmentCode("ASSIGN-R117");
+            withCodes.setConfirmationCode("123456");
+            when(assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(any(), any(), any()))
+                .thenReturn(Optional.of(withCodes));
+            lenient().when(assignmentLinkService.buildProfileCompletionUrl(any())).thenReturn("https://x/a");
+            if (!queued) {
+                // The mail could not be queued, on a deployment that does send mail.
+                lenient().when(emailService.deliversRealEmail()).thenReturn(true);
+                org.mockito.Mockito.doThrow(new IllegalStateException("outbox"))
+                    .when(emailService).sendAdminWelcomeEmail(any(), any(), any(), org.mockito.ArgumentMatchers.<List<EmailService.WelcomeRole>>any());
+            }
+
+            userService.createUserWithRolesAndHospital(request("ROLE_SUPER_ADMIN", "a@hospital.bf", "70202020"));
+
+            org.mockito.ArgumentCaptor<String> target = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(ledger, times(1)).record(org.mockito.ArgumentMatchers.eq(withCodes.getId()), any(), any(),
+                org.mockito.ArgumentMatchers.eq("EMAIL"), org.mockito.ArgumentMatchers.eq(queued ? "QUEUED" : "FAILED"),
+                org.mockito.ArgumentMatchers.isNull(), target.capture());
+            // Masked: the ledger never sees the full address.
+            assertThat(target.getValue()).isNotEqualTo("a@hospital.bf").contains("*");
         }
 
         @Test

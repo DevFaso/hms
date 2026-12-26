@@ -19,11 +19,14 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { saveBlob } from '../shared/download-file';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /** Security baselines, pending approvals, rule-set templates + simulation. */
 @Component({
   selector: 'app-gov-security-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     GovernanceNamePipe,
     SubmitGuardDirective,
@@ -160,12 +163,7 @@ export class SecurityTabComponent implements OnInit {
         // decode and trigger the download client-side.
         const bytes = Uint8Array.from(atob(exp.base64Content), (c) => c.charCodeAt(0));
         const blob = new Blob([bytes], { type: exp.contentType || 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = exp.fileName || 'security-policy-baseline.json';
-        link.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, exp.fileName || 'security-policy-baseline.json');
       },
       error: (err: HttpErrorResponse) => {
         this.exporting.set(false);

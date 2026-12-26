@@ -136,9 +136,72 @@ public class AppointmentSlotPolicy {
             return null;
         }
         if (reason == null || reason.isBlank()) {
+            // QA R115-P3-06: a slot closed by hand may still be overbooked, but the desk is told it was
+            // closed, and why, before it writes a reason and confirms.
+            ClosedSlotNotice closed = closedSlotNotice(staffId, start, hospitalId).orElse(null);
+            if (closed != null) {
+                throw new com.example.hms.exception.FieldBusinessException(OVERBOOK_REASON_FIELD,
+                    closed.messageKey(), closed.arguments());
+            }
             throw new com.example.hms.exception.FieldBusinessException(OVERBOOK_REASON_FIELD, "appointment.overbook.reasonRequired");
         }
         return reason.trim();
+    }
+
+    /** QA R115-P3-06: a closed slot's notice, with the reason it was closed for. */
+    public static final String CLOSED_SLOT_KEY = "appointment.overbook.slotClosed";
+    /** Closed without a written reason. */
+    public static final String CLOSED_SLOT_NO_REASON_KEY = "appointment.overbook.slotClosedNoReason";
+    /** Closed by a deactivation and not reopened since: the stored reason is a code, never shown as text. */
+    public static final String CLOSED_SLOT_BY_DEACTIVATION_KEY = "appointment.overbook.slotClosedByDeactivation";
+
+    /** The message a staff reader gets about a closed slot: its key and arguments. */
+    public record ClosedSlotNotice(String messageKey, String reason) {
+        public Object[] arguments() {
+            return reason == null ? new Object[0] : new Object[] {reason};
+        }
+    }
+
+    /**
+     * QA R115-P3-06, decided: staff may still overbook onto a slot an administrator closed by hand, with a
+     * reason ({@link #overbookReasonOffSlot}); this is what tells them it was closed and why. Present when the
+     * clinician's slot starting at {@code start}, at {@code hospitalId}, is BLOCKED.
+     *
+     * <p>For staff readers only (the booking refusal on the reason field and the desk's time check): a patient's
+     * own booking goes through {@link #requirePublishedFreeSlot}, which says the time is not free and nothing
+     * about why. A slot of another hospital answers as no slot at all.
+     *
+     * <p>Review of #1752: the reason is a hospital's own free text, so it is given only to a request acting at
+     * that hospital ({@link #actsAt}). A super-admin who selected another hospital, or none, is not told; nor
+     * is a caller of several hospitals acting at another one.
+     */
+    public java.util.Optional<ClosedSlotNotice> closedSlotNotice(UUID staffId, LocalDateTime start, UUID hospitalId) {
+        if (!actsAt(hospitalId)) {
+            return java.util.Optional.empty();
+        }
+        AppointmentSlot slot = staffId == null || start == null ? null
+            : slotRepository.findFirstByStaff_IdAndStartAt(staffId, start).orElse(null);
+        if (slot == null || slot.getStatus() != SlotStatus.BLOCKED || !isOf(slot, hospitalId, null)) {
+            return java.util.Optional.empty();
+        }
+        String reason = slot.getBlockedReason();
+        if (reason == null || reason.isBlank()) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_NO_REASON_KEY, null));
+        }
+        if (com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_DEACTIVATION_KEY, null));
+        }
+        return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_KEY, reason.trim()));
+    }
+
+    /**
+     * The request acts at this hospital: its pinned hospital, for every caller. A super-admin in global view
+     * acts at none, and one who selected a hospital acts at that one only. Read without sealing the scope: a
+     * booking may still narrow it.
+     */
+    public static boolean actsAt(UUID hospitalId) {
+        return hospitalId != null && hospitalId.equals(com.example.hms.security.tenant.ActingScopeResolver
+            .pinnedHospitalIdOf(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty()));
     }
 
     private boolean isPublishedFreeSlot(UUID staffId, LocalDateTime start, UUID hospitalId) {

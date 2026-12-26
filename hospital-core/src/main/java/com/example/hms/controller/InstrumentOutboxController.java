@@ -136,6 +136,7 @@ public class InstrumentOutboxController {
      * after the analyser comes back.
      */
     @PostMapping("/lab-instrument-outbox/{id}/retry")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_OUTBOX_RETRIED)
     @PreAuthorize(RETRY_ROLES)
     @Operation(summary = "Retry Failed Outbox Message",
                description = "Puts a message in ERROR back into the dispatch queue with a fresh attempt budget. "
@@ -167,6 +168,7 @@ public class InstrumentOutboxController {
         consumes = {MediaType.TEXT_PLAIN_VALUE, "application/hl7-v2", MediaType.APPLICATION_OCTET_STREAM_VALUE},
         produces = MediaType.APPLICATION_JSON_VALUE
     )
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_MESSAGE_PARSED)
     @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Ingest Inbound HL7v2 Message",
                description = "Accepts a raw HL7v2 ORU^R01 / OUL message from an analyzer interface engine. "

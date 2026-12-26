@@ -124,6 +124,16 @@ public class AdmissionController {
         return ResponseEntity.ok(admissionService.unassignBed(admissionId, reason));
     }
 
+    @GetMapping("/{admissionId}/open-alerts")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
+    @Operation(summary = "Open urgent alerts before a discharge",
+        description = "The urgent alerts of the stay's patient nobody has acknowledged; the discharge asks to confirm them.")
+    public ResponseEntity<java.util.List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO>> getOpenAlerts(
+        @PathVariable UUID admissionId
+    ) {
+        return ResponseEntity.ok(admissionService.getOpenAlerts(admissionId));
+    }
+
     @PostMapping("/{admissionId}/discharge")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
     @Operation(summary = "Discharge patient", description = "Discharge a patient from hospital")
@@ -151,6 +161,16 @@ public class AdmissionController {
     @Operation(summary = "Get admissions by patient", description = "Retrieve all admissions for a patient")
     public ResponseEntity<List<AdmissionResponseDTO>> getAdmissionsByPatient(@PathVariable UUID patientId) {
         return ResponseEntity.ok(admissionService.getAdmissionsByPatient(patientId));
+    }
+
+    @GetMapping("/left-in-labour")
+    @PreAuthorize("hasAnyAuthority('ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN')")
+    @Operation(summary = "Open stays whose patient left in labour for another hospital",
+        description = "The acting hospital's open stays still to be closed after a labour transfer or an arrival elsewhere.")
+    public ResponseEntity<List<com.example.hms.payload.dto.StayLeftInLabourDTO>> getOpenStaysLeftInLabour(
+        @RequestParam(required = false) UUID patientId
+    ) {
+        return ResponseEntity.ok(admissionService.getOpenStaysLeftInLabour(patientId));
     }
 
     @GetMapping("/patient/{patientId}/current")

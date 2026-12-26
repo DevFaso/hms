@@ -35,6 +35,7 @@ public class InsurerClaimDraftSync {
     private final InsurerClaimBatchRepository batchRepository;
     private final InsurerClaimLineRepository lineRepository;
     private final InvoicePayerShareLineRepository shareLineRepository;
+    private final InsurerClaimLineReader reader;
 
     /**
      * {@code previousShareId} was replaced by {@code current} (the same share when only its split moved; null when
@@ -42,6 +43,20 @@ public class InsurerClaimDraftSync {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(UUID previousShareId, InvoicePayerShare current, UUID hospitalId) {
+        follow(previousShareId, current, hospitalId, false);
+    }
+
+    /**
+     * {@link #follow}, for an invoice whose date may have changed with its share: a draft takes the new share only when
+     * its claim date is in the draft's period. Out of it, one line would stop the whole bordereau from being sent; the
+     * share stays open, for the bordereau of its own period.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followInPeriod(UUID previousShareId, InvoicePayerShare current, UUID hospitalId) {
+        follow(previousShareId, current, hospitalId, true);
+    }
+
+    private void follow(UUID previousShareId, InvoicePayerShare current, UUID hospitalId, boolean inPeriodOnly) {
         if (previousShareId == null || hospitalId == null) {
             return;
         }
@@ -51,7 +66,7 @@ public class InsurerClaimDraftSync {
                 continue;
             }
             lineRepository.deleteShareFromBatch(batchId, previousShareId, hospitalId);
-            if (current != null && current.getId() != null) {
+            if (current != null && current.getId() != null && (!inPeriodOnly || inPeriodOf(batch, current))) {
                 List<InsurerClaimLine> lines = draftLines(batch, current,
                     shareLineRepository.findByShareIdAndHospitalId(current.getId(), hospitalId));
                 if (!lines.isEmpty()) {
@@ -59,6 +74,13 @@ public class InsurerClaimDraftSync {
                 }
             }
         }
+    }
+
+    private boolean inPeriodOf(InsurerClaimBatch batch, InvoicePayerShare share) {
+        InsurerClaimLineReader.ShareFacts facts = reader.read(List.of(share), batch.getHospitalId(),
+            com.example.hms.service.billing.BillingTextRenderer.STORED_LOCALE).get(share.getId());
+        return facts != null && !facts.stayOpen()
+            && InsurerClaimDates.inPeriod(facts.claimDate(), batch.getPeriodFrom(), batch.getPeriodTo());
     }
 
     /**

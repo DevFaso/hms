@@ -91,6 +91,8 @@ public enum ClinicalRuleSetKey {
     DUPLICATE_MEDICATION_ORDER(ClinicalRuleArea.PRESCRIBING),
     /** Go-live C1: the name and the code of an ordered medicine must be the same medicine. */
     ORDERED_DRUG_IDENTITY(ClinicalRuleArea.PRESCRIBING),
+    /** Owner decision 2026-12-24: the strength in an order's name and its catalogue item's must agree; a contradiction is never signed. */
+    ORDERED_STRENGTH_AGREEMENT(ClinicalRuleArea.PRESCRIBING),
     /** QA R101-02: the ordered route must fit the product's form (an injectable is not ordered by mouth without a reason). */
     ROUTE_FORM_CONSISTENCY(ClinicalRuleArea.PRESCRIBING),
     /** Go-live C1: the nurse station’s per-vital limits (a platform convention, not a published scale). */
@@ -108,7 +110,11 @@ public enum ClinicalRuleSetKey {
     /** Go-live C1: first expired, first out; taking a later-dated lot needs a reason. */
     FEFO_LOT_SELECTION(ClinicalRuleArea.PRESCRIBING),
     /** QA D6501 (2026-12-06): clinicians enter results only for bedside (point-of-care) tests; the rest is the laboratory's. */
-    LAB_RESULT_ENTRY_POINT_OF_CARE(ClinicalRuleArea.LAB);
+    LAB_RESULT_ENTRY_POINT_OF_CARE(ClinicalRuleArea.LAB),
+    /** QA r115 (2026-12-23): sedation, regional or general anaesthesia, or surgery starts with a consent or a reason. */
+    PROCEDURE_CONSENT_TO_START(ClinicalRuleArea.RECORDS),
+    /** QA r117 (2026-12-24): a prescription-only medicine is sold at the counter against a recorded paper prescription. */
+    COUNTER_SALE_PAPER_PRESCRIPTION(ClinicalRuleArea.PRESCRIBING);
 
     private final ClinicalRuleArea area;
 

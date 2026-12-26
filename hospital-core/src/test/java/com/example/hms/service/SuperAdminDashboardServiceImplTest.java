@@ -62,6 +62,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import java.util.Locale;
@@ -199,6 +200,7 @@ class SuperAdminDashboardServiceImplTest {
 
     @Test
     void getRecentStaffAvailability_success() {
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(UUID.randomUUID());
         StaffAvailability sa = new StaffAvailability();
         Page<StaffAvailability> page = new PageImpl<>(List.of(sa));
         when(staffAvailabilityRepository.findAllByOrderByDateDesc(any(Pageable.class))).thenReturn(page);
@@ -210,6 +212,31 @@ class SuperAdminDashboardServiceImplTest {
 
         List<StaffAvailabilityResponseDTO> result = service.getRecentStaffAvailability(5);
         assertThat(result).hasSize(1);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("follow-up to #1752: a super-admin who selected a hospital reads its availability notes only")
+    void getRecentStaffAvailability_followsTheSelectedHospital() {
+        UUID selected = UUID.randomUUID();
+        when(staffAvailabilityRepository.findAllOfHospitalByOrderByDateDesc(any(), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+        com.example.hms.security.tenant.ActingScopeTestSupport.superAdminAt(UUID.randomUUID(), selected);
+        try {
+            assertThat(service.getRecentStaffAvailability(5)).isEmpty();
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+        verify(staffAvailabilityRepository)
+            .findAllOfHospitalByOrderByDateDesc(eq(selected), any(Pageable.class));
+        verify(staffAvailabilityRepository, never())
+            .findAllByOrderByDateDesc(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1759: a refused scope reads no availability, it is not global view")
+    void getRecentStaffAvailability_aRefusedScopeReadsNothing() {
+        assertThat(service.getRecentStaffAvailability(5)).isEmpty();
+        verifyNoInteractions(staffAvailabilityRepository);
     }
 
     @Test

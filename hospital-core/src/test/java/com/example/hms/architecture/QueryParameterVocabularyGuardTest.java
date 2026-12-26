@@ -61,6 +61,8 @@ class QueryParameterVocabularyGuardTest {
         Map.entry("NurseTaskController#assignee", D1384 + "NurseTaskController.resolveAssignee"),
         Map.entry("AppointmentController#action", "AppointmentServiceImpl: FieldBusinessException(action, appointment.invalidAction)"),
         Map.entry("AuditEventLogController#status", NO_FIELD + "audit.status.invalid in AuditEventLogController"),
+        Map.entry("ImagingOrderController#studyType", "not a closed list: the exam's own name (free text or a catalogue"
+            + " label), compared case-insensitively to tell two studies apart (QA R116 RT1-L1)"),
         Map.entry("AuditEventLogController#entityType", "an open set: the entity names audit emitters wrote, paired with resourceId"),
         Map.entry("GeneralReferralController#status", NO_FIELD + "GeneralReferralServiceImpl ReferralStatus.valueOf, raw text"),
         Map.entry("HospitalController#facilityType", NO_FIELD + "HospitalServiceImpl FacilityType, MSG_PROVIDER_TYPE_INVALID"),

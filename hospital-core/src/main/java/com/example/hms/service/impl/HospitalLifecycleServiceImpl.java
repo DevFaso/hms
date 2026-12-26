@@ -1,6 +1,7 @@
 package com.example.hms.service.impl;
 
 import com.example.hms.enums.AuditEventType;
+import com.example.hms.enums.FacilityType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.HospitalLifecycleState;
 import com.example.hms.enums.ProviderVerificationStatus;
@@ -114,7 +115,11 @@ public class HospitalLifecycleServiceImpl implements HospitalLifecycleService {
         hospitalRepository.save(hospital);
         invalidateStatusCache();
 
-        recordAudit(hospital, AuditEventType.HOSPITAL_SUSPENDED, "Hospital suspended: " + reason);
+        if (FacilityType.orHospital(hospital.getFacilityType()) == FacilityType.HOSPITAL) {
+            recordAudit(hospital, AuditEventType.HOSPITAL_SUSPENDED, "Hospital suspended: " + reason);
+        } else {
+            recordAudit(hospital, AuditEventType.PROVIDER_SUSPENDED, "Platform target: " + hospital.getName() + " — " + reason);
+        }
         return toResponse(hospital);
     }
 
@@ -160,7 +165,12 @@ public class HospitalLifecycleServiceImpl implements HospitalLifecycleService {
 
         String description = "Hospital restored from " + previous + " to " + target
             + (request != null && request.getReason() != null ? ": " + request.getReason() : "");
-        recordAudit(hospital, AuditEventType.HOSPITAL_RESTORED, description);
+        if (FacilityType.orHospital(hospital.getFacilityType()) == FacilityType.HOSPITAL) {
+            recordAudit(hospital, AuditEventType.HOSPITAL_RESTORED, description);
+        } else {
+            recordAudit(hospital, AuditEventType.PROVIDER_RESTORED, "Platform target: " + hospital.getName()
+                + (request != null && request.getReason() != null ? " — " + request.getReason() : ""));
+        }
         return toResponse(hospital);
     }
 

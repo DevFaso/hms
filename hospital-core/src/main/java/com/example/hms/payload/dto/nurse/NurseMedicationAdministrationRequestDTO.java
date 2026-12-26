@@ -61,4 +61,29 @@ public class NurseMedicationAdministrationRequestDTO {
 
     @Size(max = 500)
     private String givenBeforeHoldReason;
+
+    /**
+     * Owner decision 2026-12-24: the order's name and its catalogue item state two strengths. A GIVEN dose of it
+     * is recorded only with this documented reason (the minimum of a clinical override) and
+     * {@link #strengthGiven}; kept on the dose, audited, and told to the prescriber. Ignored for a dose that is not
+     * GIVEN; refused on a GIVEN dose of an order that states no such conflict any more.
+     */
+    @Size(max = 500)
+    private String strengthConflictReason;
+
+    /** The strength actually given, as the label read ("500 mg"); required with {@link #strengthConflictReason}. */
+    @Size(max = 60)
+    private String strengthGiven;
+
+    /**
+     * The two strengths the nurse was shown when the dose was acknowledged, as the list or the bedside check
+     * gave them ({@code strengthInNameToken}, {@code strengthOfCatalogItemToken}). A dose is never recorded
+     * against a pair the nurse did not see: when the order states another pair now, or none, it is refused and
+     * the nurse reads the order again.
+     */
+    @Size(max = 120)
+    private String strengthSeenInName;
+
+    @Size(max = 120)
+    private String strengthSeenOfCatalogItem;
 }

@@ -5,7 +5,9 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { PharmacyService } from '../services/pharmacy.service';
+import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 
@@ -19,7 +21,12 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
   let toast: jasmine.SpyObj<ToastService>;
   /** Whether the signed-in user is a pharmacist (the closed-circuit sign-off is theirs alone). */
   let pharmacist = false;
-  afterEach(() => (pharmacist = false));
+  /** The role the user acts in (R1754-03: an administrator alone returns no patient fill). */
+  let actingRole = 'ROLE_PHARMACIST';
+  afterEach(() => {
+    pharmacist = false;
+    actingRole = 'ROLE_PHARMACIST';
+  });
 
   function create(): StockAdjustmentComponent {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
@@ -63,10 +70,113 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },
+        {
+          provide: RoleContextService,
+          useValue: { hasAnyActiveRole: (roles: string[]) => roles.includes(actingRole) },
+        },
       ],
     });
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
   }
+
+  it('review of #1831: with the pharmacies unread the ledger was never asked: no « 0 movement », no « no transaction »', () => {
+    create();
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(svc.listTransactionsByPharmacy).not.toHaveBeenCalled();
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('—');
+    expect(shown('ledger-empty')).toBeNull();
+    expect(shown('ledger-no-match')).toBeNull();
+
+    // The pharmacies read again, the ledger answers with nothing: now « none » is the truth.
+    svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+    svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('0');
+    expect(shown('ledger-empty')).not.toBeNull();
+  });
+
+  it('QA r117: a ledger that could not be read says so with « Réessayer », never « no transaction » nor « 0 movement »', () => {
+    create();
+    svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+    svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('ledger-load-failed')).not.toBeNull();
+    expect(shown('ledger-empty')).toBeNull();
+    expect(shown('ledger-no-match')).toBeNull();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('—');
+
+    svc.listTransactionsByPharmacy.and.returnValue(
+      of({
+        data: {
+          content: [
+            {
+              id: 't-1',
+              inventoryItemId: 'i-9',
+              transactionType: 'ADJUSTMENT',
+              quantity: -2,
+              createdAt: '2026-11-10T09:00:00',
+            },
+          ],
+        },
+      }) as never,
+    );
+    shown('ledger-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).toBeNull();
+    expect(el.querySelectorAll('[data-testid="ledger-row"]').length).toBe(1);
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('1');
+
+    // A refresh that fails keeps the rows, marked as possibly out of date.
+    svc.listTransactionsByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    fixture.componentInstance.loadTransactions();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="ledger-row"]').length).toBe(1);
+
+    // An answer with nothing is the empty state.
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    fixture.componentInstance.loadTransactions();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).toBeNull();
+    expect(shown('ledger-empty')).not.toBeNull();
+  });
+
+  it('QA r117: pharmacies and witnesses that could not be read say so, with a retry', () => {
+    create();
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('no-pharmacy-hint')).toBeNull();
+
+    svc.listStores.and.returnValue(of({ content: [] }) as never);
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('pharmacies-load-failed')).toBeNull();
+    expect(shown('no-pharmacy-hint')).not.toBeNull();
+
+    // Witnesses: a failed read is not « nobody can witness ».
+    svc.listWitnessCandidates.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    c.loadWitnessCandidates();
+    expect(c.witnessLoadFailed()).toBeTrue();
+    svc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
+    c.loadWitnessCandidates();
+    expect(c.witnessLoadFailed()).toBeFalse();
+  });
 
   it('D3943: lists every other active store of the source hospital, including ward stores', () => {
     const c = create();
@@ -88,6 +198,24 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     expect(c.transferDestinationOptions().map((p) => p.id)).toEqual(['ward']);
     c.selectedPharmacyId = 'missing';
     expect(c.transferDestinationOptions()).toEqual([]);
+  });
+
+  it('R1754-03: offers an administrator the transfers to return, never a patient fill', () => {
+    const load = () => {
+      const c = create();
+      c.form = { ...c.form, inventoryItemId: 'item-1' };
+      c.txType.set('RETURN');
+      c.loadReturnableDispenses();
+      return c;
+    };
+    actingRole = 'ROLE_HOSPITAL_ADMIN';
+    expect(load().canReturnFill()).toBeFalse();
+    expect(svc.listReturnableDispenses).not.toHaveBeenCalled();
+    expect(svc.listReturnableTransfers).toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    actingRole = 'ROLE_STORE_MANAGER';
+    expect(load().canReturnFill()).toBeTrue();
+    expect(svc.listReturnableDispenses).toHaveBeenCalled();
   });
 
   it('does not offer DISPENSE as a manual stock movement', () => {
@@ -586,6 +714,80 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       expect(c.returnDispenseId).toBe('');
     });
 
+    it('r117: a returnable fill says the unit of its quantities', () => {
+      create();
+      const fixture = TestBed.createComponent(StockAdjustmentComponent);
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation(
+        'fr',
+        { PHARMACY: { RETURNABLE_OF: '{{left}} sur {{given}}' } },
+        true,
+      );
+      translate.use('fr');
+      const shown = fixture.componentInstance;
+      svc.listReturnableDispenses.and.returnValue(
+        of({
+          data: [{ ...fill, unit: 'gélule', quantityDispensed: 12, returnableQuantity: 8 }],
+        }) as never,
+      );
+      shown.openForm();
+      shown.onTypeChange('RETURN');
+      shown.onItemChange('item-1');
+      shown.form.stockLotId = 'lot-1';
+      shown.onLotChange();
+      fixture.detectChanges();
+      const options = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '[data-testid="return-dispense"] option',
+        ),
+      ).map((o) => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+      // The quantity and its unit open the label, so the closed list still shows them.
+      expect(options.some((o) => o.startsWith('8 gélules sur 12 ·'))).toBeTrue();
+      // The fill chosen is written whole under the list: a closed list cuts its text.
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="return-dispense-chosen"]')).toBeNull();
+      shown.returnDispenseId = fill.dispenseId;
+      fixture.detectChanges();
+      const chosen = root.querySelector('[data-testid="return-dispense-chosen"]');
+      expect(chosen?.textContent?.replace(/\s+/g, ' ').trim()).toContain('8 gélules sur 12 ·');
+    });
+
+    it('r117: the refund panel says the amount that will be asked for, before the request', () => {
+      const c = create();
+      const fixture = TestBed.createComponent(StockAdjustmentComponent);
+      const shown = fixture.componentInstance;
+      const money = TestBed.inject(PharmacyMoneyService);
+      const proposed = spyOn(money, 'proposedRefund').and.returnValue(of({ data: 708 }) as never);
+      expect(c).toBeTruthy();
+      openReturn(shown);
+      svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByType.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.recordTransaction.and.returnValue(of({ data: { id: 'return-9' } }) as never);
+      shown.returnDispenseId = fill.dispenseId;
+      shown.submitForm();
+      fixture.detectChanges();
+
+      expect(proposed).toHaveBeenCalledOnceWith('return-9');
+      expect(shown.refundProposed()).toBe(708);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="refund-proposed"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).toBeNull();
+
+      // Nothing left to give back: said before the reason is typed.
+      shown.refundProposed.set(0);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="refund-proposed"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).not.toBeNull();
+
+      // The amount could not be read: the panel says nothing and the request is still offered.
+      shown.refundProposed.set(null);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="refund-proposed"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-request"]')).not.toBeNull();
+    });
+
     it('lists the fills of the chosen item and lot', () => {
       const c = create();
       openReturn(c);
@@ -775,6 +977,49 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       button: '[data-testid="destroy-confirm"]',
       sent: svc.destroyQuarantined,
     });
+    fixture.nativeElement.remove();
+  });
+
+  it('PR #1714 review: an unreadable destruction quantity is refused with the blank reason and witness, on one press', () => {
+    create();
+    svc.listQuarantine.and.returnValue(
+      of({
+        data: [
+          {
+            inventoryItemId: 'item-mor',
+            medicationName: 'Morphine 10 mg/mL',
+            unit: 'ampoule',
+            controlled: true,
+            stockLotId: 'lot-mor',
+            lotNumber: 'LOT-MOR-1',
+            heldQuantity: 2,
+          },
+        ],
+      }) as never,
+    );
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    document.body.appendChild(fixture.nativeElement);
+    const c = fixture.componentInstance;
+    c.selectedPharmacyId = 'ph-1';
+    c.loadQuarantine();
+    fixture.detectChanges();
+    c.openDestroy(c.quarantine()[0]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const qty = root.querySelector<HTMLInputElement>('#destroyQty')!;
+    // "1e" is not a number in any engine: the field reads as empty (validity.badInput).
+    qty.focus();
+    document.execCommand('insertText', false, '1e');
+    expect(qty.validity.badInput).toBeTrue();
+
+    c.confirmDestroy();
+
+    expect(svc.destroyQuarantined).not.toHaveBeenCalled();
+    expect(root.querySelector('#destroyQty-invalid-msg')?.textContent).toBe(
+      'COMMON.NUMBER_INVALID',
+    );
+    expect(root.querySelector('#destroyReason')?.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#destroyWitness')?.getAttribute('aria-invalid')).toBe('true');
     fixture.nativeElement.remove();
   });
 

@@ -357,7 +357,8 @@ public class ConsultationServiceImpl implements ConsultationService {
     public List<ConsultationResponseDTO> getConsultationsRequestedBy(UUID providerId) {
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
-        List<Consultation> consultations = consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(providerId);
+        List<Consultation> consultations = consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(providerId,
+            com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, providerId));
         if (activeHospitalId != null) {
             consultations = consultations.stream()
                 .filter(c -> c.getHospital() != null && activeHospitalId.equals(c.getHospital().getId()))
@@ -373,11 +374,12 @@ public class ConsultationServiceImpl implements ConsultationService {
     public List<ConsultationResponseDTO> getConsultationsAssignedTo(UUID consultantId, ConsultationStatus status) {
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        UUID at = com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, consultantId);
         List<Consultation> consultations;
         if (status != null) {
-            consultations = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, status);
+            consultations = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, at, status);
         } else {
-            consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId);
+            consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId, at);
         }
         if (activeHospitalId != null) {
             consultations = consultations.stream()
@@ -724,7 +726,8 @@ public class ConsultationServiceImpl implements ConsultationService {
         UUID consultantStaffId = resolveStaff(callerId, activeHospitalId)
             .map(Staff::getId)
             .orElse(callerId);
-        List<Consultation> consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantStaffId);
+        List<Consultation> consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantStaffId,
+            com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, consultantStaffId));
         if (activeHospitalId != null) {
             consultations = consultations.stream()
                 .filter(c -> c.getHospital() != null && activeHospitalId.equals(c.getHospital().getId()))
@@ -862,11 +865,20 @@ public class ConsultationServiceImpl implements ConsultationService {
     }
 
     private void requireConsultantAtHospital(Staff consultant, UUID hospitalId) {
+        // QA r112 R112-01: a consult is work for the consultant; someone who has left is never named
+        // (an active assignment alone passed while the staff record or the account was deactivated).
+        com.example.hms.service.support.ActivePractitionerGuard.require(consultant, FIELD_CONSULTANT_ID);
         UUID userId = consultant.getUser() != null ? consultant.getUser().getId() : null;
-        if (hospitalId == null || userId == null
+        // Review of #1739: the staff record chosen is itself one of this hospital's, not only its account: a
+        // person with staff records at two hospitals was named through the other hospital's record.
+        boolean recordHere = consultant.getHospital() != null && hospitalId != null
+            && hospitalId.equals(consultant.getHospital().getId());
+        if (!recordHere || userId == null
                 || assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(userId, hospitalId).isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_CONSULTANT_ID, "consultation.consultant.notAtHospital");
         }
+        // Review of #1739: and again under the staff row's lock, read fresh (deactivation takes the same lock).
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, consultant, hospitalId, FIELD_CONSULTANT_ID);
         // QA D715: an assignment of ANY role used to pass, so a consult could be
         // addressed to a nurse, who never sees it in a consultant worklist. The
         // consultant answers a medical question: a doctor at that hospital.
@@ -1083,12 +1095,7 @@ public class ConsultationServiceImpl implements ConsultationService {
             return byStaffId;
         }
 
-        Optional<Staff> byUserAndHospital = staffRepository.findByUserIdAndHospitalId(identifier, hospitalId);
-        if (byUserAndHospital.isPresent()) {
-            return byUserAndHospital;
-        }
-
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(identifier);
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, identifier, hospitalId);
     }
 
     private ConsultationResponseDTO toResponseDTO(Consultation consultation) {

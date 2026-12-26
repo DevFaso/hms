@@ -79,4 +79,12 @@ public class MedicationRefillResponseDTO {
      */
     @Schema(description = "Whether the reader acts for the pharmacy: review, refuse, release; never approve")
     private boolean pharmacyView;
+
+    /**
+     * QA R117 RT-K: the original order, for the prescriber deciding an open request (dose, frequency, duration,
+     * quantity, when it was prescribed and last dispensed, other running orders of the same medicine). Null for
+     * the pharmacy's view, for a decided request and on every patient-facing answer.
+     */
+    @Schema(description = "The original order, for the prescriber deciding an open request; null otherwise")
+    private com.example.hms.payload.dto.prescription.RenewalOrderContextDTO order;
 }

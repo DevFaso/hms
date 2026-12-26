@@ -69,4 +69,14 @@ public class InvoiceLineRemoval extends BaseEntity {
 
     @Column(name = "removed_at", nullable = false)
     private LocalDateTime removedAt;
+
+    /**
+     * QA R116-P2-01 (V720): the order whose cancellation took the line off ({@code BillableOrderType} name and id);
+     * both null for a line a person removed.
+     */
+    @Column(name = "source_order_type", length = 30)
+    private String sourceOrderType;
+
+    @Column(name = "source_order_id")
+    private UUID sourceOrderId;
 }

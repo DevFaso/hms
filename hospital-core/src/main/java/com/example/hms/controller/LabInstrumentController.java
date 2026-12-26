@@ -49,6 +49,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Reactivate a deactivated instrument")
     @PostMapping("/{id}/reactivate")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_INSTRUMENT_REACTIVATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> reactivate(
             @PathVariable UUID id,
@@ -69,6 +70,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Register a new instrument")
     @PostMapping("/hospital/{hospitalId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_INSTRUMENT_CREATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> create(
             @PathVariable UUID hospitalId,
@@ -81,6 +83,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Update an instrument")
     @PutMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_INSTRUMENT_UPDATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> update(
             @PathVariable UUID id,
@@ -92,6 +95,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Deactivate an instrument")
     @DeleteMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_INSTRUMENT_DEACTIVATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<Void> deactivate(
             @PathVariable UUID id,

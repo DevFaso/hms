@@ -21,9 +21,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
 
+import javax.imageio.ImageIO;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -35,10 +40,12 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -97,6 +104,16 @@ class PdfInvoiceServiceTest {
             .unitPrice(new BigDecimal("1500.00"))
             .totalPrice(new BigDecimal("1500.00"))
             .build());
+    }
+
+    /** An IllegalStateException is answered as the caller's mistake (400); a file that cannot be written is not one. */
+    @Test
+    void aPdfThatCannotBeWrittenIsAServerFault() {
+        try (MockedStatic<ImageIO> images = mockStatic(ImageIO.class)) {
+            images.when(() -> ImageIO.write(any(), anyString(), any(OutputStream.class))).thenThrow(new IOException("full"));
+            assertThatThrownBy(() -> service.generateInvoicePdf(invoice, items, Locale.ENGLISH))
+                .isInstanceOf(UncheckedIOException.class);
+        }
     }
 
     @Test

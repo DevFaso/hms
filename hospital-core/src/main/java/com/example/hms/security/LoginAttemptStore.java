@@ -25,6 +25,14 @@ public interface LoginAttemptStore {
     /** Milliseconds left on the key's lock, 0 when it is not locked. */
     long remainingLockMs(String key);
 
+    /**
+     * Give back one failure counted by {@link #recordFailure}: an attempt that
+     * turned out not to be a failure (the right code, refused for another
+     * reason). Lifts the lock when the count falls below {@code maxAttempts};
+     * the window and the other failures stay as they were.
+     */
+    void releaseFailure(String key, int maxAttempts);
+
     /** Forget the key's failures and lock. */
     void clear(String key);
 

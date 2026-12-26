@@ -110,6 +110,13 @@ public class EncounterServiceImpl implements EncounterService {
         this.notificationLedger = notificationLedger;
     }
 
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_SIGNED_AT = "signedAt";
 
@@ -184,8 +191,7 @@ public class EncounterServiceImpl implements EncounterService {
                 return List.of();
             }
             UUID hereId = here.getId();
-            return encounterRepository.findByStaff_Id(hereId).stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
+            return encounterRepository.findByStaff_IdAndHospital_Id(hereId, activeHospitalId).stream()
                 .filter(e -> !e.isPrescriptionAnchor())
                 .map(encounterMapper::toEncounterResponseDTO)
                 .toList();
@@ -234,7 +240,7 @@ public class EncounterServiceImpl implements EncounterService {
             named = matches.isEmpty() ? null : matches.get(0);
         }
         if (named == null) {
-            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed).orElse(null);
+            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed, hospitalId).orElse(null);
         }
         if (named == null) {
             return null;
@@ -265,11 +271,11 @@ public class EncounterServiceImpl implements EncounterService {
         // Email?
         if (identifier.contains("@")) {
             java.util.List<Staff> matches = staffRepository.findByUserEmail(identifier);
-            if (!matches.isEmpty()) return matches.get(0).getId();
+            if (!matches.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(matches, null).orElseThrow().getId();
         }
 
         // Username / license / role code
-        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier)
+        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier, null)
             .map(Staff::getId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", identifier));
     }
@@ -301,16 +307,19 @@ public class EncounterServiceImpl implements EncounterService {
 
     private UUID resolveStaffId(EncounterRequestDTO dto, Locale locale) {
         if (dto.getStaffId() != null) return dto.getStaffId();
+        // Named by a person's name or address: their record at the hospital of the visit, which is the acting one.
+        UUID here = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        UUID hospitalId = here != null ? here : dto.getHospitalId();
         // Try staffIdentifier first
         if (dto.getStaffIdentifier() != null) {
-            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier())
+            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier(), hospitalId)
                 .orElse(null);
             if (staff != null) return staff.getId();
         }
         // Try staffEmail if present
         if (dto.getStaffEmail() != null) {
             List<Staff> staffList = staffRepository.findByUserEmail(dto.getStaffEmail());
-            if (!staffList.isEmpty()) return staffList.get(0).getId();
+            if (!staffList.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(staffList, hospitalId).orElseThrow().getId();
         }
         throw new IllegalArgumentException(messageSource.getMessage("staff.identifier.required", null, locale));
     }
@@ -447,6 +456,15 @@ public class EncounterServiceImpl implements EncounterService {
      */
     private com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    /** The payments of those copays; null in constructor-built unit tests. */
+    private com.example.hms.repository.PaymentTransactionRepository paymentTransactionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPaymentTransactionRepository(
+            com.example.hms.repository.PaymentTransactionRepository paymentTransactionRepository) {
+        this.paymentTransactionRepository = paymentTransactionRepository;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     void setBillingInvoiceRepository(com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository) {
         this.billingInvoiceRepository = billingInvoiceRepository;
@@ -457,19 +475,40 @@ public class EncounterServiceImpl implements EncounterService {
      * checked-in patient whose copay was paid is not closed out with the money
      * silently kept. The desk reverses the copay payment in billing first (a
      * reason is required there, QA D142), then closes the visit.
+     *
+     * <p>The visit, then its copays, are locked, the order billing takes them in: a payment taken at the same moment is
+     * waited for and refuses the close, and is never written over by the cancellation of the copay it paid.
+     *
+     * @return the visit's copays, locked, none of them paid
      */
-    private void requireNoStandingPaidCopay(UUID encounterId) {
+    private java.util.List<com.example.hms.model.BillingInvoice> requireNoStandingPaidCopay(UUID encounterId) {
         if (billingInvoiceRepository == null) {
-            return;
+            return java.util.List.of();
         }
+        encounterRepository.lockById(encounterId);
+        java.util.List<com.example.hms.model.BillingInvoice> copays =
+            billingInvoiceRepository.findLockedStandingCopaysOf(encounterId);
         // QA D1165 (round 21): a partly paid copay holds money too, and is
         // reversed in billing first, as a paid one is.
-        billingInvoiceRepository.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounterId, java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)).stream()
+        copays.stream()
+            .filter(copay -> copay.getStatus() == com.example.hms.enums.InvoiceStatus.PAID
+                || copay.getStatus() == com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)
             .findFirst()
             .ifPresent(copay -> {
                 throw new BusinessException("encounter.closeUnseen.paidCopay", copay.getInvoiceNumber());
             });
+        // Review of #1826: a payment the patient declared from the portal is money they may have sent. With its copay
+        // cancelled the cashier could only reject it.
+        if (paymentTransactionRepository != null) {
+            copays.stream()
+                .filter(copay -> paymentTransactionRepository.existsByInvoice_IdAndStatusIn(copay.getId(),
+                    java.util.List.of(com.example.hms.enums.PaymentStatus.PENDING)))
+                .findFirst()
+                .ifPresent(copay -> {
+                    throw new BusinessException("encounter.closeUnseen.declaredCopay", copay.getInvoiceNumber());
+                });
+        }
+        return copays;
     }
 
     /**
@@ -479,15 +518,13 @@ public class EncounterServiceImpl implements EncounterService {
      * and shown on the portal as a balance. It is cancelled with the reason
      * the visit was closed for, and stamped as every cancellation is.
      */
-    private void voidUnpaidCopays(UUID encounterId, String reason, LocalDateTime closedAt) {
-        if (billingInvoiceRepository == null) {
-            return;
-        }
+    private void voidUnpaidCopays(java.util.List<com.example.hms.model.BillingInvoice> lockedCopays, String reason,
+                                  LocalDateTime closedAt) {
         UUID actor = com.example.hms.security.CallerIdentity.currentUserId();
-        for (com.example.hms.model.BillingInvoice copay : billingInvoiceRepository
-                .findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounterId, java.util.List.of(
-                    com.example.hms.enums.InvoiceStatus.DRAFT, com.example.hms.enums.InvoiceStatus.SENT))) {
-            if (copay.getAmountPaid() != null && copay.getAmountPaid().signum() > 0) {
+        for (com.example.hms.model.BillingInvoice copay : lockedCopays) {
+            if ((copay.getStatus() != com.example.hms.enums.InvoiceStatus.DRAFT
+                    && copay.getStatus() != com.example.hms.enums.InvoiceStatus.SENT)
+                    || (copay.getAmountPaid() != null && copay.getAmountPaid().signum() > 0)) {
                 continue;
             }
             copay.setStatus(com.example.hms.enums.InvoiceStatus.CANCELLED);
@@ -550,6 +587,8 @@ public class EncounterServiceImpl implements EncounterService {
 
         EncounterResolution ctx = resolveEncounterResolution(request, locale);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(ctx.patient());
+        // QA r111 P3-01: a visit is not opened for a practitioner who has left.
+        com.example.hms.service.support.ActivePractitionerGuard.require(ctx.staff(), "staffId");
         // QA D1476: a walk-in is not opened on a deactivated registration. Emergency care is
         // never refused at the desk: the registration is settled after the patient is treated.
         if (request.getEncounterType() != com.example.hms.enums.EncounterType.EMERGENCY) {
@@ -649,6 +688,8 @@ public class EncounterServiceImpl implements EncounterService {
         }
 
         EncounterResolution ctx = resolveEncounterResolution(request, locale, existing);
+        // QA r111 P3-01: handing the visit to a practitioner who has left is refused; one already theirs stays editable.
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(existing.getStaff(), ctx.staff(), "staffId");
         // Keep a snapshot before merge for audit
         String previousValues = serializeEncounter(existing);
         // Snapshot the pre-merge status so we can detect a transition into COMPLETED below.
@@ -2187,14 +2228,10 @@ public class EncounterServiceImpl implements EncounterService {
         // SECURITY: Scope results to caller's active hospital
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         // QA D759: a prescription's anchor is not a visit.
-        List<Encounter> encounters = encounterRepository.findByStaff_Id(staffId).stream()
+        List<Encounter> encounters = (activeHospitalId == null ? encounterRepository.findByStaff_Id(staffId)
+                : encounterRepository.findByStaff_IdAndHospital_Id(staffId, activeHospitalId)).stream()
             .filter(e -> !e.isPrescriptionAnchor())
             .toList();
-        if (activeHospitalId != null) {
-            encounters = encounters.stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
-                .toList();
-        }
 
         return encounters.stream()
             .map(encounterMapper::toEncounterResponseDTO)
@@ -2453,6 +2490,7 @@ public class EncounterServiceImpl implements EncounterService {
         encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
 
         Encounter saved = encounterRepository.save(encounter);
+        com.example.hms.config.PlanModuleInterceptor.noteTriage(saved);
         trackerEventPublisher.publishStatusTransition(saved,
                 previousStatus != null ? previousStatus.name() : null,
                 EncounterStatus.WAITING_FOR_PHYSICIAN.name());
@@ -2961,7 +2999,7 @@ public class EncounterServiceImpl implements EncounterService {
             throw new BusinessException("encounter.closeUnseen.wrongStatus", EncounterStatus.labelOf(previous));
         }
         // QA D1126: a paid copay is reversed in billing before the visit is closed.
-        requireNoStandingPaidCopay(encounter.getId());
+        java.util.List<com.example.hms.model.BillingInvoice> copays = requireNoStandingPaidCopay(encounter.getId());
         String previousValues = serializeEncounter(encounter);
         LocalDateTime now = LocalDateTime.now();
 
@@ -2981,7 +3019,7 @@ public class EncounterServiceImpl implements EncounterService {
         extra.put(UNSEEN_CLOSED_AT_FIELD, now.toString());
         encounter.setExtraFields(extra);
         Encounter saved = encounterRepository.save(encounter);
-        voidUnpaidCopays(saved.getId(), request.getReason().trim(), now);
+        voidUnpaidCopays(copays, request.getReason().trim(), now);
         if (unsignedNotes != null) {
             unsignedNotes.visitClosed(saved);
         }
@@ -3123,6 +3161,7 @@ public class EncounterServiceImpl implements EncounterService {
         if (saved != null && slot.published() != null) {
             slotPolicy.takeSlot(slot.published(), saved);
         }
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, saved);
         // V312: a follow-up is booked PENDING, which the ledger does not confirm
         // (nor remind); it is called anyway so a follow-up booked live one day is.
         if (notificationLedger != null) {
@@ -3175,7 +3214,7 @@ public class EncounterServiceImpl implements EncounterService {
         // path. A cancelled or missed booking frees its time, and a held one
         // blocks any half-hour it overlaps, not only one starting at its minute.
         java.util.List<Appointment> sameDay = staffId == null ? java.util.List.of()
-            : appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date);
+            : com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, date, null);
         com.example.hms.service.scheduling.AppointmentSlotPolicy.PublishedPick pick = slotPolicy.firstFreePublished(
             staffId, hospitalId, date,
             s -> !AppointmentSlotRules.overlapsHeldSlot(sameDay, null, s.getStartAt(), s.getEndAt()));
@@ -3757,7 +3796,12 @@ public class EncounterServiceImpl implements EncounterService {
         if (current == EncounterStatus.IN_PROGRESS) {
             return encounterMapper.toEncounterResponseDTO(encounter);
         }
-        if (current != EncounterStatus.WAITING_FOR_PHYSICIAN) {
+        // QA r118 (M-4), provisional: a patient who is here and not yet seen (arrived, in triage, or
+        // triaged and waiting) can be taken by the clinician who may start the visit. A walk-in nobody
+        // had triaged could be examined, given a signed note and a prescription, yet never started,
+        // so never ended and never billed. Starting without a triage records none: the triage time
+        // stays empty, and the tracker event says which status the visit was started from.
+        if (current == null || !current.isWaitingForCare()) {
             throw new BusinessException("encounter.start.wrongStatus", EncounterStatus.labelOf(current));
         }
 
@@ -3789,6 +3833,7 @@ public class EncounterServiceImpl implements EncounterService {
         encounter.setTriageTimestamp(LocalDateTime.now());
         encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
         Encounter saved = encounterRepository.save(encounter);
+        com.example.hms.config.PlanModuleInterceptor.noteTriage(saved);
 
         trackerEventPublisher.publishStatusTransition(saved, current.name(),
                 EncounterStatus.WAITING_FOR_PHYSICIAN.name());

@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { StaffDetailComponent } from './staff-detail';
 import { StaffResponse, StaffService } from '../services/staff.service';
@@ -91,6 +92,41 @@ describe('StaffDetailComponent — credentialing entry point', () => {
     fixture = TestBed.createComponent(StaffDetailComponent);
     fixture.detectChanges();
   }
+
+  it('QA r121 S-1: a member that failed to load is not « not found »; the retry reads it again', async () => {
+    await setup();
+    const component = fixture.componentInstance;
+    for (const status of [0, 500, 503]) {
+      staffService.getById.and.returnValue(throwError(() => new HttpErrorResponse({ status })));
+      component.loadStaff('staff-1');
+      fixture.detectChanges();
+      expect(component.loadFailed()).withContext(`${status}`).toBeTrue();
+      expect(root().textContent).withContext(`${status}`).not.toContain('STAFF.NOT_FOUND');
+      expect(root().querySelector('[data-testid="record-load-failed"]')?.textContent).toContain(
+        'COMMON.RECORD_LOAD_FAILED',
+      );
+    }
+    staffService.getById.and.returnValue(of(staff()));
+    (
+      root().querySelector('[data-testid="record-load-failed"] button') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    expect(component.loadFailed()).toBeFalse();
+    expect(root().querySelector('[data-testid="record-load-failed"]')).toBeNull();
+    expect(component.staff()?.id).toBe('staff-1');
+  });
+
+  it('QA r121 S-1: only the 404 is « not found »', async () => {
+    await setup();
+    const component = fixture.componentInstance;
+    component.staff.set(null);
+    staffService.getById.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+    component.loadStaff('staff-1');
+    fixture.detectChanges();
+    expect(component.loadFailed()).toBeFalse();
+    expect(root().textContent).toContain('STAFF.NOT_FOUND');
+    expect(root().querySelector('[data-testid="record-load-failed"]')).toBeNull();
+  });
 
   function root(): HTMLElement {
     return fixture.nativeElement as HTMLElement;

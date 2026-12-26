@@ -85,9 +85,10 @@ public class ChatMessageMapper {
         dto.setRecipientName(resolveFullName(recipient));
         dto.setRecipientRole(resolvePrimaryRole(recipient));
         dto.setRecipientProfilePictureUrl(recipient.getProfileImageUrl());
-        if (recipient.getStaffProfile() != null && recipient.getStaffProfile().getDepartment() != null) {
-            dto.setRecipientDepartmentName(recipient.getStaffProfile().getDepartment().getName());
-        }
+        com.example.hms.service.support.StaffRecords.pick(recipient.getStaffRecords(),
+                com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull())
+            .map(com.example.hms.model.Staff::getDepartment)
+            .ifPresent(department -> dto.setRecipientDepartmentName(department.getName()));
     }
 
     private String resolveFullName(User user) {

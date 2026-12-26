@@ -79,7 +79,16 @@ public class UserRoleHospitalAssignmentController {
     public ResponseEntity<UserRoleHospitalAssignmentResponseDTO> createAssignment(
             @Valid @RequestBody UserRoleHospitalAssignmentRequestDTO requestDTO) {
         log.info("🛠 Creating assignment for user {}", requestDTO.getUserId());
-        return ResponseEntity.ok(assignmentService.assignRole(requestDTO));
+        // QA r117: the invitation goes out AFTER_COMMIT on this thread; its outcomes are drained
+        // so the creator reads whether the code went anywhere, as after a regeneration.
+        com.example.hms.utility.ActivationDeliveryTracker.open();
+        try {
+            UserRoleHospitalAssignmentResponseDTO dto = assignmentService.assignRole(requestDTO);
+            dto.setActivationDelivery(com.example.hms.utility.ActivationDeliveryTracker.close());
+            return ResponseEntity.ok(dto);
+        } finally {
+            com.example.hms.utility.ActivationDeliveryTracker.close();
+        }
     }
 
     @Operation(summary = "Update an existing assignment")
@@ -184,9 +193,12 @@ public class UserRoleHospitalAssignmentController {
             @RequestParam(required = false) Boolean active,
 
             @Parameter(description = "Filter by assignment code")
-            @RequestParam(required = false) String assignmentCode
+            @RequestParam(required = false) String assignmentCode,
+
+            @Parameter(description = "Only invitations whose activation message did not reach the person")
+            @RequestParam(required = false) Boolean deliveryProblem
     ) {
-        return assignmentPage(page, size, hospitalId, active, null, assignmentCode);
+        return assignmentPage(page, size, hospitalId, active, null, assignmentCode, deliveryProblem);
     }
 
     /**
@@ -207,13 +219,15 @@ public class UserRoleHospitalAssignmentController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) UUID hospitalId,
             @RequestParam(required = false) Boolean active,
-            @RequestParam(required = false) String assignmentCode
+            @RequestParam(required = false) String assignmentCode,
+            @RequestParam(required = false) Boolean deliveryProblem
     ) {
-        return assignmentPage(page, size, hospitalId, active, body.term(), assignmentCode);
+        return assignmentPage(page, size, hospitalId, active, body.term(), assignmentCode, deliveryProblem);
     }
 
     private ResponseEntity<Page<UserRoleHospitalAssignmentResponseDTO>> assignmentPage(
-            int page, int size, UUID hospitalId, Boolean active, String search, String assignmentCode) {
+            int page, int size, UUID hospitalId, Boolean active, String search, String assignmentCode,
+            Boolean deliveryProblem) {
         // QA D1295 class: pages of an unordered query repeat or skip rows; newest assignment first.
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt", "id"));
         AssignmentSearchCriteria criteria = AssignmentSearchCriteria.builder()
@@ -221,6 +235,7 @@ public class UserRoleHospitalAssignmentController {
             .active(active)
             .search(StringUtils.hasText(search) ? search.trim() : null)
             .assignmentCode(StringUtils.hasText(assignmentCode) ? assignmentCode.trim() : null)
+            .deliveryProblem(Boolean.TRUE.equals(deliveryProblem) ? Boolean.TRUE : null)
             .build();
 
         // The typed term is not logged: it often names a person.

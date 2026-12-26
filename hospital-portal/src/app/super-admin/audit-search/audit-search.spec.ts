@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError, Subject } from 'rxjs';
+import { of, throwError, Subject, EMPTY } from 'rxjs';
 
 import { SuperAdminAuditSearchComponent } from './audit-search';
 import { AuditSearchService } from '../../services/audit-search.service';
@@ -293,6 +293,15 @@ describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
     c.selectTab('aggregated');
     expect(c.activeTab()).toBe('support');
     expect(auditSearch.searchAggregated).not.toHaveBeenCalled();
+  });
+
+  it('review of #1729: an export whose read was cancelled (completed with no file) can be asked again', () => {
+    const component = setup();
+    auditSearch.exportCsv.and.returnValue(EMPTY as never);
+    component.exportCsv();
+    expect(component.exporting()).toBeFalse();
+    component.exportCsv();
+    expect(auditSearch.exportCsv).toHaveBeenCalledTimes(2);
   });
 
   it('review of #1674: no search, page or export while a time on screen is one the field refuses', async () => {

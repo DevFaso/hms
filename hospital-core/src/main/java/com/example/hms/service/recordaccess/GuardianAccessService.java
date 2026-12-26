@@ -77,6 +77,10 @@ import java.util.UUID;
  *       patient present and agreeing; an opt-out an administrator recorded is ended by an administrator only.</li>
  * </ul>
  *
+ * <p>Giving an access, and re-opening sharing, are acts of the minor's home organisation: a hospital of another
+ * organisation the minor is also registered at reads the overview and may withdraw an access, nothing more
+ * ({@code PatientOrganisationBoundary}).
+ *
  * <p>The desk cannot use this to identify people: an account that cannot receive access (unknown, switched off, no
  * patient role, no phone, under 18 or of no known age, the patient's own, the desk user's own) answers with the one
  * {@code guardianAccess.holderNotEligible} refusal and no code is sent; the holder of an access is shown by a masked
@@ -127,12 +131,19 @@ public class GuardianAccessService {
     private final MinorPortalRightsGuard minorPortalRights;
     private final AuditEventLogService auditEventLogService;
     private final Clock clock;
+    /** Whose record it is; set by the application, and by the tests that build the service by hand. */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
 
     /** The minor's family accesses and sharing state, as the desk manages them. */
     @Transactional(readOnly = true)
     public GuardianAccessOverviewDTO overview(UUID patientId) {
         UUID hospitalId = requireActingHospital();
-        return overviewOf(requirePatientInTenant(patientId, hospitalId));
+        return overviewOf(requirePatientInTenant(patientId, hospitalId), hospitalId);
     }
 
     /**
@@ -145,7 +156,7 @@ public class GuardianAccessService {
     public GuardianHolderCodeResponseDTO sendHolderCode(UUID patientId, GuardianHolderCodeRequestDTO request,
                                                         UUID actorUserId, boolean actorIsHospitalAdmin) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientInTenant(patientId, hospitalId);
+        Patient patient = requirePatientOfThisOrganisation(patientId, hospitalId);
         requireMinor(patient);
         if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
@@ -192,7 +203,7 @@ public class GuardianAccessService {
     public GuardianAccessOverviewDTO grant(UUID patientId, GuardianAccessGrantRequestDTO request, UUID actorUserId,
                                            boolean actorIsHospitalAdmin) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientInTenant(patientId, hospitalId);
+        Patient patient = requirePatientOfThisOrganisation(patientId, hospitalId);
         requireMinor(patient);
         if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
@@ -264,7 +275,7 @@ public class GuardianAccessService {
             actorUserId, "Family access to a minor's record given at the desk to a verified parent or guardian",
             details);
         log.info("[guardian-access] grant {} given at the desk for patient {}", saved.getId(), patient.getId());
-        return overviewOf(patient);
+        return overviewOf(patient, hospitalId);
     }
 
     /** Records that staff refused the request after the in-person check. Nothing is granted; the refusal is audited. */
@@ -321,7 +332,7 @@ public class GuardianAccessService {
         details.put("verifiedParentOrGuardian", grant.isVerifiedParentOrGuardian());
         auditAfterCommit(AuditEventType.GUARDIAN_ACCESS_REVOKED, grantId, patient.getId(), hospitalId, actorUserId,
             "Family access to a minor's record withdrawn at the desk", details);
-        return overviewOf(patient);
+        return overviewOf(patient, hospitalId);
     }
 
     /**
@@ -352,7 +363,7 @@ public class GuardianAccessService {
         }
         optOutService.revokeWithGuardian(patient.getId(), actorUserId, request.relationship(), request.documentType(),
             request.documentReference(), coApprovalNeeded ? Boolean.TRUE : null, locale);
-        return overviewOf(patient);
+        return overviewOf(patient, hospitalId);
     }
 
     // ── The checks ──────────────────────────────────────────────────────────
@@ -377,6 +388,26 @@ public class GuardianAccessService {
         }
         return patientRepository.findByIdUnscoped(patientId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId));
+    }
+
+    /**
+     * {@link #requirePatientInTenant}, and the acting hospital is of the patient's home organisation: giving a
+     * parent or guardian access to a record is its home organisation's act. A hospital of another organisation the
+     * minor is also registered at reads who holds an access and may withdraw one (which only narrows who reads the
+     * record); asked to give one, it is answered as for a patient it does not know, before any account is looked
+     * up and before any code is sent. Fails closed: a home the boundary does not confirm is not this hospital's.
+     */
+    private Patient requirePatientOfThisOrganisation(UUID patientId, UUID hospitalId) {
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
+        if (!ofThisOrganisation(patientId, hospitalId)) {
+            throw new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId);
+        }
+        return patient;
+    }
+
+    private boolean ofThisOrganisation(UUID patientId, UUID hospitalId) {
+        return organisationBoundary != null
+            && !organisationBoundary.foreignAmong(Set.of(patientId), hospitalId).contains(patientId);
     }
 
     /** An adult gives and withdraws their own family access; this path is for a minor's. */
@@ -467,7 +498,7 @@ public class GuardianAccessService {
 
     // ── The overview ────────────────────────────────────────────────────────
 
-    private GuardianAccessOverviewDTO overviewOf(Patient patient) {
+    private GuardianAccessOverviewDTO overviewOf(Patient patient, UUID hospitalId) {
         UUID patientId = patient.getId();
         MinorPortalRights.Band band = minorPortalRights.rightsOf(patient).band();
         LocalDateTime now = LocalDateTime.now(clock);
@@ -484,7 +515,7 @@ public class GuardianAccessService {
             .toList();
         boolean sharingClosed = optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patientId);
         return new GuardianAccessOverviewDTO(patientId, band != MinorPortalRights.Band.ADULT, band.name(),
-            sharingClosed, grants, withdrawals);
+            sharingClosed, grants, withdrawals, ofThisOrganisation(patientId, hospitalId));
     }
 
     /** The holder of an access, as the desk sees it: a masked phone, never a name or a username. */

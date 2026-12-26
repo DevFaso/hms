@@ -68,6 +68,8 @@ public class DepartmentServiceImpl implements DepartmentService {
     private final UserRoleHospitalAssignmentRepository roleAssignmentRepository;
     private final RoleRepository roleRepository;
     private final RoleValidator roleValidator;
+    /** Review of #1739: the staff row lock deactivation takes, held while a head is named. */
+    private final com.example.hms.repository.StaffRepository staffRepository;
 
     private static final String ROLE_HOSPITAL_ADMIN = "ROLE_HOSPITAL_ADMIN";
     private static final String FIELD_HEAD_OF_DEPARTMENT = "headOfDepartment";
@@ -125,7 +127,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         Hospital hospital = resolveHospitalAndSyncDto(dto);
         ensureDepartmentUniqueness(dto, hospital, effectiveLocale);
 
-        Staff headOfDepartment = resolveHeadOfDepartment(dto, effectiveLocale);
+        Staff headOfDepartment = resolveHeadOfDepartment(dto, hospital, effectiveLocale);
         UserRoleHospitalAssignment assignment = resolveCreatorAssignment(hospital);
 
         Department department = departmentMapper.toDepartment(dto, hospital, headOfDepartment, assignment);
@@ -133,6 +135,8 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         Department savedDepartment = departmentRepository.save(department);
         updateHeadDepartmentIfNeeded(savedDepartment, headOfDepartment, effectiveLocale);
+        // QA r111 P3-06: the journal names the department created.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, savedDepartment.getId(), null, com.example.hms.security.audit.AdminAuditDetail.of(savedDepartment.getName()));
 
         log.debug("[dept:create] end totalMs={}", (System.currentTimeMillis() - start));
         return buildLocalizedResponse(savedDepartment, effectiveLocale);
@@ -149,6 +153,10 @@ public class DepartmentServiceImpl implements DepartmentService {
         if (!newHead.getHospital().getId().equals(department.getHospital().getId())) {
             throw BusinessRuleException.ofKey("department.head.wrongHospital");
         }
+        // QA r112 R112-01: a department head is given work; someone who has left is never named.
+        // Review of #1739: under the staff row's lock, read fresh, at the department's hospital.
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, department.getHeadOfDepartment(), newHead,
+            department.getHospital().getId(), "staffId");
 
         department.setHeadOfDepartment(newHead);
         departmentRepository.save(department);
@@ -295,6 +303,10 @@ public class DepartmentServiceImpl implements DepartmentService {
                 // R48: an address that matches nobody here is a typo to correct, never silently ignored.
                 .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
             newHeadOfDepartment = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+            // QA r112 R112-01: naming a new head refuses someone who has left; the current head stays editable.
+            // Review of #1739: under the staff row's lock, read fresh, at the department's hospital.
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, currentHead, newHeadOfDepartment,
+                hospital.getId(), FIELD_HEAD_EMAIL);
         }
         // R48: an edit never drops what it does not touch. No head email in the
         // request keeps the head (the portal's form cannot show the current one);
@@ -308,6 +320,7 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         String storedName = department.getName();
         String storedDescription = department.getDescription();
+        DepartmentAuditSnapshot before = DepartmentAuditSnapshot.of(department);
         boolean hadLocaleTranslation = hasTranslationFor(department, locale);
         departmentMapper.updateDepartmentFromDto(dto, department, hospital, head);
         if (dto.getTranslations() == null) {
@@ -323,6 +336,9 @@ public class DepartmentServiceImpl implements DepartmentService {
             department.setDescription(storedDescription);
         }
         Department updatedDepartment = departmentRepository.save(department);
+        // QA r111 P3-06: the journal names the department and shows each field that changed, old and new.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, updatedDepartment.getId(), null,
+            com.example.hms.security.audit.AdminAuditDetail.of(updatedDepartment.getName(), before.changesTo(DepartmentAuditSnapshot.of(updatedDepartment))));
 
         if (newHeadOfDepartment != null &&
                 (currentHead == null || !newHeadOfDepartment.getId().equals(currentHead.getId()))) {
@@ -423,11 +439,34 @@ public class DepartmentServiceImpl implements DepartmentService {
         // QA D435: a department still referenced elsewhere (wards, beds,
         // encounters, appointments...) failed on the foreign key at commit and
         // the admin read a generic error. Flush here so the refusal says why.
+        // QA r111 P3-06: the journal names the department removed (a real delete, read as such).
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, department.getId(), null, com.example.hms.security.audit.AdminAuditDetail.of(department.getName()));
         try {
             departmentRepository.delete(department);
             departmentRepository.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException inUse) {
             throw BusinessRuleException.ofKey("department.r7.deleteInUse");
+        }
+    }
+
+    /** QA r111 P3-06: the department fields an edit can change, as the audit row compares them. No contact field. */
+    private record DepartmentAuditSnapshot(String name, String code, Integer bedCapacity, String head, boolean active) {
+        static DepartmentAuditSnapshot of(Department department) {
+            return new DepartmentAuditSnapshot(department.getName(), department.getCode(), department.getBedCapacity(),
+                department.getHeadOfDepartment() != null
+                    ? com.example.hms.service.support.ActivePractitionerGuard.displayName(department.getHeadOfDepartment())
+                    : null,
+                department.isActive());
+        }
+
+        java.util.List<java.util.Map<String, String>> changesTo(DepartmentAuditSnapshot after) {
+            java.util.List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "name", name, after.name);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "code", code, after.code);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "bedCapacity", bedCapacity, after.bedCapacity);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "headOfDepartment", head, after.head);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "active", active, after.active);
+            return changes;
         }
     }
 
@@ -572,18 +611,22 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
     }
 
-    private Staff resolveHeadOfDepartment(DepartmentRequestDTO dto, Locale locale) {
+    private Staff resolveHeadOfDepartment(DepartmentRequestDTO dto, Hospital hospital, Locale locale) {
         if (dto.getHeadOfDepartmentEmail() == null || dto.getHeadOfDepartmentEmail().isBlank()) {
             return null;
         }
-
-        List<StaffResponseDTO> staffList = staffService.getStaffByUserEmail(dto.getHeadOfDepartmentEmail(), locale);
-        if (staffList.isEmpty()) {
-            return null;
-        }
-
-        StaffResponseDTO staffDto = staffList.get(0);
-        return staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+        // QA r112 R112-01: the head is a staff member of THIS hospital (the first staff row anywhere used to be
+        // taken, another hospital's included), active, and an address matching nobody here is refused on the
+        // field as on an edit (R48), never silently dropped.
+        String targetHospitalId = hospital.getId() == null ? null : hospital.getId().toString();
+        StaffResponseDTO staffDto = staffService.getStaffByUserEmail(dto.getHeadOfDepartmentEmail(), locale)
+            .stream()
+            .filter(s -> s != null && Objects.equals(targetHospitalId, s.getHospitalId()))
+            .findFirst()
+            .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
+        Staff head = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+        // Review of #1739: under the staff row's lock, read fresh, at the new department's hospital.
+        return com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, head, hospital.getId(), FIELD_HEAD_EMAIL);
     }
 
     private UserRoleHospitalAssignment resolveCreatorAssignment(Hospital hospital) {

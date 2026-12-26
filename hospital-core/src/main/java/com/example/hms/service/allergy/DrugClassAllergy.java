@@ -21,7 +21,9 @@ import java.util.regex.Pattern;
  *       "sulfate"), co-trimoxazole, which the drug-interaction knowledge base
  *       (V63, V120) records as trimethoprim/sulfamethoxazole, and a catalogue
  *       item whose WHO ATC code is in the sulfonamide groups J01EB, J01EC,
- *       J01ED or J01EE (ATC J01EA, trimethoprim alone, is not a sulfonamide).</li>
+ *       J01ED or J01EE (ATC J01EA, trimethoprim alone, is not a sulfonamide);</li>
+ *   <li>QA R117-D-08, NSAIDs and aspirin: the WHO INN stems and ATC groups
+ *       ("AINS" on the list let ibuprofen through).</li>
  * </ul>
  * Text is compared lower-case and accent-free, as the allergy list is kept in
  * French, English and Spanish words rather than codes. Pure functions.
@@ -77,6 +79,21 @@ public final class DrugClassAllergy {
 
     /** WHO ATC group J01C: beta-lactam antibacterials, penicillins. */
     private static final Pattern PENICILLIN_ATC = Pattern.compile("^J01C");
+
+    /** The NSAID class named by an allergy: AINS, AINE, NSAID, "anti-inflammatoires" (steroids are another class). */
+    private static final Pattern NSAID_CLASS = Pattern.compile("\\b(?:ains|aines?|nsaids?)\\b");
+    private static final Pattern ANTI_INFLAMMATORY = Pattern.compile("anti-?\\s?inflam");
+    private static final Pattern STEROID = Pattern.compile("(?<!non[ -])(?<!no )\\be?steroid");
+
+    /** An NSAID by its name: the WHO INN stems -profen, -fenac, -oxicam and -coxib, and those without a stem. */
+    private static final Pattern NSAID_DRUG = Pattern.compile(
+        "profen|fenac|oxicam|coxib|\\baspirin|acet[iy]l-?\\s?salic[iy]l|naprox|indomet|ketorolac|mefenami|niflumi|"
+        + "tiaprofeni|nimesulid|etodolac|nabumeton|sulindac|fen[iy]lbutazon|phen[iy]lbutazon");
+
+    /** WHO ATC: M01A anti-inflammatory non-steroids (M01AX05 glucosamine and the like left out), and aspirin. */
+    private static final Pattern NSAID_ATC = Pattern.compile("^(?:M01A[ABCEGH]|N02BA|B01AC06)");
+
+    private static final Pattern PARACETAMOL = Pattern.compile("\\bparacetamol|\\bacetamino(?:ph|f)en");
 
     private static final String COTRIMOXAZOLE_INN = "sulfamethoxazole trimethoprim co-trimoxazole";
 
@@ -205,21 +222,22 @@ public final class DrugClassAllergy {
      * QA D1183: whether the text (typed name, already read with its generic
      * names) names a member of a drug class the allergy check knows, by its
      * INN stem: a penicillin, a sulfonamide or co-trimoxazole, a
-     * cephalosporin or a carbapenem. Such a name is resolved: the class
-     * rules can judge it.
+     * cephalosporin, a carbapenem or an NSAID. Such a name is resolved: the
+     * class rules can judge it. Paracetamol is resolved too: it is in none of
+     * the classes, and is what a patient allergic to NSAIDs is given.
      */
     public static boolean namesClassMember(String medicationText) {
         String med = normalize(medicationText);
-        return isPenicillin(med) || isSulfonamide(med, null)
+        return isPenicillin(med) || isSulfonamide(med, null) || isNsaid(med, null) || PARACETAMOL.matcher(med).find()
             || BetaLactamCrossReactivity.familyOfDrug(med) != BetaLactamCrossReactivity.Family.NONE;
     }
 
     /**
      * QA D1183: whether an allergy names a drug CLASS (or a member of one) the
      * check reasons about: penicillins, sulfonamides, cephalosporins,
-     * carbapenems, beta-lactams, or one of their members by INN stem. The
-     * safety net fires for these allergies only: an allergy to aspirin is
-     * checked by name, as before.
+     * carbapenems, beta-lactams, NSAIDs (aspirin included), or one of their
+     * members by INN stem. The safety net fires for these allergies only: an
+     * allergy to latex is checked by name.
      */
     public static boolean namesDrugClass(String allergen) {
         String a = normalize(allergen);
@@ -232,7 +250,7 @@ public final class DrugClassAllergy {
     }
 
     /** The drug classes an allergy may name. */
-    enum DrugClass { PENICILLIN, SULFONAMIDE, NONE }
+    enum DrugClass { PENICILLIN, SULFONAMIDE, NSAID, NONE }
 
     /**
      * Whether an allergy (its display text) covers the ordered drug by class.
@@ -250,6 +268,7 @@ public final class DrugClassAllergy {
         return switch (classOfAllergen(a)) {
             case PENICILLIN -> isPenicillin(med) || atcIn(PENICILLIN_ATC, atcCode);
             case SULFONAMIDE -> isSulfonamide(med, atcCode);
+            case NSAID -> isNsaid(med, atcCode);
             case NONE -> false;
         };
     }
@@ -265,7 +284,21 @@ public final class DrugClassAllergy {
                 || COTRIMOXAZOLE.matcher(normalizedAllergen).find()) {
             return DrugClass.SULFONAMIDE;
         }
+        // QA R117-D-08: an allergy to one NSAID or to aspirin names the class. Their labels say so: ibuprofen is
+        // contraindicated after a hypersensitivity reaction to aspirin or another NSAID (SmPC 4.3).
+        if (namesNsaidClass(normalizedAllergen) || isNsaid(normalizedAllergen, null)) {
+            return DrugClass.NSAID;
+        }
         return DrugClass.NONE;
+    }
+
+    private static boolean namesNsaidClass(String normalizedAllergen) {
+        return NSAID_CLASS.matcher(normalizedAllergen).find()
+            || (ANTI_INFLAMMATORY.matcher(normalizedAllergen).find() && !STEROID.matcher(normalizedAllergen).find());
+    }
+
+    static boolean isNsaid(String normalizedMedication, String atcCode) {
+        return NSAID_DRUG.matcher(normalizedMedication).find() || atcIn(NSAID_ATC, atcCode);
     }
 
     static boolean isPenicillin(String normalizedMedication) {

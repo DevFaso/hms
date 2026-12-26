@@ -1,10 +1,10 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { StaffListComponent, joinReasons } from './staff-list';
-import { StaffResponse, StaffService } from '../services/staff.service';
+import { StaffDeactivationImpact, StaffResponse, StaffService } from '../services/staff.service';
 import { HospitalService } from '../services/hospital.service';
 import { UserService } from '../services/user.service';
 import { ToastService } from '../core/toast.service';
@@ -50,7 +50,7 @@ describe('StaffListComponent — specialization only for physicians (QA D195)', 
     it(`does not ask a ${title} for a specialization, nor send one`, () => {
       component.form = {
         ...component.form,
-        userEmail: 'a@example.test',
+        userId: 'u-1',
         hospitalName: 'H1',
         jobTitle: title,
         specialization: 'CARDIOLOGY',
@@ -69,7 +69,7 @@ describe('StaffListComponent — specialization only for physicians (QA D195)', 
     it(`saves a ${title} with no licence number and sends none`, () => {
       component.form = {
         ...component.form,
-        userEmail: 'a@example.test',
+        userId: 'u-1',
         hospitalName: 'H1',
         jobTitle: title,
         licenseNumber: '',
@@ -240,7 +240,18 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
       'list',
       'deactivate',
       'update',
+      'deactivationImpact',
     ]);
+    // QA r111 P3-01: the dialog loads what the deactivation does first; nothing here.
+    staff.deactivationImpact.and.returnValue(
+      of({
+        futureAppointments: 0,
+        activeTemplates: 0,
+        openSlots: 0,
+        appointments: [],
+        templates: [],
+      }),
+    );
     staff.list.and.callFake(() =>
       of([
         {
@@ -297,6 +308,57 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     expect(toast.success).toHaveBeenCalledWith('Staff deactivated');
     expect(staff.deactivate).toHaveBeenCalledOnceWith('s-other');
     expect(staff.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('review of #1732: the deactivation preview shows the member whose dialog is open', () => {
+  it('ignores a late answer for a member whose dialog was cancelled', () => {
+    const answers: Record<string, Subject<StaffDeactivationImpact>> = {
+      a: new Subject<StaffDeactivationImpact>(),
+      b: new Subject<StaffDeactivationImpact>(),
+    };
+    const staff = jasmine.createSpyObj<StaffService>('StaffService', [
+      'list',
+      'deactivationImpact',
+    ]);
+    staff.list.and.returnValue(of([]));
+    staff.deactivationImpact.and.callFake((id: string) => answers[id].asObservable());
+    TestBed.configureTestingModule({
+      imports: [StaffListComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: StaffService, useValue: staff },
+        { provide: HospitalService, useValue: { getMyHospitalAsResponse: () => of(null) } },
+        { provide: UserService, useValue: { list: () => of({ content: [] }) } },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+        { provide: RoleContextService, useValue: { isSuperAdmin: () => false } },
+        { provide: AuthService, useValue: authStub },
+        { provide: PermissionService, useValue: { hasPermission: () => true } },
+      ],
+    });
+    const component = TestBed.createComponent(StaffListComponent).componentInstance;
+    const impact = (n: number): StaffDeactivationImpact => ({
+      futureAppointments: n,
+      activeTemplates: 0,
+      openSlots: 0,
+      appointments: [],
+      templates: [],
+    });
+
+    component.confirmDelete({ id: 'a', name: 'Synthetic A' } as StaffResponse);
+    component.cancelDelete();
+    component.confirmDelete({ id: 'b', name: 'Synthetic B' } as StaffResponse);
+    answers['a'].next(impact(7));
+    expect(component.deactivationImpact()).toBeNull();
+    expect(component.impactLoading()).toBeTrue();
+
+    answers['b'].next(impact(2));
+    expect(component.deactivationImpact()?.futureAppointments).toBe(2);
+    expect(component.impactLoading()).toBeFalse();
+    expect(answers['a'].observed).toBeFalse();
   });
 });
 

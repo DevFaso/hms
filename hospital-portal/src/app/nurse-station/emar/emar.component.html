@@ -106,6 +106,18 @@
                       'ORDER_REVIEW.HELD_FLAG' | translate
                     }}</span>
                   }
+                  @if (task.strengthConflict) {
+                    {{ ' '
+                    }}<span
+                      class="emar__queue-chip emar__queue-chip--controlled"
+                      [attr.data-testid]="'emar-strength-conflict-' + task.id"
+                      >{{
+                        'NURSE.STRENGTH_CONFLICT.FLAG'
+                          | translate
+                            : { named: task.strengthInName, item: task.strengthOfCatalogItem }
+                      }}</span
+                    >
+                  }
                   @if (task.controlledSubstance) {
                     {{ ' '
                     }}<span
@@ -278,6 +290,13 @@
                   {{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}
                 </h3>
                 <p class="emar__blocked-body">{{ 'EMAR.PHARMACIST_BLOCKED_BODY' | translate }}</p>
+                <!-- The order states two strengths: the pharmacist cannot verify it as it is, so
+                     the pharmacy is not who unblocks the dose. The prescriber is. -->
+                @if (strengthConflict()) {
+                  <p class="emar__blocked-body" data-testid="emar-pharmacist-blocked-strength">
+                    {{ 'EMAR.PHARMACIST_BLOCKED_STRENGTH' | translate }}
+                  </p>
+                }
               </div>
             }
 
@@ -292,6 +311,7 @@
                 role="alert"
                 [attr.aria-label]="'EMAR.CLINICAL_ADVISORY_TITLE' | translate"
                 data-testid="emar-allergy-advisory"
+                [appRevealOnShow]="verification()?.cdsAdvisories ?? null"
               >
                 <h3 class="emar__advisory-title">
                   {{ 'EMAR.CLINICAL_ADVISORY_TITLE' | translate }}
@@ -489,6 +509,41 @@
               <div class="emar__verify-scope" data-submit-scope>
                 <!-- QA D922 (decision 2026-10-28): a controlled drug is given with a
                  second clinician of this hospital as witness. -->
+                <!-- The order's name and its catalogue item state two strengths: the warning, and
+                     what the nurse states to give the dose all the same. A fresh block per dose. -->
+                <!-- The order changed since the screen read it: the server's words, nothing recorded. -->
+                @if (strengthChanged(); as changed) {
+                  <p class="emar__blocked-body" role="alert" data-testid="emar-strength-changed">
+                    {{ changed }}
+                  </p>
+                }
+                <!-- The dose could not be read again after that refusal: no pair is shown from an
+                     older reading; the bedside check is made again. -->
+                @if (strengthCheckAgain()) {
+                  <p
+                    class="emar__blocked-body"
+                    role="alert"
+                    data-testid="emar-strength-check-again"
+                  >
+                    {{ 'EMAR.STRENGTH_CHECK_AGAIN' | translate }}
+                  </p>
+                }
+                @if (strengthConflict(); as conflict) {
+                  @for (t of [task]; track t.id) {
+                    <app-strength-conflict-ack
+                      id="emar-strength"
+                      inputId="emar-strength"
+                      [strengthInName]="conflict.strengthInName"
+                      [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
+                      [strengthInNameToken]="conflict.strengthInNameToken"
+                      [strengthOfCatalogItemToken]="conflict.strengthOfCatalogItemToken"
+                      [controlled]="conflict.controlledSubstance"
+                      [serverMessage]="conflict.refused"
+                      [answer]="strengthAnswer()"
+                      (answerChange)="strengthAnswer.set($event)"
+                    />
+                  }
+                }
                 @if (needsWitness()) {
                   <!-- A fresh picker per dose: the previous dose's witness is never shown. -->
                   @for (t of [task]; track t.id) {
@@ -523,6 +578,9 @@
                     [disabled]="administerInFlight()"
                     [appSubmitGuard]="administerBlockReason()"
                     [submitGuardFields]="[
+                      'emar-strength',
+                      'emar-strength-given',
+                      'emar-strength-reason',
                       'emar-witness',
                       'emar-witness-secret',
                       'emar-witness-drawn',

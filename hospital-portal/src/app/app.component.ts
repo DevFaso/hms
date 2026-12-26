@@ -14,6 +14,7 @@ import { environment } from '../environments/environment';
 import { DEFAULT_LANG, storedLang } from './shared/i18n/app-locale';
 import { ConnectivityBannerComponent } from './shared/connectivity/connectivity-banner.component';
 import { LanguageRetryComponent } from './shared/i18n/language-retry.component';
+import { BlockedPdfOfferComponent } from './shared/blocked-pdf/blocked-pdf-offer.component';
 
 @Component({
   selector: 'app-root',
@@ -25,6 +26,7 @@ import { LanguageRetryComponent } from './shared/i18n/language-retry.component';
     RouteLoadingComponent,
     ApiTimeoutBannerComponent,
     LanguageRetryComponent,
+    BlockedPdfOfferComponent,
   ],
   template: `
     <app-route-loading />
@@ -53,6 +55,8 @@ import { LanguageRetryComponent } from './shared/i18n/language-retry.component';
     <app-connectivity-banner />
     <!-- A route refused for want of its strings: never raw keys (language-retry.component.ts). -->
     <app-language-retry />
+    <!-- A PDF tab the browser blocked: saved only if the reader asks (blocked-pdf.service.ts). -->
+    <app-blocked-pdf-offer />
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [

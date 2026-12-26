@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * The blind index of an identifier: a keyed, one-way hash that is stored next to the encrypted value
@@ -67,7 +68,10 @@ public final class BlindIndex {
         EMAIL,
         /** Full international digits ({@link PatientMatchKeys#internationalDigits}). */
         PHONE_INTERNATIONAL,
-        /** The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. */
+        /**
+         * The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. A key a caller
+         * already computed is looked up with {@link #candidatesOfKey}, never normalised again.
+         */
         PHONE_SUBSCRIBER,
         /** Trimmed, upper-cased. */
         CODE,
@@ -203,6 +207,25 @@ public final class BlindIndex {
         return everyEntry(label, null, value);
     }
 
+    /**
+     * QA R109-01 / R107-06 (review of #1720): the entries of a key a caller has already computed with the label's own
+     * normalisation (the subscriber key of a typed number, {@code PatientMatchKeys.phoneKey}), hashed as it is. One
+     * rule, two steps: a raw value is keyed once ({@link #normalise}, at write and in {@link #candidates}), and a key
+     * is hashed without being keyed again. Keying a key again is what lost the duplicate check: {@code phoneKey} reads
+     * a leading {@code 00} as an international prefix, so the key of « +226 00 12 34 56 », {@code 00123456}, keyed
+     * again named nobody. For a label without scope; empty for a blank key.
+     */
+    public static List<String> candidatesOfKey(Label label, String key) {
+        requireScope(label, false);
+        if (key == null || key.isBlank()) {
+            return List.of();
+        }
+        String stripped = key.strip();
+        List<String> entries = everyEntryOf(label, null, stripped);
+        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? keyWrittenBy1720ForKey(stripped) : null;
+        return written1720 == null ? entries : withEntriesOf(entries, label, null, written1720);
+    }
+
     /** {@link #candidates(Label, String)} for a scoped label. */
     public static List<String> candidates(Label label, String scope, String value) {
         requireScope(label, true);
@@ -222,7 +245,7 @@ public final class BlindIndex {
         if (normalised == null) {
             return null;
         }
-        return shortToken(requireRing().activeKey(), label, normalised);
+        return shortToken(activeKeyOf(requireRing()), label, normalised);
     }
 
     /**
@@ -238,7 +261,7 @@ public final class BlindIndex {
         }
         EncryptionKeyRing ring = requireRing();
         List<String> tokens = new ArrayList<>();
-        tokens.add(shortToken(ring.activeKey(), label, normalised));
+        tokens.add(shortToken(activeKeyOf(ring), label, normalised));
         for (String id : ring.keyIds()) {
             if (!id.equals(ring.activeKeyId())) {
                 tokens.add(shortToken(ring.key(id).orElseThrow(), label, normalised));
@@ -287,7 +310,7 @@ public final class BlindIndex {
             return null;
         }
         EncryptionKeyRing ring = requireRing();
-        return entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised);
+        return entry(ring.activeKeyId(), activeKeyOf(ring), label, scope, normalised);
     }
 
     private static List<String> everyEntry(Label label, String scope, String value) {
@@ -295,9 +318,62 @@ public final class BlindIndex {
         if (normalised == null) {
             return List.of();
         }
+        List<String> entries = everyEntryOf(label, scope, normalised);
+        // Review of #1743: a raw value that is already today's six-digit key (billing's search passes the digits of
+        // « 00123456 » as « 123456 ») also names #1720's « 00 » entry, as a key a caller computed does.
+        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? writtenBy1720(value, normalised) : null;
+        return written1720 == null || written1720.equals(normalised) ? entries
+            : withEntriesOf(entries, label, scope, written1720);
+    }
+
+    /**
+     * Review of #1729 (gpt-6.2-astra): the subscriber key #1720 wrote for a raw number, where today's rule writes
+     * another. #1720 kept a value of exactly eight digits as it was typed; {@link PatientMatchKeys#phoneKey}, the rule
+     * again since #1729, reads a leading {@code 00} as an international prefix. A number stored as {@code 00123456}
+     * while #1720 was live kept the entry of {@code 00123456}, and today's lookup of that number makes the entry of
+     * {@code 123456}: a search and the duplicate check would not find it. Lookups ask for both, so no stored entry has
+     * to be rewritten. {@code null} where the two rules agree.
+     */
+    static String keyWrittenBy1720(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        boolean eightDigits = PatientMatchKeys.isSubscriberKey(trimmed)
+            && trimmed.chars().allMatch(c -> c >= '0' && c <= '9');
+        return eightDigits && trimmed.startsWith("00") ? trimmed : null;
+    }
+
+    /** The entry #1720 wrote for a raw lookup: by the raw value where #1720 kept it, else by today's key of it. */
+    private static String writtenBy1720(String raw, String normalised) {
+        String byRaw = keyWrittenBy1720(raw);
+        return byRaw != null ? byRaw : keyWrittenBy1720ForKey(normalised);
+    }
+
+    /**
+     * {@link #keyWrittenBy1720} for a lookup that holds only today's key of what was typed: today's rule drops the
+     * {@code 00} of {@code 00123456} and keeps {@code 123456}, so a key that is six digits names, in #1720's entries,
+     * {@code 00} and those six. It only narrows: wherever one patient is decided on, the full numbers are compared.
+     */
+    static String keyWrittenBy1720ForKey(String key) {
+        if (key.length() != PatientMatchKeys.SUBSCRIBER_DIGITS - 2
+            || !key.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return null;
+        }
+        return "00" + key;
+    }
+
+    private static List<String> withEntriesOf(List<String> entries, Label label, String scope, String normalised) {
+        List<String> all = new ArrayList<>(entries);
+        all.addAll(everyEntryOf(label, scope, normalised));
+        return List.copyOf(all);
+    }
+
+    /** One entry per key in the ring, the active key's first, for a value already in its compared form. */
+    private static List<String> everyEntryOf(Label label, String scope, String normalised) {
         EncryptionKeyRing ring = requireRing();
         List<String> entries = new ArrayList<>();
-        entries.add(entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised));
+        entries.add(entry(ring.activeKeyId(), activeKeyOf(ring), label, scope, normalised));
         for (String id : ring.keyIds()) {
             if (!id.equals(ring.activeKeyId())) {
                 entries.add(entry(id, ring.key(id).orElseThrow(), label, scope, normalised));
@@ -306,8 +382,16 @@ public final class BlindIndex {
         return List.copyOf(entries);
     }
 
+    /**
+     * The ring's active key. {@link #requireRing} refuses the empty ring, the only ring without one, so this never
+     * throws in practice; it says so to the reader and to static analysis (Sonar quality gate on #1729).
+     */
+    private static SecretKey activeKeyOf(EncryptionKeyRing ring) {
+        return Objects.requireNonNull(ring.activeKey(), "the blind index key ring has no active key");
+    }
+
     private static String entry(String keyId, SecretKey key, Label label, String scope, String normalised) {
-        byte[] hash = hash(key, label, scope, normalised);
+        byte[] hash = hash(Objects.requireNonNull(key), label, scope, Objects.requireNonNull(normalised));
         return keyId + SEPARATOR + Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
     }
 

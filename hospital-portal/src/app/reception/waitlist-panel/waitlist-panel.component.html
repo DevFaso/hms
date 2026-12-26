@@ -21,13 +21,26 @@
   </div>
 
   <!-- List -->
-  @if (loading()) {
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not an empty waiting list; over rows it says they may be out of date. -->
+    <app-list-load-failed
+      data-testid="waitlist-load-failed"
+      [stale]="entries().length > 0"
+      [retrying]="loading()"
+      (retry)="loadEntries()"
+    />
+  }
+  @if (loadFailed() && entries().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (loading()) {
     <div class="loading-row">
       <span class="material-symbols-outlined spin">progress_activity</span>
       {{ 'COMMON.LOADING' | translate }}
     </div>
   } @else if (entries().length === 0) {
-    <div class="empty-state">{{ 'RECEPTION.NO_WAITLIST_ENTRIES' | translate }}</div>
+    <div class="empty-state" data-testid="waitlist-empty">
+      {{ 'RECEPTION.NO_WAITLIST_ENTRIES' | translate }}
+    </div>
   } @else {
     <!-- QA D2242: the table scrolls in its own box, never the whole cockpit page. -->
     <div class="table-scroll">

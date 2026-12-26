@@ -67,6 +67,8 @@ class LabResultReleaseDocumentationTest {
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private CriticalValueNotificationService criticalValueNotificationService;
     @Mock private LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: a release reconciles the order's reflex rules; a mock has none. */
+    @Mock private com.example.hms.repository.LabReflexRuleRepository labReflexRuleRepository;
 
     @InjectMocks
     private LabResultServiceImpl service;
@@ -125,7 +127,7 @@ class LabResultReleaseDocumentationTest {
     void aCriticalResultIsNotReleasedWithoutTheCommunicationAndEveryMissingFieldIsNamed() {
         gradedAs("CRITICAL");
 
-        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, null, Locale.ENGLISH))
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion()).build(), Locale.ENGLISH))
             .isInstanceOfSatisfying(FieldBusinessException.class, ex -> assertThat(ex.getFieldErrors())
                 .containsOnlyKeys("criticalCommunicatedTo", "criticalCommunicatedAt", "criticalReadBack"));
         assertThat(result.isReleased()).isFalse();
@@ -137,7 +139,7 @@ class LabResultReleaseDocumentationTest {
         gradedAs("CRITICAL");
         LocalDateTime calledAt = LocalDateTime.now().minusMinutes(3);
 
-        service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder()
+        service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion())
             .criticalCommunicatedTo(" Dr Ouedraogo (garde) ")
             .criticalCommunicatedAt(calledAt)
             .criticalReadBack("K 6,9")
@@ -155,7 +157,7 @@ class LabResultReleaseDocumentationTest {
         gradedAs("CRITICAL");
 
         assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false,
-            LabResultReleaseRequestDTO.builder()
+            LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion())
                 .criticalCommunicatedTo("Dr X")
                 .criticalCommunicatedAt(LocalDateTime.now().plusHours(2))
                 .criticalReadBack("6.9")
@@ -169,7 +171,7 @@ class LabResultReleaseDocumentationTest {
     void aNormalResultNeedsNoCommunication() {
         gradedAs("NORMAL");
 
-        service.releaseLabResult(result.getId(), false, false, null, Locale.ENGLISH);
+        service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion()).build(), Locale.ENGLISH);
 
         assertThat(result.isReleased()).isTrue();
         assertThat(result.getCriticalCommunicatedTo()).isNull();
@@ -183,10 +185,31 @@ class LabResultReleaseDocumentationTest {
         when(qcReleaseGate.blockingRun(result.getLabOrder())).thenReturn(Optional.of(rejected));
 
         assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false,
-            LabResultReleaseRequestDTO.builder().qcOverrideReason("   ").build(), Locale.ENGLISH))
+            LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion()).qcOverrideReason("   ").build(), Locale.ENGLISH))
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 ex -> assertThat(ex.getField()).isEqualTo("qcOverrideReason"));
         assertThat(result.isReleased()).isFalse();
+        verify(labResultRepository, never()).save(any());
+    }
+
+    /** QA r117 (review of #1813): with no target at the blocking level a rerun lifts nothing; the refusal says what does. */
+    @Test
+    void r117_theHoldOfALevelWithNoTargetNamesTheTargetAsTheNextStep() {
+        gradedAs("NORMAL");
+        LabQcEvent rejected = LabQcEvent.builder().passed(false).build();
+        rejected.setId(UUID.randomUUID());
+        when(qcReleaseGate.blockingRun(result.getLabOrder())).thenReturn(Optional.of(rejected));
+        LabResultReleaseRequestDTO noReason = LabResultReleaseRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion()).build();
+
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, noReason, Locale.ENGLISH))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                ex -> assertThat(ex.getMessageKey()).isEqualTo("lab.qc.releaseBlocked"));
+
+        when(qcReleaseGate.needsTargetFirst(rejected)).thenReturn(true);
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, noReason, Locale.ENGLISH))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                ex -> assertThat(ex.getMessageKey()).isEqualTo("lab.qc.releaseBlockedNoTarget"));
         verify(labResultRepository, never()).save(any());
     }
 
@@ -198,7 +221,7 @@ class LabResultReleaseDocumentationTest {
         when(qcReleaseGate.blockingRun(result.getLabOrder())).thenReturn(Optional.of(rejected));
         for (String reason : java.util.List.of("ok", "          ", "123456789")) {
             assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false,
-                LabResultReleaseRequestDTO.builder().qcOverrideReason(reason).build(), Locale.ENGLISH))
+                LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion()).qcOverrideReason(reason).build(), Locale.ENGLISH))
                 .isInstanceOfSatisfying(FieldBusinessException.class,
                     ex -> assertThat(ex.getField()).isEqualTo("qcOverrideReason"));
         }
@@ -214,7 +237,7 @@ class LabResultReleaseDocumentationTest {
         when(qcReleaseGate.blockingRun(result.getLabOrder())).thenReturn(Optional.of(rejected));
 
         service.releaseLabResult(result.getId(), false, false,
-            LabResultReleaseRequestDTO.builder().qcOverrideReason("Rerun on backup analyser, in control").build(),
+            LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion()).qcOverrideReason("Rerun on backup analyser, in control").build(),
             Locale.ENGLISH);
 
         assertThat(result.isReleased()).isTrue();
@@ -235,7 +258,7 @@ class LabResultReleaseDocumentationTest {
         gradedAs("CRITICAL");
 
         assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false,
-            LabResultReleaseRequestDTO.builder()
+            LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion())
                 .criticalCommunicatedTo("Dr Ouedraogo")
                 .criticalCommunicatedAt(LocalDateTime.now().minusMinutes(2))
                 .criticalReadBack(readBack)
@@ -256,7 +279,7 @@ class LabResultReleaseDocumentationTest {
     void aCallLogReadBackOfTheResultIsAccepted_D3900(String readBack) {
         gradedAs("CRITICAL");
 
-        service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder()
+        service.releaseLabResult(result.getId(), false, false, LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion())
             .criticalCommunicatedTo("Dr Ouedraogo")
             .criticalCommunicatedAt(LocalDateTime.now().minusMinutes(2))
             .criticalReadBack(readBack)
@@ -271,7 +294,7 @@ class LabResultReleaseDocumentationTest {
         gradedAs("CRITICAL");
         result.setResultValue("Positif");
         result.setResultUnit(null);
-        LabResultReleaseRequestDTO.LabResultReleaseRequestDTOBuilder call = LabResultReleaseRequestDTO.builder()
+        LabResultReleaseRequestDTO.LabResultReleaseRequestDTOBuilder call = LabResultReleaseRequestDTO.builder().workflowVersion(result.getWorkflowVersion())
             .criticalCommunicatedTo("Dr Ouedraogo")
             .criticalCommunicatedAt(LocalDateTime.now().minusMinutes(2));
 

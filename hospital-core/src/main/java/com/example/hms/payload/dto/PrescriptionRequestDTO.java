@@ -55,6 +55,44 @@ public class PrescriptionRequestDTO {
      */
     private UUID medicationCatalogItemId;
 
+    /**
+     * Owner decision 2026-12-24: how the prescriber answered the alert « the name states one strength, the
+     * catalogue item another » ({@code OrderedStrengthAgreementRule}): {@code USE_ITEM_STRENGTH} (the name was
+     * rewritten to the item), {@code CHOOSE_OTHER_ITEM} (another item was picked), or
+     * {@code WITHOUT_CATALOGUE_ITEM}: the order keeps its typed name and is written without a catalogue item, so
+     * a product the catalogue does not hold never stops care. The last one is the only one the server acts on,
+     * and only while the contradiction stands; all three are audited. Null on every other save.
+     */
+    @Size(max = 32)
+    private String strengthConflictResolution;
+
+    /** With {@link #strengthConflictResolution}: the name the alert was raised on, for the audit. */
+    @Size(max = 255)
+    private String strengthConflictName;
+
+    /** With {@link #strengthConflictResolution}: the catalogue item the alert was raised on, for the audit. */
+    private UUID strengthConflictItemId;
+
+    /**
+     * QA R117-RT-G-4: the catalogue item the prescriber had picked before editing the name, sent when the order no
+     * longer states one ({@link #medicationCatalogItemId} is null). The pick is neither dropped nor changed by the
+     * edit: while the edited name still agrees with that item the order stays on it, and a name that now states
+     * another strength raises the strength alert on it. A name that no longer agrees with it in another way (another
+     * medicine or ingredient, a word for another form, a strength that is not understood) is refused on this
+     * field: the prescriber corrects the name or picks an item again, and a client that sends the name without this
+     * field writes the order from its name. Ignored when the item is not an active one of the order's hospital.
+     */
+    private UUID pickedCatalogItemId;
+
+    /**
+     * Review of #1819: the prescriber was shown the refusal on {@link #pickedCatalogItemId} and saves the order
+     * from its name. On an edit, the item the stored order carries is then not taken for the pick again (the
+     * same refusal would return for ever): the order is resolved by its name, as a client that never knew the
+     * pick would have it. Says nothing on a request that states an item or a pick, nor while the name still
+     * agrees with the stored item: it answers that refusal and nothing else.
+     */
+    private Boolean catalogPickGivenUp;
+
     @Size(max = 100)
     private String dosage;
 
@@ -111,6 +149,9 @@ public class PrescriptionRequestDTO {
     private String route;
 
     @Size(max = 100)
+    // QA R108-03: with its unit (« 5 jours »), never a bare count. On create; an edit that changes it is held to
+    // the same rule in PrescriptionServiceImpl#updatePrescription, so a legacy order is not refused unchanged.
+    @com.example.hms.validation.TreatmentDurationUnit(groups = com.example.hms.validation.OnCreate.class)
     private String duration;
 
     @Size(max = 1024)

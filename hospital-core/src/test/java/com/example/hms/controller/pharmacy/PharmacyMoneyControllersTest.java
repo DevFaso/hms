@@ -52,6 +52,8 @@ class PharmacyMoneyControllersTest {
         when(service.pay(id, pay)).thenReturn(dto);
         when(service.cancel(id, reason)).thenReturn(dto);
 
+        when(service.proposedFor(id)).thenReturn(new java.math.BigDecimal("708"));
+        assertThat(controller.proposed(id).getBody().getData()).isEqualByComparingTo("708");
         assertThat(controller.list(statuses).getBody().getData()).containsExactly(dto);
         ResponseEntity<?> created = controller.request(request);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -87,7 +89,8 @@ class PharmacyMoneyControllersTest {
     void paymentStatusAndPackSize() {
         DispenseService dispenseService = mock(DispenseService.class);
         DispenseController dispenseController = new DispenseController(dispenseService,
-                mock(PrescriptionQueueClaimService.class));
+                mock(PrescriptionQueueClaimService.class),
+                mock(com.example.hms.service.pharmacy.DispensePatientStripService.class));
         DispensePaymentStatusDTO status = DispensePaymentStatusDTO.builder().dispenseId(id).status("UNPAID").build();
         when(dispenseService.getPaymentStatus(id)).thenReturn(status);
         assertThat(dispenseController.paymentStatus(id).getBody().getData()).isSameAs(status);

@@ -9,6 +9,7 @@ import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.security.SessionStaffRecord;
 import com.example.hms.security.auth.TenantRoleAssignment;
 import com.example.hms.security.auth.TenantRoleAssignmentAccessor;
 import com.example.hms.security.provider.ProviderConfinementPolicy;
@@ -29,6 +30,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class AuthBootstrapServiceImpl implements AuthBootstrapService {
+
+    private static final String ROLE_PATIENT = "ROLE_PATIENT";
 
     private static final String KEYCLOAK_AUTH_SOURCE = "keycloak";
 
@@ -53,10 +56,25 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         List<TenantRoleAssignment> assignments =
                 tenantRoleAssignmentAccessor.findAssignmentsForUser(user.getId());
 
-        List<String> roles = assignments.stream()
+        // r81: a user who works somewhere is offered the hospitals where they work; one where they
+        // are only registered as a patient is theirs through the patient portal, which reads no
+        // hospital list. A patient-only user keeps every hospital that registered them.
+        // QA D5204: the hospitals offered are those the session may act at, where its roles are held.
+        List<TenantRoleAssignment> sessionAssignments =
+                com.example.hms.security.ActingHospitalRoles.ofSession(assignments, sessionRoles);
+
+        // The session's roles, not the account's: a session opened as nurse by an account that also
+        // administers another hospital is a nurse session, and says so (roles, superAdmin,
+        // hospitalAdmin). A patient row is the session's only when it carries the patient role
+        // (ofSession keeps every patient row for the hospital scope below).
+        boolean patientSession = sessionRoles == null || sessionRoles.contains(ROLE_PATIENT);
+        List<String> roles = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)
-                .map(TenantRoleAssignment::roleCode)
-                .filter(code -> code != null && !code.isBlank())
+                .filter(a -> patientSession || !isPatientRole(a.roleCode()))
+                .filter(a -> a.roleCode() != null && !a.roleCode().isBlank())
+                // The role the session acts as through the row: a surgeon's row of a doctor
+                // session reports DOCTOR, as the session was opened.
+                .map(a -> com.example.hms.security.ActingHospitalRoles.sessionRoleOf(a.roleCode(), sessionRoles))
                 .distinct()
                 .toList();
 
@@ -65,15 +83,9 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         boolean isHospitalAdmin = roles.stream()
                 .anyMatch(r -> r.equalsIgnoreCase("ROLE_HOSPITAL_ADMIN"));
 
-        // r81: a user who works somewhere is offered the hospitals where they work; one where they
-        // are only registered as a patient is theirs through the patient portal, which reads no
-        // hospital list. A patient-only user keeps every hospital that registered them.
-        // QA D5204: the hospitals offered are those the session may act at, where its roles are held.
-        List<TenantRoleAssignment> sessionAssignments =
-                com.example.hms.security.ActingHospitalRoles.ofSession(assignments, sessionRoles);
-        boolean worksSomewhere = sessionAssignments.stream()
-                .anyMatch(a -> a.active() && a.roleCode() != null && !a.roleCode().isBlank()
-                        && !isPatientRole(a.roleCode()));
+        // The session's own work rows: an active row of a role other than PATIENT that it carries.
+        List<SessionStaffRecord.WorkRow> workRows = SessionStaffRecord.workRows(sessionAssignments, sessionRoles);
+        boolean worksSomewhere = !workRows.isEmpty();
         List<UUID> permittedHospitalIds = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)
                 .filter(a -> !worksSomewhere || !isPatientRole(a.roleCode()))
@@ -84,10 +96,9 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
 
         // r81: the primary hospital is one where the user works when they work somewhere; a
         // hospital where they are only registered as a patient comes after it.
-        UUID primaryHospitalId = sessionAssignments.stream()
-                .filter(TenantRoleAssignment::active)
-                .filter(a -> a.hospitalId() != null && !isPatientRole(a.roleCode()))
-                .map(TenantRoleAssignment::hospitalId)
+        UUID primaryHospitalId = workRows.stream()
+                .map(SessionStaffRecord.WorkRow::hospitalId)
+                .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(permittedHospitalIds.isEmpty() ? null : permittedHospitalIds.get(0));
 
@@ -98,9 +109,24 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                     .orElse(null);
         }
 
-        // Staff profile (optional)
-        Staff staff = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(user.getId())
-                .orElse(null);
+        // QA r118 (Y-1): somebody working at several hospitals in one role chooses the one they act at;
+        // the portal offers these, by name. Only a session that works somewhere is offered a choice,
+        // and only among the hospitals of its own rows: the same set the resolver accepts as
+        // X-Hospital-Id, never a wider one.
+        List<SessionBootstrapResponseDTO.HospitalRef> workHospitals = worksSomewhere
+                ? workHospitals(permittedHospitalIds)
+                : List.of();
+
+        // Staff profile (optional): the account's staff record, when it is this session's
+        // (SessionStaffRecord); every one of the account when no session narrows it. The account has
+        // one record per hospital (V743): the portal is given each of the session's, and names the
+        // one of the hospital it acts at.
+        List<Staff> accountRecords = staffRepository.findByUserId(user.getId());
+        List<Staff> sessionRecords = sessionRoles == null ? accountRecords
+                : SessionStaffRecord.describing(accountRecords, workRows);
+        Staff staff = (sessionRoles == null
+                ? com.example.hms.service.support.StaffRecords.pick(accountRecords, primaryHospitalId)
+                : SessionStaffRecord.of(accountRecords, workRows, primaryHospitalId)).orElse(null);
 
         UUID staffId = null;
         String staffRoleCode = null;
@@ -109,16 +135,19 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
 
         if (staff != null) {
             staffId = staff.getId();
-            // Derive staff role code from first active assignment for this staff's hospital
+            // The session's role at the staff record's hospital (the account's first row there
+            // when no session narrows it).
             if (staff.getHospital() != null) {
                 UUID staffHospitalId = staff.getHospital().getId();
-                staffRoleCode = assignments.stream()
-                        .filter(TenantRoleAssignment::active)
-                        .filter(a -> staffHospitalId.equals(a.hospitalId()))
-                        .map(TenantRoleAssignment::roleCode)
-                        .filter(code -> code != null && !code.isBlank())
-                        .findFirst()
-                        .orElse(null);
+                staffRoleCode = sessionRoles == null
+                        ? assignments.stream()
+                                .filter(TenantRoleAssignment::active)
+                                .filter(a -> staffHospitalId.equals(a.hospitalId()))
+                                .map(TenantRoleAssignment::roleCode)
+                                .filter(code -> code != null && !code.isBlank())
+                                .findFirst()
+                                .orElse(null)
+                        : SessionStaffRecord.roleAt(staff, workRows);
                 // Use staff hospital as primary when no explicit primary from assignments
                 if (primaryHospitalId == null) {
                     primaryHospitalId = staffHospitalId;
@@ -158,13 +187,32 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .primaryHospitalId(primaryHospitalId)
                 .primaryHospitalName(primaryHospitalName)
                 .permittedHospitalIds(permittedHospitalIds)
+                .workHospitals(workHospitals)
                 .staffId(staffId)
+                .staffRecords(sessionRecords.stream()
+                        .filter(s -> s.getHospital() != null)
+                        .map(s -> new SessionBootstrapResponseDTO.StaffRecordRef(s.getHospital().getId(), s.getId()))
+                        .toList())
                 .staffRoleCode(staffRoleCode)
                 .departmentId(departmentId)
                 .departmentName(departmentName)
                 .patientId(patientId)
                 .lastOidcLoginAt(lastOidcLoginAt)
                 .build();
+    }
+
+    /** The session's hospitals with their names, in the order of {@code hospitalIds}. */
+    private List<SessionBootstrapResponseDTO.HospitalRef> workHospitals(List<UUID> hospitalIds) {
+        if (hospitalIds.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<UUID, String> names = new java.util.HashMap<>();
+        hospitalRepository.findAllById(hospitalIds)
+                .forEach(hospital -> names.put(hospital.getId(), hospital.getName()));
+        return hospitalIds.stream()
+                .filter(names::containsKey)
+                .map(id -> new SessionBootstrapResponseDTO.HospitalRef(id, names.get(id)))
+                .toList();
     }
 
     /** PATIENT, with or without the ROLE_ prefix. */

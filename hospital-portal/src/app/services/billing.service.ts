@@ -59,6 +59,12 @@ export interface BillingInvoiceResponse {
   patientResponsibilityAmount: number;
   /** QA D2437: on a draft's detail, what the coverage would pay if it were issued now (an estimate). */
   estimatedInsuranceCoverageAmount?: number | null;
+  /** RT-H: on the detail, what it shows; sent back with the write made from it. */
+  state?: string | null;
+  /** RT-H: whose bill it is: an invoice and its lines are read apart, and written only when they agree. */
+  billedTo?: string | null;
+  /** QA r117 M-09: on the detail, the insurer whose coverage has no plan, so the patient pays everything. */
+  insurerWithoutPlan?: string | null;
   /** Billing-money plan PR 7: the payers' shares (on GET by id), a rejected one with the payer's reason. */
   payerShares?: InvoicePayerShare[];
   status: InvoiceStatus;
@@ -211,6 +217,8 @@ export interface InvoiceItemResponse {
   tariffUnitPrice?: number | null;
   /** Why the price-list price was overridden, as typed. */
   overrideReason?: string | null;
+  /** Why its quantity was last changed, as typed. */
+  quantityReason?: string | null;
   /** QA D2434: the payer's part of this line ("Part assureur"); 0 when no payer covers it. */
   payerShareAmount?: number;
   /** QA D2434: the line total less the payer's part ("Part patient"). */
@@ -222,6 +230,30 @@ export interface InvoiceItemResponse {
   preAuthorisationRecordedAt?: string | null;
   /** The kind of order the line bills (IMAGING_ORDER, PROCEDURE_ORDER), when posted at checkout. */
   sourceOrderType?: string | null;
+  /** QA R116-P2-01: when the order was cancelled after the invoice was issued; a credit note settles the line. */
+  sourceOrderCancelledAt?: string | null;
+  /** Review of #1775: on a draft, the only consultation still billed for the whole episode. */
+  lastConsultationOfEpisode?: boolean;
+  /** RT-H: what the line shows; sent back with the write made from it. */
+  state?: string | null;
+  /** RT-H: whose bill it is: an invoice and its lines are read apart, and written only when they agree. */
+  billedTo?: string | null;
+  /** Typed at the till; false for a line the system posted. */
+  addedByHand?: boolean | null;
+  /** On the « to credit » list: the invoice the line stands on. */
+  invoiceNumber?: string | null;
+}
+
+/** QA R116-P2-01: a line taken off a draft because its order was cancelled. */
+export interface CancelledOrderRemoval {
+  id: string;
+  /** The line as it read, in the reader's language when the server worded it. */
+  line: string;
+  quantity: number;
+  unitPrice: number;
+  removedAt?: string | null;
+  /** LAB_ORDER, IMAGING_ORDER, PROCEDURE_ORDER or TRANSFUSION. */
+  cancelledOrderType?: string | null;
 }
 
 /** Backend InvoiceLinePriceSource. */
@@ -260,6 +292,8 @@ export interface InvoiceItemRequest {
    * the insurer.
    */
   priceListItemId?: string;
+  /** RT-H: the state it is made from: the invoice's to add a line, the line's own to change it. */
+  seenState?: string;
 }
 
 /**
@@ -268,6 +302,8 @@ export interface InvoiceItemRequest {
  * only through recorded payments. With lines, the total is their sum.
  */
 export interface BillingInvoiceRequest {
+  /** RT-H, update only: the state the form was opened on; the server refuses (409) if the invoice changed since. */
+  seenState?: string;
   /** The picked patient (phone-only patients included). */
   patientId: string;
   encounterReference?: string;
@@ -362,6 +398,8 @@ export interface InvoiceAdjustmentRequest {
   amount?: number | null;
   reason: string;
   invoiceItemId?: string | null;
+  /** RT-H: the state of the invoice it is decided on. */
+  seenState?: string;
 }
 
 export interface InvoiceAdjustmentRow {
@@ -608,6 +646,18 @@ export class BillingService {
     return this.http.get<InvoiceItemResponse[]>(`/invoice-items/invoice/${invoiceId}`);
   }
 
+  /** QA R116-P2-01: the lines this invoice lost because their order was cancelled. */
+  getCancelledOrderRemovals(invoiceId: string): Observable<CancelledOrderRemoval[]> {
+    return this.http.get<CancelledOrderRemoval[]>(
+      `/invoice-items/order-cancellations/invoice/${invoiceId}`,
+    );
+  }
+
+  /** QA R116-P2-01: issued lines of cancelled orders still waiting for a credit note. */
+  getCancelledOrderLinesToCredit(): Observable<InvoiceItemResponse[]> {
+    return this.http.get<InvoiceItemResponse[]>('/invoice-items/order-cancellations/to-credit');
+  }
+
   createInvoiceItem(req: InvoiceItemRequest): Observable<InvoiceItemResponse> {
     return this.http.post<InvoiceItemResponse>('/invoice-items', req);
   }
@@ -630,8 +680,8 @@ export class BillingService {
   }
 
   /** Billing-money plan PR 3 (review #1197 M2): a price-list line is deleted only with a reason. */
-  deleteInvoiceItem(id: string, reason?: string): Observable<string> {
-    const params = reason ? { reason } : undefined;
+  deleteInvoiceItem(id: string, seenState: string, reason?: string): Observable<string> {
+    const params: Record<string, string> = { seenState, ...(reason ? { reason } : {}) };
     return this.http.delete(`/invoice-items/${id}`, { responseType: 'text', params });
   }
 
@@ -645,8 +695,10 @@ export class BillingService {
   }
 
   /** Hard delete; the backend answers text/plain, so parse as text. */
-  deleteInvoice(id: string): Observable<string> {
-    return this.http.delete(`/billing-invoices/${id}`, { responseType: 'text' });
+  /** `seenState`: the state the draft was shown with; the server refuses the deletion if it changed. */
+  deleteInvoice(id: string, seenState: string): Observable<string> {
+    const params = new HttpParams().set('seenState', seenState);
+    return this.http.delete(`/billing-invoices/${id}`, { responseType: 'text', params });
   }
 
   /** Backend rejects payments on DRAFT/CANCELLED/PAID invoices, amounts

@@ -78,6 +78,8 @@ export interface MicroCultureResponse {
   specimenAccessionNumber: string | null;
   specimenSource: string | null;
   collectedAt: string | null;
+  /** Why the sample was collected before its order was entered; absent when it was not. */
+  collectedBeforeOrderReason?: string | null;
   status: MicroCultureStatus;
   growthResult: MicroGrowthResult | null;
   gramStain: string | null;
@@ -122,6 +124,8 @@ export interface MicroCultureCreateRequest {
   specimenSource?: string;
   /** Local date-time string (no zone) — the backend field is a LocalDateTime. */
   collectedAt?: string;
+  /** Sent only with a collection time before the order's. */
+  collectedBeforeOrderReason?: string;
   gramStain?: string;
   growthResult?: MicroGrowthResult;
   notes?: string;

@@ -101,6 +101,18 @@ public class TransfusionMapper {
             .build();
     }
 
+    /** A crossmatch with the releases of its request: says whether one let the bag out since the result was marked. */
+    public CrossmatchResponseDTO toDto(TransfusionCrossmatch crossmatch, List<EmergencyBloodRelease> releases) {
+        CrossmatchResponseDTO dto = toDto(crossmatch);
+        if (dto != null && crossmatch.isInvalidated() && releases != null && crossmatch.getBloodUnit() != null) {
+            dto.setReleasedSinceInvalidation(releases.stream()
+                .filter(release -> release.getBloodUnit() != null
+                    && crossmatch.getBloodUnit().getId().equals(release.getBloodUnit().getId()))
+                .anyMatch(crossmatch::isReleasedSinceInvalidation));
+        }
+        return dto;
+    }
+
     public CrossmatchResponseDTO toDto(TransfusionCrossmatch crossmatch) {
         if (crossmatch == null) {
             return null;
@@ -118,6 +130,8 @@ public class TransfusionMapper {
             .performedAt(crossmatch.getPerformedAt())
             .expiresAt(crossmatch.getExpiresAt())
             .usable(crossmatch.isUsableAt(LocalDateTime.now(clock)))
+            .invalidatedAt(crossmatch.getInvalidatedAt())
+            .invalidationReason(crossmatch.getInvalidationReason())
             .sampleCollectedAt(crossmatch.getSampleCollectedAt())
             .antiglobulinMethod(crossmatch.getAntiglobulinMethod())
             .antigenNegative(crossmatch.getAntigenNegative())
@@ -212,7 +226,7 @@ public class TransfusionMapper {
             .notes(request.getNotes())
             .units(units == null ? List.of() : units.stream().map(this::toDto).toList())
             .crossmatches(crossmatches == null ? List.of()
-                : crossmatches.stream().map(this::toDto).toList())
+                : crossmatches.stream().map(crossmatch -> toDto(crossmatch, releases)).toList())
             .emergencyReleases(releases == null ? List.of() : releases.stream().map(this::toDto).toList())
             .createdAt(request.getCreatedAt());
         withPatient(builder, patient, hospitalId);
@@ -234,6 +248,7 @@ public class TransfusionMapper {
         builder.patientId(patient.getId())
             .patientName(patientName(patient))
             .patientMrn(hospitalId != null ? patient.getMrnForHospital(hospitalId) : null)
+            .patientDateOfBirth(patient.getDateOfBirth())
             // QA r70 D3221: the chart's group, shown beside the lab-typed one, never in its place.
             .patientDeclaredBloodType(patient.getBloodType());
     }
@@ -274,6 +289,14 @@ public class TransfusionMapper {
             .verificationMethod(administration.getVerificationMethod())
             .verifierConfirmedAt(administration.getVerifierConfirmedAt())
             .verifierConfirmationMethod(administration.getVerifierConfirmationMethod())
+            .unitVolumeMl(unit != null ? unit.getVolumeMl() : null)
+            .baselineTemperatureCelsius(administration.getBaselineTemperatureCelsius())
+            .baselineHeartRateBpm(administration.getBaselineHeartRateBpm())
+            .baselineSystolicBpMmHg(administration.getBaselineSystolicBpMmHg())
+            .baselineDiastolicBpMmHg(administration.getBaselineDiastolicBpMmHg())
+            .baselineRespiratoryRateBpm(administration.getBaselineRespiratoryRateBpm())
+            .baselineSpo2Percent(administration.getBaselineSpo2Percent())
+            .baselineVitalsMissing(administration.hasNoBaselineVitals())
             .stopReason(administration.getStopReason())
             .notes(administration.getNotes())
             .reactions(reactions == null ? List.of() : reactions.stream().map(this::toDto).toList())

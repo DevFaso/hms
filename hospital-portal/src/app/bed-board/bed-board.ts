@@ -138,6 +138,7 @@ export class BedBoardComponent implements OnInit {
       {
         hospitalId: string;
         name: string;
+        code: string;
         wards: number;
         total: number;
         available: number;
@@ -148,6 +149,7 @@ export class BedBoardComponent implements OnInit {
       groups.set(h.id, {
         hospitalId: h.id,
         name: h.name,
+        code: h.code,
         wards: 0,
         total: 0,
         available: 0,
@@ -157,6 +159,7 @@ export class BedBoardComponent implements OnInit {
       const h = groups.get(w.hospitalId) ?? {
         hospitalId: w.hospitalId,
         name: w.hospitalId,
+        code: '',
         wards: 0,
         total: 0,
         available: 0,
@@ -171,8 +174,11 @@ export class BedBoardComponent implements OnInit {
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
   readonly visibleHospitals = computed(() =>
-    // QA R104-01: a hospital name typed with or without its accents.
-    this.networkRows().filter((h) => textMatches(h.name, this.searchTerm())),
+    // QA R104-01: a hospital name typed with or without its accents. QA R108-02: any word of the
+    // name, or the hospital's code, finds it, as the hospital pickers do.
+    this.networkRows().filter((h) =>
+      [h.name, h.code].some((v) => textMatches(v, this.searchTerm())),
+    ),
   );
   readonly networkTotals = computed(() =>
     this.networkRows().reduce(

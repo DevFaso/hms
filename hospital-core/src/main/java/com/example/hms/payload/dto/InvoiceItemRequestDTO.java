@@ -69,4 +69,11 @@ public class InvoiceItemRequestDTO {
      * category a plan can read and is never claimed from an insurer: the patient pays it.
      */
     private UUID priceListItemId;
+
+    /**
+     * RT-H: the state the reads answered ({@code InvoiceState}), as the cashier had it on screen. The write is refused
+     * (409) when it no longer matches. The invoice's when a line is added, the line's own when it is edited.
+     */
+    @jakarta.validation.constraints.Size(max = 64)
+    private String seenState;
 }

@@ -3,9 +3,11 @@ package com.example.hms.service.imaging;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.ImagingModality;
+import com.example.hms.enums.ImagingReportStatus;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.ImagingOrder;
+import com.example.hms.model.ImagingReport;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 
@@ -127,6 +129,42 @@ public final class ImagingRoleScope {
         if (caller == null || hospitalId == null || !roleValidator.readsImagingClinically(caller, hospitalId)) {
             throw notHere();
         }
+    }
+
+    // ── A draft is its interpreters' working copy (QA R115) ───────────────
+
+    /**
+     * Whether the caller reads this report where the care team reads reports. Every report but a
+     * DRAFT: a preliminary read is shared with the care team ({@link ImagingReportStatus}), a draft
+     * is the working copy of who interprets at the report's hospital (a doctor, a physician, a
+     * surgeon, a radiologist there), whatever role the caller holds elsewhere. To anybody else a
+     * draft answers as a report that is not released answers to an administrator: missing by id,
+     * absent from a list.
+     *
+     * <p>One reader besides: the study's ordering provider reads a draft that carries a critical
+     * finding. The alert of that finding names them and asks them to review it
+     * ({@code ImagingCriticalNotificationService}); it would otherwise point at a report they
+     * cannot open.
+     *
+     * <p>Asked on top of what the caller is there ({@link #readerAt}): it never widens an
+     * administrator's or a technician's reach, who read released reports only. Every reader of a
+     * report asks it, or says why not, in {@code ImagingDraftReaderGuardTest}.
+     */
+    public boolean careTeamReads(ImagingReport report) {
+        if (report == null || report.getReportStatus() != ImagingReportStatus.DRAFT) {
+            return true;
+        }
+        UUID hospitalId = report.getHospital() != null && report.getHospital().getId() != null
+            ? report.getHospital().getId() : hospitalIdOf(report.getImagingOrder());
+        return interpretsAt(hospitalId) || alertedOrderingProvider(report);
+    }
+
+    /** The caller ordered the study and its draft carries a critical finding: the alert sent them to it. */
+    private boolean alertedOrderingProvider(ImagingReport report) {
+        UUID caller = roleValidator.getCurrentUserId();
+        ImagingOrder order = report.getImagingOrder();
+        return caller != null && order != null && report.isCriticalFlagged()
+            && caller.equals(order.getOrderingProviderUserId());
     }
 
     // ── Writes ───────────────────────────────────────────────────────────

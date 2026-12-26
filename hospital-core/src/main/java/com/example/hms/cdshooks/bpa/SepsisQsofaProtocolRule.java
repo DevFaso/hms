@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -146,22 +145,9 @@ public class SepsisQsofaProtocolRule implements BpaRule {
             }
         }
         boolean ams = alteredConsciousness || problems.stream().anyMatch(p ->
-            matchesAny(p.getProblemDisplay(), AMS_HINTS)
-                || matchesAny(p.getProblemCode(), AMS_HINTS));
+            ChartWords.anyIn(p.getProblemDisplay(), AMS_HINTS)
+                || ChartWords.anyIn(p.getProblemCode(), AMS_HINTS));
         return new QsofaScore(rrHigh, sbpLow, ams);
-    }
-
-    private static boolean matchesAny(String value, List<String> hints) {
-        if (value == null || value.isBlank()) return false;
-        // QA D953: "alteration de la conscience" typed without accents is the same entry.
-        String plain = foldAccents(value);
-        return hints.stream().anyMatch(h -> plain.contains(foldAccents(h)));
-    }
-
-    /** Lower case without diacritics ("Encéphalopathie" and "encephalopathie" read alike). */
-    static String foldAccents(String value) {
-        return java.text.Normalizer.normalize(value.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-            .replaceAll("\\p{M}", "");
     }
 
     private CdsCard buildCard(BpaProtocol protocol, QsofaScore score) {

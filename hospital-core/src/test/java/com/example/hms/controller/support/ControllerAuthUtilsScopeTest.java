@@ -109,13 +109,25 @@ class ControllerAuthUtilsScopeTest {
     }
 
     @Test
-    @DisplayName("a receptionist follows the request's hospital, and may name another they hold")
+    @DisplayName("a receptionist follows the hospital selected; with none selected, the one the request names")
     void receptionistFollowsContextOrAHeldRequest() {
         context(Set.of(HOSPITAL_A, HOSPITAL_B), HOSPITAL_A, false, true);
         assertThat(authUtils.resolveHospitalScope(auth("ROLE_RECEPTIONIST"), null, true)).isEqualTo(HOSPITAL_A);
 
-        context(Set.of(HOSPITAL_A, HOSPITAL_B), HOSPITAL_A, false, true);
+        noneSelected(Set.of(HOSPITAL_A, HOSPITAL_B));
         assertThat(authUtils.resolveHospitalScope(auth("ROLE_RECEPTIONIST"), HOSPITAL_B, true)).isEqualTo(HOSPITAL_B);
+    }
+
+    @Test
+    @DisplayName("acting at A, naming B (held as well) is refused 403 OTHER_HOSPITAL, never served at B nor a null scope")
+    void actingAtOneHospitalAnotherOneHeldIsRefused() {
+        context(Set.of(HOSPITAL_A, HOSPITAL_B), HOSPITAL_A, false, true);
+        Authentication nurse = auth("ROLE_NURSE");
+
+        assertThatThrownBy(() -> authUtils.resolveHospitalScope(nurse, HOSPITAL_B, false))
+            .isInstanceOf(HospitalScopeRefusedException.class)
+            .extracting(e -> ((HospitalScopeRefusedException) e).getReason())
+            .isEqualTo("OTHER_HOSPITAL");
     }
 
     @Test
@@ -141,7 +153,7 @@ class ControllerAuthUtilsScopeTest {
     @Test
     @DisplayName("the query parameter wins over the body")
     void queryParameterWinsOverBody() {
-        context(Set.of(HOSPITAL_A, HOSPITAL_B), HOSPITAL_A, false, true);
+        noneSelected(Set.of(HOSPITAL_A, HOSPITAL_B));
         assertThat(authUtils.resolveHospitalScope(auth("ROLE_NURSE"), HOSPITAL_B, HOSPITAL_A, false))
             .isEqualTo(HOSPITAL_B);
     }
@@ -153,6 +165,16 @@ class ControllerAuthUtilsScopeTest {
             .permittedHospitalIds(permitted)
             .superAdmin(superAdmin)
             .headerOverridden(explicit)
+            .build());
+    }
+
+    /** A caller of several hospitals who selected none (no X-Hospital-Id). */
+    private static void noneSelected(Set<UUID> permitted) {
+        HospitalContextHolder.clear();
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(USER_ID)
+            .permittedHospitalIds(permitted)
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS)
             .build());
     }
 

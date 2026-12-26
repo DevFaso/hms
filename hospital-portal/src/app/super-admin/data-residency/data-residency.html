@@ -131,8 +131,9 @@
           <label>
             <span>{{ 'ORG_REGION.FIELD.REGION' | translate }}</span>
             <select
+              class="keneya-form-control"
               [ngModel]="state.region"
-              (ngModelChange)="patchEdit('region', $event)"
+              (ngModelChange)="patchEdit('region', $event); patchEdit('regionConfirmed', false)"
               data-test="edit-region"
             >
               @for (code of availableRegions(); track code) {
@@ -166,6 +167,22 @@
             }
           </label>
         </div>
+        <p>
+          {{
+            'PLATFORM_QA.IMPACT'
+              | translate
+                : { old: regionTitle(state.originalRegion), next: regionTitle(state.region) }
+          }}
+        </p>
+        <label for="region-confirmed">
+          <input
+            type="checkbox"
+            id="region-confirmed"
+            [ngModel]="state.regionConfirmed"
+            (ngModelChange)="patchEdit('regionConfirmed', $event)"
+          />
+          {{ 'PLATFORM_QA.CONFIRM' | translate }}
+        </label>
         @if (state.error) {
           <p class="form-error">{{ state.error | translate }}</p>
         }

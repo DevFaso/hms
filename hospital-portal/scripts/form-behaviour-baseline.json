@@ -278,10 +278,6 @@
       "count": 1,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
-    "src/app/discharge/discharge.html::server-field-errors-unmapped::component": {
-      "count": 1,
-      "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
     "src/app/encounters/eligibility-check-dialog/eligibility-check-dialog.component.html::empty-submit-untested::(click)=run": {
       "count": 1,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
@@ -1150,23 +1146,11 @@
       "count": 1,
       "why": "marked by the shared serverFieldErrorsInterceptor through data-server-field, the mapper form-behaviour.spec.ts drives on this screen (QA CX-004/CX-005); the component adds no map of its own"
     },
-    "src/app/transfusion/transfusion.html::empty-submit-untested::(click)=submitCrossmatch": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
     "src/app/transfusion/transfusion.html::empty-submit-untested::(click)=submitHang": {
       "count": 1,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
-    "src/app/transfusion/transfusion.html::empty-submit-untested::(click)=submitReaction": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
     "src/app/transfusion/transfusion.html::empty-submit-untested::(click)=submitRequest": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/transfusion/transfusion.html::empty-submit-untested::(click)=submitUnit": {
       "count": 1,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },

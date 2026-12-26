@@ -26,12 +26,14 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { targetHospitalRequestOptions } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
+import { TranslateService } from '@ngx-translate/core';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST } from '../services/step-up';
 import { SESSION_RESTORE_REQUEST } from '../auth/session-lifetime';
 import { backgroundRequestOptions } from '../services/ws-transport';
 import { IdleService } from '../core/idle.service';
+import { SessionEndService } from '../core/session-end.service';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -39,6 +41,7 @@ describe('errorInterceptor', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let router: jasmine.SpyObj<Router>;
   let impersonation: jasmine.SpyObj<ImpersonationService>;
+  let toast: ToastService;
   let sessionScope: jasmine.SpyObj<SessionScopeService>;
   let selectedHospital: string | null;
   let noteRefusal: jasmine.Spy;
@@ -71,8 +74,13 @@ describe('errorInterceptor', () => {
     router = jasmine.createSpyObj('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
     signInAgain = jasmine.createSpy('signInAgain').and.returnValue(false);
-    impersonation = jasmine.createSpyObj('ImpersonationService', ['isActive', 'forceStop']);
+    impersonation = jasmine.createSpyObj('ImpersonationService', [
+      'isActive',
+      'forceStop',
+      'currentSupportSession',
+    ]);
     impersonation.isActive.and.returnValue(false);
+    impersonation.currentSupportSession.and.returnValue(null);
     sessionScope = jasmine.createSpyObj('SessionScopeService', ['hydrate', 'forgetHospital']);
     sessionScope.hydrate.and.returnValue(of(null));
     selectedHospital = 'hospital-a';
@@ -85,6 +93,7 @@ describe('errorInterceptor', () => {
         { provide: OidcAuthService, useValue: { signInAgain } },
         { provide: Router, useValue: router },
         { provide: ImpersonationService, useValue: impersonation },
+        { provide: TranslateService, useValue: { instant: (key: string) => key } },
         { provide: SessionScopeService, useValue: sessionScope },
         {
           provide: RoleContextService,
@@ -98,6 +107,8 @@ describe('errorInterceptor', () => {
     });
     http = TestBed.inject(HttpClient);
     httpMock = TestBed.inject(HttpTestingController);
+    toast = TestBed.inject(ToastService);
+    spyOn(toast, 'warning').and.callThrough();
   });
 
   afterEach(() => httpMock.verify());
@@ -165,6 +176,42 @@ describe('errorInterceptor', () => {
     expect(waiterError).toHaveBeenCalledTimes(1);
     expect(auth.logout).toHaveBeenCalledTimes(1);
     expect(auth.setToken).not.toHaveBeenCalled();
+  });
+
+  it('review of #1742: a refresh pending when a support session starts installs nothing; the next one works', () => {
+    auth.getRefreshToken.and.returnValue('r1');
+    const refresh = new Subject<{ accessToken: string; refreshToken: string }>();
+    auth.refreshTokenRequest.and.returnValue(refresh);
+    const ownerError = jasmine.createSpy('owner error');
+    const waiterError = jasmine.createSpy('waiter error');
+    let ownerDone = false;
+    let waiterDone = false;
+    http.get('/data').subscribe({ error: ownerError, complete: () => (ownerDone = true) });
+    http.get('/other').subscribe({ error: waiterError, complete: () => (waiterDone = true) });
+    httpMock.expectOne('/data').flush(null, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/other').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    TestBed.inject(SessionEndService).changeIdentity(); // a support session starts (or ends)
+
+    expect(refresh.observed).toBeFalse();
+    refresh.next({ accessToken: 'late-token', refreshToken: 'late-refresh' });
+    expect(auth.setToken).not.toHaveBeenCalled();
+    expect(auth.setRefreshToken).not.toHaveBeenCalled();
+    expect(ownerError).not.toHaveBeenCalled();
+    expect(waiterError).not.toHaveBeenCalled();
+    expect(ownerDone).toBeTrue();
+    expect(waiterDone).toBeTrue();
+    expect(auth.logout).not.toHaveBeenCalled();
+    httpMock.expectNone('/data');
+    httpMock.expectNone('/other');
+
+    // Refresh ownership is released: the next refresh is asked for and installs its token.
+    auth.refreshTokenRequest.and.returnValue(of({ accessToken: 'new-token', refreshToken: 'r2' }));
+    http.get('/later').subscribe();
+    httpMock.expectOne('/later').flush(null, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/later').flush({});
+    expect(auth.refreshTokenRequest).toHaveBeenCalledTimes(2);
+    expect(auth.setToken).toHaveBeenCalledOnceWith('new-token');
   });
 
   it('an explicit logout cancels the refresh and never restores credentials', () => {
@@ -950,6 +997,111 @@ describe('errorInterceptor', () => {
     expect(error?.status).toBe(401);
   });
 
+  it('R115: a support session refused by the server returns the super-admin to their screens with the reason', () => {
+    impersonation.isActive.and.returnValue(true);
+
+    http.get('/auth/session/bootstrap').subscribe({ error: () => undefined });
+    httpMock
+      .expectOne('/auth/session/bootstrap')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(toast.warning).toHaveBeenCalledOnceWith('IMPERSONATION.INTERRUPTED');
+    // After the forced stop, which clears the toasts of the identity it leaves.
+    expect(impersonation.forceStop).toHaveBeenCalledBefore(toast.warning);
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/super-admin']);
+    expect(router.navigate).not.toHaveBeenCalledWith(['/login']);
+    expect(auth.logout).not.toHaveBeenCalled();
+  });
+
+  it('R115: a support session that ended on the idle timeout says so', () => {
+    impersonation.isActive.and.returnValue(true);
+
+    http.get('/data').subscribe({ error: () => undefined });
+    httpMock.expectOne('/data').flush(null, {
+      status: 401,
+      statusText: 'Unauthorized',
+      headers: {
+        'WWW-Authenticate':
+          'Bearer realm="Hospital", error="invalid_token", error_description="idle_timeout"',
+      },
+    });
+
+    expect(toast.warning).toHaveBeenCalledOnceWith('IMPERSONATION.INTERRUPTED_IDLE');
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/super-admin']);
+  });
+
+  it('R115: an ordinary 401 shows no support-session message', () => {
+    http.get('/data').subscribe({ error: () => undefined });
+    httpMock.expectOne('/data').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('review of #1742: a 401 on a stop sent for an earlier support session leaves the current one alone', () => {
+    impersonation.isActive.and.returnValue(true);
+    impersonation.currentSupportSession.and.returnValue(2);
+
+    let error: HttpErrorResponse | undefined;
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 1) },
+      )
+      .subscribe({ error: (e) => (error = e) });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(impersonation.forceStop).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(error?.status).toBe(401);
+  });
+
+  it('review of #1742: a 401 on a stop whose support session already ended refreshes nothing', () => {
+    impersonation.isActive.and.returnValue(false);
+    impersonation.currentSupportSession.and.returnValue(null);
+    auth.getRefreshToken.and.returnValue('r1');
+    auth.getUserProfile.and.returnValue({ id: 'super-id' } as never);
+
+    let error: HttpErrorResponse | undefined;
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 1) },
+      )
+      .subscribe({ error: (e) => (error = e) });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(impersonation.forceStop).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(error?.status).toBe(401);
+  });
+
+  it('review of #1742: a 401 on a stop sent for the current support session ends that session', () => {
+    impersonation.isActive.and.returnValue(true);
+    impersonation.currentSupportSession.and.returnValue(2);
+
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 2) },
+      )
+      .subscribe({ error: () => undefined });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(impersonation.forceStop).toHaveBeenCalledOnceWith(2);
+    expect(router.navigate).toHaveBeenCalledWith(['/super-admin']);
+  });
+
   it('on silent-pattern 403 GET, reports to the audit sink once and does not redirect', () => {
     let firstError: HttpErrorResponse | undefined;
     http.get('/hospitals').subscribe({ error: (e) => (firstError = e) });
@@ -1139,6 +1291,11 @@ describe('errorInterceptor', () => {
     // Product decision 2026-10-28: procedure orders are author-owned for cancel.
     ['POST', '/procedure-orders/p1/cancel?cancellationReason=x'],
     ['PUT', '/procedure-orders/p1'],
+    // #1763: platform-maintained interaction list; the page shows read-only.
+    ['POST', '/drug-interactions'],
+    ['PUT', '/drug-interactions/i1'],
+    ['PUT', '/drug-interactions/i1/deactivate'],
+    ['PUT', '/drug-interactions/i1/reactivate'],
   ];
   for (const [method, url] of pageHandledClinicalActions) {
     it(`QA D995: a refused ${method} ${url} stays on the page (no 403 page)`, () => {
@@ -1440,5 +1597,39 @@ describe('errorInterceptor', () => {
       expect(downtime.status()).toBeNull();
       expect(error?.status).toBe(503);
     });
+  });
+});
+
+describe('errorInterceptor with the real AuthService (R116-P4-L2)', () => {
+  it('one sign-out click sends one request, whatever was still on its way', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withXhr(), withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true), url: '/dashboard' } },
+        { provide: OidcAuthService, useValue: { signInAgain: () => false } },
+        {
+          provide: ImpersonationService,
+          useValue: { isActive: () => false, currentSupportSession: () => null },
+        },
+        { provide: TranslateService, useValue: { instant: (key: string) => key } },
+      ],
+    });
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpClient);
+    const httpMock = TestBed.inject(HttpTestingController);
+    auth.setToken('current.jwt.token');
+    for (const path of ['/dashboard/summary', '/appointments']) {
+      http.get(path).subscribe({ error: () => undefined });
+    }
+
+    auth.logout();
+    // The server revoked the session: the requests sent before the click are refused.
+    for (const path of ['/dashboard/summary', '/appointments']) {
+      httpMock.expectOne(path).flush(null, { status: 401, statusText: 'Unauthorized' });
+    }
+
+    httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout')).flush(null);
+    httpMock.verify();
   });
 });

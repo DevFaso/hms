@@ -102,6 +102,10 @@ class BillingInvoiceServiceImplTest {
         // and a transition wins unless a test says it lost the race.
         when(invoiceRepository.findLockedById(any()))
             .thenAnswer(inv -> invoiceRepository.findById(inv.getArgument(0)));
+        when(invoiceRepository.findLockedForStaff(any(), any()))
+            .thenAnswer(inv -> invoiceRepository.findLockedById(inv.getArgument(0)));
+        when(invoiceRepository.findLockedOfPatient(any(), any()))
+            .thenAnswer(inv -> invoiceRepository.findLockedById(inv.getArgument(0)));
         when(paymentTransactionRepository.transitionStatus(any(), any(), any(), any())).thenReturn(1);
         invoiceMapper = new BillingInvoiceMapper();
         billingInvoiceService = new BillingInvoiceServiceImpl(
@@ -452,6 +456,22 @@ class BillingInvoiceServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r117 M-04: the invoice list carries the insurer's estimate of a draft")
+    void searchInvoices_carriesTheEstimateOfADraft() {
+        BillingInvoice draft = new BillingInvoice();
+        draft.setId(UUID.randomUUID());
+        draft.setStatus(InvoiceStatus.DRAFT);
+        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            any(Pageable.class))).thenReturn(new PageImpl<>(List.of(draft)));
+        var estimates = org.mockito.Mockito.mock(com.example.hms.service.billing.DraftInsurerEstimates.class);
+        when(estimates.of(List.of(draft))).thenReturn(java.util.Map.of(draft.getId(), new BigDecimal("8000")));
+        billingInvoiceService.setDraftEstimates(estimates);
+
+        assertEquals(new BigDecimal("8000"), billingInvoiceService.searchInvoices(null, PageRequest.of(0, 10),
+            Locale.FRENCH).getContent().get(0).getEstimatedInsuranceCoverageAmount());
+    }
+
+    @Test
     void searchInvoices_translatesStatusesToEnum() {
         UUID patientId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
@@ -516,7 +536,7 @@ class BillingInvoiceServiceImplTest {
         UUID invoiceId = UUID.randomUUID();
         when(invoiceRepository.existsById(invoiceId)).thenReturn(false);
 
-        assertThrows(ResourceNotFoundException.class, () -> billingInvoiceService.deleteInvoice(invoiceId, Locale.ENGLISH));
+        assertThrows(ResourceNotFoundException.class, () -> billingInvoiceService.deleteInvoice(invoiceId, null, Locale.ENGLISH));
     }
 
     @Test
@@ -871,7 +891,7 @@ class BillingInvoiceServiceImplTest {
 
         com.example.hms.exception.BusinessException refused = assertThrows(
             com.example.hms.exception.BusinessException.class,
-            () -> billingInvoiceService.deleteInvoice(invoice.getId(), Locale.ENGLISH));
+            () -> billingInvoiceService.deleteInvoice(invoice.getId(), null, Locale.ENGLISH));
 
         assertEquals("billing.invoice.hasPayments", refused.getMessageKey());
         verify(invoiceRepository, never()).deleteById(any());
@@ -884,10 +904,77 @@ class BillingInvoiceServiceImplTest {
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(paymentTransactionRepository.existsByInvoice_Id(invoice.getId())).thenReturn(false);
 
-        billingInvoiceService.deleteInvoice(invoice.getId(), Locale.ENGLISH);
+        billingInvoiceService.deleteInvoice(invoice.getId(), null, Locale.ENGLISH);
 
         verify(invoiceRepository).deleteById(invoice.getId());
     }
+    /** Review of #1775: an invoice whose consultation another visit relied on is not cancelled, moved or deleted. */
+    @Test
+    void theInvoiceAnEpisodeReliesOnIsNotCancelledMovedOrDeleted() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        billingInvoiceService.setEpisodeFee(episodeFee);
+        BillingInvoice invoice = existingInvoice(InvoiceStatus.DRAFT, "0");
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setPatient(invoice.getPatient());
+        invoice.setEncounter(visit);
+        org.mockito.Mockito.doThrow(new com.example.hms.exception.BusinessException(
+            "billing.invoice.episodeFeeReliedOn", "ENC-1")).when(episodeFee).requireInvoiceNotReliedOn(invoice);
+        UUID id = invoice.getId();
+        BillingInvoiceRequestDTO cancel = editOf().status(InvoiceStatus.CANCELLED).cancelReason("Erreur").build();
+        BillingInvoiceRequestDTO unlink = editOf().status(InvoiceStatus.DRAFT).encounterReference(" ").build();
+
+        for (org.junit.jupiter.api.function.Executable act : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> billingInvoiceService.updateInvoice(id, cancel, Locale.FRENCH),
+                () -> billingInvoiceService.updateInvoice(id, unlink, Locale.FRENCH),
+                () -> billingInvoiceService.deleteInvoice(id, null, Locale.FRENCH))) {
+            assertEquals("billing.invoice.episodeFeeReliedOn",
+                assertThrows(com.example.hms.exception.BusinessException.class, act).getMessageKey());
+        }
+
+        assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
+        verify(invoiceRepository, never()).deleteById(any());
+        // The visit before the invoice, the order a checkout locks them in.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee, invoiceRepository);
+        order.verify(episodeFee).lockVisitOf(id, HOSPITAL_ID, null);
+        order.verify(invoiceRepository).findLockedForStaff(id, HOSPITAL_ID);
+    }
+
+    /** Review of #1775: an invoice nobody relies on is moved, cancelled and deleted as before, each after asking. */
+    @Test
+    void anInvoiceNobodyReliesOnIsMovedCancelledAndDeleted() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        billingInvoiceService.setEpisodeFee(episodeFee);
+        BillingInvoice moved = existingInvoice(InvoiceStatus.DRAFT, "0");
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setPatient(moved.getPatient());
+        moved.setEncounter(visit);
+        billingInvoiceService.updateInvoice(moved.getId(),
+            editOf().status(InvoiceStatus.DRAFT).encounterReference(" ").build(), Locale.FRENCH);
+        assertNull(moved.getEncounter());
+        verify(episodeFee).requireInvoiceNotReliedOn(moved);
+
+        BillingInvoice cancelled = existingInvoice(InvoiceStatus.SENT, "0");
+        billingInvoiceService.updateInvoice(cancelled.getId(),
+            editOf().status(InvoiceStatus.CANCELLED).cancelReason("Erreur").build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.CANCELLED, cancelled.getStatus());
+        verify(episodeFee).requireInvoiceNotReliedOn(cancelled);
+
+        BillingInvoice deleted = existingInvoice(InvoiceStatus.DRAFT, "0");
+        billingInvoiceService.deleteInvoice(deleted.getId(), null, Locale.FRENCH);
+        verify(episodeFee).requireInvoiceNotReliedOn(deleted);
+        verify(invoiceRepository).deleteById(deleted.getId());
+
+        // An edit that neither cancels nor moves it asks nothing and locks no visit.
+        BillingInvoice edited = existingInvoice(InvoiceStatus.DRAFT, "0");
+        billingInvoiceService.updateInvoice(edited.getId(), editOf().status(InvoiceStatus.DRAFT).build(), Locale.FRENCH);
+        verify(episodeFee, never()).lockVisitOf(org.mockito.ArgumentMatchers.eq(edited.getId()), any(), any());
+        verify(episodeFee, never()).requireInvoiceNotReliedOn(edited);
+    }
+
     /** QA D613: HOSPITAL_ADMIN_A sent DELETE on SENT invoice RHA23EEA-2026-000016 and got 200. */
     @Test
     void deleteInvoice_anIssuedInvoiceIsRefusedSoItsNumberStays_D613() {
@@ -900,7 +987,7 @@ class BillingInvoiceServiceImplTest {
 
             com.example.hms.exception.BusinessException refused = assertThrows(
                 com.example.hms.exception.BusinessException.class,
-                () -> billingInvoiceService.deleteInvoice(id, Locale.ENGLISH));
+                () -> billingInvoiceService.deleteInvoice(id, null, Locale.ENGLISH));
 
             assertEquals("billing.invoice.deleteOnlyDraft", refused.getMessageKey(), issued.name());
         }
@@ -922,7 +1009,7 @@ class BillingInvoiceServiceImplTest {
             assertEquals(issued, invoice.getStatus());
 
             assertThrows(com.example.hms.exception.BusinessException.class,
-                () -> billingInvoiceService.deleteInvoice(invoiceId, Locale.ENGLISH));
+                () -> billingInvoiceService.deleteInvoice(invoiceId, null, Locale.ENGLISH));
         }
         verify(invoiceRepository, never()).deleteById(any());
         verify(invoiceRepository, never()).save(any());
@@ -1573,7 +1660,7 @@ class BillingInvoiceServiceImplTest {
             () -> billingInvoiceService.confirmPayment(invoiceId, rowId, staff, Locale.ENGLISH));
         assertEquals(BigDecimal.ZERO, invoice.getAmountPaid());
         verify(invoiceRepository, never()).save(any(BillingInvoice.class));
-        verify(invoiceRepository).findLockedById(invoiceId);
+        verify(invoiceRepository).findLockedForStaff(eq(invoiceId), any());
     }
 
     @Test
@@ -2129,7 +2216,7 @@ class BillingInvoiceServiceImplTest {
             () -> billingInvoiceService.recordPatientPayment(invoice.getId(), patientId, UUID.randomUUID(),
                 forty, Locale.ENGLISH));
         verify(paymentTransactionRepository, never()).save(any());
-        verify(invoiceRepository).findLockedById(invoice.getId());
+        verify(invoiceRepository).findLockedOfPatient(invoice.getId(), patientId);
     }
 
     @Test
@@ -3370,6 +3457,51 @@ class BillingInvoiceServiceImplTest {
         return invoice;
     }
 
+    /** QA R117-R-02: the patient's own view of an invoice carries only what the patient screens show. */
+    @Test
+    void portalInvoices_carryNoDeskNotesContactDetailsOrWhoRaisedThem_R117() {
+        UUID patientId = UUID.randomUUID();
+        BillingInvoice invoice = portalInvoice(patientId, InvoiceStatus.SENT);
+        invoice.setNotes("Note interne de la caisse");
+        invoice.setCancelReason("Motif interne");
+        invoice.getPatient().setEmail("patient@example.org");
+        invoice.getPatient().setPhoneNumberPrimary("+10000000000");
+        when(invoiceRepository.findByPatient_IdAndStatusNot(eq(patientId), eq(InvoiceStatus.DRAFT), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(invoice)));
+        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        com.example.hms.service.recordaccess.ProxyRecordFilter proxyFilter =
+            mock(com.example.hms.service.recordaccess.ProxyRecordFilter.class);
+        when(proxyFilter.admits(invoice)).thenReturn(true);
+        billingInvoiceService.setProxyRecordFilter(proxyFilter);
+        // What the staff read of the same invoice sends: the fields under test are really there to withhold.
+        BillingInvoiceResponseDTO staff = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
+        assertEquals("Note interne de la caisse", staff.getNotes());
+        assertEquals("Motif interne", staff.getCancelReason());
+
+        BillingInvoiceResponseDTO listed = billingInvoiceService
+            .getInvoicesForPortalPatient(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO proxied = billingInvoiceService
+            .getInvoicesForProxy(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO header = billingInvoiceService.getPortalInvoiceDetail(invoice.getId(), patientId).invoice();
+        BillingInvoiceResponseDTO paid = billingInvoiceService.recordPatientPayment(invoice.getId(), patientId,
+            UUID.randomUUID(), payment("mobile_money"), Locale.FRENCH);
+
+        for (BillingInvoiceResponseDTO shown : List.of(listed, proxied, header, paid)) {
+            assertNull(shown.getNotes());
+            assertNull(shown.getCancelReason());
+            assertNull(shown.getCreatedByName());
+            assertNull(shown.getPatientEmail());
+            assertNull(shown.getPatientPhone());
+            assertNull(shown.getEncounterCode());
+            assertNull(shown.getEncounterStatus());
+            // What the patient screens read stays.
+            assertEquals("GH-2026-000012", shown.getInvoiceNumber());
+            assertEquals(0, new BigDecimal("100.00").compareTo(shown.getTotalAmount()));
+            assertEquals("SENT", shown.getStatus());
+            assertNotNull(shown.getPendingDeclaredAmount());
+        }
+    }
+
     /** Review #1197 M1: the patient sees the price charged, never the cashier's override reason or the grid price. */
     @Test
     void portalDetail_neverShowsTheCashiersTariffOverride_1197() {
@@ -3750,6 +3882,32 @@ class BillingInvoiceServiceImplTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(com.example.hms.utility.InvoiceBalance.refundDueOf(pair[1])));
     }
 
+    /** Review of #1826: a visit closed unseen locks its copays in id order; so does the fold, whatever was read first. */
+    @Test
+    void creditCopay_locksTheVisitsCopaysInIdOrder() {
+        BillingInvoice[] pair = issuedVisitOf("9000");
+        BillingInvoice second = BillingInvoice.builder().patient(pair[1].getPatient()).encounter(pair[1].getEncounter())
+            .totalAmount(new BigDecimal("1000")).amountPaid(new BigDecimal("1000"))
+            .status(InvoiceStatus.PAID).checkInCopay(true).build();
+        pair[1].setId(UUID.fromString("90000000-0000-0000-0000-000000000000"));
+        second.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        List<UUID> locked = new java.util.ArrayList<>();
+        for (BillingInvoice copay : List.of(pair[1], second)) {
+            when(invoiceRepository.findById(copay.getId())).thenReturn(Optional.of(copay));
+            when(invoiceRepository.findLockedById(copay.getId())).thenAnswer(call -> {
+                locked.add(copay.getId());
+                return Optional.of(copay);
+            });
+        }
+        when(invoiceRepository.findByEncounter_IdAndCheckInCopayTrueAndStatus(pair[0].getEncounter().getId(),
+            InvoiceStatus.PAID)).thenReturn(List.of(pair[1], second));
+
+        billingInvoiceService.creditCheckInCopays(pair[0].getId());
+
+        assertEquals(List.of(second.getId(), pair[1].getId()), locked);
+        assertEquals(0, new BigDecimal("3500").compareTo(pair[0].getAmountPaid()));
+    }
+
     @Test
     void creditCopay_equalToTheVisit_foldsAsBefore_noRefund_D1466() {
         BillingInvoice[] pair = issuedVisitOf("2500");
@@ -3838,6 +3996,39 @@ class BillingInvoiceServiceImplTest {
         assertEquals("confirmUnpricedLines", refused.getField());
         assertEquals("billing.invoice.unpricedLines", refused.getMessageKey());
         assertEquals("TDR, Radio", refused.getArgs()[0]);
+        assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
+    }
+
+    /** QA R116-P2-01: a draft still billing an order cancelled meanwhile is never issued; the line is named. */
+    @Test
+    void issuing_aDraftBillingACancelledOrder_isRefused_namingTheLine_R116() {
+        BillingInvoice invoice = draftWithLines("Consultation=5000");
+        UUID labOrderId = UUID.randomUUID();
+        com.example.hms.model.InvoiceItem lab = new com.example.hms.model.InvoiceItem();
+        lab.setItemDescription("Glycémie à jeun");
+        lab.setTotalPrice(new BigDecimal("3850"));
+        lab.setSourceOrderType("LAB_ORDER");
+        lab.setSourceOrderId(labOrderId);
+        List<com.example.hms.model.InvoiceItem> lines = new java.util.ArrayList<>(
+            invoiceItemRepository.findByBillingInvoiceId(invoice.getId()));
+        lines.add(lab);
+        when(invoiceItemRepository.findByBillingInvoiceId(invoice.getId())).thenReturn(lines);
+        com.example.hms.repository.LabOrderRepository labOrders = mock(com.example.hms.repository.LabOrderRepository.class);
+        when(labOrders.findStatusById(labOrderId)).thenReturn(com.example.hms.enums.LabOrderStatus.CANCELLED);
+        billingInvoiceService.setCancelledOrderBilling(new com.example.hms.service.billing.CancelledOrderBilling(
+            invoiceItemRepository, invoiceRepository, mock(com.example.hms.repository.InvoiceLineRemovalRepository.class),
+            mock(com.example.hms.service.AuditEventLogService.class), new com.example.hms.mapper.InvoiceItemMapper(), roleValidator,
+            java.time.Clock.systemDefaultZone(), labOrders, mock(com.example.hms.repository.ImagingOrderRepository.class),
+            mock(com.example.hms.repository.ProcedureOrderRepository.class),
+            mock(com.example.hms.repository.TransfusionRequestRepository.class)));
+        BillingInvoiceRequestDTO issue = editOf().status(InvoiceStatus.SENT).build();
+
+        com.example.hms.exception.FieldBusinessException refused = assertThrows(
+            com.example.hms.exception.FieldBusinessException.class,
+            () -> billingInvoiceService.updateInvoice(invoice.getId(), issue, Locale.ENGLISH));
+
+        assertEquals("billing.invoice.cancelledOrderLines", refused.getMessageKey());
+        assertEquals("Glycémie à jeun", refused.getArgs()[0]);
         assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
     }
 
@@ -4060,6 +4251,88 @@ class BillingInvoiceServiceImplTest {
         // D936: folded once. A later pass finds nothing standing.
         billingInvoiceService.creditCheckInCopays(invoice.getId());
         assertEquals(0, new BigDecimal("2000").compareTo(invoice.getAmountPaid()));
+    }
+
+    /** A draft whose insurer part was {@code shown} on the screen and is {@code atIssue} under the coverage's lock. */
+    private BillingInvoice draftSplit(String shown, String atIssue) {
+        BillingInvoice invoice = existingInvoice(InvoiceStatus.DRAFT, "0");
+        invoice.setTotalAmount(new BigDecimal("8000"));
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        when(coverage.previewForDraft(any())).thenReturn(Optional.of(
+            new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal(shown))));
+        when(coverage.applyAtIssue(eq(invoice), any())).thenAnswer(call -> {
+            invoice.setPayerShareTotal(new BigDecimal(atIssue));
+            return invoice.getPayerShareTotal();
+        });
+        billingInvoiceService.setCoverageService(coverage);
+        return invoice;
+    }
+
+    private BillingInvoiceRequestDTO.BillingInvoiceRequestDTOBuilder issueAsShown(BillingInvoice invoice, String shown) {
+        return editOf().status(InvoiceStatus.SENT).confirmUnpricedLines(true).unpricedLinesReason("Ligne offerte")
+            .seenState(com.example.hms.service.billing.InvoiceState.of(invoice, new BigDecimal(shown), List.of()));
+    }
+
+    @Test
+    void anInvoiceIsNotIssuedWithAnotherSplitThanTheOneShown() {
+        BillingInvoice invoice = draftSplit("5600", "1000");
+        BillingInvoiceRequestDTO issue = issueAsShown(invoice, "5600").build();
+        UUID id = invoice.getId();
+
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
+    }
+
+    /** Another invoice uses up the ceiling after the screen's split was checked: a second preview would pass for it. */
+    @Test
+    void aShareLeftOnADraftIsTakenOffThenAppliedThenFollowedByItsBordereau() {
+        BillingInvoice invoice = draftSplit("5600", "5600");
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        List<com.example.hms.model.InvoicePayerShare> left = List.of(new com.example.hms.model.InvoicePayerShare());
+        when(coverage.takeOffDraft(eq(invoice), any())).thenReturn(left);
+        billingInvoiceService.setCoverageService(coverage);
+
+        billingInvoiceService.updateInvoice(invoice.getId(), editOf().status(InvoiceStatus.SENT)
+            .confirmUnpricedLines(true).unpricedLinesReason("Ligne offerte").build(), Locale.FRENCH);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(coverage);
+        order.verify(coverage).takeOffDraft(eq(invoice), any());
+        order.verify(coverage).applyAtIssue(eq(invoice), any());
+        order.verify(coverage).followReplacement(left, invoice);
+    }
+
+    @Test
+    void theSplitShownIsComputedOnce() {
+        BillingInvoice invoice = draftSplit("5600", "1000");
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        when(coverage.previewForDraft(any())).thenReturn(
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("5600"))),
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("1000"))));
+        when(coverage.applyAtIssue(eq(invoice), any())).thenAnswer(call -> {
+            invoice.setPayerShareTotal(new BigDecimal("1000"));
+            return invoice.getPayerShareTotal();
+        });
+        billingInvoiceService.setCoverageService(coverage);
+        BillingInvoiceRequestDTO issue = issueAsShown(invoice, "5600").build();
+        UUID id = invoice.getId();
+
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
+    }
+
+    @Test
+    void anInvoiceIsIssuedWithTheSplitShown_andWithTheOneItsOwnNewDateGives() {
+        BillingInvoice same = draftSplit("5600", "5600.00");
+        billingInvoiceService.updateInvoice(same.getId(), issueAsShown(same, "5600").build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.SENT, same.getStatus());
+
+        BillingInvoice redated = draftSplit("5600", "1000");
+        billingInvoiceService.updateInvoice(redated.getId(), issueAsShown(redated, "5600")
+            .invoiceDate(LocalDate.of(2026, 10, 2)).build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.SENT, redated.getStatus());
     }
 
     @Test

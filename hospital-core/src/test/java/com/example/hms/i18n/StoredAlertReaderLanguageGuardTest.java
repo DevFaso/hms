@@ -80,6 +80,8 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/transfusion/OPositiveReleaseNotices.java", NOTICE),
         // V381: the alert, monitoring and haemovigilance tasks of an incompatible release; the reader's copy is keyed.
         Map.entry("service/transfusion/IncompatibleReleaseNotices.java", NOTICE),
+        // QA R117: the notices to the blood bank, the clinicians and the next nurse; the reader's copy is keyed.
+        Map.entry("service/support/StaffNoticeDelivery.java", NOTICE),
         // The hospital's laboratory staff read the keyed stock notice in their own language.
         Map.entry("service/scheduled/BloodStockAlertScheduler.java", NOTICE),
         Map.entry("service/impl/DeathDisputeServiceImpl.java", NOTICE),
@@ -104,6 +106,7 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/LabResultServiceImpl.java", NOTICE),
         Map.entry("service/PrescriptionServiceImpl.java", NOTICE),
         Map.entry("service/allergy/CurrentAllergyRecheck.java", NOTICE),
+        Map.entry("service/emar/StrengthConflictAtBedside.java", NOTICE),
         Map.entry("service/UnsignedNoteFollowUp.java", NOTICE),
         Map.entry("service/maternity/ObstetricAlertEscalationWorker.java", NOTICE),
         Map.entry("service/NotificationServiceImpl.java", NOTICE),

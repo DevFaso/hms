@@ -25,6 +25,8 @@ interface VitalGroup {
   id: string;
   recordedAt: string;
   source: string;
+  /** QA R116-P5-09: where the readings were taken. */
+  hospitalName?: string | null;
   vitals: VitalSignSummary[];
 }
 
@@ -81,6 +83,7 @@ export class MyVitalsComponent implements OnInit {
           id: groupId,
           recordedAt: vital.recordedAt,
           source: vital.source,
+          hospitalName: vital.hospitalName ?? null,
           vitals: [],
         });
       }

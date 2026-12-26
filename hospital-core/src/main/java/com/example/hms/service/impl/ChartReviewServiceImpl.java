@@ -394,6 +394,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     public static NoteEntryDTO toNursingNoteDto(NursingNote note) {
         return NoteEntryDTO.builder()
             .id(note.getId())
+            .hospitalId(CrossHospitalReachRecorder.hospitalIdOf(note.getHospital()))
+            .hospitalName(hospitalNameOf(note.getHospital()))
             .template(note.getTemplate() != null ? note.getTemplate().name() : null)
             // QA D1107: the title the nurse typed, shown above the note.
             .title(note.getTitle() != null && !note.getTitle().isBlank() ? note.getTitle().strip() : null)
@@ -676,6 +678,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         encounters.forEach(e -> events.add(TimelineEventDTO.builder()
             .id(e.getId())
             .section(Section.ENCOUNTER)
+            .hospitalId(e.getHospitalId())
+            .hospitalName(e.getHospitalName())
             .occurredAt(e.getEncounterDate())
             .title(joinNonBlank(" — ", e.getEncounterType(), e.getDepartmentName()))
             .summary(e.getChiefComplaint())
@@ -685,6 +689,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         notes.forEach(n -> events.add(TimelineEventDTO.builder()
             .id(n.getId())
             .section(Section.NOTE)
+            .hospitalId(n.getHospitalId())
+            .hospitalName(n.getHospitalName())
             .occurredAt(n.getDocumentedAt())
             // QA D1107: the note's own title leads, when it has one.
             .title(joinNonBlank(" — ", n.getTitle(), n.getTemplate(), n.getAuthorName()))
@@ -698,6 +704,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         results.forEach(r -> events.add(TimelineEventDTO.builder()
             .id(r.getId())
             .section(Section.RESULT)
+            .hospitalId(r.getHospitalId())
+            .hospitalName(r.getHospitalName())
             .occurredAt(r.getResultDate())
             .title(joinNonBlank(" ", r.getTestName(), formatResult(r)))
             .status(r.getAbnormalFlag())
@@ -710,17 +718,23 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         medications.forEach(m -> events.add(TimelineEventDTO.builder()
             .id(m.getId())
             .section(Section.MEDICATION)
+            .hospitalId(m.getHospitalId())
+            .hospitalName(m.getHospitalName())
             .occurredAt(m.getCreatedAt())
             .title(joinNonBlank(" — ", m.getMedicationName(), m.getDosage()))
             // QA D1025: the route in the reader's language, never "INTRAVENOUS".
             .summary(joinNonBlank(", ", m.getFrequency(),
-                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute()), m.getDuration()))
+                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute()),
+                // QA R108-03: the duration with its unit, in the reader's language.
+                com.example.hms.service.support.TreatmentDurations.label(m.getDuration())))
             .status(m.getStatus())
             .build()));
 
         imaging.forEach(i -> events.add(TimelineEventDTO.builder()
             .id(i.getId())
             .section(Section.IMAGING)
+            .hospitalId(i.getHospitalId())
+            .hospitalName(i.getHospitalName())
             .occurredAt(i.getOrderedAt())
             .title(joinNonBlank(" — ", i.getModality(), i.getStudyType()))
             .summary(i.getReportImpression() != null ? i.getReportImpression() : i.getClinicalQuestion())
@@ -730,6 +744,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         procedures.forEach(p -> events.add(TimelineEventDTO.builder()
             .id(p.getId())
             .section(Section.PROCEDURE)
+            .hospitalId(p.getHospitalId())
+            .hospitalName(p.getHospitalName())
             .occurredAt(p.getOrderedAt())
             .title(joinNonBlank(" — ", p.getProcedureName(), p.getProcedureCategory()))
             .summary(p.getIndication())
@@ -750,6 +766,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     private EncounterEntryDTO toEncounterDto(Encounter e) {
         return EncounterEntryDTO.builder()
             .id(e.getId())
+            .hospitalId(CrossHospitalReachRecorder.hospitalIdOf(e.getHospital()))
+            .hospitalName(hospitalNameOf(e.getHospital()))
             .code(e.getCode())
             .encounterType(e.getEncounterType() != null ? e.getEncounterType().name() : null)
             .status(e.getStatus() != null ? e.getStatus().name() : null)
@@ -764,6 +782,9 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     private NoteEntryDTO toNoteDto(EncounterNote note, EncounterEntryDTO encounter) {
         return NoteEntryDTO.builder()
             .id(note.getId())
+            // QA R116-P5-02: a visit's note was written at the visit's hospital.
+            .hospitalId(encounter.getHospitalId())
+            .hospitalName(encounter.getHospitalName())
             .encounterId(encounter.getId())
             .encounterCode(encounter.getCode())
             .template(note.getTemplate() != null ? note.getTemplate().name() : null)
@@ -840,6 +861,9 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         boolean showsValue = ClinicalLabResultView.showsValue(r);
         return ResultEntryDTO.builder()
             .id(r.getId())
+            // QA R116-P5-02: a result belongs to the hospital that ordered it (the reach is accounted the same way).
+            .hospitalId(order != null ? CrossHospitalReachRecorder.hospitalIdOf(order.getHospital()) : null)
+            .hospitalName(order != null ? hospitalNameOf(order.getHospital()) : null)
             .labOrderId(order != null ? order.getId() : null)
             .testName(testName)
             .testCode(testCode)
@@ -876,6 +900,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         Staff prescriber = p.getStaff();
         return MedicationEntryDTO.builder()
             .id(p.getId())
+            .hospitalId(CrossHospitalReachRecorder.hospitalIdOf(p.getHospital()))
+            .hospitalName(hospitalNameOf(p.getHospital()))
             .medicationName(p.getMedicationDisplayName() != null
                 ? p.getMedicationDisplayName() : p.getMedicationName())
             .medicationCode(p.getMedicationCode())
@@ -914,6 +940,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         ImagingReport conclusion = conclusionReport(shown);
         return ImagingEntryDTO.builder()
             .id(o.getId())
+            .hospitalId(CrossHospitalReachRecorder.hospitalIdOf(o.getHospital()))
+            .hospitalName(hospitalNameOf(o.getHospital()))
             .modality(o.getModality() != null ? o.getModality().name() : null)
             .studyType(o.getStudyType())
             .bodyRegion(o.getBodyRegion())
@@ -968,6 +996,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     private ProcedureEntryDTO toProcedureDto(ProcedureOrder p) {
         return ProcedureEntryDTO.builder()
             .id(p.getId())
+            .hospitalId(CrossHospitalReachRecorder.hospitalIdOf(p.getHospital()))
+            .hospitalName(hospitalNameOf(p.getHospital()))
             .procedureName(p.getProcedureName())
             .procedureCode(p.getProcedureCode())
             .procedureCategory(p.getProcedureCategory())
@@ -983,6 +1013,11 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     }
 
     /* ------------- helpers ------------------------------------------- */
+
+    /** QA R116-P5-02: the name of the hospital a row was recorded at (not a patient identifier). */
+    private static String hospitalNameOf(Hospital hospital) {
+        return hospital != null ? hospital.getName() : null;
+    }
 
     private String resolveHospitalName(UUID hospitalId) {
         if (hospitalId == null) {

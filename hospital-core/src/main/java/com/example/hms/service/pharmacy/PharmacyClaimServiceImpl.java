@@ -94,6 +94,10 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         PharmacyClaim entity = claimMapper.toEntity(dto, dispense, patient, hospital);
         // QA D1613: a claim reaches SUBMITTED, ACCEPTED or PAID only through its transitions.
         entity.setClaimStatus(PharmacyClaimStatus.DRAFT);
+        // R116-P1-02: the claim names the insurer it is asked of, read here; never a value the request carries (review
+        // of #1775: it is shown as the insurer, and could be a policy number, which this column does not encrypt).
+        entity.setCoverageReference(fillCoverShare == null ? null
+                : fillCoverShare.insurerName(dispense, hospitalId).orElse(null));
         PharmacyClaim saved = claimRepository.save(entity);
         if (insuredFillReturns != null) {
             insuredFillReturns.afterClaimCreated(saved, roleValidator.getCurrentUserId());

@@ -125,11 +125,13 @@ import { joinReasons } from '../../shared/required-fields';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { PRN_MAX_INTERVAL_HOURS } from '../../shared/as-needed-frequency';
 import { serverFieldErrors } from '../../shared/forms/server-field-errors';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 @Component({
   selector: 'app-order-set-edit',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,

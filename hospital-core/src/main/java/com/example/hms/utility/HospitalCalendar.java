@@ -63,6 +63,12 @@ public final class HospitalCalendar {
         return today(hospital, Clock.systemDefaultZone());
     }
 
+    /** The hospital's day of a stored (server) time. */
+    public static LocalDate dayOf(java.time.LocalDateTime serverTime, Hospital hospital) {
+        return serverTime.atZone(ZoneId.systemDefault())
+            .withZoneSameInstant(zoneOf(hospital, Clock.systemDefaultZone())).toLocalDate();
+    }
+
     /**
      * The wall-clock time at this hospital, on the system clock: whether a
      * visit has started, or a slot is in the past, is judged on it (QA D978,

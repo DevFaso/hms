@@ -155,6 +155,19 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         @Param("by") UUID by,
         @Param("at") java.time.LocalDateTime at);
 
+    /** QA R117: the caller's items of these reference types still to acknowledge at the hospital, the oldest first. */
+    @Query("""
+        SELECT i FROM InBasketItem i
+        WHERE i.recipientUser.id = :userId AND i.hospital.id = :hospitalId
+          AND i.referenceType IN :referenceTypes
+          AND i.status <> com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED
+        ORDER BY i.createdAt ASC
+        """)
+    List<InBasketItem> findOpenItemsOfTypes(
+        @Param("userId") UUID userId,
+        @Param("hospitalId") UUID hospitalId,
+        @Param("referenceTypes") java.util.Collection<String> referenceTypes);
+
     /**
      * QA D4101 (r81): the caller's items still to acknowledge for urgent alerts of the ladder that are still open
      * at the hospital, the oldest alert first.

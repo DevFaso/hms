@@ -26,18 +26,19 @@ import {
 } from '../services/discharge.service';
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
-import { ProfileService } from '../services/profile.service';
+import { ActingAssignmentService } from '../shared/acting-assignment/acting-assignment.service';
 import { AdmissionService } from '../services/admission.service';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { encounterOptionLabel } from '../shared/encounter-option-label';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
-import { refusalReason } from '../shared/refusal-reason';
+import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
@@ -66,6 +67,7 @@ type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
     FormsModule,
     TranslateModule,
     PatientPickerComponent,
+    DischargeOpenAlertsComponent,
   ],
   templateUrl: './discharge.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -77,7 +79,11 @@ export class DischargeComponent implements OnInit {
   private readonly authorship = inject(AuthorshipService);
   private readonly encounterService = inject(EncounterService);
   private readonly patientService = inject(PatientService);
-  private readonly profileService = inject(ProfileService);
+  /** R118 M-1: the assignment a discharge step is sent with, read again after a failure. */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.hospitalId,
+    (id) => (this.assignmentId = id),
+  );
   private readonly admissionService = inject(AdmissionService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -133,7 +139,7 @@ export class DischargeComponent implements OnInit {
     }
     // An older server: the discharging provider, or a super-admin in global view.
     if (this.isSuperAdmin && this.roleContext.globalView()) return true;
-    return !!this.staffId && summary.dischargingProviderId === this.staffId;
+    return !!this.staffId && this.isMine(summary.dischargingProviderId);
   }
   /**
    * Review of #971 (D930): finalize is the discharging provider's only (the
@@ -143,8 +149,15 @@ export class DischargeComponent implements OnInit {
   canFinalizeSummary(summary: DischargeSummary): boolean {
     return (
       this.canWriteSummary(summary) &&
-      !!this.staffId &&
-      summary.dischargingProviderId === this.staffId
+      (summary.writtenByCaller ?? (!!this.staffId && this.isMine(summary.dischargingProviderId)))
+    );
+  }
+
+  /** Written under any of the caller's staff records: theirs may have moved to another hospital since. */
+  private isMine(staffId: string | null | undefined): boolean {
+    return (
+      (!!staffId && staffId === this.staffId) ||
+      isOwnStaffRecord(this.auth.getUserProfile(), staffId)
     );
   }
 
@@ -292,16 +305,7 @@ export class DischargeComponent implements OnInit {
   }
 
   private resolveAssignment(): void {
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const match =
-          assignments.find((a) => a.hospitalId === this.hospitalId) ?? assignments[0] ?? null;
-        this.assignmentId = match?.id ?? null;
-      },
-      error: () => {
-        this.assignmentId = null;
-      },
-    });
+    this.assignment.read();
   }
 
   /** Local-timezone yyyy-MM-dd (toISOString would shift the date around midnight). */
@@ -351,8 +355,15 @@ export class DischargeComponent implements OnInit {
       });
   }
 
+  /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
+  readonly confirmedOpenAlerts = signal<readonly string[]>([]);
+  /** Moves with each refused approval: the open alerts are read again. */
+  readonly decisionRefusals = signal(0);
+
   openDecision(approval: DischargeApproval, mode: 'approve' | 'reject'): void {
     if (!this.requireStaffContext(true)) return;
+    this.confirmedOpenAlerts.set([]);
+    this.decisionRefusals.set(0);
     this.decisionTarget.set(approval);
     this.decisionMode.set(mode);
     this.decisionNote = '';
@@ -398,6 +409,10 @@ export class DischargeComponent implements OnInit {
       doctorNote: mode === 'approve' ? this.decisionNote.trim() || undefined : undefined,
       rejectionReason: mode === 'reject' ? this.decisionNote.trim() : undefined,
       dischargeDiagnosis: mode === 'approve' ? this.decisionDiagnosis.trim() : undefined,
+      confirmedOpenAlerts:
+        mode === 'approve' && this.confirmedOpenAlerts().length
+          ? this.confirmedOpenAlerts()
+          : undefined,
     };
     const op =
       mode === 'approve'
@@ -419,6 +434,7 @@ export class DischargeComponent implements OnInit {
         // record…), the generic text only when it gives none.
         this.toast.error(refusalReason(err) ?? this.translate.instant('DISCHARGE.DECISION_ERROR'));
         this.decisionSubmitting.set(false);
+        this.decisionRefusals.update((n) => n + 1);
       },
     });
   }
@@ -431,7 +447,7 @@ export class DischargeComponent implements OnInit {
     return (
       a.status === 'PENDING' &&
       this.canRequest &&
-      this.authorship.isAuthor(a, !a.nurseStaffId || a.nurseStaffId === this.staffId)
+      this.authorship.isAuthor(a, !a.nurseStaffId || this.isMine(a.nurseStaffId))
     );
   }
 
@@ -676,8 +692,10 @@ export class DischargeComponent implements OnInit {
     this.showSummaryModal.set(true);
   }
 
+  /** An own draft may be edited with no staff record here now: it keeps the record and role it was written under. */
   openEditSummary(summary: DischargeSummary): void {
-    if (!this.requireStaffContext(true)) return;
+    const keepsItsOwn = !!this.hospitalId && !!summary.assignmentId && !!summary.writtenByCaller;
+    if (!keepsItsOwn && !this.requireStaffContext(true)) return;
     this.summaryForm = {
       patientId: summary.patientId,
       encounterId: summary.encounterId,
@@ -719,10 +737,29 @@ export class DischargeComponent implements OnInit {
     this.showSummaryModal.set(false);
   }
 
+  /**
+   * QA R117 RT-K: the day the summarised stay (or visit) began, as `yyyy-MM-dd`: the earliest discharge
+   * day the server takes, bound on the date field as its `min`. A summary edited to a day before the
+   * admission was saved with « Résumé mis à jour ». The day is the server's own (the first ten characters
+   * of its wall-clock time), because that is the day the server compares the discharge day with. Null
+   * until the visit is chosen and its list has loaded; the server refuses on the field all the same.
+   */
+  summaryStayStart(): string | null {
+    const id = this.summaryForm.encounterId;
+    const started = id ? this.patientEncounters().find((e) => e.id === id)?.encounterDate : null;
+    return started && /^\d{4}-\d{2}-\d{2}/.test(started) ? started.slice(0, 10) : null;
+  }
+
+  /** `yyyy-MM-dd` shown as `dd/MM/yyyy`, as the date field writes a day. */
+  private static shownDay(day: string): string {
+    const [year, month, date] = day.split('-');
+    return `${date}/${month}/${year}`;
+  }
+
   submitSummary(): void {
     const fieldIds = ['summary-patient', 'summary-encounter', 'summary-date', 'summary-diagnosis'];
     refuseFields(this.host.nativeElement, [], fieldIds);
-    if (!this.requireStaffContext(true)) return;
+    if (!this.editingSummaryId() && !this.requireStaffContext(true)) return;
     const form = this.summaryForm;
     if (
       !form.patientId ||
@@ -752,6 +789,17 @@ export class DischargeComponent implements OnInit {
       );
       return;
     }
+    // QA R117 RT-K: a stored day under the field's `min` is not refused by the field itself (only a day
+    // typed now is), so the save checks it too and says so on the field.
+    const stayStart = this.summaryStayStart();
+    if (endsBeforeStart(stayStart, form.dischargeDate)) {
+      const message = this.translate.instant('DISCHARGE.DATE_BEFORE_STAY', {
+        date: DischargeComponent.shownDay(stayStart!),
+      });
+      refuseFields(this.host.nativeElement, ['summary-date'], fieldIds, message);
+      this.toast.error(message);
+      return;
+    }
     form.hospitalId = this.hospitalId!;
     if (!this.editingSummaryId()) {
       form.dischargingProviderId = this.staffId!;
@@ -773,6 +821,14 @@ export class DischargeComponent implements OnInit {
         this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
+        // QA R117 RT-K: a day the server refuses (before the admission) is marked on the date field.
+        const refused = refusedFieldReasons(err, {
+          dischargeDate: 'summary-date',
+          dischargeTime: 'summary-date',
+        });
+        if (refused.length > 0) {
+          refuseFields(this.host.nativeElement, ['summary-date'], fieldIds, refused[0][1]);
+        }
         // QA D1111: the server's localized reason (a second request, a colleague's
         // record…), the generic text only when it gives none.
         this.toast.error(
@@ -794,7 +850,6 @@ export class DischargeComponent implements OnInit {
   }
 
   openFinalize(summary: DischargeSummary): void {
-    if (!this.requireStaffContext()) return;
     this.finalizeTarget.set(summary);
     this.finalizeSignature = '';
     this.showFinalizeModal.set(true);
@@ -808,7 +863,7 @@ export class DischargeComponent implements OnInit {
   submitFinalize(): void {
     refuseFields(this.host.nativeElement, [], ['finalize-signature']);
     const target = this.finalizeTarget();
-    if (!target || !this.staffId) return;
+    if (!target) return;
     if (!this.finalizeSignature.trim()) {
       refuseFields(
         this.host.nativeElement,
@@ -820,28 +875,23 @@ export class DischargeComponent implements OnInit {
       return;
     }
     this.finalizeSubmitting.set(true);
-    this.dischargeService
-      .finalizeSummary(target.id, this.finalizeSignature.trim(), this.staffId)
-      .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
-          this.finalizeSubmitting.set(false);
-          this.closeFinalize();
-          this.reloadSummariesAfterChange();
-        },
-        error: (err: unknown) => {
-          // QA D1111: the server's localized reason (a second request, a colleague's
-          // record…), the generic text only when it gives none.
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('DISCHARGE.FINALIZE_ERROR'),
-          );
-          this.finalizeSubmitting.set(false);
-        },
-      });
+    this.dischargeService.finalizeSummary(target.id, this.finalizeSignature.trim()).subscribe({
+      next: () => {
+        this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
+        this.finalizeSubmitting.set(false);
+        this.closeFinalize();
+        this.reloadSummariesAfterChange();
+      },
+      error: (err: unknown) => {
+        // QA D1111: the server's localized reason (a second request, a colleague's
+        // record…), the generic text only when it gives none.
+        this.toast.error(refusalReason(err) ?? this.translate.instant('DISCHARGE.FINALIZE_ERROR'));
+        this.finalizeSubmitting.set(false);
+      },
+    });
   }
 
   openDelete(summary: DischargeSummary): void {
-    if (!this.requireStaffContext()) return;
     this.deleteTarget.set(summary);
     this.showDeleteModal.set(true);
   }
@@ -853,9 +903,11 @@ export class DischargeComponent implements OnInit {
 
   submitDelete(): void {
     const target = this.deleteTarget();
-    if (!target || !this.staffId) return;
+    // The server judges the signed-in user; the id is only asked for by the endpoint.
+    const actorId = this.staffId ?? target?.dischargingProviderId;
+    if (!target || !actorId) return;
     this.deleteSubmitting.set(true);
-    this.dischargeService.deleteSummary(target.id, this.staffId).subscribe({
+    this.dischargeService.deleteSummary(target.id, actorId).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('DISCHARGE.SUMMARY_DELETED'));
         this.deleteSubmitting.set(false);
@@ -956,6 +1008,18 @@ export class DischargeComponent implements OnInit {
   /* ── Helpers ── */
 
   private requireStaffContext(needsAssignment = false): boolean {
+    if (
+      this.staffId &&
+      this.hospitalId &&
+      needsAssignment &&
+      !this.assignmentId &&
+      !this.assignment.require()
+    ) {
+      // R118 M-1: only the assignment is missing (a failed read): it is read again now, and
+      // the user is told to try again instead of being refused until a reload.
+      this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+      return false;
+    }
     if (!this.staffId || !this.hospitalId || (needsAssignment && !this.assignmentId)) {
       this.toast.error(this.translate.instant('DISCHARGE.NO_STAFF_CONTEXT'));
       return false;

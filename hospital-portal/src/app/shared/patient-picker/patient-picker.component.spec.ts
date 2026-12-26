@@ -20,6 +20,7 @@ describe('PatientPickerComponent', () => {
       'search',
       'lookup',
       'searchNationalUniqueId',
+      'bloodGroupCandidates',
     ]);
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
@@ -31,6 +32,21 @@ describe('PatientPickerComponent', () => {
 
     component = TestBed.createComponent(PatientPickerComponent).componentInstance;
   });
+
+  it('uses only the scoped projection for the transfusion dialog', fakeAsync(() => {
+    component.bloodGroupOnly = true;
+    patientSpy.bloodGroupCandidates.and.returnValue(
+      of([{ id: 'test', bloodType: 'A+' } as PatientResponse]),
+    );
+    component.ngOnInit();
+    component.onQueryChange('TEST');
+    tick(240);
+    expect(patientSpy.bloodGroupCandidates).toHaveBeenCalledWith('TEST');
+    expect(patientSpy.search).not.toHaveBeenCalled();
+    expect(patientSpy.lookup).not.toHaveBeenCalled();
+    expect(component.suggestions()[0].bloodType).toBe('A+');
+    component.ngOnDestroy();
+  }));
 
   it('four MRN digits search within the selected hospital and leave ambiguous candidates for confirmation', (done) => {
     component.hospitalId = 'h2';

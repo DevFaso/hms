@@ -112,7 +112,8 @@ public final class PatientSafeView {
         if (staff == null) {
             return null;
         }
-        return ProcedureOrderResponseDTO.builder()
+        // Through the patient type: the staff type's primitive flags would go out as a wrong "false".
+        return com.example.hms.payload.dto.portal.PatientProcedureOrderDTO.of(ProcedureOrderResponseDTO.builder()
             .id(staff.getId())
             .patientId(staff.getPatientId())
             .patientName(staff.getPatientName())
@@ -133,7 +134,7 @@ public final class PatientSafeView {
             .completedAt(staff.getCompletedAt())
             .createdAt(staff.getCreatedAt())
             .updatedAt(staff.getUpdatedAt())
-            .build();
+            .build());
     }
 
     /**
@@ -144,7 +145,8 @@ public final class PatientSafeView {
         if (staff == null) {
             return null;
         }
-        return UltrasoundOrderResponseDTO.builder()
+        // Through the patient type: the staff type's primitive flags would go out as a wrong "false".
+        return com.example.hms.payload.dto.portal.PatientUltrasoundOrderDTO.of(UltrasoundOrderResponseDTO.builder()
             .id(staff.getId())
             .patientId(staff.getPatientId())
             .patientDisplayName(staff.getPatientDisplayName())
@@ -162,7 +164,7 @@ public final class PatientSafeView {
             .cancelledAt(staff.getCancelledAt())
             .createdAt(staff.getCreatedAt())
             .updatedAt(staff.getUpdatedAt())
-            .build();
+            .build());
     }
 
     /** A released ultrasound report as its patient reads it: the provider's review notes come off. */
@@ -198,6 +200,8 @@ public final class PatientSafeView {
         if (staff != null) {
             staff.setDeclineReason(null);
             staff.setCancellationReason(null);
+            // The requester is named; the account id behind the name is the hospital's key.
+            staff.setAuthorUserId(null);
         }
         return staff;
     }
@@ -214,6 +218,8 @@ public final class PatientSafeView {
             // What the hospital owes the payer back is between them.
             staff.setCreditDue(null);
             staff.setCreditClearedAt(null);
+            // Which staff account submitted the claim is the pharmacy's record.
+            staff.setSubmittedBy(null);
         }
         return staff;
     }
@@ -438,5 +444,191 @@ public final class PatientSafeView {
         staff.setSignatureAlgorithm(null);
         staff.setSignatureValue(null);
         return staff;
+    }
+
+    /** A pharmacy payment as its patient reads it: the staff account that took it is the pharmacy's record. */
+    public static com.example.hms.payload.dto.pharmacy.PharmacyPaymentResponseDTO pharmacyPayment(
+            com.example.hms.payload.dto.pharmacy.PharmacyPaymentResponseDTO staff) {
+        if (staff != null) {
+            staff.setReceivedBy(null);
+        }
+        return staff;
+    }
+
+    /** A dose as its patient (or their proxy) reads it: who gave it is named, not keyed. */
+    public static com.example.hms.payload.dto.medicalhistory.ImmunizationResponseDTO immunization(
+            com.example.hms.payload.dto.medicalhistory.ImmunizationResponseDTO staff) {
+        if (staff != null) {
+            staff.setAdministeredByStaffId(null);
+        }
+        return staff;
+    }
+
+    /**
+     * An approved treatment plan as its patient reads it: the plan itself and who wrote it, by name.
+     * The clinicians' review exchange about the plan, the staff record ids and the edit version stay
+     * on the staff read.
+     */
+    public static com.example.hms.payload.dto.clinical.treatment.TreatmentPlanResponseDTO treatmentPlan(
+            com.example.hms.payload.dto.clinical.treatment.TreatmentPlanResponseDTO staff) {
+        if (staff != null) {
+            staff.setAssignmentId(null);
+            staff.setAuthorStaffId(null);
+            staff.setAuthorUserId(null);
+            staff.setSupervisingStaffId(null);
+            staff.setSignOffStaffId(null);
+            staff.setVersion(null);
+            staff.setReviews(null);
+            if (staff.getFollowUps() != null) {
+                staff.getFollowUps().forEach(task -> task.setAssignedStaffId(null));
+            }
+        }
+        return staff;
+    }
+
+    /**
+     * An appointment as its patient (or their proxy) reads it: rebuilt from the fields the patient
+     * screens show. The booking's notes, why a status changed, who booked it, contact details and staff
+     * record ids stay on the staff read; a field added to the staff DTO later stays off the patient's
+     * copy until it is added to {@code PortalAppointmentDTO}.
+     */
+    public static com.example.hms.payload.dto.portal.PortalAppointmentDTO appointment(
+            com.example.hms.payload.dto.AppointmentResponseDTO staff) {
+        if (staff == null) {
+            return null;
+        }
+        return com.example.hms.payload.dto.portal.PortalAppointmentDTO.builder()
+            .id(staff.getId())
+            .patientId(staff.getPatientId())
+            .patientName(staff.getPatientName())
+            .staffUserId(staff.getStaffUserId())
+            .staffName(staff.getStaffName())
+            .hospitalId(staff.getHospitalId())
+            .hospitalName(staff.getHospitalName())
+            .hospitalAddress(staff.getHospitalAddress())
+            .departmentId(staff.getDepartmentId())
+            .departmentName(staff.getDepartmentName())
+            .treatmentName(staff.getTreatmentName())
+            .treatmentDescription(staff.getTreatmentDescription())
+            .reason(staff.getReason())
+            .appointmentDate(staff.getAppointmentDate())
+            .startTime(staff.getStartTime())
+            .endTime(staff.getEndTime())
+            .status(staff.getStatus())
+            .upcoming(staff.getUpcoming())
+            .preCheckedIn(staff.getPreCheckedIn())
+            .preCheckinTimestamp(staff.getPreCheckinTimestamp())
+            .createdAt(staff.getCreatedAt())
+            .build();
+    }
+
+    /**
+     * A prescription as its patient reads it: the medicine, how to take it, who prescribed it, where
+     * it stands and where to collect it. Rebuilt from the fields the patient screens show, after the
+     * clarification exchange has come off ({@code withoutClarificationExchange}); the prescriber's and
+     * pharmacist's verification workflow, staff record ids, the decision-support advisories and the
+     * patient's contact details stay on the staff read: their keys are absent from the patient's JSON.
+     */
+    public static com.example.hms.payload.dto.PrescriptionResponseDTO prescription(
+            com.example.hms.payload.dto.PrescriptionResponseDTO staff) {
+        if (staff == null) {
+            return null;
+        }
+        com.example.hms.payload.dto.PrescriptionResponseDTO source = staff.withoutClarificationExchange();
+        // The values the patient gets. The staff type's other flags are primitives, which would go out as a
+        // wrong "false": PatientPrescriptionDTO writes only the patient's keys to the JSON.
+        return com.example.hms.payload.dto.portal.PatientPrescriptionDTO.of(
+            com.example.hms.payload.dto.PrescriptionResponseDTO.builder()
+            .id(source.getId())
+            .patientId(source.getPatientId())
+            .patientFullName(source.getPatientFullName())
+            .staffFullName(source.getStaffFullName())
+            .encounterId(source.getEncounterId())
+            .hospitalId(source.getHospitalId())
+            .hospitalName(source.getHospitalName())
+            .medicationName(source.getMedicationName())
+            .medicationDisplayName(source.getMedicationDisplayName())
+            .dosage(source.getDosage())
+            .frequency(source.getFrequency())
+            .prnMinIntervalHours(source.getPrnMinIntervalHours())
+            .asNeeded(source.isAsNeeded())
+            .duration(source.getDuration())
+            .route(source.getRoute())
+            .medicationForm(source.getMedicationForm())
+            .instructions(source.getInstructions())
+            .notes(source.getNotes())
+            .quantity(source.getQuantity())
+            .quantityUnit(source.getQuantityUnit())
+            .refillsAllowed(source.getRefillsAllowed())
+            .refillsRemaining(source.getRefillsRemaining())
+            .refillsUsed(source.getRefillsUsed())
+            .status(source.getStatus())
+            .stoppedAfterAllergyReview(source.isStoppedAfterAllergyReview())
+            // A fact about the medicine, not about the workflow: left out, it would read as "not controlled" (D1080).
+            .controlledSubstance(source.isControlledSubstance())
+            // Whether the medicine goes home with the patient: theirs to know, and never a default "false".
+            .takeHome(source.isTakeHome())
+            .signatureValue(source.getSignatureValue())
+            .signatureAlgorithm(source.getSignatureAlgorithm())
+            .signedAt(source.getSignedAt())
+            .pharmacyId(source.getPharmacyId())
+            .pharmacyName(source.getPharmacyName())
+            .pharmacyContact(source.getPharmacyContact())
+            .readyForCollectionAt(source.getReadyForCollectionAt())
+            .readyForCollectionPharmacyName(source.getReadyForCollectionPharmacyName())
+            .dispatchChannel(source.getDispatchChannel())
+            .dispatchStatus(source.getDispatchStatus())
+            .dispatchedAt(source.getDispatchedAt())
+            .lastPharmacyEvent(source.getLastPharmacyEvent())
+            .lastPharmacyEventAt(source.getLastPharmacyEventAt())
+            .withdrawalReason(source.getWithdrawalReason())
+            .createdAt(source.getCreatedAt())
+            .updatedAt(source.getUpdatedAt())
+            .build());
+    }
+
+    /**
+     * An invoice header as its patient (or their proxy) reads it: what is billed, by which hospital,
+     * for which visit, what is paid and what is left, and the payer's part. The desk's free text (the
+     * invoice notes, why it was cancelled), who raised it, the visit's internal code and state, and the
+     * patient's contact details stay on the staff read.
+     */
+    public static com.example.hms.payload.dto.BillingInvoiceResponseDTO invoice(
+            com.example.hms.payload.dto.BillingInvoiceResponseDTO staff) {
+        if (staff == null) {
+            return null;
+        }
+        return com.example.hms.payload.dto.BillingInvoiceResponseDTO.builder()
+            .id(staff.getId())
+            .taxAttachment(staff.getTaxAttachment())
+            .patientId(staff.getPatientId())
+            .patientFullName(staff.getPatientFullName())
+            .patientName(staff.getPatientName())
+            .hospitalName(staff.getHospitalName())
+            .hospitalCode(staff.getHospitalCode())
+            .hospitalAddress(staff.getHospitalAddress())
+            .encounterType(staff.getEncounterType())
+            .encounterDate(staff.getEncounterDate())
+            .encounterTime(staff.getEncounterTime())
+            .creditedToInvoiceNumber(staff.getCreditedToInvoiceNumber())
+            .checkInCopay(staff.isCheckInCopay())
+            .pendingDeclaredAmount(staff.getPendingDeclaredAmount())
+            .invoiceNumber(staff.getInvoiceNumber())
+            .invoiceDate(staff.getInvoiceDate())
+            .dueDate(staff.getDueDate())
+            .totalAmount(staff.getTotalAmount())
+            .amountPaid(staff.getAmountPaid())
+            .balanceDue(staff.getBalanceDue())
+            .refundDue(staff.getRefundDue())
+            .amountRefunded(staff.getAmountRefunded())
+            .insuranceCoverageAmount(staff.getInsuranceCoverageAmount())
+            .patientResponsibilityAmount(staff.getPatientResponsibilityAmount())
+            .estimatedInsuranceCoverageAmount(staff.getEstimatedInsuranceCoverageAmount())
+            .payerShares(staff.getPayerShares())
+            .createdAt(staff.getCreatedAt())
+            .updatedAt(staff.getUpdatedAt())
+            .status(staff.getStatus())
+            .cancelledAt(staff.getCancelledAt())
+            .build();
     }
 }

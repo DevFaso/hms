@@ -30,6 +30,9 @@
   <div class="scope-banner" data-testid="ddi-scope-banner">
     <span class="material-symbols-outlined">public</span>
     {{ 'DRUG_INTERACTIONS.PLATFORM_SCOPE' | translate }}
+    @if (!canManage()) {
+      <span data-testid="ddi-read-only">{{ 'DRUG_INTERACTIONS.READ_ONLY' | translate }}</span>
+    }
   </div>
 
   <div class="workspace-strip">

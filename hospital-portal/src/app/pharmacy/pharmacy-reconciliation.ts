@@ -1,4 +1,5 @@
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { finalize } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,9 +14,11 @@ import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { saveBlob } from '../shared/download-file';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { formatCfa } from '../shared/i18n/app-locale';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
@@ -33,6 +36,7 @@ import {
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService, followingToday } from '../shared/local-day.service';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * QA D2673 (r65, billing plan PR 13, scorecard M4): a pharmacy's day, money against stock. The server lists
  * every line that does not reconcile; this page shows the money, the stock per medication and lot with the
@@ -43,6 +47,7 @@ import { LocalDayService, followingToday } from '../shared/local-day.service';
   selector: 'app-pharmacy-reconciliation',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
@@ -64,6 +69,7 @@ import { LocalDayService, followingToday } from '../shared/local-day.service';
 export class PharmacyReconciliationComponent implements OnInit {
   private readonly money = inject(PharmacyMoneyService);
   private readonly toast = inject(ToastService);
+  private readonly documentContext = inject(DocumentContextService);
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -71,6 +77,9 @@ export class PharmacyReconciliationComponent implements OnInit {
   /** QA D2673: read from the reconciliation itself, so an accountant (no registry access) can pick one. */
   readonly pharmacies = signal<{ id: string; name: string }[]>([]);
   readonly pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   readonly selectedPharmacyId = signal('');
   /** QA R101-18: the page always shows a day; the emptied field takes today back when left. */
   private readonly clock = inject(LocalDayService);
@@ -100,19 +109,29 @@ export class PharmacyReconciliationComponent implements OnInit {
   private loadSeq = 0;
 
   ngOnInit(): void {
+    this.loadPharmacies();
+    this.loadRefunds();
+  }
+
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     this.money.reconciliationPharmacies().subscribe({
       next: (res) => {
         const list = (res?.data ?? []).map((p) => ({ id: p.pharmacyId, name: p.pharmacyName }));
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId.set(list[0].id);
           this.load();
         }
       },
-      error: () => this.pharmaciesLoaded.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
-    this.loadRefunds();
   }
 
   onPharmacyChange(id: string): void {
@@ -126,6 +145,9 @@ export class PharmacyReconciliationComponent implements OnInit {
       if (select) select.value = this.selectedPharmacyId();
       return;
     }
+    // Review of #1729: another pharmacy is another subject: the previous one's export still on its
+    // way is cancelled, never saved while this pharmacy's day is on screen.
+    if (id !== this.selectedPharmacyId()) this.documentContext.subjectChanged();
     this.selectedPharmacyId.set(id);
     this.load();
   }
@@ -171,18 +193,23 @@ export class PharmacyReconciliationComponent implements OnInit {
     const date = this.date();
     if (!pharmacyId || !date) return;
     this.exporting.set(true);
-    this.money.reconciliationExport(pharmacyId, date).subscribe({
-      next: (blob) => {
-        saveBlob(blob, `rapprochement-pharmacie-${date}.csv`);
-        this.exporting.set(false);
-      },
-      error: (err) => {
-        this.exporting.set(false);
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.RECON.EXPORT_FAILED'),
-        );
-      },
-    });
+    this.money
+      .reconciliationExport(pharmacyId, date)
+      // Review of #1729: an export cancelled by another pharmacy completes without a value; the
+      // button comes back then too.
+      .pipe(finalize(() => this.exporting.set(false)))
+      .subscribe({
+        next: (blob) => {
+          saveBlob(blob, `rapprochement-pharmacie-${date}.csv`);
+          this.exporting.set(false);
+        },
+        error: (err) => {
+          this.exporting.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.RECON.EXPORT_FAILED'),
+          );
+        },
+      });
   }
 
   loadRefunds(): void {
@@ -244,7 +271,18 @@ export class PharmacyReconciliationComponent implements OnInit {
     });
   }
 
-  pay(refund: PharmacyRefund): void {
+  /** QA r117 M-08: one question names the amount before the money leaves the till. */
+  async pay(refund: PharmacyRefund): Promise<void> {
+    if (this.refundBusy()) return;
+    const ok = await this.confirm.ask({
+      titleKey: 'PHARMACY_MONEY.REFUND.PAY_CONFIRM',
+      params: {
+        amount: formatCfa(refund.amount, 'XOF'),
+        medicine: refund.medicationName ?? '—',
+      },
+      confirmKey: 'PHARMACY_MONEY.REFUND.PAY',
+    });
+    if (!ok || this.refundBusy()) return;
     this.refundBusy.set(refund.id);
     this.money.payRefund(refund.id).subscribe(this.afterRefundStep('PHARMACY_MONEY.REFUND.PAID'));
   }

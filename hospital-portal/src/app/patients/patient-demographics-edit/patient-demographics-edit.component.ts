@@ -38,6 +38,7 @@ import { NationalUniqueIdChange } from '../national-unique-id';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
+import { contactsWithheld } from '../contacts-withheld';
 /**
  * QA D926: the front desk corrects a registered patient's identity, contact
  * details and guardian (emergency contact). Only the fields that changed are
@@ -123,6 +124,8 @@ export class PatientDemographicsEditComponent implements OnInit {
     return this.roleContext.activeHospitalId;
   }
   readonly error = signal<string | null>(null);
+  /** QA R109-02: « Enregistrer » with nothing changed says so, and the dialog stays open. */
+  readonly notice = signal<string | null>(null);
 
   /** The editable copy; compared with {@link patient} on save. */
   form: Required<PatientDemographicsPatch> = {
@@ -180,6 +183,11 @@ export class PatientDemographicsEditComponent implements OnInit {
    */
   get identityLocked(): boolean {
     return this.patient.demographicsEditable === false;
+  }
+
+  /** QA R109-03: the emergency contact is held by the patient's home facility and was not sent here. */
+  get emergencyContactWithheld(): boolean {
+    return contactsWithheld(this.patient);
   }
 
   /** The contact fields: locked with the identity, or when they arrive masked. */
@@ -321,9 +329,19 @@ export class PatientDemographicsEditComponent implements OnInit {
     }
     const body = { ...this.changes(), ...this.nationalUniqueIdChange };
     if (Object.keys(body).length === 0) {
-      this.dismissed.emit();
+      // QA R109-02: the dialog closed as if it had saved. Nothing was sent, and the reader is told
+      // so; on another organisation's record, also why most fields cannot change here.
+      this.error.set(null);
+      this.notice.set(
+        this.translate.instant(
+          this.identityLocked
+            ? 'PATIENTS.EDIT_NOTHING_CHANGED_HOME_ONLY'
+            : 'PATIENTS.EDIT_NOTHING_CHANGED',
+        ),
+      );
       return;
     }
+    this.notice.set(null);
     // QA D1403 + D1414: only a change is judged, as on the server: a record stored
     // before the rule stays editable on its other fields.
     if (this.refuseIdentity(body)) {

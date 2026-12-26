@@ -53,6 +53,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -204,13 +207,19 @@ class QueueClaimConcurrencyPostgresIT {
         when(support.resolveCurrentUser()).thenReturn(pharmacist);
     }
 
-    /** Runs {@code body} as {@code user} on whichever thread executes it. */
+    /**
+     * Runs {@code body} as {@code user} on whichever thread executes it, signed in with the pharmacist's role: the
+     * claim service reads the role from the security context, which a new thread does not inherit (R1754-03).
+     */
     private static Supplier<Object> as(User user, Supplier<Object> body) {
         return () -> {
             CALLER.set(user.getId());
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                user.getUsername(), null, List.of(new SimpleGrantedAuthority("ROLE_PHARMACIST"))));
             try {
                 return body.get();
             } finally {
+                SecurityContextHolder.clearContext();
                 CALLER.remove();
             }
         };

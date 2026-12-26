@@ -190,9 +190,12 @@ public class EligibilityServiceImpl implements EligibilityService {
     @Override
     @Transactional(readOnly = true)
     public EligibilityResponseDTO get(UUID checkId) {
-        return checkRepository.findById(checkId)
-            .map(this::toDto)
+        EligibilityCheck check = checkRepository.findById(checkId)
             .orElseThrow(() -> new ResourceNotFoundException("eligibilityCheck.notFound", checkId));
+        // A check is the working record of the hospital that ran it: another hospital's answers as an unknown id.
+        com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(
+            check.getHospital(), "eligibilityCheck.notFound", checkId);
+        return toDto(check);
     }
 
     @Override

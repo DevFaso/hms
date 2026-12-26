@@ -112,6 +112,25 @@ public final class ActingHospitalRoles {
         return roles;
     }
 
+    /**
+     * The role a session carrying {@code sessionRoles} acts as through an assignment of
+     * {@code assignmentRole}: the assignment's own role when the session carries it (or it is the
+     * patient role, or there is no session to narrow by), else {@code ROLE_DOCTOR} for a
+     * physician's or surgeon's row of a doctor session (the login offers DOCTOR for them). What
+     * the session answers report, so a session opened as doctor says doctor.
+     */
+    public static String sessionRoleOf(String assignmentRole, Set<String> sessionRoles) {
+        String role = assignmentRoleCode(assignmentRole);
+        if (role == null || sessionRoles == null || ROLE_PATIENT.equals(role) || sessionRoles.contains(role)) {
+            return assignmentRole;
+        }
+        if ((RoleExpansion.ROLE_PHYSICIAN.equals(role) || ROLE_SURGEON.equals(role))
+            && sessionRoles.contains(ROLE_DOCTOR)) {
+            return ROLE_DOCTOR;
+        }
+        return assignmentRole;
+    }
+
     /** Whether a session carrying {@code sessionRoles} acts through {@code assignment}. */
     public static boolean carries(com.example.hms.model.UserRoleHospitalAssignment assignment,
                                   Set<String> sessionRoles) {

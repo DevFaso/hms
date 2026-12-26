@@ -96,7 +96,9 @@
                 >
               </div>
               <span class="portal-status-chip" [attr.data-status]="med.status">{{
-                med.status | enumLabel: 'status'
+                med.stoppedAfterAllergyReview
+                  ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                  : (med.status | enumLabel: 'status')
               }}</span>
             </div>
 
@@ -155,7 +157,9 @@
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.STATUS' | translate }}</span>
                     {{ ' '
                     }}<span class="dv portal-status-chip" [attr.data-status]="med.status">{{
-                      med.status | enumLabel: 'status'
+                      med.stoppedAfterAllergyReview
+                        ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                        : (med.status | enumLabel: 'status')
                     }}</span>
                   </div>
                   @if (med.refillsRemaining !== undefined && med.refillsRemaining !== null) {
@@ -303,7 +307,7 @@
                   {{ rx.prescribedDate | serverTime | dateTime: 'date' }}
                   @if (rx.duration) {
                     · {{ 'PORTAL_RX_DOC.DURATION' | translate }}{{ 'COMMON.COLON' | translate }}
-                    {{ rx.duration }}
+                    {{ rx.duration | treatmentDuration }}
                   }
                   @if (rx.quantity !== null && rx.quantity !== undefined) {
                     · {{ 'PORTAL_RX_DOC.QUANTITY' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -362,7 +366,9 @@
                 }
               </div>
               <span class="portal-status-chip" [attr.data-status]="rx.status">{{
-                rx.status | enumLabel: 'prescriptionStatus'
+                rx.stoppedAfterAllergyReview
+                  ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                  : (rx.status | enumLabel: 'prescriptionStatus')
               }}</span>
             </div>
 
@@ -402,7 +408,7 @@
                     <div class="detail-item">
                       <span class="dl">{{ 'PORTAL_RX_DOC.DURATION' | translate }}</span>
                       <span class="dv" [attr.data-testid]="'rx-duration-' + rx.id">{{
-                        rx.duration
+                        rx.duration | treatmentDuration
                       }}</span>
                     </div>
                   }
@@ -426,7 +432,9 @@
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.STATUS' | translate }}</span>
                     {{ ' '
                     }}<span class="dv portal-status-chip" [attr.data-status]="rx.status">{{
-                      rx.status | enumLabel: 'prescriptionStatus'
+                      rx.stoppedAfterAllergyReview
+                        ? ('PRESCRIPTIONS.ALLERGY_STOPPED' | translate)
+                        : (rx.status | enumLabel: 'prescriptionStatus')
                     }}</span>
                   </div>
                 </div>

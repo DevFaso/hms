@@ -37,6 +37,16 @@ public class SessionBootstrapResponseDTO {
     private String primaryHospitalName;
     private List<UUID> permittedHospitalIds;
 
+    /**
+     * QA r118 (Y-1): the hospitals this session works at, by name, for the portal's hospital choice
+     * (somebody holding one role at several hospitals). The same hospitals as
+     * {@link #permittedHospitalIds}; empty for a session that works nowhere (a patient).
+     */
+    private List<HospitalRef> workHospitals;
+
+    public record HospitalRef(UUID id, String name) {
+    }
+
     // ── Roles & flags ────────────────────────────────────────────────────────
     private List<String> roles;
     private boolean superAdmin;
@@ -65,6 +75,15 @@ public class SessionBootstrapResponseDTO {
     private String staffRoleCode;
     private UUID departmentId;
     private String departmentName;
+
+    /**
+     * The person's staff record at each hospital this session works at (one per hospital, V743), so the portal
+     * names the right one when the person changes hospital. {@link #staffId} is the primary hospital's.
+     */
+    private List<StaffRecordRef> staffRecords;
+
+    public record StaffRecordRef(UUID hospitalId, UUID staffId) {
+    }
 
     // ── Patient profile (null when the user has no patient record) ───────────
     private UUID patientId;

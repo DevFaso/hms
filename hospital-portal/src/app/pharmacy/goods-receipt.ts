@@ -2,6 +2,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
+import { needsSalePrice } from './sale-price';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -44,10 +45,14 @@ const GR_FIELD_IDS = ['grItem', 'grLot', 'grExpiry', 'grQty', 'grQtyIn', 'grWitn
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,
@@ -115,16 +120,34 @@ export class GoodsReceiptComponent implements OnInit {
   form = this.emptyForm();
   /** QA D655: colleagues who may witness the receipt of a controlled substance. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
+  /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
+  readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
 
   ngOnInit(): void {
     this.loadPharmacies();
+    this.loadWitnessCandidates();
+  }
+
+  loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
     this.svc.listWitnessCandidates().subscribe({
-      next: (res) => this.witnessCandidates.set(res?.data ?? []),
-      error: () => this.witnessCandidates.set([]),
+      next: (res) => {
+        this.witnessCandidates.set(res?.data ?? []);
+        this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
+      },
+      error: () => {
+        this.witnessCandidates.set([]);
+        this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
+      },
     });
   }
 
   /** The item chosen in the form, or undefined. */
+  readonly needsSalePrice = needsSalePrice;
+
   selectedItem(): InventoryItemResponse | undefined {
     return this.inventoryItems().find((i) => i.id === this.selectedInventoryItemId);
   }
@@ -319,6 +342,8 @@ export class GoodsReceiptComponent implements OnInit {
       witnessedBy: this.needsWitness() ? this.form.witnessedBy : undefined,
       inPacks: this.hasPackSize() && this.receivedIn === 'PACKS',
     };
+    // load-failure-ok: a receipt; its refusal is said below, and the lots are read again by
+    // loadRecentLots, which has its own failure state.
     this.svc.receiveStock(req).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.LOT_RECEIVED'));

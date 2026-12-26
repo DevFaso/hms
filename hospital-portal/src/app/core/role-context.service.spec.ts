@@ -296,4 +296,102 @@ describe('RoleContextService', () => {
       expect(svc.globalView()).toBeTrue();
     });
   });
+
+  // ── QA r118 (Y-1): one role at several hospitals ──────────────
+
+  describe('the hospital a person with several chooses (QA r118, Y-1)', () => {
+    const A = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const B = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    const ELSEWHERE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+    beforeEach(() => {
+      sessionStorage.removeItem('hms.chosenHospital');
+      svc.forgetChosenHospital();
+      svc.setRoles(['ROLE_DOCTOR']);
+    });
+    afterEach(() => sessionStorage.removeItem('hms.chosenHospital'));
+
+    // Review of #1837: the reload path (a service built afresh from the tab's storage).
+    it('a reload keeps the stored hospital: a service built afresh reads the choice of the tab', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.chooseHospital(B.id);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const reloaded = TestBed.inject(RoleContextService);
+      expect(reloaded).not.toBe(svc);
+
+      expect(reloaded.chosenHospitalId).toBe(B.id);
+      reloaded.setRoles(['ROLE_DOCTOR']);
+      reloaded.setWorkHospitals([A, B]);
+      expect(reloaded.hospitalChoicePending()).withContext('no second question').toBeFalse();
+    });
+
+    it('a reload with nothing stored owes the choice again', () => {
+      svc.setWorkHospitals([A, B]);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const reloaded = TestBed.inject(RoleContextService);
+      reloaded.setRoles(['ROLE_DOCTOR']);
+      reloaded.setWorkHospitals([A, B]);
+
+      expect(reloaded.chosenHospitalId).toBeNull();
+      expect(reloaded.hospitalChoicePending()).toBeTrue();
+    });
+
+    it('offers nothing to somebody with one hospital', () => {
+      svc.setWorkHospitals([A]);
+      expect(svc.hospitalChoices()).toEqual([]);
+      expect(svc.hospitalChoicePending()).toBeFalse();
+    });
+
+    it('owes a choice to somebody with two, until they pick', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.activeHospitalId = A.id;
+      expect(svc.hospitalChoices()).toEqual([A, B]);
+      expect(svc.hospitalChoicePending()).toBeTrue();
+
+      expect(svc.chooseHospital(B.id)).toBeTrue();
+
+      expect(svc.hospitalChoicePending()).toBeFalse();
+      expect(svc.activeHospitalId).toBe(B.id);
+      expect(svc.effectiveHospitalIdForRequest()).toBe(B.id);
+      expect(svc.activeHospitalName()).toBe('Hospital B');
+      expect(sessionStorage.getItem('hms.chosenHospital')).toBe(B.id);
+    });
+
+    it('picking the hospital already on screen settles the choice and moves nothing', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.activeHospitalId = A.id;
+      expect(svc.chooseHospital(A.id)).toBeFalse();
+      expect(svc.hospitalChoicePending()).toBeFalse();
+      expect(svc.activeHospitalId).toBe(A.id);
+    });
+
+    it('refuses a hospital the session does not list', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.activeHospitalId = A.id;
+      expect(svc.chooseHospital(ELSEWHERE)).toBeFalse();
+      expect(svc.activeHospitalId).toBe(A.id);
+      expect(svc.chosenHospitalId).toBeNull();
+      expect(sessionStorage.getItem('hms.chosenHospital')).toBeNull();
+    });
+
+    it('a super-admin scopes with the chip, never with this choice', () => {
+      svc.setRoles(['ROLE_SUPER_ADMIN']);
+      svc.setWorkHospitals([A, B]);
+      expect(svc.hospitalChoices()).toEqual([]);
+      expect(svc.chooseHospital(B.id)).toBeFalse();
+    });
+
+    it('the sign-out forgets the choice and the hospitals', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.chooseHospital(B.id);
+      svc.clearSession();
+      expect(svc.chosenHospitalId).toBeNull();
+      expect(svc.workHospitals).toEqual([]);
+      expect(sessionStorage.getItem('hms.chosenHospital')).toBeNull();
+    });
+  });
 });

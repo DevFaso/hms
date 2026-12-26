@@ -223,3 +223,43 @@
     font: inherit;
   }
 }
+
+/* QA R115-P3-02: the undelivered patient activation messages, above the sends. */
+.activation-problems {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 8px;
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.35rem;
+    font-size: 1.05rem;
+  }
+
+  .section-count {
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    background: var(--color-surface-alt, #f3f4f6);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .section-intro,
+  .section-empty {
+    margin: 0 0 0.5rem;
+    color: var(--color-text-muted, var(--text-secondary));
+    font-size: 0.9rem;
+  }
+
+  .section-empty {
+    margin-bottom: 0;
+  }
+}
+
+.activation-problems-error {
+  margin: 0 0 1rem;
+  color: var(--danger, #b42318);
+}

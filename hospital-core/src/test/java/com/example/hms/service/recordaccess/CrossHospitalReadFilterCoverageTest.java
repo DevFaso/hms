@@ -124,8 +124,12 @@ class CrossHospitalReadFilterCoverageTest {
      * finder is gone. Those reads are not routed through the readable set either, deliberately: the flag is
      * shown whatever the sharing choice, with the minimum of another hospital's record and an account of each
      * read (PositiveAntibodyScreenService, guarded by PositiveAntibodyScreenGuardTest).
+     * 29 with the busy screens: BillingInvoiceRepository.findByPatient_IdInAndHospital_Id is
+     * findByPatient_IdAndHospital_Id for the patients of the desk's day, read once for the payments-pending
+     * worklist. It stays acting-hospital only, as the single finder it batches: the desk asks for its own
+     * hospital's invoices.
      */
-    private static final int SINGLE_HOSPITAL_FINDER_BUDGET = 28;
+    private static final int SINGLE_HOSPITAL_FINDER_BUDGET = 29;
 
     @Test
     @DisplayName("the single-hospital patient-read surface has not grown unnoticed")

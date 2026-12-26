@@ -192,6 +192,11 @@ public class DispenseVerificationService {
     public String refusalOf(DispensedProductMatch match, Prescription rx, MedicationCatalogItem item) {
         String product = describeProduct(item);
         String prescribed = describePrescribed(rx);
+        java.util.Optional<ProductStrength.Disagreement> conflict = strengthConflictOf(rx);
+        if (conflict.isPresent() && match == DispensedProductMatch.OTHER_STRENGTH) {
+            return com.example.hms.utility.MessageUtil.resolve("pharmacy.check.nameStrengthConflict", prescribed,
+                conflict.get().named(), conflict.get().ofItem());
+        }
         if (match == DispensedProductMatch.SUBSTITUTE) {
             return com.example.hms.utility.MessageUtil.resolve("pharmacy.check.substituteNeedsRecord", product,
                 prescribed);
@@ -257,6 +262,124 @@ public class DispenseVerificationService {
     }
 
     /**
+     * Owner decision 2026-12-24: the two strengths of an order whose name states another one than the catalogue
+     * item it is linked to (or its formulary code names). Such an order is no longer signed; one signed before
+     * the rule is not dispensed or verified in silence: nothing here is the prescribed product ({@link #classify}),
+     * and the pharmacist asks the prescriber through the clarification request. Empty for every other order,
+     * and for one written without a catalogue item, whose name alone says the strength.
+     */
+    public java.util.Optional<ProductStrength.Disagreement> strengthConflictOf(Prescription rx) {
+        return strengthConflictDetailOf(rx).map(OrderStrengthConflict::strengths);
+    }
+
+    /**
+     * A strength conflict with the item it is against: the item the order names (its link, else its formulary
+     * code), both strengths in the reader's language, and whether the medicine is controlled (the order's own
+     * tick, or the item's flag).
+     */
+    public record OrderStrengthConflict(MedicationCatalogItem item, ProductStrength.Disagreement strengths,
+                                        boolean controlled) {
+    }
+
+    /**
+     * A strength someone states on its own ("500 mg", "120 mg/5 ml"), as it is written for no particular reader;
+     * empty unless the whole text is one strength read in full: a word beside it, a second strength or a measure
+     * that is not understood ("5 mg/drop") is refused, never dropped. What is kept is this reading.
+     */
+    public static java.util.Optional<String> strengthStated(String text) {
+        return ProductStrength.aloneInText(text).map(value -> value.label(java.util.Locale.ROOT));
+    }
+
+    /** {@link #strengthConflictOf} with its item: for a gate that records what it let through (the eMAR). */
+    public java.util.Optional<OrderStrengthConflict> strengthConflictDetailOf(Prescription rx) {
+        return conflictBetween(rx, ownItemOf(rx));
+    }
+
+    /** The one comparison every reader of the conflict makes, on an item already resolved. */
+    private static java.util.Optional<OrderStrengthConflict> conflictBetween(Prescription rx, MedicationCatalogItem own) {
+        if (rx == null || own == null || OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)) {
+            return java.util.Optional.empty();
+        }
+        return ProductStrength.disagreement(rx.getMedicationName(), own)
+            .map(strengths -> new OrderStrengthConflict(own, strengths, rx.isControlledSubstance() || own.isControlled()));
+    }
+
+    /**
+     * {@link #strengthConflictOf} for a list of orders (the ward's MAR), by order id: the same items and the same
+     * comparison, read in two statements per hospital at most (linked ids, formulary codes) instead of one per
+     * order. Only the orders whose name reads as a strength are looked up, each at its own hospital.
+     */
+    public java.util.Map<UUID, ProductStrength.Disagreement> strengthConflictsOf(java.util.Collection<Prescription> orders) {
+        java.util.Map<UUID, ProductStrength.Disagreement> conflicts = new java.util.HashMap<>();
+        if (catalogue == null || orders == null) {
+            return conflicts;
+        }
+        java.util.Map<UUID, java.util.Set<UUID>> idsAt = new java.util.HashMap<>();
+        java.util.Map<UUID, java.util.Set<String>> codesAt = new java.util.HashMap<>();
+        java.util.List<Prescription> read = new java.util.ArrayList<>();
+        for (Prescription rx : orders) {
+            if (rx == null || rx.getId() == null || rx.getHospital() == null || rx.getHospital().getId() == null
+                    || !ProductStrength.statesStrength(rx.getMedicationName())) {
+                continue;
+            }
+            UUID hospitalId = rx.getHospital().getId();
+            if (rx.getMedicationCatalogItemId() != null) {
+                idsAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(rx.getMedicationCatalogItemId());
+                read.add(rx);
+            } else if (rx.getMedicationCode() != null && !rx.getMedicationCode().isBlank()) {
+                codesAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(rx.getMedicationCode().trim());
+                read.add(rx);
+            }
+        }
+        java.util.Map<String, MedicationCatalogItem> items = new java.util.HashMap<>();
+        idsAt.forEach((hospitalId, ids) -> {
+            java.util.List<MedicationCatalogItem> found = catalogue.findByHospital_IdAndIdIn(hospitalId, ids);
+            if (found != null) {
+                found.forEach(item -> items.put(hospitalId + "|id|" + item.getId(), item));
+            }
+        });
+        codesAt.forEach((hospitalId, codes) -> {
+            java.util.List<MedicationCatalogItem> found = catalogue.findByHospitalIdAndCodeIn(hospitalId, codes);
+            if (found != null) {
+                found.stream().filter(item -> item.getCode() != null)
+                    .forEach(item -> items.put(hospitalId + "|code|" + item.getCode().trim(), item));
+            }
+        });
+        for (Prescription rx : read) {
+            UUID hospitalId = rx.getHospital().getId();
+            MedicationCatalogItem own = rx.getMedicationCatalogItemId() != null
+                ? items.get(hospitalId + "|id|" + rx.getMedicationCatalogItemId())
+                : items.get(hospitalId + "|code|" + rx.getMedicationCode().trim());
+            conflictBetween(rx, own).ifPresent(conflict -> conflicts.put(rx.getId(), conflict.strengths()));
+        }
+        return conflicts;
+    }
+
+    /**
+     * The one question asked before a product is handed over, a fill is prepared, an order is verified or sent to
+     * a partner pharmacy: an order whose name states another strength than its catalogue item is refused, whoever
+     * signed or verified it before, and the pharmacist asks the prescriber through the clarification request.
+     * {@code OrderedStrengthAgreementGuardTest} lists the paths that ask it.
+     */
+    public void refuseStrengthConflict(Prescription rx) {
+        strengthConflictOf(rx).ifPresent(conflict -> {
+            throw new com.example.hms.exception.BusinessException("pharmacy.r7.nameStrengthConflict",
+                conflict.named(), conflict.ofItem());
+        });
+    }
+
+    /** The order's own item: linked, else the one its formulary code names at its hospital. */
+    private MedicationCatalogItem ownItemOf(Prescription rx) {
+        MedicationCatalogItem linked = prescribedItemOf(rx);
+        if (linked != null || rx == null || catalogue == null || rx.getMedicationCatalogItemId() != null
+                || rx.getHospital() == null || rx.getHospital().getId() == null
+                || rx.getMedicationCode() == null || rx.getMedicationCode().isBlank()) {
+            return linked;
+        }
+        return catalogue.findByHospitalIdAndCode(rx.getHospital().getId(), rx.getMedicationCode().trim()).orElse(null);
+    }
+
+    /**
      * QA D3940 (r77): how a catalogue item relates to the product the order
      * prescribes ({@link DispensedProductMatch} states the rule). A 250 mg
      * amoxicillin lot was dispensed for a 500 mg order: the check compared the
@@ -298,6 +421,15 @@ public class DispenseVerificationService {
         if ((linked || codeNamesItem) && OrderedDrugIdentity.contradicts(rx.getMedicationName(), item)) {
             return DispensedProductMatch.OTHER_DRUG;
         }
+        // Owner decision 2026-12-24: the name states another strength than the order's own item. Neither
+        // wins, so no product is the prescribed one, the item itself included: the same medicine is another
+        // strength (never a substitute), and the pharmacist asks the prescriber (strengthConflictOf).
+        MedicationCatalogItem own = linked || codeNamesItem ? item : prescribed;
+        if (own != null && !OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)
+                && ProductStrength.nameContradictsItem(rx.getMedicationName(), own)) {
+            return own == item || sameActiveIngredient(own, item)
+                ? DispensedProductMatch.OTHER_STRENGTH : DispensedProductMatch.OTHER_DRUG;
+        }
         if (linked) {
             return DispensedProductMatch.PRESCRIBED;
         }
@@ -305,6 +437,30 @@ public class DispenseVerificationService {
             return compareProducts(prescribed, item);
         }
         return compareWithOrderText(rx, prescribedCode, codeNamesItem, item);
+    }
+
+    /**
+     * R116-P5-03: whether {@code item} is shown to be the prescribed strength. {@link #classify} lets a free-text
+     * order that states none compare the molecule alone; that is not enough to replace a tablet by a sachet.
+     */
+    public static boolean strengthIsShown(Prescription rx, MedicationCatalogItem prescribed, MedicationCatalogItem item) {
+        // Without an order there is no strength to show (classify lets a missing order through).
+        if (rx == null || !classify(rx, prescribed, item).mayBeDispensed(true)) {
+            return false;
+        }
+        String code = normalize(rx.getMedicationCode());
+        boolean namesItem = (rx.getMedicationCatalogItemId() != null && rx.getMedicationCatalogItemId().equals(item.getId()))
+            || (!code.isEmpty() && code.equals(normalize(item.getCode())));
+        if (namesItem || (prescribed != null && !OrderedDrugIdentity.contradicts(rx.getMedicationName(), prescribed))) {
+            return true;
+        }
+        return ProductStrength.compare(orderedStrengthText(rx), item) == ProductStrength.Relation.SAME;
+    }
+
+    /** The order's text that states a strength: its name, else its display name. */
+    private static String orderedStrengthText(Prescription rx) {
+        return ProductStrength.statesStrength(rx.getMedicationName())
+            ? rx.getMedicationName() : rx.getMedicationDisplayName();
     }
 
     /** An order written from {@code prescribed}: the other item is compared product to product. */
@@ -356,8 +512,7 @@ public class DispenseVerificationService {
         // combination not fully written) is not shown to be it. Only an order that states none compares the
         // molecule alone, as before.
         // A strength stated but not understood (« 500 mg/400 UI ») is never read as none: it is refused.
-        String text = ProductStrength.statesStrength(rx.getMedicationName())
-            ? rx.getMedicationName() : rx.getMedicationDisplayName();
+        String text = orderedStrengthText(rx);
         if (!ProductStrength.statesStrength(text)) {
             return DispensedProductMatch.PRESCRIBED;
         }
@@ -383,7 +538,27 @@ public class DispenseVerificationService {
     /** The same dosage form, both stated. */
     private static boolean sameForm(MedicationCatalogItem a, MedicationCatalogItem b) {
         String formA = fold(normalize(a.getForm()));
-        return !formA.isEmpty() && formA.equals(fold(normalize(b.getForm())));
+        String formB = fold(normalize(b.getForm()));
+        if (formA.isEmpty() || formB.isEmpty()) {
+            return false;
+        }
+        com.example.hms.enums.DosageForm named = plainForm(formA);
+        return formA.equals(formB) || (named != null && named == plainForm(formB));
+    }
+
+    /**
+     * R116-P5-03: the form a plain word names in English, French or Spanish (« TABLET » is « comprimé »). A qualified
+     * one (« comprimé effervescent ») is not it: that product stays a substitute, with its reason.
+     */
+    private static com.example.hms.enums.DosageForm plainForm(String folded) {
+        com.example.hms.enums.DosageForm form = com.example.hms.enums.DosageForm.of(folded);
+        if (form == null) {
+            return null;
+        }
+        boolean plain = form.name().equalsIgnoreCase(folded)
+            || java.util.stream.Stream.of(form.english(), form.french(), form.spanish())
+                .flatMap(java.util.List::stream).anyMatch(word -> fold(normalize(word)).equals(folded));
+        return plain ? form : null;
     }
 
     /**

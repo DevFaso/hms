@@ -74,9 +74,15 @@ class AppointmentServiceImplSearchAppointmentsTest {
         pageable = PageRequest.of(0, 10);
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+    }
+
     @Test
     void searchAppointmentsForSuperAdminUsesBaseSpecificationOnly() {
         User user = userWithRoles("ROLE_SUPER_ADMIN");
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(user.getId());
     AppointmentFilterDTO filter = AppointmentFilterDTO.builder().search("test").build();
         when(userRepository.findByUsername(USERNAME)).thenReturn(java.util.Optional.of(user));
 

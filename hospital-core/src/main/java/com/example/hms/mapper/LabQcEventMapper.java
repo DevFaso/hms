@@ -31,6 +31,9 @@ public class LabQcEventMapper {
             .sdFlag(event.getSdFlag())
             .zScore(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(), event.getTargetSd()))
             .westgardRule(event.getWestgardRule())
+            .evaluable(event.isEvaluable())
+            .targetLotNumber(event.getTargetLotNumber())
+            .lotMismatch(event.isLotMismatch())
             .rejectedByRule(com.example.hms.service.lab.LabQcWestgardRules.rejects(event.getWestgardRule()))
             .build();
     }

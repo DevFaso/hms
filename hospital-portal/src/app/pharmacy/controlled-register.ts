@@ -1,6 +1,6 @@
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
-import { map } from 'rxjs';
+import { finalize, map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import {
@@ -15,6 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import {
   ControlledRegister,
   ControlledRegisterDrug,
@@ -34,6 +35,8 @@ import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
 import { showDate } from '../shared/forms/date-text';
+import { saveBlob } from '../shared/download-file';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
@@ -57,6 +60,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-controlled-register',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -76,11 +80,15 @@ function localIsoDate(d: Date): string {
 export class ControlledRegisterComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
   private readonly toast = inject(ToastService);
+  private readonly documentContext = inject(DocumentContextService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly pharmacies = signal<PharmacyResponse[]>([]);
   readonly pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   /** The pharmacy's controlled items, for the drug filter. */
   readonly controlledItems = signal<InventoryItemResponse[]>([]);
   readonly register = signal<ControlledRegister | null>(null);
@@ -99,21 +107,34 @@ export class ControlledRegisterComponent implements OnInit {
     const today = new Date();
     this.to = localIsoDate(today);
     this.from = localIsoDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    this.loadPharmacies();
+  }
+
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
         }
       },
-      error: () => this.pharmaciesLoaded.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
   }
 
   onPharmacyChange(): void {
+    // Review of #1729: another pharmacy is another subject: the previous one's register export
+    // still on its way is cancelled, never saved under this pharmacy's register.
+    this.documentContext.subjectChanged();
     this.selectedItemId = '';
     this.controlledItems.set([]);
     this.register.set(null);
@@ -279,6 +300,9 @@ export class ControlledRegisterComponent implements OnInit {
         this.to,
         this.selectedItemId || undefined,
       )
+      // Review of #1729: an export cancelled by another pharmacy completes without a value; the
+      // buttons come back then too.
+      .pipe(finalize(() => this.exporting.set(false)))
       .subscribe({
         next: (blob) => {
           this.exporting.set(false);
@@ -297,11 +321,6 @@ export class ControlledRegisterComponent implements OnInit {
   }
 
   private download(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    saveBlob(blob, filename);
   }
 }

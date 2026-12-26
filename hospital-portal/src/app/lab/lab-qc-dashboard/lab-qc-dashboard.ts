@@ -119,6 +119,19 @@ export class LabQcDashboardComponent implements OnInit {
     () => this.targets().find((t) => t.qcLevel === this.qcLevel()) ?? null,
   );
 
+  /**
+   * QA r117: the lot typed is not the lot the target was set for. A warning only: the run is still recorded,
+   * and the server keeps the same flag on it.
+   */
+  lotMismatch = computed<{ lot: string; target: string } | null>(() => {
+    const lot = this.qcLot().trim();
+    const target = this.currentTarget()?.lotNumber?.trim() ?? '';
+    return lot && target && lot.toLowerCase() !== target.toLowerCase() ? { lot, target } : null;
+  });
+
+  /** QA r117: no target for the chosen test and level: whatever is typed cannot be judged. */
+  notEvaluable = computed(() => !!this.qcTestId() && !this.currentTarget());
+
   /** Where the value being typed sits against the target, in SDs; null without a target. */
   readonly liveZ = computed(() => {
     const target = this.currentTarget();
@@ -164,6 +177,17 @@ export class LabQcDashboardComponent implements OnInit {
   // ── Computed aggregates ───────────────────────────────────
   totalQcEvents = computed(() => this.qcSummary().reduce((s, r) => s + r.totalEvents, 0));
   totalQcFailures = computed(() => this.qcSummary().reduce((s, r) => s + r.failedEvents, 0));
+
+  /**
+   * QA r117: the failure rate of a test is over the controls that could be JUDGED. A run recorded with no
+   * target is neither passed nor failed, so it is not in the denominator: one rejection among nine such runs
+   * is 100 % of what was judged, not 10 %. Null when nothing was judged: there is no rate to show, and
+   * certainly not a green 0 %.
+   */
+  qcFailureRate(row: LabQcSummary): number | null {
+    const judged = row.totalEvents - (row.notEvaluableEvents ?? 0);
+    return judged > 0 ? (row.failedEvents / judged) * 100 : null;
+  }
   totalValidationStudies = computed(() =>
     this.validationSummary().reduce((s, r) => s + r.totalStudies, 0),
   );
@@ -328,13 +352,18 @@ export class LabQcDashboardComponent implements OnInit {
         accepted: this.qcAccepted() === true,
       })
       .subscribe({
-        next: () => {
+        next: (saved) => {
           this.savingRun.set(false);
-          this.toast.success(
-            this.translate.instant(
-              this.qcAccepted() ? 'LAB_QC.RECORD.SAVED_ACCEPTED' : 'LAB_QC.RECORD.SAVED_REJECTED',
-            ),
-          );
+          if (saved?.evaluable === false) {
+            // QA r117: said as what it is: not an accepted control.
+            this.toast.warning(this.translate.instant('LAB_QC.RECORD.SAVED_NOT_EVALUABLE'));
+          } else {
+            this.toast.success(
+              this.translate.instant(
+                this.qcAccepted() ? 'LAB_QC.RECORD.SAVED_ACCEPTED' : 'LAB_QC.RECORD.SAVED_REJECTED',
+              ),
+            );
+          }
           // The next control is usually the other level of the same test.
           this.qcMeasured.set('');
           this.qcExpected.set('');

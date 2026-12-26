@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+
+import { SessionEndService } from './session-end.service';
 
 export interface ToastMessage {
   id: number;
@@ -10,6 +12,16 @@ export interface ToastMessage {
 export class ToastService {
   private counter = 0;
   readonly toasts = signal<ToastMessage[]>([]);
+
+  constructor() {
+    // Review of #1729: a toast can name a patient (« Fusion confirmée : … »). The
+    // list outlives the shell, so a sign-out clears it: the next session's shell
+    // never shows the previous one's messages.
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() =>
+      this.toasts.set([]),
+    );
+    inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+  }
 
   push(type: ToastMessage['type'], message: string, durationMs = 5000): void {
     // QA D995: the error interceptor reports a write's business refusal and the

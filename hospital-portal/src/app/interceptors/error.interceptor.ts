@@ -13,6 +13,7 @@ import {
 } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import {
   BehaviorSubject,
   EMPTY,
@@ -45,7 +46,8 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { staffTargetChanged } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
+import { SessionEndService } from '../core/session-end.service';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST, isStepUpRefusal } from '../services/step-up';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
@@ -140,6 +142,10 @@ const PAGE_HANDLED_403_ACTION_PATTERNS = [
   // midwife's order); the refusal of a cancel, or of CANCELLED sent through
   // the update, is shown in the procedure page's toast.
   /\/procedure-orders\/[^/?]+(\/cancel)?(\?|$)/,
+  // #1763: the interaction list is platform-maintained. A write refused to a
+  // stale session (create, edit, retire, reactivate) is answered on the page,
+  // which keeps the list and drops the controls; the 403 page lost the list.
+  /\/drug-interactions(\/[^/?]+(\/(deactivate|reactivate))?)?(\?|$)/,
 ];
 
 /**
@@ -405,6 +411,7 @@ function tryRefreshAndRetry(
   idle: IdleService,
   roleContext: RoleContextService,
   credentialCheck = false,
+  identityEnded$: Observable<void> = EMPTY,
 ): Observable<HttpEvent<unknown>> {
   const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));
   const fail = (error: unknown): Observable<never> =>
@@ -422,7 +429,10 @@ function tryRefreshAndRetry(
     const sharedRefresh = refreshWithSupersededRetry(auth).pipe(
       // Token responses (not HTTP events): independently bounded even if every page leaves.
       timeout({ first: API_REQUEST_TIMEOUT_MS }),
+      // Review of #1742: a refresh still on its way when a support session starts or ends was asked for the
+      // identity before it; it installs no token over the one now in use, like after a sign-out.
       takeUntil(auth.sessionEnded$),
+      takeUntil(identityEnded$),
       tap((tokens) => {
         refreshPending = false;
         isRefreshing = false;
@@ -494,6 +504,11 @@ function tryRefreshAndRetry(
   );
 }
 
+/** The server refused the request because the session's holder was idle past the window. */
+function isIdleTimeout(error: HttpErrorResponse): boolean {
+  return (error.headers?.get('WWW-Authenticate') ?? '').includes('idle_timeout');
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const auth = inject(AuthService);
@@ -506,6 +521,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const roleContext = inject(RoleContextService);
   const toast = inject(ToastService);
   const idle = inject(IdleService);
+  const sessionEnd = inject(SessionEndService);
   // Resolved only when a refusal asks for it: most sessions never touch the provider.
   const injector = inject(Injector);
 
@@ -556,9 +572,28 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         // backend ImpersonationSessionTracker enforces the same rule
         // server-side; this client-side check is defense in depth and a
         // cleaner UX (no spurious refresh round-trip).
+        // Review of #1742: a request sent for a support session that is no longer on screen (a stop answered after
+        // an expiry, with or without a new start since) says nothing about the session now: it neither ends the
+        // current support session nor refreshes a token, which could install the admin's over a newer session.
+        const sentFor = req.context.get(SUPPORT_SESSION);
+        if (sentFor !== null && sentFor !== impersonation.currentSupportSession()) {
+          return throwError(() => error);
+        }
         if (impersonation.isActive() && !isRefreshCall) {
-          impersonation.forceStop();
+          impersonation.forceStop(sentFor ?? undefined);
+          // R115: said after the forced stop (which clears the toasts of the identity it leaves), so the
+          // super-admin reads why they are back on their own screens. Their own session is renewed by the
+          // refresh the next request triggers; when it was idle too, that refresh sends them to sign in.
           void router.navigate(['/super-admin']);
+          toast.warning(
+            injector
+              .get(TranslateService)
+              .instant(
+                isIdleTimeout(error)
+                  ? 'IMPERSONATION.INTERRUPTED_IDLE'
+                  : 'IMPERSONATION.INTERRUPTED',
+              ),
+          );
           return throwError(() => error);
         }
 
@@ -576,7 +611,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           // A credential check is refreshed and retried once too (the access
           // token may have expired while the form was open); a 401 on the
           // retry is the wrong-password answer and reaches the form (D87).
-          return tryRefreshAndRetry(req, next, auth, router, idle, roleContext, isVerifyPassword);
+          return tryRefreshAndRetry(
+            req,
+            next,
+            auth,
+            router,
+            idle,
+            roleContext,
+            isVerifyPassword,
+            sessionEnd.identityEnded$,
+          );
         }
 
         const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));

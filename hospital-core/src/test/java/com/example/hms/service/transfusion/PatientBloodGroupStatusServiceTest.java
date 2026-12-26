@@ -321,4 +321,120 @@ class PatientBloodGroupStatusServiceTest {
         assertThat(PatientBloodGroupStatusService.label(AboGroup.O, RhFactor.POSITIVE)).isEqualTo("O+");
         assertThat(PatientBloodGroupStatusService.label(null, RhFactor.POSITIVE)).isNull();
     }
+
+    /**
+     * QA R116-P5-06: a group hospital A's laboratory confirmed read « Non renseigné » at hospital B. The chart read
+     * at B shows it, flagged as typed elsewhere, when the sharing rules open A to B, and accounts the read; a
+     * closed sharing shows nothing, and a grouping here always wins.
+     */
+    @org.junit.jupiter.api.Nested
+    class SharedAcrossHospitals {
+
+        @SuppressWarnings("unchecked")
+        private final ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> policyProvider =
+            mock(ObjectProvider.class);
+        @SuppressWarnings("unchecked")
+        private final ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> recorderProvider =
+            mock(ObjectProvider.class);
+        private final com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            mock(com.example.hms.service.recordaccess.RecordAccessPolicy.class);
+        private final com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        private final UUID elsewhereId = UUID.randomUUID();
+
+        @BeforeEach
+        void groupedAtAnotherHospital() {
+            when(policyProvider.getIfAvailable()).thenReturn(policy);
+            when(recorderProvider.getIfAvailable()).thenReturn(recorder);
+            service.setRecordAccessPolicy(policyProvider);
+            service.setReachRecorder(recorderProvider);
+            when(repository.findCurrentWithHospital(patient.getId(), hospitalId)).thenReturn(Optional.empty());
+            Hospital elsewhere = new Hospital();
+            elsewhere.setId(elsewhereId);
+            elsewhere.setName("Clinique Test Nongr-Maasem");
+            PatientBloodGroup group = PatientBloodGroup.builder().patient(patient).hospital(elsewhere)
+                .aboGroup(AboGroup.O).rhFactor(RhFactor.POSITIVE).performedAt(groupedAt).build();
+            when(repository.findCurrentAtEveryHospital(patient.getId())).thenReturn(java.util.List.of(group));
+        }
+
+        @Test
+        void anOpenSharingShowsTheGroupTypedElsewhereAndAccountsIt() {
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isEqualTo("O+");
+            assertThat(status.getConfirmedHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
+            assertThat(status.getConfirmedAt()).isEqualTo(groupedAt);
+            assertThat(status.getConfirmedElsewhere()).isTrue();
+            org.mockito.Mockito.verify(recorder).recordReach(org.mockito.ArgumentMatchers.eq(patient.getId()),
+                org.mockito.ArgumentMatchers.eq(hospitalId), any(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of(elsewhereId.toString(), 1L)), any());
+        }
+
+        @Test
+        void aClosedSharingShowsNoGroupFromElsewhere() {
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isNull();
+            assertThat(status.getConfirmedElsewhere()).isNull();
+        }
+
+        @Test
+        void aGroupingHereAlwaysWins() {
+            labGrouped(AboGroup.B, RhFactor.POSITIVE);
+            when(policy.readableHospitalIds(any(), any(), any())).thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isEqualTo("B+");
+            assertThat(status.getConfirmedElsewhere()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("QA R117: every reaction of this hospital is said again; another hospital's, only the severe ones, named")
+    @SuppressWarnings("unchecked")
+    void r117_previousReactions() {
+        com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        com.example.hms.repository.TransfusionReactionRepository reactions =
+            mock(com.example.hms.repository.TransfusionReactionRepository.class);
+        ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> recorders = mock(ObjectProvider.class);
+        when(recorders.getIfAvailable()).thenReturn(recorder);
+        SevereTransfusionReactionLookup lookup =
+            new SevereTransfusionReactionLookup(reactions, recorders, mock(ObjectProvider.class));
+        com.example.hms.model.Hospital here = new com.example.hms.model.Hospital();
+        here.setId(hospitalId);
+        here.setName("Centre Test A");
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(java.util.UUID.randomUUID());
+        elsewhere.setName("Centre Test B");
+        LocalDateTime day = LocalDateTime.of(2026, 11, 27, 5, 37);
+        com.example.hms.model.TransfusionReaction mild = haemolyticAt(here, day.minusDays(3));
+        mild.setSeverity(com.example.hms.enums.TransfusionReactionSeverity.MILD);
+        com.example.hms.model.TransfusionReaction severe = haemolyticAt(here, day.minusDays(9));
+        when(reactions.findByPatient_IdAndHospital_IdOrderByOnsetAtDesc(patient.getId(), hospitalId))
+            .thenReturn(List.of(mild, severe));
+        // The severe ones of every hospital: this hospital's own is not said twice.
+        when(reactions.findByPatient_IdAndSeverityInOrderByOnsetAtDesc(patient.getId(),
+            java.util.EnumSet.of(com.example.hms.enums.TransfusionReactionSeverity.SEVERE,
+                com.example.hms.enums.TransfusionReactionSeverity.LIFE_THREATENING)))
+            .thenReturn(List.of(haemolyticAt(elsewhere, day), severe));
+
+        var previous = lookup.previousAt(patient.getId(), hospitalId);
+
+        assertThat(previous).extracting(com.example.hms.payload.dto.transfusion.PreviousReactionDTO::onsetAt)
+            .containsExactly(day, day.minusDays(3), day.minusDays(9));
+        assertThat(previous).extracting(com.example.hms.payload.dto.transfusion.PreviousReactionDTO::hospitalName)
+            .containsExactly("Centre Test B", null, null);
+        // Reading another hospital's record is accounted once per hospital, and not again for one already accounted.
+        verify(recorder).recordReach(any(), any(), any(), any(), any(), any());
+        lookup.previousAt(patient.getId(), hospitalId, elsewhere.getId());
+        verify(recorder).recordReach(any(), any(), any(), any(), any(), any());
+    }
 }

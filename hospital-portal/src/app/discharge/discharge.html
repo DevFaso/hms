@@ -450,6 +450,15 @@
           — {{ decisionTarget()?.nurseSummary || ('DISCHARGE.NO_NURSE_SUMMARY' | translate) }}
         </p>
         @if (decisionMode() === 'approve') {
+          <!-- QA R117-I-04: the approval discharges the stay, so the same alerts are confirmed here. -->
+          @if (decisionTarget(); as target) {
+            <app-discharge-open-alerts
+              source="approval"
+              [sourceId]="target.id"
+              [refresh]="decisionRefusals()"
+              [(confirmed)]="confirmedOpenAlerts"
+            />
+          }
           <div class="field">
             <label for="decision-diagnosis">
               {{ 'DISCHARGE.DISCHARGE_DIAGNOSIS' | translate }} <span>*</span>
@@ -705,12 +714,20 @@
         <div class="form-row">
           <div class="field">
             <label for="summary-date">{{ 'DISCHARGE.DISCHARGE_DATE' | translate }} *</label>
+            <!-- QA R117 RT-K: never before the day the stay began. -->
             <input
               required
               id="summary-date"
               appDateField
+              [attr.min]="summaryStayStart()"
               [(ngModel)]="summaryForm.dischargeDate"
             />
+            @if (summaryStayStart(); as started) {
+              <small class="field-hint" data-testid="summary-stay-start">{{
+                'DISCHARGE.STAY_STARTED_ON'
+                  | translate: { date: started | serverTime | dateTime: 'date' }
+              }}</small>
+            }
           </div>
           <div class="field">
             <label for="summary-disposition">{{ 'DISCHARGE.DISPOSITION' | translate }} *</label>

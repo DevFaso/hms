@@ -51,6 +51,13 @@ public interface MllpInboundAdtVisitProjectionService {
          * visible instead of silent.
          */
         SKIPPED_OVER_WIDTH,
+        /**
+         * QA R117 RT-F-02: the visit step was refused for its time: an A01 whose admit time is in the
+         * future (no stay is opened ahead of time) or an A03 whose discharge time is earlier than the
+         * stay's admission (the stay is left open for a person to close). Still AA, like
+         * {@link #SKIPPED_OVER_WIDTH}, and the caller records a dead letter.
+         */
+        SKIPPED_INVALID_TIME,
         /** PV1-19 matched an existing Admission; its control id was stamped. */
         ADMISSION_RECONCILED,
         /** PV1-19 matched an existing Encounter; its control id was stamped. */

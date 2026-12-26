@@ -1,10 +1,11 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { MyImagingComponent } from './my-imaging.component';
 import { PatientImagingService, PatientImagingStudy } from '../../services/patient-imaging.service';
 import { PRINT_ROOT_CLASS } from '../../shared/print/print-only';
+import { BlockedPdfService } from '../../shared/blocked-pdf/blocked-pdf.service';
 
 /**
  * QA D2342 (r63, High): the patient's « Imagerie » page. Asserted through the
@@ -118,6 +119,80 @@ describe('MyImagingComponent (D2342)', () => {
     // The PNG is read as a thumbnail; the PDF only when opened.
     expect(imaging.image).toHaveBeenCalledOnceWith('i1', null);
     expect(host().querySelectorAll('[data-testid="my-imaging-images"] .thumb').length).toBe(2);
+  });
+
+  it('a PDF the browser will not open in a tab is offered for saving, never saved unasked', fakeAsync(() => {
+    imaging.studies.and.returnValue(of([study()]));
+    create();
+    imaging.image.and.returnValue(of(new Blob(['%PDF'], { type: 'application/pdf' })));
+    // Safari blocks a tab opened once the document has arrived from the server.
+    spyOn(window, 'open').and.returnValue(null);
+    const saved: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    fixture.componentInstance.openImage(study().images[1]);
+    expect(window.open).toHaveBeenCalledTimes(1);
+    // A shared computer keeps nothing the patient did not ask to keep.
+    expect(saved).toEqual([]);
+    const offer = TestBed.inject(BlockedPdfService);
+    // Review of #1729: the name carries the start of the image's id, so two reports are told apart.
+    expect(offer.blocked()?.filename).toBe('imagerie-i2.pdf');
+    offer.download(offer.blocked()!);
+    expect(saved).toEqual(['imagerie-i2.pdf']);
+    flush();
+  }));
+
+  describe('review of #1743: choosing a picture replaces the report asked for before it', () => {
+    beforeEach(() => {
+      imaging.studies.and.returnValue(of([study()]));
+      create();
+      spyOn(window, 'open').and.returnValue(null);
+    });
+
+    it('a blocked report is no longer offered once a picture is chosen', () => {
+      imaging.image.and.returnValue(of(new Blob(['%PDF'], { type: 'application/pdf' })));
+      fixture.componentInstance.openImage(study().images[1]);
+      const offer = TestBed.inject(BlockedPdfService);
+      expect(offer.blocked()).not.toBeNull();
+
+      imaging.image.and.returnValue(of(new Blob(['x'], { type: 'image/png' })));
+      fixture.componentInstance.openImage(study().images[0]);
+
+      expect(offer.blocked()).toBeNull();
+    });
+
+    it('a report still on its way neither opens nor is offered once a picture is chosen', () => {
+      const report = new Subject<Blob>();
+      imaging.image.and.returnValue(report);
+      fixture.componentInstance.openImage(study().images[1]);
+
+      imaging.image.and.returnValue(of(new Blob(['x'], { type: 'image/png' })));
+      fixture.componentInstance.openImage(study().images[0]);
+      report.next(new Blob(['%PDF'], { type: 'application/pdf' }));
+
+      expect(window.open).not.toHaveBeenCalled();
+      expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
+    });
+
+    it('review of #1745: picture A answering after picture B was chosen never replaces B', () => {
+      const pictures = study({
+        images: [
+          { id: 'pa', contentType: 'image/png', sizeBytes: 10, caption: 'Face' },
+          { id: 'pb', contentType: 'image/png', sizeBytes: 10, caption: 'Profil' },
+        ],
+      }).images;
+      const pictureA = new Subject<Blob>();
+      const pictureB = new Subject<Blob>();
+      imaging.image.and.callFake((id: string) => (id === 'pa' ? pictureA : pictureB) as never);
+      fixture.componentInstance.openImage(pictures[0]);
+      fixture.componentInstance.openImage(pictures[1]);
+
+      pictureB.next(new Blob(['b'], { type: 'image/png' }));
+      pictureA.next(new Blob(['a'], { type: 'image/png' }));
+
+      expect(fixture.componentInstance.viewer()?.caption).toBe('Profil');
+    });
   });
 
   it('prints the study alone: its card is the print root while the print runs', () => {

@@ -32,6 +32,8 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /**
  * QA D1193 (round 22): a field the server refuses is named with its label, not
  * shown as the bare constraint ("ne doit pas être vide").
@@ -53,6 +55,7 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-lab-inventory',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,
@@ -72,6 +75,8 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
 export class LabInventoryComponent implements OnInit {
   /** The page's element (absent when the class is built outside a template, as some specs do). */
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly instrumentService = inject(LabInstrumentService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -124,6 +129,9 @@ export class LabInventoryComponent implements OnInit {
   addLot(): void {
     const id = this.editingId();
     if (!id || this.lotBusy()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers(['new-lot-qty'])) return;
     this.lotBusy.set(true);
     this.instrumentService.addInventoryLot(id, this.newLot).subscribe({
       next: (item) => this.lotSaved(item, 'LAB_INVENTORY.LOT_ADDED'),
@@ -134,6 +142,9 @@ export class LabInventoryComponent implements OnInit {
   saveLot(lot: LabInventoryLot): void {
     const id = this.editingId();
     if (!id || !lot.id || this.lotBusy()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers(['lot-qty-' + lot.id])) return;
     this.lotBusy.set(true);
     this.instrumentService.updateInventoryLot(id, lot.id, lot).subscribe({
       next: (item) => this.lotSaved(item, 'LAB_INVENTORY.LOT_UPDATED'),

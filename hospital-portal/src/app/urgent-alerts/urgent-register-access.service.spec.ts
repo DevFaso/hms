@@ -20,7 +20,7 @@ describe('UrgentRegisterAccessService', () => {
         provideHttpClientTesting(),
         {
           provide: AuthService,
-          useValue: { sessionEnded$: sessionEnded.asObservable(), getSubject: () => subject },
+          useValue: { identityEnded$: sessionEnded.asObservable(), getSubject: () => subject },
         },
       ],
     });

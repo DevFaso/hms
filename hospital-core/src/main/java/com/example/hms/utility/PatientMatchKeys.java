@@ -132,17 +132,6 @@ public final class PatientMatchKeys {
     }
 
     /**
-     * {@link #textContainsPattern} anchored at the start ({@code …%}): for a prefix search an index on the
-     * folded column can serve (the hospital name, V683). {@code null} for a blank value.
-     */
-    public static String textStartsWithPattern(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return escapeLike(foldLetters(value)) + "%";
-    }
-
-    /**
      * The digits a phone number is compared on: digits only, an international
      * {@code 00} dropped, and the last {@value #SUBSCRIBER_DIGITS} when there
      * are at least that many. {@code null} when no digit remains (not a phone

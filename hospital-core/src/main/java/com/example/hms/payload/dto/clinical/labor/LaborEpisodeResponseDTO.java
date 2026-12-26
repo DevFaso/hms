@@ -58,4 +58,5 @@ public class LaborEpisodeResponseDTO {
     private UUID transferredFromEpisodeId;
     private String transferredFromHospitalName;
     private String incomingTransferReason;
+    private LocalDateTime incomingTransferredAt;
 }

@@ -7,7 +7,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError, Subject } from 'rxjs';
+import { of, throwError, Subject, tap } from 'rxjs';
 
 import { ToastService } from '../core/toast.service';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -22,17 +22,23 @@ describe('StockRoutingComponent', () => {
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;
   let toastSvc: jasmine.SpyObj<ToastService>;
   let printSvc: jasmine.SpyObj<PrintLabelService>;
+  /** What PrintLabelService.printPdf opened or offered: [blob, filename]. */
+  let printed: [Blob, string][];
   /** Only the scope gate is read here; a writable signal so a test can flip it. */
   const hasHospitalScope = signal(true);
   /** QA D2120: the routing actions are the pharmacy's; a writable signal so a test can flip it. */
   const canAct = signal(true);
+  let actingRoles: string[] = [];
   const isSuperAdmin = signal(false);
   const roleContextStub = {
     hasHospitalScope,
     isSuperAdmin,
     globalView: () => true,
     selectedHospitalId: () => null,
-    hasAnyActiveRole: () => canAct(),
+    hasAnyActiveRole: (roles: string[]) => {
+      actingRoles = roles;
+      return canAct();
+    },
   } as unknown as RoleContextService;
 
   const stockCheckResponse = {
@@ -89,7 +95,12 @@ describe('StockRoutingComponent', () => {
       'getPrintedPrescriptionCopy',
     ]);
     toastSvc = jasmine.createSpyObj('ToastService', ['success', 'error']);
-    printSvc = jasmine.createSpyObj('PrintLabelService', ['openForPrint']);
+    printSvc = jasmine.createSpyObj('PrintLabelService', ['printPdf', 'reserve']);
+    printSvc.reserve.and.returnValue({ value: 1 });
+    printed = [];
+    printSvc.printPdf.and.callFake((request, filename) =>
+      request.pipe(tap((blob) => printed.push([blob, filename]))),
+    );
     pharmacySvc.getPrintedPrescriptionCopy.and.returnValue(
       of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })) as any,
     );
@@ -175,7 +186,7 @@ describe('StockRoutingComponent', () => {
     component.onScopeChange();
     copy.next(new Blob(['pdf']));
     copy.complete();
-    expect(printSvc.openForPrint).not.toHaveBeenCalled();
+    expect(printed).toEqual([]);
   });
 
   it('offers hospital switching only after an in-flight action finishes', () => {
@@ -732,7 +743,11 @@ describe('StockRoutingComponent', () => {
     ).toBeFalse();
   });
 
-  it('QA D2120: shows a super-admin the stock check with no routing action', () => {
+  it('R1754-03: asks for a dispensing role, never an administrative one', () => {
+    expect(actingRoles).toEqual(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER']);
+  });
+
+  it('QA D2120: shows an administrator the stock check with no routing action', () => {
     canAct.set(false);
     const readOnly = TestBed.createComponent(StockRoutingComponent);
     readOnly.componentInstance.prescriptionId = 'rx-1';
@@ -744,6 +759,16 @@ describe('StockRoutingComponent', () => {
     expect(el.querySelector('[data-testid="open-back-order"]')).toBeNull();
     expect(el.querySelector('[data-testid="print-for-patient"]')).toBeNull();
     expect(el.querySelector('[data-testid="route-here-partner-1"]')).toBeNull();
+    // R116-RT1-L2: the page says so, and the history has no empty column of actions.
+    expect(el.querySelector('[data-testid="routing-subtitle"]')?.textContent).toContain(
+      'PHARMACY.STOCK_ROUTING_DESC_READ_ONLY',
+    );
+    expect(readOnly.componentInstance.decisions().length).toBe(1);
+    expect(el.textContent).toContain('PHARMACY.ROUTING_HISTORY');
+    expect(el.querySelector('th.col-actions')).toBeNull();
+    expect(el.querySelectorAll('tbody tr td').length % el.querySelectorAll('thead th').length).toBe(
+      0,
+    );
   });
 
   it('should return expected badge classes', () => {
@@ -859,7 +884,197 @@ describe('StockRoutingComponent', () => {
 
       expect(pharmacySvc.printForPatient).toHaveBeenCalledWith('rx-1');
       expect(pharmacySvc.getPrintedPrescriptionCopy).toHaveBeenCalledWith('rx-1');
-      expect(printSvc.openForPrint).toHaveBeenCalled();
+      // Saved as the prescription it is when the browser blocks the print tab.
+      expect(printed).toEqual([[jasmine.any(Blob), 'ordonnance-rx-1.pdf']]);
+    });
+
+    it("review of #1743: order A's offer goes at the click, while B's decision is still being recorded", () => {
+      // The offer of order A's copy, as BlockedPdfService holds it; reserve() lets it go
+      // (blocked-pdf.service.spec.ts tests that half).
+      let offered: string | null = 'ordonnance-rx-a.pdf';
+      const ticket = { value: 2 };
+      printSvc.reserve.and.callFake(() => {
+        offered = null;
+        return ticket;
+      });
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-b';
+
+      component.printForPatient();
+
+      // B's command has not answered: A's ordonnance is no longer offered.
+      expect(offered).toBeNull();
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      decision.next({ data: { id: 'dec-b' } });
+      // The copy is read with the ticket taken at the click.
+      expect(printSvc.printPdf).toHaveBeenCalledOnceWith(
+        jasmine.anything(),
+        'ordonnance-rx-b.pdf',
+        ticket,
+      );
+    });
+
+    it("review of #1745: A's decision answered after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it("review of #1747: A's decision failing after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      component.pickPrescription({ id: 'rx-b' } as any);
+
+      decision.error(new Error('refused'));
+
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it('review of #1747: a decision answered after the page was left says nothing and checks nothing', () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      fixture.destroy();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+    });
+
+    it('review of #1747: a back-order or partner routing answered after B was picked says nothing on B', () => {
+      const backOrder = new Subject<unknown>();
+      const routing = new Subject<unknown>();
+      pharmacySvc.backOrder.and.returnValue(backOrder as any);
+      pharmacySvc.routeToPartner.and.returnValue(routing as any);
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.submitBackOrder();
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.submitRouteToPartner();
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+
+      backOrder.next({ data: { id: 'dec-a' } });
+      routing.error(new Error('refused'));
+
+      expect(toastSvc.success).not.toHaveBeenCalled();
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it("review of #1747: picking B closes A's partner and back-order forms; A's consent never routes B", () => {
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.routingReason = 'raison pour A';
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+
+      expect(component.showPartnerForm()).toBeFalse();
+      expect(component.showBackOrderForm()).toBeFalse();
+      expect(component.routingReason).toBe('');
+      expect(component.partnerConsentComplete()).toBeFalse();
+      expect(component.estimatedRestockDate).toBe('');
+      component.submitRouteToPartner();
+      component.submitBackOrder();
+      expect(pharmacySvc.routeToPartner).not.toHaveBeenCalled();
+      expect(pharmacySvc.backOrder).not.toHaveBeenCalled();
+    });
+
+    it('review of #1747: a hospital change closes the routing forms and forgets their entries', () => {
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.onScopeChange();
+
+      expect(component.showPartnerForm()).toBeFalse();
+      expect(component.showBackOrderForm()).toBeFalse();
+      expect(component.partnerConsentComplete()).toBeFalse();
+      expect(component.estimatedRestockDate).toBe('');
+    });
+
+    it('review of #1747: picking the same order again keeps its open form and entries', () => {
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.pickPrescription({ id: 'rx-a' } as any);
+
+      expect(component.showBackOrderForm()).toBeTrue();
+      expect(component.estimatedRestockDate).toBe('2027-01-15');
+    });
+
+    it("review of #1747: A pending, B picked, A's late answer leaves nothing of A to submit on B", () => {
+      const routing = new Subject<unknown>();
+      pharmacySvc.routeToPartner.and.returnValue(routing as any);
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.submitRouteToPartner();
+      pharmacySvc.routeToPartner.calls.reset();
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+      routing.next({ data: { id: 'dec-a' } });
+      component.submitRouteToPartner();
+
+      expect(pharmacySvc.routeToPartner).not.toHaveBeenCalled();
+      expect(component.showPartnerForm()).toBeFalse();
+    });
+
+    it('review of #1747: a form opened for A is never submitted for another order, however the order changed', () => {
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.prescriptionId = 'rx-b';
+
+      component.submitBackOrder();
+
+      expect(pharmacySvc.backOrder).not.toHaveBeenCalled();
     });
 
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {
@@ -888,8 +1103,29 @@ describe('StockRoutingComponent', () => {
       expect(el.querySelector('[data-testid="print-for-patient"]')).toBeNull();
       expect(el.querySelector('[data-testid="open-back-order"]')).toBeNull();
       (el.querySelector('[data-testid="reprint-copy"]') as HTMLButtonElement).click();
-      expect(printSvc.openForPrint).toHaveBeenCalled();
+      expect(printed.length).toBe(1);
     });
+  });
+
+  it('QA r115: a partner whose formulary is not known can be chosen, and the desk is told', () => {
+    const partner = { ...stockCheckResponse.data.partnerPharmacies[0], hasOnFormulary: false };
+    component.selected.set(component.queue()[0]);
+    component.stockResult.set({ ...stockCheckResponse.data, partnerPharmacies: [partner] });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('PHARMACY.FORMULARY_UNKNOWN');
+    const choose = el.querySelector<HTMLButtonElement>('[data-testid="route-here-partner-1"]')!;
+    expect(isSubmitBlocked(choose)).toBeFalse();
+
+    choose.click();
+    fixture.detectChanges();
+    expect(component.showPartnerForm()).toBeTrue();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).not.toBeNull();
+
+    component.closePartnerForm();
+    component.openPartnerForm({ ...partner, hasOnFormulary: true });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).toBeNull();
   });
 
   it('exposes exactly one current step while selecting and checking stock', () => {

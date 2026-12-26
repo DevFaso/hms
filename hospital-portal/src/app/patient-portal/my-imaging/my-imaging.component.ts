@@ -21,6 +21,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { printOnly } from '../../shared/print/print-only';
+import { PrintLabelService, printFileName } from '../../services/print-label.service';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { PrintIdentityComponent } from '../../shared/print/print-identity.component';
@@ -52,6 +53,7 @@ import { PrintIdentityComponent } from '../../shared/print/print-identity.compon
 export class MyImagingComponent implements OnInit {
   private readonly imaging = inject(PatientImagingService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly printService = inject(PrintLabelService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /**
@@ -150,6 +152,9 @@ export class MyImagingComponent implements OnInit {
   }
 
   openImage(image: PatientImagingImage): void {
+    // Review of #1743: every selection, a picture as much as a report, replaces the document asked
+    // for before it: a blocked report's offer goes, and a report still on its way is dropped.
+    const ticket = this.printService.reserve();
     const known = this.objectUrls.get(image.id);
     if (known && this.isPicture(image)) {
       this.viewer.set({
@@ -158,19 +163,31 @@ export class MyImagingComponent implements OnInit {
       });
       return;
     }
-    // A PDF opens in the browser's own viewer, from the authenticated bytes.
+    if (!this.isPicture(image)) {
+      // A PDF opens in the browser's own viewer, from the authenticated bytes; where the browser
+      // blocks that tab (it opens after the download, not on the click), the reader is offered
+      // the save, never given it unasked (shared/blocked-pdf/blocked-pdf.service.ts). Keyed to
+      // this image: the offer names it.
+      this.printService
+        .printPdf(
+          this.imaging.image(image.id, this.grantorPatientId),
+          printFileName('imagerie', image.id),
+          ticket,
+        )
+        .subscribe({ error: () => undefined });
+      return;
+    }
     this.imaging.image(image.id, this.grantorPatientId).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
         this.objectUrls.set(image.id, url);
-        if (this.isPicture(image)) {
-          this.viewer.set({
-            url: this.sanitizer.bypassSecurityTrustUrl(url),
-            caption: image.caption ?? null,
-          });
-        } else {
-          window.open(url, '_blank', 'noopener');
-        }
+        // Review of #1745: picture A answering after picture B was chosen is kept for later, never
+        // drawn over B.
+        if (!this.printService.isCurrent(ticket)) return;
+        this.viewer.set({
+          url: this.sanitizer.bypassSecurityTrustUrl(url),
+          caption: image.caption ?? null,
+        });
       },
       error: () => undefined,
     });

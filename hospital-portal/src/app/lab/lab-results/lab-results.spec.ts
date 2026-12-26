@@ -22,6 +22,7 @@ import { enterDateTime } from '../../testing/date-time-entry';
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 'result-1',
+    workflowVersion: 5,
     labOrderId: 'order-1',
     labOrderCode: 'LAB-001',
     patientId: 'patient-1',
@@ -53,6 +54,106 @@ function mockResult(overrides: Record<string, unknown> = {}): Record<string, unk
 }
 
 describe('LabResultsComponent', () => {
+  describe('review of #1822: « Critiques (non confirmés) » has its own failure, loading and empty states', () => {
+    const critical = () =>
+      httpMock.expectOne((r) => r.url.endsWith('/critical/unacknowledged') && r.method === 'GET');
+    const down = { status: 504, statusText: 'Gateway Timeout' };
+    const shown = (id: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"]`);
+    function openCriticalTab(): void {
+      fixture.detectChanges();
+      flushInit([]);
+      const context = TestBed.inject(RoleContextService);
+      spyOn(context, 'effectiveHospitalIdForRequest').and.returnValue('h-1');
+      spyOn(context, 'hasAnyActiveRole').and.returnValue(true);
+      component.setTab('critical');
+      fixture.detectChanges();
+    }
+
+    it('before the read answers it shows the loading state, never « no result »', () => {
+      openCriticalTab();
+      expect(shown('lab-results-loading')).not.toBeNull();
+      expect(shown('lab-results-empty')).toBeNull();
+      critical().flush([]);
+      fixture.detectChanges();
+      expect(shown('lab-results-loading')).toBeNull();
+      expect(shown('lab-results-empty')).not.toBeNull();
+      expect(shown('lab-results-load-failed')).toBeNull();
+    });
+
+    it('a failed read shows the failure, never « no result », and « Réessayer » reads the critical results again', () => {
+      openCriticalTab();
+      critical().flush('down', down);
+      fixture.detectChanges();
+      expect(component.criticalLoadFailed()).toBeTrue();
+      expect(shown('lab-results-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+      expect(shown('lab-results-empty')).toBeNull();
+
+      shown('lab-results-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      // The critical read, not the main list's.
+      httpMock.expectNone((r) => r.url === '/lab-results' && r.method === 'GET');
+      critical().flush([mockResult({ id: 'crit-1', severityFlag: 'CRITICAL' })]);
+      fixture.detectChanges();
+      expect(shown('lab-results-load-failed')).toBeNull();
+      expect(component.filtered().map((r) => r.id)).toEqual(['crit-1']);
+    });
+
+    it('a failed re-read keeps the critical rows, said to be possibly out of date', () => {
+      openCriticalTab();
+      critical().flush([mockResult({ id: 'crit-1', severityFlag: 'CRITICAL' })]);
+      component.loadCritical();
+      critical().flush('down', down);
+      fixture.detectChanges();
+      expect(component.filtered().map((r) => r.id)).toEqual(['crit-1']);
+      expect(shown('lab-results-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+    });
+
+    it('the other tabs keep the main list’s state: a critical failure is not theirs', () => {
+      openCriticalTab();
+      critical().flush('down', down);
+      component.setTab('all');
+      fixture.detectChanges();
+      expect(shown('lab-results-load-failed')).toBeNull();
+      expect(shown('lab-results-empty')).not.toBeNull();
+      // Back on the tab, its read is asked again.
+      component.setTab('critical');
+      critical().flush([]);
+    });
+
+    it('an older critical answer landing late changes nothing', () => {
+      openCriticalTab();
+      const older = critical();
+      component.loadCritical();
+      const newer = critical();
+      newer.flush('down', down);
+      older.flush([mockResult({ id: 'late', severityFlag: 'CRITICAL' })]);
+      fixture.detectChanges();
+      expect(component.criticalLoadFailed()).toBeTrue();
+      expect(component.criticalList()).toEqual([]);
+    });
+  });
+
+  it('QA r117: results that could not be read are not « no result »; « Réessayer » reads them again', () => {
+    const emptyPage = { data: { content: [], totalElements: 0, totalPages: 1, number: 0 } };
+    const results = () => httpMock.expectOne((r) => r.url === '/lab-results' && r.method === 'GET');
+    fixture.detectChanges();
+    results().flush('down', { status: 504, statusText: 'Gateway Timeout' });
+    httpMock.expectOne((r) => r.url === '/lab-orders' && r.method === 'GET').flush(emptyPage);
+    httpMock.expectOne((r) => r.url.includes('/assignments')).flush([]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('lab-results-load-failed')).not.toBeNull();
+    expect(shown('lab-results-empty')).toBeNull();
+
+    shown('lab-results-load-failed')!.querySelector('button')!.click();
+    results().flush(emptyPage);
+    fixture.detectChanges();
+    expect(shown('lab-results-load-failed')).toBeNull();
+    expect(shown('lab-results-empty')).not.toBeNull();
+  });
+
   it('keeps critical severity visible while filter buttons announce their selected state', () => {
     fixture.detectChanges();
     flushInit([mockResult({ severityFlag: 'CRITICAL', released: false })]);
@@ -721,16 +822,22 @@ describe('LabResultsComponent', () => {
     expect(component.editingId()).toBeNull();
   });
 
-  it('should open edit modal', () => {
+  it('only opens the correction form for the author of a returned result', () => {
     fixture.detectChanges();
     flushInit();
-
     const result = component.results()[0];
     component.openEdit(result);
-
+    expect(component.showModal()).toBeFalse();
+    spyOn(
+      component as unknown as { canEnterResults: () => boolean },
+      'canEnterResults',
+    ).and.returnValue(true);
+    spyOn(component, 'isSelfRelease').and.returnValue(true);
+    component.openEdit({ ...result, returnReason: 'Verify units' });
     expect(component.showModal()).toBeTrue();
     expect(component.editing()).toBeTrue();
     expect(component.editingId()).toBe('result-1');
+    expect(component.form.workflowVersion).toBe(5);
     expect(component.form.resultValue).toBe('5.2');
   });
 
@@ -1622,33 +1729,21 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     expect(shortOrderCode(null)).toBe('—');
   });
 
-  it('D58: releasing a result you entered asks first, then sends it as a self-release', () => {
+  it('lists only my returns, shows the reason and prevents self-validation', () => {
     fixture.detectChanges();
-    const mine = mockResult({ enteredByUserId: 'user-1' });
-    flushInit([mine]);
-
-    component.releaseResult(mine as unknown as LabResultResponse);
+    flushInit([
+      mockResult({ enteredByUserId: 'user-1', returnReason: 'Verify units' }),
+      mockResult({ id: 'other', enteredByUserId: 'user-2', returnReason: 'Check' }),
+    ]);
+    component.setTab('corrections');
     fixture.detectChanges();
+    expect(component.corrections().length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('Verify units');
+    component.releaseResult(component.corrections()[0]);
     httpMock.expectNone((r) => r.method === 'POST');
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="self-release-modal"]'),
-    ).not.toBeNull();
-
-    component.confirmSelfRelease();
-    const req = httpMock.expectOne(
-      (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
-    );
-    expect(req.request.params.get('selfRelease')).toBe('true');
-    req.flush({ ...mine, released: true, selfReleased: true });
-    httpMock
-      .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
-      .flush({
-        data: { content: [], totalElements: 0, totalPages: 1, number: 0 },
-        success: true,
-      });
   });
 
-  it("D58: a colleague's result is released at once, and a 409 turns into the confirmation", () => {
+  it("D58: a colleague's result is released at once, and a conflict cannot enable self-validation", () => {
     fixture.detectChanges();
     const theirs = mockResult({ enteredByUserId: 'user-2' });
     flushInit([theirs]);
@@ -1657,10 +1752,28 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     const req = httpMock.expectOne(
       (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
     );
+    expect(req.request.body.workflowVersion).toBe(5);
     expect(req.request.params.has('selfRelease')).toBeFalse();
     req.flush({ message: 'self' }, { status: 409, statusText: 'Conflict' });
 
-    expect(component.selfReleaseTarget()?.id).toBe('result-1');
+    expect(component.selfReleaseTarget()).toBeNull();
+  });
+
+  it('signs the version shown in the form, and closes it when that value was corrected meanwhile', () => {
+    fixture.detectChanges();
+    const shown = mockResult({ enteredByUserId: 'user-2' });
+    flushInit([shown]);
+
+    component.openSign(shown as unknown as LabResultResponse);
+    component.submitSign();
+    const req = httpMock.expectOne('/lab-results/result-1/sign');
+    expect(req.request.body.workflowVersion).toBe(5);
+    const reload = spyOn(component, 'loadResults');
+    req.flush({ message: 'changed' }, { status: 409, statusText: 'Conflict' });
+
+    expect(component.showSignModal()).toBeFalse();
+    expect(component.signSubmitting()).toBeFalse();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('D58: shows a self-released result as one', () => {
@@ -1718,6 +1831,11 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
     orders: Partial<LabOrderResponse>[],
   ): void {
     fixture.detectChanges();
+    for (const request of httpMock.match('/lab-results/my-corrections')) {
+      request.flush([
+        mockResult({ id: 'returned', enteredByUserId: 'user-1', returnReason: 'Verify units' }),
+      ]);
+    }
     httpMock
       .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
       .flush({
@@ -1814,6 +1932,14 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
       expect(component.orders().map((o) => o.id)).toEqual(['o-crp', 'o-tdr']);
       const host = fixture.nativeElement as HTMLElement;
       expect(host.querySelector('[data-testid="lr-bedside-only"]')).toBeNull();
+    });
+
+    it('loads the bedside author’s returned results even when the released list is empty', () => {
+      setup(['ROLE_NURSE']);
+      flushInit([], []);
+      expect(component.corrections().map((item) => item.id)).toEqual(['returned']);
+      component.setTab('corrections');
+      expect(component.filtered().map((item) => item.returnReason)).toEqual(['Verify units']);
     });
 
     it('a point-of-care order awaiting a specimen is offered; a laboratory one is not', () => {

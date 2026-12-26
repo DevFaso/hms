@@ -41,6 +41,13 @@ public class DischargeApprovalController {
         return ResponseEntity.ok(service.requestDischarge(request));
     }
 
+    @Operation(summary = "Open urgent alerts of the patient, before the approval (doctor)")
+    @GetMapping("/{id}/open-alerts")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
+    public ResponseEntity<List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO>> getOpenAlerts(@PathVariable UUID id) {
+        return ResponseEntity.ok(service.getOpenAlerts(id));
+    }
+
     @Operation(summary = "Approve a discharge request (doctor)")
     @PostMapping("/{id}/approve")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")

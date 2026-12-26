@@ -4633,4 +4633,206 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V701-procedure-operative-note" author="hms-team">
+        <sqlFile path="V701__procedure_operative_note.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+    <changeSet id="V702-withdraw-allergy-stops" author="hms-team">
+        <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
+    <changeSet id="V703-hospital-module-usage" author="hms-team" dbms="postgresql">
+        <sqlFile path="V703__hospital_module_usage.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
+    <changeSet id="V710-appointment-needs-reassignment" author="hms-team" runOnChange="false">
+        <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V711-appointment-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V711__appointment_version.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V712-V714: busy screens. The indexes the desks' list and dashboard reads need, measured on a made-up
+         hospital of 50 000 patients (BusyHospitalPerformanceIT): visits, appointments and coverage (V712), billing
+         (V713), pharmacy and laboratory (V714). Indexes only, IF NOT EXISTS; the entities declared most of them but
+         the changelog never created them. -->
+    <changeSet id="V712-busy-screen-visit-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V712__busy_screen_visit_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V713-busy-screen-billing-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V713__busy_screen_billing_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V714-busy-screen-pharmacy-lab-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V714__busy_screen_pharmacy_lab_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V716 (R112-K3-02, go-live K3): the last activation-message outcome per invitation and channel, so an
+         administrator sees later that a code never went out. Additive; V715 is reserved for another branch. -->
+    <changeSet id="V716-activation-delivery-state" author="hms-team" runOnChange="false">
+        <sqlFile path="V716__activation_delivery_state.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V700-lab-result-return" author="hms-team">
+        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V725 (R116-P2-02): a reflex lab order keeps its parent order, the parent's number and its rule as data;
+         legacy English « Reflex from order: <uuid> » indications are backfilled. Additive. -->
+    <changeSet id="V725-lab-reflex-order-provenance" author="hms-team" runOnChange="false">
+        <sqlFile path="V725__lab_reflex_order_provenance.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V740-V741 (QA r115): an order carried out without a visit reaches an invoice or the cashier's list, and the
+         reason an act starts without a recorded consent. V742-V744 stay reserved for the same branch. -->
+    <changeSet id="V740-order-charge-set-asides" author="hms-team">
+        <sqlFile path="V740__order_charge_set_asides.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V741-procedure-start-without-consent" author="hms-team">
+        <sqlFile path="V741__procedure_start_without_consent.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V720 (QA R116-P2-01): a line of an order cancelled after checkout is taken off its draft invoice (the
+         removal names the order) or, on an issued invoice, stamped for a credit note. Additive. -->
+    <changeSet id="V720-cancelled-order-invoice-lines" author="hms-team" runOnChange="false">
+        <sqlFile path="V720__cancelled_order_invoice_lines.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V742 (QA R116-P1-01, review of #1775): the visit whose invoice carries the consultation fee this visit left
+         off, so that invoice is not cancelled while nobody else bills it. Additive. -->
+    <changeSet id="V742-encounter-consultation-fee-visit" author="hms-team">
+        <sqlFile path="V742__encounter_consultation_fee_visit.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V745: the watch agents' findings (platform.watch_findings). New table only; empty where app.watch.enabled is
+         false. -->
+    <changeSet id="V745-watch-findings" author="hms-team" runOnChange="false">
+        <sqlFile path="V745__watch_findings.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V754: a duplicate payment names the one it repeats (review of #1765). Next to V745, whose table it extends. -->
+    <changeSet id="V754-watch-finding-paired-payment" author="hms-team" runOnChange="false">
+        <sqlFile path="V754__watch_finding_paired_payment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V746 (QA R116 RT2-L1): a reflex order added on a validated result says so; one from before V725's fix
+         (column NULL) names its parent neutrally. Additive. V747-V749 stay reserved for the same branch. -->
+    <changeSet id="V746-lab-reflex-after-validation" author="hms-team" runOnChange="false">
+        <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V743 (review of #1772): one staff record per person and hospital, no longer one per account. No row changes.
+         V744 stays reserved for the same branch. -->
+    <changeSet id="V743-staff-record-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V743__staff_record_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V735 (R116-P5-03): a fill counted in units keeps the packs it gives of an order written in packs. Additive. -->
+    <changeSet id="V735-dispense-ordered-packs" author="hms-team">
+        <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V750 to V753: indexes for the reads the watch agents (#1765) repeat every 15 seconds. One changeSet per table,
+         so none holds a table while waiting for another: together they deadlock with a dispense cancellation. -->
+    <changeSet id="V750-payment-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V750__payment_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V751-pharmacy-payment-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V751__pharmacy_payment_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V752-counter-sale-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V752__counter_sale_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V753-dispense-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V755 (owner decision 2026-12-22): a hospital admin invites a person who already holds a staff account at
+         another hospital; only the person's acceptance creates the assignment. Additive. -->
+    <changeSet id="V755-staff-invitations" author="hms-team" runOnChange="false">
+        <sqlFile path="V755__staff_invitations.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V756 (review of #1829): why a line's quantity was changed, beside the reason of its price. Additive. -->
+    <changeSet id="V756-invoice-line-quantity-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V756__invoice_line_quantity_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V757 (review of #1834): the licence and the specialization a prescription was signed with, kept when its
+         prescriber's record is taken up again in another profession. Additive. -->
+    <changeSet id="V757-prescription-kept-credentials" author="hms-team" runOnChange="false">
+        <sqlFile path="V757__prescription_kept_credentials.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V758 (follow-up of #1834): when a role was accepted, kept while a new activation code waits. Additive. -->
+    <changeSet id="V758-assignment-previously-verified" author="hms-team" runOnChange="false">
+        <sqlFile path="V758__assignment_previously_verified.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
+         the culture report. Additive. V747-V769 are reserved for branches in flight. -->
+    <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V770__lab_collected_before_order_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V771 (QA R117-I-01): one open admission per patient PER HOSPITAL; V209's index (one per patient across all
+         hospitals) is dropped, the cross-hospital rule stays in the service. Created only when no patient has two
+         open stays at one hospital; nothing is deleted. DO block. V772-V773 are reserved for branches in flight. -->
+    <changeSet id="V771-one-open-admission-per-patient-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V771__one_open_admission_per_patient_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
+    <!-- V772: the watch agents' daily counts and the pull request that fixed an issue. Additive. -->
+    <changeSet id="V772-watch-uses-and-fix-number" author="hms-team" runOnChange="false">
+        <sqlFile path="V772__watch_uses_and_fix_number.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V773-prescription-signed-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V773__prescription_signed_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V774: the lab watch agent reads, every 15 seconds, the released critical results that carry no alert stamp. Additive. -->
+    <changeSet id="V774-lab-result-critical-unalerted-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V774__lab_result_critical_unalerted_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V775-transfusion-started-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V775__transfusion_started_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V744 (review of #1801): a line typed at the till says so, whatever its reason or price become. Additive. -->
+    <changeSet id="V744-invoice-line-added-by-hand" author="hms-team" runOnChange="false">
+        <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V776: the failures and account locks the watch agents noted wait in the database, not in one server's memory. Additive. -->
+    <changeSet id="V776-watch-failures-waiting" author="hms-team" runOnChange="false">
+        <sqlFile path="V776__watch_failures_waiting.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V777 (QA r117): a crossmatch invalidated by a corrected group, bedside vital signs before a transfusion,
+         and a quality control that could not be judged. Additive. -->
+    <changeSet id="V777-r117-crossmatch-invalidation-bedside-vitals-qc-evaluable" author="hms-team" runOnChange="false">
+        <sqlFile path="V777__r117_crossmatch_invalidation_bedside_vitals_qc_evaluable.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. Additive. -->
+    <changeSet id="V778-invoice-updated-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V778__invoice_updated_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V779 (QA r117): a medicine's dispensing class (unclassified by default) and the paper prescription of a counter sale. Additive. -->
+    <changeSet id="V779-medication-dispensing-class-and-paper-prescription" author="hms-team" runOnChange="false">
+        <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

@@ -29,6 +29,12 @@ public interface StaffService {
     void updateStaffDepartment(String staffEmail, String departmentName, String hospitalName, Locale locale);
     Staff getStaffEntityById(UUID id, Locale locale);
     void deleteStaff(UUID id, Locale locale);
+
+    /** QA r111 P3-05: accounts a staff record at this hospital may be linked to: name and username only. */
+    java.util.List<com.example.hms.payload.dto.staff.StaffEligibleUserDTO> staffEligibleUsers(UUID hospitalId, Locale locale);
+
+    /** QA r111 P3-01: what deactivating this staff member does to their future work, before it is done. */
+    com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO deactivationImpact(UUID id, Locale locale);
     StaffMinimalDTO toMinimalDTO(Staff staff);
 
     // Newly exposed contracts (were in Impl only)

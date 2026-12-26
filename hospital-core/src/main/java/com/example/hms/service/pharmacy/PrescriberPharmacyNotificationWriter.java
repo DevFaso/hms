@@ -105,7 +105,7 @@ public class PrescriberPharmacyNotificationWriter {
         }
         NotificationText text = message(prescription, key, event);
         // The service caps the stored French text to the column.
-        notificationService.createNotification(text.key(), text.args(), username, NOTIFICATION_TYPE);
+        notificationService.createNotification(text.key(), text.args(), username, NOTIFICATION_TYPE, prescriptionId);
         return true;
     }
 
@@ -135,6 +135,13 @@ public class PrescriberPharmacyNotificationWriter {
         // délivré » when amoxicillin had been given in its place.
         String substituted = substitutedProducts(prescription, event);
         if (substituted != null) {
+            // R117-D-12: the notice says why, as the pharmacist recorded it.
+            String why = substitutionReasons(prescription);
+            if (why != null) {
+                return NotificationText.of(event == PrescriptionStatus.DISPENSED
+                        ? DISPENSED_SUBSTITUTED_REASON_KEY : PARTIALLY_FILLED_SUBSTITUTED_REASON_KEY,
+                        medication, patient, substituted, why);
+            }
             String substitutedKey = event == PrescriptionStatus.DISPENSED
                     ? DISPENSED_SUBSTITUTED_KEY : PARTIALLY_FILLED_SUBSTITUTED_KEY;
             return NotificationText.of(substitutedKey, medication, patient, substituted);
@@ -149,6 +156,21 @@ public class PrescriberPharmacyNotificationWriter {
     /** QA D3940: the fill notices of an order (partly) filled with a substitute, which name it. */
     static final String DISPENSED_SUBSTITUTED_KEY = KEY_PREFIX + "DISPENSED_SUBSTITUTED";
     static final String PARTIALLY_FILLED_SUBSTITUTED_KEY = KEY_PREFIX + "PARTIALLY_FILLED_SUBSTITUTED";
+
+    /** R117-D-12: the same notices with the reason of the substitution. */
+    static final String DISPENSED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + "DISPENSED_SUBSTITUTED_REASON";
+    static final String PARTIALLY_FILLED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + "PARTIALLY_FILLED_SUBSTITUTED_REASON";
+
+    /** The reasons recorded on the order's substituted fills, joined, or null when none was written. */
+    private String substitutionReasons(Prescription prescription) {
+        java.util.List<String> reasons = dispenseRepository.findSubstitutionReasons(prescription.getId());
+        if (reasons == null) {
+            return null;
+        }
+        java.util.List<String> written = reasons.stream().filter(r -> r != null && !r.isBlank()).map(String::trim)
+                .distinct().sorted().toList();
+        return written.isEmpty() ? null : String.join(" ; ", written);
+    }
 
     /** The substituted products of an in-house fill notice, joined, or null when none. */
     private String substitutedProducts(Prescription prescription, PrescriptionStatus event) {

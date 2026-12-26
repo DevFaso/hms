@@ -66,6 +66,14 @@ public class UrgentAlertOverviewService {
     public static final String SOURCE_LAB_RESULT = "LAB_RESULT";
     static final String REFUSAL_KEY = "urgentIncident.readers";
 
+    /**
+     * QA R117: the urgent items that are not alerts of the escalation table and wait on the reader all the same: an
+     * emergency blood request, for the blood bank, and a critical imaging finding, for the clinicians told of it.
+     */
+    static final Set<String> DIRECT_REFERENCE_TYPES = Set.of(
+        com.example.hms.service.transfusion.BloodBankNotices.EMERGENCY_REFERENCE_TYPE,
+        com.example.hms.service.ImagingCriticalNotificationService.IN_BASKET_REFERENCE_TYPE);
+
     /** Every source a line of the register may name: each has its label in every language. */
     public static final List<String> REGISTER_SOURCES = registerSources();
 
@@ -98,8 +106,9 @@ public class UrgentAlertOverviewService {
         if (userId == null || hospitalId == null) {
             return new UrgentAlertsMineDTO(0, 0, null, List.of());
         }
-        List<InBasketItem> open = inBasketItems.findOpenUrgentAlertItems(userId, hospitalId,
-            ObstetricAlertEscalationWorker.REFERENCE_TYPE);
+        List<InBasketItem> open = new ArrayList<>(inBasketItems.findOpenUrgentAlertItems(userId, hospitalId,
+            ObstetricAlertEscalationWorker.REFERENCE_TYPE));
+        open.addAll(inBasketItems.findOpenItemsOfTypes(userId, hospitalId, DIRECT_REFERENCE_TYPES));
         List<ObstetricAlertEscalation> documented = escalations.findOpenDocumentedBy(hospitalId, userId);
         LocalDateTime oldest = null;
         // QA D4907 (r82): an alert waits from its first notice, not from when the reader's own copy was filed (the

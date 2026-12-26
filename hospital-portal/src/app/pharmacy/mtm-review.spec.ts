@@ -82,6 +82,30 @@ describe('MtmReviewComponent (QA D886)', () => {
     fixture.detectChanges();
   });
 
+  it('QA r117: reviews that could not be read are not « no review »; « Réessayer » reads them again', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+    svc.listMtmReviewsByHospital.and.returnValue(throwError(() => ({ status: 504 })) as never);
+
+    // A failed refresh keeps the reviews on screen, said to be possibly out of date.
+    component.loadReviews();
+    fixture.detectChanges();
+    expect(component.reviews().length).toBeGreaterThan(0);
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    // With nothing read at all, the failure is the whole list: never the empty state.
+    component.reviews.set([]);
+    fixture.detectChanges();
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('mtm-empty')).toBeNull();
+
+    svc.listMtmReviewsByHospital.and.returnValue(of({ content: [] }) as never);
+    shown('mtm-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('mtm-load-failed')).toBeNull();
+    expect(shown('mtm-empty')).not.toBeNull();
+  });
+
   it('offers no edit on a completed review, only on the open ones', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="mtm-edit-r-done"]')).toBeNull();
@@ -91,6 +115,23 @@ describe('MtmReviewComponent (QA D886)', () => {
 
     component.openEdit(review('r-done', 'COMPLETED'));
     expect(component.showForm()).toBeFalse();
+  });
+
+  it('R116-RT1-L2: a reader who cannot act is told so and gets no empty column of actions', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('th.col-actions')).not.toBeNull();
+    TestBed.inject(RoleContextService).hasAnyActiveRole = () => false;
+    const readOnly = TestBed.createComponent(MtmReviewComponent);
+    readOnly.detectChanges();
+    const el = readOnly.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="mtm-subtitle"]')?.textContent).toContain(
+      'PHARMACY.MTM_SUBTITLE_READ_ONLY',
+    );
+    expect(el.querySelector('[data-testid="mtm-patient-r-draft"]')).not.toBeNull();
+    expect(el.querySelector('th.col-actions')).toBeNull();
+    expect(el.querySelectorAll('tbody tr:first-child td').length).toBe(
+      el.querySelectorAll('thead th').length,
+    );
   });
 
   it('does not offer DRAFT for a referred review', () => {

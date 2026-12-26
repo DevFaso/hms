@@ -34,8 +34,6 @@ class UrgentAlertClosingRuleGuardTest {
      * out of the rules takes a deliberate change in two places.
      */
     private static final Set<String> PERSON_ONLY = Set.of(
-        // The notice of a transfer in labour: an event, with no value behind it to measure again.
-        ObstetricAlertEscalationService.SOURCE_TRANSFER,
         // A severe transfusion reaction: an event; the haemovigilance follow-up is a person's.
         ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION);
 

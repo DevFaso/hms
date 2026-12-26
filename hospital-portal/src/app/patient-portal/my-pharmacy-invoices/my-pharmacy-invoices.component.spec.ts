@@ -47,7 +47,7 @@ describe('MyPharmacyInvoicesComponent', () => {
       claimStatus: 'SUBMITTED',
       amount: 1200,
       currency: 'XOF',
-      coverageReference: 'COV-1',
+      coverageReference: 'Mutuelle Test',
       createdAt: '2026-04-03T10:00:00Z',
       updatedAt: '2026-04-03T10:00:00Z',
     },
@@ -117,6 +117,10 @@ describe('MyPharmacyInvoicesComponent', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('.amount'),
     ).map((el) => el.textContent ?? '');
     expect(amounts.length).toBe(3);
+    // Review of #1775: the claim names its insurer, not a reference.
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'MY_PHARMACY_INVOICES.INSURER',
+    );
     for (const text of amounts) {
       expect(text).toContain('CFA');
       expect(text).not.toContain('XOF');

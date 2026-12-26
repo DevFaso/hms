@@ -78,6 +78,14 @@ class ConsultationTariffContextTest {
                 }
             }
         }
+        for (var role : com.example.hms.enums.JobTitle.values()) {
+            var encounter = new com.example.hms.model.Encounter();
+            var staff = new com.example.hms.model.Staff();
+            staff.setJobTitle(role);
+            staff.setSpecialization("CARDIOLOGY");
+            encounter.setStaff(staff);
+            reached.addAll(ConsultationTariffContext.keysFor(encounter, FRIDAY_MORNING));
+        }
         Set<PriceListSystemKey> offered = EnumSet.noneOf(PriceListSystemKey.class);
         for (PriceListSystemKey key : PriceListSystemKey.values()) {
             if (key.name().startsWith("CONSULTATION_")) {
@@ -85,5 +93,116 @@ class ConsultationTariffContextTest {
             }
         }
         assertThat(reached).containsExactlyInAnyOrderElementsOf(offered);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "CONSULTATION,MIDWIFE,CPN,CS-CPN",
+        "OUTPATIENT,DOCTOR,Consultation prénatale,CS-CPN",
+        "CONSULTATION,MIDWIFE,CPON,CS-CPON",
+        "CONSULTATION,MIDWIFE,,CS-SF",
+        "CONSULTATION,NURSE,,CS-INF",
+        "CONSULTATION,PHYSICIAN,,CS-SPE",
+        "FOLLOW_UP,MIDWIFE,CPN,CS-CTRL",
+        "SURGERY,SURGEON,,CS-CHIR",
+        "SURGERY,SURGEON,Douleurs post-partum,CS-CHIR",
+        "SURGERY,SURGEON,CPN2,CS-CHIR",
+        "SURGERY,SURGEON,CPON,CS-CHIR",
+        "EMERGENCY,NURSE,CPN,CS-URG",
+        "TELEHEALTH,DOCTOR,,CS-GEN"
+    })
+    void visitAndClinicianPickGridCode(EncounterType type, com.example.hms.enums.JobTitle role, String reason,
+                                       String code) {
+        var visit = new com.example.hms.model.Encounter();
+        visit.setEncounterType(type);
+        var staff = new com.example.hms.model.Staff();
+        staff.setJobTitle(role);
+        if (role == com.example.hms.enums.JobTitle.PHYSICIAN) staff.setSpecialization("CARDIOLOGY");
+        visit.setStaff(staff);
+        visit.setDeskChiefComplaint(reason);
+        var key = ConsultationTariffContext.keysFor(visit, FRIDAY_MORNING).getFirst();
+        assertThat(ConsultationTariffContext.gridCode(key.name())).isEqualTo(code);
+    }
+
+    // R113M-01: the spellings a maternity desk actually types name an antenatal or postnatal visit.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = ';', value = {
+        "CPN2 — 28 SA;CS-CPN",
+        "1ère CPN;CS-CPN",
+        "CPN 3;CS-CPN",
+        "Suivi de grossesse 30 SA;CS-CPN",
+        "Suivi de la grossesse;CS-CPN",
+        "Visite prénatale;CS-CPN",
+        "CPON2;CS-CPON",
+        "2e CPON J7;CS-CPON",
+        "Consultation post-natale;CS-CPON",
+        "Première consultation prénatale;CS-CPN",
+        "Douleurs pelviennes;CS-SF",
+        "Fièvre, aucune CPN réalisée;CS-SF",
+        "CPN2 non réalisée;CS-SF",
+        "CPN 3 pas faite;CS-SF",
+        "1ère CPN annulée;CS-SF",
+        "CPON manquée;CS-SF",
+        "CPN2 : non effectuée;CS-SF",
+        "CPN2 (reportée);CS-SF",
+        "CPN, patiente n'a pas fait ses examens;CS-CPN",
+        "CPN2, n'a pas effectué l'échographie;CS-CPN",
+        "CPN2 n'a pas pu être réalisée;CS-SF",
+        "CPN2, patiente n'est pas venue;CS-SF",
+        "CPN2 n'a pas été réalisée;CS-SF",
+        "CPN2 n’a pas été faite;CS-SF",
+        "CPN2 n'a pas eu lieu;CS-SF",
+        "CPN 2 pas encore faite;CS-SF",
+        "CPN2, patiente non venue;CS-SF",
+        "CPN2 a été annulée;CS-SF",
+        "CPN2 a été réalisée;CS-CPN",
+        "CPN2, n'a pas de fièvre;CS-CPN",
+        "CPN2, pas;CS-CPN",
+        "Suivi de grossesse annulé;CS-SF",
+        "Suivi de grossesse reporté;CS-SF",
+        "Suivi de grossesse manqué;CS-SF",
+        "Suivi de grossesse non réalisé;CS-SF",
+        "Suivi de grossesse, manque d'appétit;CS-CPN",
+        "CPN2 — non réalisée;CS-SF",
+        "CPN2 – annulée;CS-SF",
+        "CPN2. Pas faite;CS-SF",
+        "CPN2, pas de saignement;CS-CPN",
+        "CPN2 non compliquée;CS-CPN",
+        "CPN2 manque de fer;CS-CPN",
+        "Douleurs post-partum;CS-SF",
+        "Pas de suivi de grossesse;CS-SF",
+        "Suivi;CS-CTRL"
+    })
+    void aMaternityDeskReasonNamesTheVisitAtItsStart(String reason, String code) {
+        var visit = new com.example.hms.model.Encounter();
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        var staff = new com.example.hms.model.Staff();
+        staff.setJobTitle(com.example.hms.enums.JobTitle.MIDWIFE);
+        visit.setStaff(staff);
+        visit.setDeskChiefComplaint(reason);
+        var key = ConsultationTariffContext.keysFor(visit, FRIDAY_MORNING).getFirst();
+        assertThat(ConsultationTariffContext.gridCode(key.name())).as(reason).isEqualTo(code);
+    }
+
+    @Test void aBookedVisitTypePrecedesAnUnrelatedDepartmentOrIntakeReason() {
+        var visit = new com.example.hms.model.Encounter();
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        var department = new com.example.hms.model.Department();
+        department.setName("Gynécologie");
+        visit.setDepartment(department);
+        visit.setChiefComplaint("CPON");
+        assertThat(ConsultationTariffContext.keysFor(visit, FRIDAY_MORNING, "CS-CPN"))
+            .containsExactly(PriceListSystemKey.CONSULTATION_PRENATAL, PriceListSystemKey.CONSULTATION_DEFAULT);
+    }
+
+    @Test void everyVisitAndEveryConsultationLinkHasAGridMapping() {
+        for (var type : EncounterType.values()) {
+            assertThat(ConsultationTariffContext.baseKey(type)).as(type.name()).isNotNull();
+        }
+        for (var key : PriceListSystemKey.values()) {
+            if (key.name().startsWith("CONSULTATION_")) {
+                assertThat(ConsultationTariffContext.gridCode(key.name())).as(key.name()).isNotBlank();
+            }
+        }
     }
 }

@@ -803,10 +803,11 @@ class TransfusionEmergencyReleaseTest {
         secondAssignment.setRole(nurseRole);
         second.setAssignment(secondAssignment);
         service.setBedsideVerifier(org.mockito.Mockito.mock(com.example.hms.service.transfusion.BedsideVerifierConfirmation.class));
+        service.setMaternityVitalCharting(org.mockito.Mockito.mock(com.example.hms.service.vitals.MaternityVitalCharting.class));
         when(staffRepository.findByUserIdAndHospitalId(issuer, hospitalId)).thenReturn(Optional.of(nurse));
         when(staffRepository.findById(second.getId())).thenReturn(Optional.of(second));
         when(administrationRepository.save(any())).thenAnswer(call -> call.getArgument(0));
-        service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(unit.getId()).verifiedByStaffId(second.getId()).build());
     }
 
@@ -851,7 +852,7 @@ class TransfusionEmergencyReleaseTest {
         BloodUnit unit = bag(AboGroup.O, RhFactor.POSITIVE, BloodUnitStatus.AVAILABLE);
         lastRowIs(request, unit);
         service.emergencyRelease(request.getId(), decision(unit));
-        TransfusionAdministrationRequestDTO noSecond = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO noSecond = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(unit.getId()).build();
 
         assertThatThrownBy(() -> service.startAdministration(noSecond)).isInstanceOf(FieldBusinessException.class);

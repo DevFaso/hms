@@ -6,7 +6,15 @@
       <p class="page-subtitle">{{ 'PHARMACY.STOCK_ADJUSTMENT_SUBTITLE' | translate }}</p>
     </div>
     <div class="header-actions">
-      @if (pharmaciesLoaded() && pharmacies().length === 0) {
+      @if (pharmaciesLoadFailed()) {
+        <!-- QA r117: a failed read is not an empty choice of pharmacies. -->
+        <app-list-load-failed
+          data-testid="pharmacies-load-failed"
+          [compact]="true"
+          [retrying]="pharmaciesLoading()"
+          (retry)="loadPharmacies()"
+        />
+      } @else if (pharmaciesLoaded() && pharmacies().length === 0) {
         <p class="pharmacy-empty-hint" role="status" data-testid="no-pharmacy-hint">
           {{ 'PHARMACY.NO_PHARMACY_HINT' | translate }}
         </p>
@@ -45,6 +53,17 @@
     >
       <h3>{{ 'PHARMACY_MONEY.REFUND.PROMPT_TITLE' | translate }}</h3>
       <p class="workspace-note">{{ 'PHARMACY_MONEY.REFUND.PROMPT_TEXT' | translate }}</p>
+      @if (refundProposed(); as proposed) {
+        <p class="workspace-note" data-testid="refund-proposed">
+          <strong>{{
+            'PHARMACY_MONEY.REFUND.PROPOSED' | translate: { amount: (proposed | number: '1.0-0') }
+          }}</strong>
+        </p>
+      } @else if (refundProposed() === 0) {
+        <p class="workspace-note" data-testid="refund-nothing-due">
+          {{ 'PHARMACY_MONEY.REFUND.NOTHING_DUE' | translate }}
+        </p>
+      }
       <div class="form-row">
         <div class="field full-width">
           <label for="refundReasonCode"
@@ -185,8 +204,18 @@
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
               />
-              @if (witnessCandidates().length === 0) {
-                <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
+              @if (witnessLoadFailed()) {
+                <!-- QA r117: a failed read is not « nobody can witness ». -->
+                <app-list-load-failed
+                  data-testid="witness-load-failed"
+                  [compact]="true"
+                  [retrying]="witnessLoading()"
+                  (retry)="loadWitnessCandidates()"
+                />
+              } @else if (witnessCandidates().length === 0) {
+                <small class="field-hint" data-testid="no-witness-hint">{{
+                  'PHARMACY.NO_WITNESS_HINT' | translate
+                }}</small>
               }
             </div>
           </div>
@@ -364,38 +393,60 @@
              dispense, so the stock goes back on the lot the fill came from. -->
         @if (isReturn()) {
           <div class="form-row">
-            <div class="field">
-              <label for="retDispense">{{ 'PHARMACY.RETURN_DISPENSE' | translate }}</label>
-              <select
-                id="retDispense"
-                data-testid="return-dispense"
-                [(ngModel)]="returnDispenseId"
-                (ngModelChange)="onReturnDispenseChange()"
-                name="returnDispenseId"
-              >
-                <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
-                @for (d of returnableDispenses(); track d.dispenseId) {
-                  <option [value]="d.dispenseId">
-                    {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
+            @if (canReturnFill()) {
+              <div class="field">
+                <label for="retDispense">{{ 'PHARMACY.RETURN_DISPENSE' | translate }}</label>
+                <select
+                  id="retDispense"
+                  data-testid="return-dispense"
+                  [(ngModel)]="returnDispenseId"
+                  (ngModelChange)="onReturnDispenseChange()"
+                  name="returnDispenseId"
+                >
+                  <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
+                  @for (d of returnableDispenses(); track d.dispenseId) {
+                    <!-- QA r117: the quantity and its unit come first, so the closed list still shows them. -->
+                    <option [value]="d.dispenseId">
+                      {{
+                        'PHARMACY.RETURNABLE_OF'
+                          | translate
+                            : {
+                                left: (d.returnableQuantity | countUnit: d.unit),
+                                given: (d.quantityDispensed | number: '1.0-4'),
+                              }
+                      }}
+                      · {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }}
+                    </option>
+                  }
+                </select>
+                @if (returnableLoading()) {
+                  <small class="field-hint">{{ 'COMMON.LOADING' | translate }}</small>
+                } @else if (
+                  form.inventoryItemId &&
+                  (itemLots().length === 0 || form.stockLotId) &&
+                  returnableDispenses().length === 0
+                ) {
+                  <small class="field-hint" data-testid="return-no-dispense">{{
+                    'PHARMACY.RETURN_NO_DISPENSE_HINT' | translate
+                  }}</small>
+                }
+                @if (selectedReturnDispense(); as chosen) {
+                  {{ ' ' }}
+                  <small class="field-hint" data-testid="return-dispense-chosen">
                     {{
                       'PHARMACY.RETURNABLE_OF'
-                        | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
+                        | translate
+                          : {
+                              left: (chosen.returnableQuantity | countUnit: chosen.unit),
+                              given: (chosen.quantityDispensed | number: '1.0-4'),
+                            }
                     }}
-                  </option>
+                    · {{ chosen.dispensedAt | serverTime | dateTime }} ·
+                    {{ chosen.patientName || '—' }}
+                  </small>
                 }
-              </select>
-              @if (returnableLoading()) {
-                <small class="field-hint">{{ 'COMMON.LOADING' | translate }}</small>
-              } @else if (
-                form.inventoryItemId &&
-                (itemLots().length === 0 || form.stockLotId) &&
-                returnableDispenses().length === 0
-              ) {
-                <small class="field-hint" data-testid="return-no-dispense">{{
-                  'PHARMACY.RETURN_NO_DISPENSE_HINT' | translate
-                }}</small>
-              }
-            </div>
+              </div>
+            }
             <div class="field">
               <label for="retTransfer">{{ 'PHARMACY.RETURN_TRANSFER' | translate }}</label>
               <select
@@ -715,7 +766,9 @@
   <div class="workspace-strip">
     <p>
       <strong data-testid="ledger-count">{{
-        txLoading() ? '—' : visibleTransactions().length
+        txLoading() || !txAnswered() || (txLoadFailed() && transactions().length === 0)
+          ? '—'
+          : visibleTransactions().length
       }}</strong>{{ ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_MOVEMENTS' | pluralKey: visibleTransactions().length | translate
@@ -787,7 +840,19 @@
   </div>
 
   <!-- Transactions List -->
-  @if (txLoading()) {
+  @if (txLoadFailed()) {
+    <app-list-load-failed
+      data-testid="ledger-load-failed"
+      [stale]="transactions().length > 0"
+      [retrying]="txLoading()"
+      (retry)="loadTransactions()"
+    />
+  }
+  @if (txLoadFailed() && transactions().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (!txLoading() && !txAnswered()) {
+    <!-- The ledger was never read (the pharmacies failed, said above): neither rows nor « none ». -->
+  } @else if (txLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'COMMON.LOADING' | translate }}</p>
@@ -869,7 +934,7 @@
       <p>{{ 'PHARMACY.LEDGER.NO_MATCH_HINT' | translate }}</p>
     </div>
   } @else {
-    <div class="empty-state">
+    <div class="empty-state" data-testid="ledger-empty">
       <span class="material-symbols-outlined empty-icon">swap_vert</span>
       <h3>{{ 'PHARMACY.NO_TRANSACTIONS' | translate }}</h3>
       <p>{{ 'PHARMACY.RECORD_FIRST_TRANSACTION' | translate }}</p>

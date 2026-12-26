@@ -135,6 +135,7 @@ public class BillingInvoiceController {
         @PathVariable UUID id,
         @Valid @RequestBody BillingInvoiceRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
+        com.example.hms.service.billing.InvoiceState.requireSent(dto.getSeenState());
         return ResponseEntity.ok(invoiceService.updateInvoice(id, dto, locale));
     }
 
@@ -143,8 +144,11 @@ public class BillingInvoiceController {
     @Operation(summary = "Delete Billing Invoice")
     public ResponseEntity<String> deleteInvoice(
         @PathVariable UUID id,
+        // RT-H: the state the draft was shown with; a delete with none, or an older one, is refused (409).
+        @RequestParam(name = "seenState", required = false) String seenState,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        invoiceService.deleteInvoice(id, locale);
+        com.example.hms.service.billing.InvoiceState.requireSent(seenState);
+        invoiceService.deleteInvoice(id, seenState, locale);
         String rawMessage = messageSource.getMessage("billinginvoice.deleted", new Object[]{id}, locale);
         String safeMessage = HtmlUtils.htmlEscape(rawMessage, "UTF-8"); // QA D646: accents stay letters, not entities
         return ResponseEntity.ok()
@@ -211,6 +215,7 @@ public class BillingInvoiceController {
         @RequestHeader(name = "Accept-Language", required = false) Locale locale,
         org.springframework.security.core.Authentication authentication) {
         UUID staffId = authUtils.resolveUserId(authentication).orElse(null);
+        com.example.hms.service.billing.InvoiceState.requireSent(request.getSeenState());
         return ResponseEntity.ok(invoiceService.addAdjustment(invoiceId, request, staffId, locale));
     }
 

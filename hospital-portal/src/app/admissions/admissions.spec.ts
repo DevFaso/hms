@@ -77,14 +77,17 @@ describe('AdmissionsComponent', () => {
     requestScope = 'h1';
     dischargeService = jasmine.createSpyObj<DischargeService>('DischargeService', [
       'summaryForEncounter',
+      'openAlerts',
     ]);
     dischargeService.summaryForEncounter.and.returnValue(of(null));
+    dischargeService.openAlerts.and.returnValue(of([]));
     prescriptionService = jasmine.createSpyObj<PrescriptionService>('PrescriptionService', [
       'list',
     ]);
     prescriptionService.list.and.returnValue(of([]));
     admissionService = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'create',
       'update',
       'delete',
@@ -92,6 +95,7 @@ describe('AdmissionsComponent', () => {
       'assignBed',
       'unassignBed',
     ]);
+    admissionService.leftInLabour.and.returnValue(of([]));
     admissionService.getAll.and.returnValue(
       of([
         adm(),
@@ -337,7 +341,7 @@ describe('AdmissionsComponent', () => {
       } as never);
       component.ngOnInit();
       expect(component.dischargeProviders()).toEqual([
-        { id: 'st-9', name: 'Aminata Sow', email: '' },
+        { id: 'st-9', name: 'Aminata Sow', username: '' },
       ]);
     });
 
@@ -423,6 +427,7 @@ describe('AdmissionsComponent', () => {
       old.error(new Error('stale'));
       expect(component.loadError()).toBeFalse();
       expect(toast.error).not.toHaveBeenCalled();
+      admissionService.leftInLabour.and.returnValue(of([]));
       admissionService.getAll.and.returnValue(throwError(() => new Error('offline')));
       component.onScopeChange('h1');
       expect(component.admissions()).toEqual([]);
@@ -466,6 +471,7 @@ describe('AdmissionsComponent', () => {
     });
 
     it('reports a failed load', () => {
+      admissionService.leftInLabour.and.returnValue(of([]));
       admissionService.getAll.and.returnValue(throwError(() => new Error('x')));
       component.load();
       expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.LOAD_FAILED');
@@ -803,6 +809,16 @@ describe('AdmissionsComponent', () => {
       expect(component.showDischargeModal()).toBeFalse();
     });
 
+    it('QA R117-I-04: a refused discharge reads the alerts again; a stay without any sends no confirmation', () => {
+      component.confirmDischarge(adm());
+      admissionService.discharge.and.returnValue(throwError(() => new Error('x')));
+      component.executeDischarge();
+      expect(component.dischargeRefusals()).toBe(1);
+      expect('confirmedOpenAlerts' in admissionService.discharge.calls.mostRecent().args[1]).toBe(
+        false,
+      );
+    });
+
     const written = (overrides: Partial<DischargeSummary> = {}) =>
       ({
         id: 's1',
@@ -1054,8 +1070,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
   ): ComponentFixture<AdmissionsComponent> {
     const admissions = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'delete',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(
       of([
         {
@@ -1098,7 +1116,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
           useValue: { canWrite: () => true, refresh: () => undefined },
         },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },
         { provide: PatientService, useValue: jasmine.createSpyObj('PatientService', ['list']) },

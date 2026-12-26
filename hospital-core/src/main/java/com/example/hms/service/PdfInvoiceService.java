@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -250,7 +251,7 @@ public class PdfInvoiceService {
             }
             return w.finish();
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to generate invoice PDF", e);
+            throw new UncheckedIOException("Failed to generate invoice PDF", e);
         }
     }
 
@@ -671,7 +672,7 @@ public class PdfInvoiceService {
             w.text(BODY, 11, MARGIN, t.get(BALANCE_DUE, money(patientShare.subtract(paid).max(BigDecimal.ZERO), t.locale())));
             return w.finish();
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to generate receipt PDF", e);
+            throw new UncheckedIOException("Failed to generate receipt PDF", e);
         }
     }
 
@@ -763,7 +764,7 @@ public class PdfInvoiceService {
             return w.finish();
         } catch (IOException e) {
             // No new English sentence (ExceptionProseRatchetTest): the I/O failure itself.
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -1017,7 +1018,7 @@ public class PdfInvoiceService {
             ImageIO.write(img, "PNG", baos);
             return baos.toByteArray();
         } catch (com.google.zxing.WriterException | java.io.IOException e) {
-            throw new IllegalStateException("QR generation failed", e);
+            throw new UncheckedIOException(new IOException("QR generation failed", e));
         }
     }
 
@@ -1055,7 +1056,7 @@ public class PdfInvoiceService {
             w.text(BODY, 11, MARGIN + 260, t.get("pdf.cash.supervisorSignature"));
             return w.finish();
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 

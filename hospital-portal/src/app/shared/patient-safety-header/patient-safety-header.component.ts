@@ -12,11 +12,11 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 
 import {
   AllergySeverity,
-  PatientStoryboard,
+  PatientSafetySummary,
   StoryboardService,
 } from '../../services/storyboard.service';
 import { EnumLabelPipe } from '../pipes/enum-label.pipe';
@@ -43,6 +43,10 @@ const SEVERE: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE_THREATENIN
  * only (doctor, nurse, midwife, pharmacist, lab) and refuses to the front desk (RCPT-CLIN: the blood group is a
  * clinical field). A refused read renders nothing, so a non-clinical viewer of a shared screen sees no empty
  * band; any other failure says the header is unavailable, never a silent gap.
+ *
+ * <p>R116-RT1-M1: with {@link dispensePrescriptionId} it reads the dispense form's strip instead, which the
+ * server opens to every dispensing role: age, sex, weight and allergies, with no name and no blood group. The
+ * reader is about to hand a medicine over, so a refused read says so there instead of hiding.
  *
  * <p>`patient-safety-header.test.mjs` keeps it on every clinical screen and keeps the blood group in it.
  */
@@ -74,14 +78,23 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
    * delivery, post-partum) and where the prescriber writes orders. Off on the other screens.
    */
   readonly bloodRequest = input<boolean>(false);
+  /** The order being filled, on the dispense form of a role that does not read the chart. */
+  readonly dispensePrescriptionId = input<string | null | undefined>(null);
   /** QA D4950: a flag from another hospital is not « missing » even with no group here. */
   protected readonly hasBloodGroupContent = hasBloodGroupContent;
 
   protected readonly state = signal<LoadState>('loading');
-  protected readonly summary = signal<PatientStoryboard | null>(null);
+  protected readonly summary = signal<PatientSafetySummary | null>(null);
 
   protected readonly patient = computed(() => this.summary()?.patient ?? null);
   protected readonly allergies = computed(() => this.summary()?.allergies ?? []);
+  /**
+   * QA R116-P5-04: other hospitals' records are withheld from this read: no « none recorded » statement (allergies,
+   * blood group, weight) is made as if nothing existed elsewhere.
+   */
+  protected readonly withheld = computed(
+    () => !!this.summary()?.allergiesWithheld || !!this.summary()?.recordsWithheld,
+  );
   protected readonly hasSevereAllergy = computed(() =>
     this.allergies().some((a) => !!a.severity && SEVERE.has(a.severity)),
   );
@@ -123,7 +136,11 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
     }
     this.state.set('loading');
     // One read per patient; a stale answer for the previous patient is dropped with its subscription.
-    this.inFlight = this.storyboard.getStoryboard(id, this.hospitalId() ?? undefined).subscribe({
+    const prescriptionId = this.dispensePrescriptionId();
+    const read: Observable<PatientSafetySummary> = prescriptionId
+      ? this.storyboard.getDispenseStrip(prescriptionId, id)
+      : this.storyboard.getStoryboard(id, this.hospitalId() ?? undefined);
+    this.inFlight = read.subscribe({
       next: (s) => {
         this.summary.set(s ?? null);
         this.state.set(s ? 'ready' : 'error');
@@ -132,7 +149,7 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
         this.summary.set(null);
         const status = err instanceof HttpErrorResponse ? err.status : 0;
         // Refused (a non-clinical role): nothing to show, and nothing to apologise for.
-        this.state.set(status === 403 ? 'hidden' : 'error');
+        this.state.set(status === 403 && !prescriptionId ? 'hidden' : 'error');
       },
     });
   }

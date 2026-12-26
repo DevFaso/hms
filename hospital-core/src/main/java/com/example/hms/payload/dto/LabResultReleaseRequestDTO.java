@@ -27,6 +27,8 @@ import java.time.LocalDateTime;
 @Builder
 public class LabResultReleaseRequestDTO {
 
+    private Long workflowVersion;
+
     @Size(max = 255)
     private String criticalCommunicatedTo;
 

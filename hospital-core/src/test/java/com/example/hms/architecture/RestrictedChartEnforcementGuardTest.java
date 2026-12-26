@@ -170,11 +170,13 @@ class RestrictedChartEnforcementGuardTest {
         entry("PatientController#getPatientById", RestrictedChartPolicy.Mode.MASK),
         entry("PatientHospitalRegistrationController#getRegistrations", RestrictedChartPolicy.Mode.MASK),
         entry("PatientRecallController#list", RestrictedChartPolicy.Mode.MASK),
+        entry("ReceptionController#checkInQuote", RestrictedChartPolicy.Mode.MASK),
         entry("ReceptionController#getPatientSnapshot", RestrictedChartPolicy.Mode.MASK),
         // D6219: the same administrative who/where/when/status boundary, no clinical fields.
         entry("FrontDeskVisitHistoryController#read", RestrictedChartPolicy.Mode.MASK),
         entry("PrintLabelController#wristband", RestrictedChartPolicy.Mode.NONE),
         entry("BillingInvoiceController", RestrictedChartPolicy.Mode.NONE),
+        entry("UnbilledOrderController", RestrictedChartPolicy.Mode.NONE),
         entry("BreakGlassController", RestrictedChartPolicy.Mode.NONE),
         entry("EligibilityController", RestrictedChartPolicy.Mode.NONE),
         entry("EmpiController", RestrictedChartPolicy.Mode.NONE),

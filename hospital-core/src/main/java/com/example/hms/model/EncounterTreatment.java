@@ -37,7 +37,7 @@ import java.util.Objects;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class EncounterTreatment extends BaseEntity {
+public class EncounterTreatment extends WorkOfStaff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false,
@@ -77,9 +77,18 @@ public class EncounterTreatment extends BaseEntity {
         }
 
         // If staff provided, staff hospital must match encounter hospital
-        if (staff != null && staff.getHospital() != null
-            && !Objects.equals(staff.getHospital().getId(), encounter.getHospital().getId())) {
+        if (staff != null && staff.getHospital() != null && !doneByStaffOf(encounter.getHospital())) {
             throw new IllegalStateException("EncounterTreatment.staff must belong to encounter.hospital");
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return encounter;
     }
 }

@@ -3,7 +3,12 @@
     <div>
       <app-pharmacy-eyebrow />
       <h1 class="page-title">{{ 'PHARMACY.DISPENSING_TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY.DISPENSING_SUBTITLE' | translate }}</p>
+      <p class="page-subtitle" data-testid="dispensing-subtitle">
+        {{
+          (readsOnly() ? 'PHARMACY.DISPENSING_SUBTITLE_READ_ONLY' : 'PHARMACY.DISPENSING_SUBTITLE')
+            | translate
+        }}
+      </p>
     </div>
     <div class="header-actions">
       @if (pharmaciesLoaded() && pharmacies().length === 0) {
@@ -31,14 +36,20 @@
 
   <div class="workspace-strip">
     <p>
-      <strong>{{ queueLoading() ? '—' : workQueue().length }}</strong>{{ ' '
+      <!-- QA r117: no count until a read of the queue has answered; « 0 » after a failure was false. -->
+      @let queueCounted =
+        !queueLoading() && queueLoaded() && !(queueLoadFailed() && workQueue().length === 0);
+      <strong data-testid="queue-count">{{ queueCounted ? workQueue().length : '—' }}</strong>{{
+        ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_QUEUE'
-          | pluralKey: (queueLoading() ? 2 : workQueue().length)
+          | pluralKey: (queueCounted ? workQueue().length : 2)
           | translate
       }}</span>
     </p>
-    <p>{{ 'PHARMACY_WORKSPACE.DISPENSE_HINT' | translate }}</p>
+    @if (!readsOnly()) {
+      <p data-testid="dispense-hint">{{ 'PHARMACY_WORKSPACE.DISPENSE_HINT' | translate }}</p>
+    }
   </div>
   <!-- Roadmap row 4 / T-68 — offline-queue banner. Renders only when the
        user has dispenses waiting to sync, so it stays out of the way during
@@ -134,7 +145,10 @@
       </div>
 
       <!-- QA r70 D3220: the patient-safety header (blood group, allergies, weight). -->
-      <app-patient-safety-header [patientId]="selectedPrescription?.patient?.id" />
+      <app-patient-safety-header
+        [patientId]="selectedPrescription?.patient?.id"
+        [dispensePrescriptionId]="readsChart() ? null : selectedPrescription?.id"
+      />
 
       <!-- QA D1555: the order's allergy cards against the patient's current allergies. -->
       @if (selectedPrescription?.allergyAlerts?.length) {
@@ -241,6 +255,25 @@
                 }}</small>
               }
             }
+            @if (unitsLeaving(); as units) {
+              <!-- R116-P5-03: an order in packs, stock in units: what leaves the shelf is said before it does. -->
+              {{ ' '
+              }}<small class="field-hint" role="status" data-testid="pack-order-units">{{
+                'PHARMACY.PACK_ORDER_UNITS'
+                  | translate
+                    : {
+                        packs: (form.quantityDispensed | countUnit: orderUnit()),
+                        units: (units | countUnit: selectedLot()?.unit),
+                      }
+              }}</small>
+              @if (selectedLot()?.orderMeasurePerContainer) {
+                <!-- Review of #1798: a bottle leaves whole, and what leaves is what counts on the order. -->
+                {{ ' '
+                }}<small class="field-hint" data-testid="container-counts-whole">{{
+                  'PHARMACY.CONTAINER_COUNTS_WHOLE' | translate
+                }}</small>
+              }
+            }
             @if (lotIsSubstitute()) {
               {{ ' '
               }}<small class="field-hint" role="alert" data-testid="lot-substitute">{{
@@ -253,7 +286,7 @@
               }}</small>
             }
             @if (otherFormLots() > 0) {
-              <!-- QA D1163: lots of another form than the order are not offered. -->
+              <!-- QA D1163: lots counted in another unit than the order are not offered. -->
               {{ ' '
               }}<small class="field-hint" data-testid="other-form-lots">{{
                 'PHARMACY.LOTS_OTHER_FORM'
@@ -262,6 +295,17 @@
               }}</small>
             }
           </div>
+          @if (packLot(); as pack) {
+            <!-- R116-P5-03: stock still counted in packs is brought to the order's unit here. -->
+            <div class="field full-width">
+              <app-pack-size-step
+                [lot]="pack"
+                [orderUnit]="orderUnit() ?? ''"
+                [canSet]="canSetPackSize()"
+                (converted)="onPackSizeSet()"
+              />
+            </div>
+          }
           <!-- QA D964: first expired, first out. Taking a later-dated lot while a
                shorter-dated one could serve the fill needs a reason. -->
           @if (earlierLot(); as earlier) {
@@ -337,16 +381,42 @@
                 (confirmed)="confirmWitness($event)"
                 (expired)="confirmWitness(null)"
               />
-              @if (witnessCandidates().length === 0) {
-                <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
+              @if (witnessLoadFailed()) {
+                <!-- QA r117: a failed read is not « nobody can witness ». -->
+                <app-list-load-failed
+                  data-testid="witness-load-failed"
+                  [compact]="true"
+                  [retrying]="witnessLoading()"
+                  (retry)="loadWitnessCandidates()"
+                />
+              } @else if (witnessCandidates().length === 0) {
+                <small class="field-hint" data-testid="no-witness-hint">{{
+                  'PHARMACY.NO_WITNESS_HINT' | translate
+                }}</small>
               }
             </div>
           }
           <div class="field checkbox-field">
             <label>
-              <input type="checkbox" [(ngModel)]="form.substitution" name="substitution" />
+              <input
+                type="checkbox"
+                [(ngModel)]="form.substitution"
+                name="substitution"
+                data-server-field="substitution"
+              />
               {{ 'PHARMACY.SUBSTITUTION' | translate }}
             </label>
+            @if (substitutionNamesNoProduct()) {
+              <!-- R117-D-12: a substitution names the product given in place of the prescribed one.
+                   QA r117: « choisissez dans la liste » only when the list offers a lot of another product. -->
+              {{ ' '
+              }}<small class="field-hint" role="alert" data-testid="substitution-same-product">{{
+                (substitutionChoiceOffered()
+                  ? 'PHARMACY.SUBSTITUTION_SAME_PRODUCT'
+                  : 'PHARMACY.SUBSTITUTION_NONE_OFFERED'
+                ) | translate
+              }}</small>
+            }
           </div>
           <!-- QA D1102 class: a serious interaction stops the fill until the
                pharmacist gives the reason to dispense anyway. -->
@@ -609,7 +679,11 @@
             {{ ' '
             }}{{
               'PHARMACY.READY_SUBSTITUTED_FOR'
-                | translate: { prescribed: action.rx.medicationName ?? '' }
+                | translate
+                  : {
+                      given: preparedProduct(action.rx),
+                      prescribed: action.rx.medicationName ?? '',
+                    }
             }}
             @if (action.rx.readyForCollection?.substitutionReason; as why) {
               — {{ 'PHARMACY.SUBSTITUTION_REASON' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -1003,10 +1077,24 @@
       }
     </div>
 
-    @if (queueLoading()) {
+    @if (queueLoadFailed()) {
+      <!-- QA r117: a failed read says so, with a retry; never « Aucune ordonnance en attente ».
+           Over rows of the same view it says they may be out of date. One block for both, kept
+           while the retry is on its way, so the focus stays on « Réessayer ». -->
+      <app-list-load-failed
+        data-testid="queue-load-failed"
+        [stale]="workQueue().length > 0"
+        [retrying]="queueLoading() || pharmaciesLoading()"
+        (retry)="retryWorkQueue()"
+      />
+    }
+    @if (queueLoadFailed() && workQueue().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (queueLoading() || !pharmaciesLoaded()) {
       <div class="loading-bar"></div>
     } @else if (workQueue().length === 0) {
-      <div class="empty-state">
+      <!-- A read that answered with no row, or no pharmacy at all (the header says so). -->
+      <div class="empty-state" data-testid="queue-empty">
         @if (queueSearchApplied()) {
           <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
           <p data-testid="queue-search-empty">
@@ -1034,7 +1122,10 @@
               <th>{{ 'PHARMACY.STATUS' | translate }}</th>
               <th>{{ 'PHARMACY.REFILL' | translate }}</th>
               <th>{{ 'PHARMACY.PRESCRIBER' | translate }}</th>
-              <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+              <!-- R116-RT1-L2: no column of actions for a reader who has none. -->
+              @if (canAct) {
+                <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -1232,118 +1323,121 @@
                 </td>
                 <td>{{ rx.staff?.user | personName }}</td>
                 <!-- QA D4199 (r82): the row's actions, one line each at a desktop width. -->
-                <td class="queue-actions">
-                  @if (!canAct) {
-                    <!-- QA D2120: a super-admin reads the queue and never acts on it. -->
-                  } @else if (rx.readyForCollection) {
-                    <!-- G15: a prepared fill is handed over or its preparation
+                <!-- QA D2120, R1754-03: an administrator reads the queue and never acts on it. -->
+                @if (canAct) {
+                  <td class="queue-actions">
+                    @if (rx.readyForCollection) {
+                      <!-- G15: a prepared fill is handed over or its preparation
                          cancelled; it is never dispensed again or routed. -->
-                    <button
-                      class="btn-action"
-                      type="button"
-                      [attr.data-testid]="'rx-hand-over-' + rx.id"
-                      (click)="openHandOver(rx)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>
-                      {{ 'PHARMACY.HAND_OVER' | translate }}
-                    </button>
-                    <button
-                      class="btn-action danger"
-                      type="button"
-                      [attr.data-testid]="'rx-cancel-ready-' + rx.id"
-                      (click)="openCancelReady(rx)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
-                      {{ 'PHARMACY.CANCEL_READY' | translate }}
-                    </button>
-                  } @else {
-                    <!-- G13: claim, release one's own, or take a colleague's over -->
-                    @if (queueClaimEnabled()) {
-                      @if (!rx.claim) {
-                        <button
-                          class="btn-action"
-                          type="button"
-                          [attr.data-testid]="'rx-claim-btn-' + rx.id"
-                          [attr.aria-label]="
-                            ('PHARMACY.QUEUE_CLAIM.CLAIM' | translate) + ' — ' + rx.medicationName
-                          "
-                          (click)="claimRow(rx)"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >back_hand</span
+                      <button
+                        class="btn-action"
+                        type="button"
+                        [attr.data-testid]="'rx-hand-over-' + rx.id"
+                        (click)="openHandOver(rx)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>
+                        {{ 'PHARMACY.HAND_OVER' | translate }}
+                      </button>
+                      <button
+                        class="btn-action danger"
+                        type="button"
+                        [attr.data-testid]="'rx-cancel-ready-' + rx.id"
+                        (click)="openCancelReady(rx)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
+                        {{ 'PHARMACY.CANCEL_READY' | translate }}
+                      </button>
+                    } @else {
+                      <!-- G13: claim, release one's own, or take a colleague's over -->
+                      @if (queueClaimEnabled()) {
+                        @if (!rx.claim) {
+                          <button
+                            class="btn-action"
+                            type="button"
+                            [attr.data-testid]="'rx-claim-btn-' + rx.id"
+                            [attr.aria-label]="
+                              ('PHARMACY.QUEUE_CLAIM.CLAIM' | translate) + ' — ' + rx.medicationName
+                            "
+                            (click)="claimRow(rx)"
                           >
-                          {{ 'PHARMACY.QUEUE_CLAIM.CLAIM' | translate }}
-                        </button>
-                      } @else if (rx.claim.mine) {
-                        <button
-                          class="btn-action"
-                          type="button"
-                          [attr.data-testid]="'rx-release-btn-' + rx.id"
-                          [attr.aria-label]="
-                            ('PHARMACY.QUEUE_CLAIM.RELEASE' | translate) + ' — ' + rx.medicationName
-                          "
-                          (click)="releaseRow(rx)"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >do_not_touch</span
+                            <span class="material-symbols-outlined" aria-hidden="true"
+                              >back_hand</span
+                            >
+                            {{ 'PHARMACY.QUEUE_CLAIM.CLAIM' | translate }}
+                          </button>
+                        } @else if (rx.claim.mine) {
+                          <button
+                            class="btn-action"
+                            type="button"
+                            [attr.data-testid]="'rx-release-btn-' + rx.id"
+                            [attr.aria-label]="
+                              ('PHARMACY.QUEUE_CLAIM.RELEASE' | translate) +
+                              ' — ' +
+                              rx.medicationName
+                            "
+                            (click)="releaseRow(rx)"
                           >
-                          {{ 'PHARMACY.QUEUE_CLAIM.RELEASE' | translate }}
-                        </button>
-                      } @else {
-                        <button
-                          class="btn-action"
-                          type="button"
-                          [attr.data-testid]="'rx-take-over-btn-' + rx.id"
-                          [attr.aria-label]="
-                            ('PHARMACY.QUEUE_CLAIM.TAKE_OVER' | translate) +
-                            ' — ' +
-                            rx.medicationName
-                          "
-                          (click)="requestTakeOver(rx)"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >swap_horiz</span
+                            <span class="material-symbols-outlined" aria-hidden="true"
+                              >do_not_touch</span
+                            >
+                            {{ 'PHARMACY.QUEUE_CLAIM.RELEASE' | translate }}
+                          </button>
+                        } @else {
+                          <button
+                            class="btn-action"
+                            type="button"
+                            [attr.data-testid]="'rx-take-over-btn-' + rx.id"
+                            [attr.aria-label]="
+                              ('PHARMACY.QUEUE_CLAIM.TAKE_OVER' | translate) +
+                              ' — ' +
+                              rx.medicationName
+                            "
+                            (click)="requestTakeOver(rx)"
                           >
-                          {{ 'PHARMACY.QUEUE_CLAIM.TAKE_OVER' | translate }}
-                        </button>
+                            <span class="material-symbols-outlined" aria-hidden="true"
+                              >swap_horiz</span
+                            >
+                            {{ 'PHARMACY.QUEUE_CLAIM.TAKE_OVER' | translate }}
+                          </button>
+                        }
                       }
+                      <button
+                        class="btn-action"
+                        [attr.data-testid]="'rx-dispense-' + rx.id"
+                        (click)="selectPrescription(rx)"
+                      >
+                        <span class="material-symbols-outlined">medication</span>
+                        {{ 'PHARMACY.DISPENSE' | translate }}
+                      </button>
+                      <button
+                        class="btn-action"
+                        type="button"
+                        [attr.data-testid]="'rx-route-' + rx.id"
+                        (click)="routeFromQueue(rx)"
+                        [title]="'PHARMACY.ROUTE_HINT' | translate"
+                      >
+                        <span class="material-symbols-outlined">alt_route</span>
+                        {{ 'PHARMACY.ROUTE' | translate }}
+                      </button>
                     }
-                    <button
-                      class="btn-action"
-                      [attr.data-testid]="'rx-dispense-' + rx.id"
-                      (click)="selectPrescription(rx)"
-                    >
-                      <span class="material-symbols-outlined">medication</span>
-                      {{ 'PHARMACY.DISPENSE' | translate }}
-                    </button>
-                    <button
-                      class="btn-action"
-                      type="button"
-                      [attr.data-testid]="'rx-route-' + rx.id"
-                      (click)="routeFromQueue(rx)"
-                      [title]="'PHARMACY.ROUTE_HINT' | translate"
-                    >
-                      <span class="material-symbols-outlined">alt_route</span>
-                      {{ 'PHARMACY.ROUTE' | translate }}
-                    </button>
-                  }
-                  <!-- Gap G5 — send the order back to its prescriber with a
+                    <!-- Gap G5 — send the order back to its prescriber with a
                        question, and read the answer when the row returns
                        flagged CLARIFICATION_RESOLVED. Not on a prepared row
                        (G15): the server refuses a question while a fill is
                        waiting, so the control would only lead to a 409. -->
-                  @if (canAct && !rx.readyForCollection) {
-                    <app-prescription-clarification
-                      mode="PHARMACY"
-                      [prescriptionId]="rx.id"
-                      [status]="rx.status"
-                      [medicationLabel]="rx.medicationName"
-                      [attentionReason]="rx.attentionReason ?? null"
-                      [clarificationResolvedAt]="rx.clarificationResolvedAt ?? null"
-                      (changed)="loadWorkQueue()"
-                    />
-                  }
-                </td>
+                    @if (!rx.readyForCollection) {
+                      <app-prescription-clarification
+                        mode="PHARMACY"
+                        [prescriptionId]="rx.id"
+                        [status]="rx.status"
+                        [medicationLabel]="rx.medicationName"
+                        [attentionReason]="rx.attentionReason ?? null"
+                        [clarificationResolvedAt]="rx.clarificationResolvedAt ?? null"
+                        (changed)="loadWorkQueue()"
+                      />
+                    }
+                  </td>
+                }
               </tr>
             }
           </tbody>
@@ -1457,10 +1551,30 @@
       </div>
     }
 
-    @if (dispensesLoading()) {
+    @if (dispensesLoadFailed()) {
+      <!-- QA r117: a failed read says so, with a retry; never « Aucune dispensation enregistrée ». -->
+      <app-list-load-failed
+        data-testid="dispenses-load-failed"
+        [stale]="recentDispenses().length > 0"
+        [retrying]="dispensesLoading()"
+        (retry)="retryRecentDispenses()"
+      />
+    }
+    @if (dispensesLoadFailed() && recentDispenses().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (queueLoadFailed() && !pharmaciesLoaded()) {
+      <!-- Review of #1822: the pharmacies could not be read, so no dispense was read either: the
+           failure and its retry, not a loading bar that never ends, and not « none yet ». -->
+      <app-list-load-failed
+        data-testid="dispenses-no-pharmacy"
+        [compact]="true"
+        [retrying]="pharmaciesLoading()"
+        (retry)="retryWorkQueue()"
+      />
+    } @else if (dispensesLoading() || !pharmaciesLoaded()) {
       <div class="loading-bar"></div>
     } @else if (recentDispenses().length === 0) {
-      <div class="empty-state">
+      <div class="empty-state" data-testid="dispenses-empty">
         <span class="material-symbols-outlined">info</span>
         <p>{{ 'PHARMACY.NO_DISPENSES_YET' | translate }}</p>
       </div>
@@ -1483,7 +1597,9 @@
               <th>{{ 'PHARMACY.VERIFICATION' | translate }}</th>
               <th>{{ 'PHARMACY.DISPENSED_BY' | translate }}</th>
               <th>{{ 'PHARMACY.DISPENSED_AT' | translate }}</th>
-              <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+              @if (canAct) {
+                <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -1493,8 +1609,30 @@
                   {{ d.patientName || '—' }}
                   <app-patient-id-line [mrn]="d.patientMrn" [dateOfBirth]="d.patientDateOfBirth" />
                 </td>
-                <td>{{ d.medicationName | medicationLabel }}</td>
-                <td>{{ d.quantityDispensed | countUnit: d.unit }}</td>
+                <td>
+                  {{ d.medicationName | medicationLabel }}
+                  @if (d.substitution) {
+                    <!-- R117-D-12: a substituted fill says so, with its reason, where the fills are listed. -->
+                    <br /><span
+                      class="badge badge-warning"
+                      data-testid="recent-dispense-substitution"
+                      >{{ 'PHARMACY.SUBSTITUTION' | translate }}</span
+                    >
+                    @if (d.substitutionReason; as why) {
+                      {{ ' '
+                      }}<small class="field-hint">
+                        {{ 'PHARMACY.SUBSTITUTION_REASON' | translate
+                        }}{{ 'COMMON.COLON' | translate }} {{ why }}</small
+                      >
+                    }
+                  }
+                </td>
+                <td>
+                  {{ d.quantityDispensed | countUnit: d.unit }}
+                  @if (d.orderUnit) {
+                    ({{ d.orderQuantity | countUnit: d.orderUnit }})
+                  }
+                </td>
                 <td>
                   <span class="badge" [ngClass]="getStatusClass(d.status)">{{
                     d.status | enumLabel: 'dispenseStatus'
@@ -1529,19 +1667,21 @@
                 </td>
                 <td>{{ d.dispensedByName }}</td>
                 <td>{{ d.dispensedAt ? (d.dispensedAt | serverTime | dateTime) : '—' }}</td>
-                <td>
-                  <!-- G15: a PENDING row is a prepared fill; it is cancelled
+                @if (canAct) {
+                  <td>
+                    <!-- G15: a PENDING row is a prepared fill; it is cancelled
                        from the work queue (stock back, patient told). -->
-                  @if (canAct && d.status !== 'CANCELLED' && d.status !== 'PENDING') {
-                    <button
-                      [attr.aria-label]="'PHARMACY.CANCEL_DISPENSE' | translate"
-                      class="btn-action danger"
-                      (click)="cancelDispense(d.id)"
-                    >
-                      <span class="material-symbols-outlined">cancel</span>
-                    </button>
-                  }
-                </td>
+                    @if (d.status !== 'CANCELLED' && d.status !== 'PENDING') {
+                      <button
+                        [attr.aria-label]="'PHARMACY.CANCEL_DISPENSE' | translate"
+                        class="btn-action danger"
+                        (click)="cancelDispense(d.id)"
+                      >
+                        <span class="material-symbols-outlined">cancel</span>
+                      </button>
+                    }
+                  </td>
+                }
               </tr>
             }
           </tbody>

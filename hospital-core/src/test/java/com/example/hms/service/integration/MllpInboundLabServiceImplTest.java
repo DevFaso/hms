@@ -117,9 +117,9 @@ class MllpInboundLabServiceImplTest {
     @DisplayName("ACCEPTED — persists LabResult with actorType=SYSTEM, MLLP actorLabel, and composite source key")
     void acceptedHappyPath() {
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "ROCHE_COBAS", "LAB_A", "MSG-CTRL-1"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MllpInboundOutcome outcome = service.processOruR01(
@@ -147,23 +147,23 @@ class MllpInboundLabServiceImplTest {
         verify(messageRecorder).recordMessage(
             eq("MLLP:ROCHE_COBAS/LAB_A"), isNull(),
             eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq("MSH|...\r"), eq(IntegrationMessageStatus.RECEIVED), isNull());
+            eq("MSH|...\r"), eq(IntegrationMessageStatus.RECEIVED), isNull(), any());
 
         ArgumentCaptor<AuditEventRequestDTO> auditCaptor =
             ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCaptor.capture());
-        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
         assertThat(auditCaptor.getValue().getEntityType()).isEqualTo("LabResult");
     }
 
     @Test
     @DisplayName("ACCEPTED but no re-insert — same (sender, MSH-10) arrives twice (analyzer retransmit)")
     void replayShortCircuits() {
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-REPLAY"))
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of(existing));
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.4")), hospital, "APP", "FAC",
@@ -174,7 +174,7 @@ class MllpInboundLabServiceImplTest {
         verify(specimenRepository, never()).findByAccessionNumber(any());
         verify(messageRecorder).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            any(), eq(IntegrationMessageStatus.RECEIVED), any());
+            any(), eq(IntegrationMessageStatus.REPLAYED), isNull(), eq("lab-result:" + existing.getId()));
         verify(auditEventLogService, never()).logEvent(any());
     }
 
@@ -183,9 +183,9 @@ class MllpInboundLabServiceImplTest {
     void aTrailingControlCharacterIsNotAReplay() {
         String bel = String.valueOf((char) 7);
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "ABC" + bel))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MllpInboundOutcome outcome = service.processOruR01(
@@ -195,7 +195,7 @@ class MllpInboundLabServiceImplTest {
         // Looked up (and stored) under its exact id, so a stored ABC does not
         // swallow it; trim() used to look up ABC and acknowledge it unstored.
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId("APP", "FAC", "ABC");
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId("APP", "FAC", "ABC");
         ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(saved.capture());
         assertThat(saved.getValue().getSourceMessageControlId()).isEqualTo("ABC" + bel);
@@ -204,11 +204,11 @@ class MllpInboundLabServiceImplTest {
     @Test
     @DisplayName("A space-padded retry of a stored message, in another casing, is still its replay")
     void aPaddedDifferentlyCasedRetryIsStillAReplay() {
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-REPLAY"))
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of(existing));
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.4")), hospital, " app ", "Fac",
@@ -228,7 +228,7 @@ class MllpInboundLabServiceImplTest {
             "MSG-9", "MSH|...\r");
 
         verify(labResultRepository)
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "ROCHE_COBAS", "LAB_A", "MSG-9");
         ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(saved.capture());
@@ -245,9 +245,9 @@ class MllpInboundLabServiceImplTest {
         // a previously-saved row with the same MSH-10 from (SYSMEX, LAB_B,
         // COMMON-ID) is in a different composite-key bucket and must not
         // be returned. The service treats this as a fresh write.
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY", "LAB_A", "COMMON-ID"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.7")), hospital, "MINDRAY", "LAB_A",
@@ -435,7 +435,7 @@ class MllpInboundLabServiceImplTest {
         ArgumentCaptor<AuditEventRequestDTO> audits = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService, times(2)).logEvent(audits.capture());
         assertThat(audits.getAllValues()).extracting(AuditEventRequestDTO::getEventType)
-            .containsExactlyInAnyOrder(AuditEventType.LAB_RESULT_UPDATED, AuditEventType.LAB_RESULT_RELEASED);
+            .containsExactlyInAnyOrder(AuditEventType.LAB_RESULT_INGESTED, AuditEventType.LAB_RESULT_RELEASED);
         for (AuditEventRequestDTO audit : audits.getAllValues()) {
             assertThat(audit.getEventDescription())
                 .endsWith("via \"MLLP:APP/FAC\" (msgCtrlId=\"M1)\\u000aLAB_RESULT_DELETED by admin "
@@ -504,9 +504,33 @@ class MllpInboundLabServiceImplTest {
         assertThat(releases).hasSize(1);
         AuditEventRequestDTO release = releases.get(0);
         assertThat(release.getEntityType()).isEqualTo("LabResult");
-        assertThat(release.getUserName()).isEqualTo("MLLP:APP/FAC");
+        assertThat(release.getUserId()).isNull();
+        assertThat(release.getUserName()).as("a name would be looked up among the accounts").isNull();
         assertThat(release.getPatientId()).isNull();
         assertThat(release.getEventDescription()).contains("Autoverification").doesNotContain("5.4");
+        // S1753-6: a row naming no hospital is counted for none.
+        assertThat(auditCaptor.getAllValues()).extracting(AuditEventRequestDTO::getHospitalId)
+            .containsOnly(hospital.getId());
+    }
+
+    @Test
+    @DisplayName("S1753-6: nothing is audited until the ingest commits, so a rolled-back message is never counted")
+    void ingestAndAutoReleaseAreAuditedAfterCommitOnly() {
+        ReflectionTestUtils.setField(service, "autoReleaseEnabled", true);
+        when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
+        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.processOruR01(List.of(observation("ACC-1", "5.4")), hospital, "APP", "FAC", null, "MSH|...\r");
+            verify(auditEventLogService, never()).logEvent(any());
+
+            List.copyOf(org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
+                .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(auditEventLogService, times(2)).logEvent(any());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     private void configureRangesIn(String unit) {
@@ -611,7 +635,7 @@ class MllpInboundLabServiceImplTest {
 
         ArgumentCaptor<AuditEventRequestDTO> auditCaptor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCaptor.capture());
-        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
     }
 
     @Test
@@ -664,7 +688,7 @@ class MllpInboundLabServiceImplTest {
         // The order stayed where the bench has it, and no release audit was written.
         assertThat(labOrder.getStatus()).isEqualTo(LabOrderStatus.IN_PROGRESS);
         verify(auditEventLogService, times(4)).logEvent(argThat(
-            a -> a.getEventType() == AuditEventType.LAB_RESULT_UPDATED));
+            a -> a.getEventType() == AuditEventType.LAB_RESULT_INGESTED));
         verify(auditEventLogService, never()).logEvent(argThat(
             a -> a.getEventType() == AuditEventType.LAB_RESULT_RELEASED));
     }
@@ -819,7 +843,7 @@ class MllpInboundLabServiceImplTest {
 
         assertThat(outcome).isEqualTo(MllpInboundOutcome.ACCEPTED);
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 any(), any(), any());
         ArgumentCaptor<LabResult> captor = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(captor.capture());
@@ -831,13 +855,34 @@ class MllpInboundLabServiceImplTest {
     // ── Multi-OBX fan-out (V131) ─────────────────────────────────────────
 
     @Test
+    void reassignedSenderCannotLinkAnotherHospitalsPanel() {
+        Hospital previous = new Hospital();
+        previous.setId(UUID.randomUUID());
+        LabResult foreign = LabResult.builder().labOrder(LabOrder.builder().hospital(previous).build()).build();
+        foreign.setId(UUID.randomUUID());
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            "APP", "FAC", "RETRY")).thenReturn(List.of(foreign));
+
+        assertThat(service.processOruR01(List.of(observation("ACC-1", "5.4")), hospital,
+            "APP", "FAC", "RETRY", "MSH|...")).isEqualTo(MllpInboundOutcome.REJECTED_NOT_FOUND);
+        verify(labResultRepository, never()).save(any());
+        verify(messageRecorder).recordMessage(any(), any(), eq(IntegrationMessageDirection.INBOUND),
+            eq("ORU^R01"), isNull(), eq(IntegrationMessageStatus.FAILED), eq("cross-tenant rejection"));
+        org.mockito.Mockito.verifyNoMoreInteractions(messageRecorder);
+    }
+
+    @Test
     @DisplayName("Multi-OBX — every observation persists as its own row, criticals notify per row")
     void multiObxPersistsEveryObservation() {
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-MULTI"))
-            .thenReturn(Optional.empty());
-        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
+            .thenReturn(List.of());
+        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> {
+            LabResult result = inv.getArgument(0);
+            result.setId(new UUID(0, Long.parseLong(result.getSourceObservationSetId())));
+            return result;
+        });
 
         // A 3-analyte CBC with the critical on OBX-2 — exactly the shape
         // the old first-OBX-only parser silently truncated.
@@ -864,7 +909,14 @@ class MllpInboundLabServiceImplTest {
         // One integration-message row for the whole message, not one per OBX.
         verify(messageRecorder).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            any(), eq(IntegrationMessageStatus.RECEIVED), isNull());
+            any(), eq(IntegrationMessageStatus.RECEIVED), isNull(), eq("lab-result:" + saved.getFirst().getId()));
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            "APP", "FAC", "MSG-MULTI")).thenReturn(saved.reversed());
+        assertThat(service.processOruR01(panel, hospital, "APP", "FAC", "MSG-MULTI", "MSH|..."))
+            .isEqualTo(MllpInboundOutcome.ACCEPTED);
+        verify(messageRecorder).recordMessage(any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
+            any(), eq(IntegrationMessageStatus.REPLAYED), isNull(), eq("lab-result:" + saved.getFirst().getId()));
+        verify(labResultRepository, times(3)).save(any());
     }
 
     @Test

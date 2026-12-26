@@ -120,6 +120,30 @@ describe('IncompatibleReleasesComponent (V381)', () => {
     fixture.detectChanges();
   };
 
+  it('QA r117: releases that could not be read say so with « Réessayer », never a blank tab', async () => {
+    await start(['ROLE_LAB_MANAGER']);
+    tx.listIncompatibleReleases.and.returnValue(throwError(() => ({ status: 504 })));
+    component.setOpenOnly(false);
+    fixture.detectChanges();
+    // The rows of the other filter are not left under this one.
+    expect(component.releases()).toEqual([]);
+    expect(el('incompat-load-failed')).not.toBeNull();
+    expect(el('incompat-empty')).toBeNull();
+
+    tx.listIncompatibleReleases.and.returnValue(of([decision()]));
+    el('incompat-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(el('incompat-load-failed')).toBeNull();
+    expect(component.releases().length).toBe(1);
+
+    // The same filter read again and refused: its rows stay, marked.
+    tx.listIncompatibleReleases.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadReleases();
+    fixture.detectChanges();
+    expect(el('incompat-load-failed')).not.toBeNull();
+    expect(component.releases().length).toBe(1);
+  });
+
   it('shows the setting off by default and a fallback release with what it owes; a technician is offered no action', async () => {
     await start(['ROLE_LAB_TECHNICIAN']);
     expect(tx.listIncompatibleReleases).toHaveBeenCalledWith(true);

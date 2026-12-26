@@ -40,7 +40,7 @@ class DoseRangeTest {
         "0.125 mg|0.125", "1,5 mg|1.5", "1.25 mg|1.25", "1,25 mg|1.25", "12,500 mg|12.5", "1,250 g|1250", "1.5 g|1500",
         "1,000 g|1000", "1,000,000 mg|1", "500/125 mg|500"})
     void d1420_aMixedNumberAndAThousandReadAsWritten(String dose, double mg) {
-        assertThat(CdsRuleEngine.parseDoseMg(dose, WEIGHT_KG, fiveHundredMg()))
+        assertThat(CdsRuleEngine.parseDoseMg(dose, WEIGHT_KG, fiveHundredMg(), null))
             .as(dose).isCloseTo(mg, offset(0.0001d));
     }
 
@@ -101,7 +101,7 @@ class DoseRangeTest {
         "4-2 mg|4",
     })
     void aRangeOfWeightReadsItsHighEnd(String dosage, double expectedMg) {
-        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, null)).isCloseTo(expectedMg, offset(0.0001));
+        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, null, null)).isCloseTo(expectedMg, offset(0.0001));
         assertThat(CdsRuleEngine.parseDoseMg(dosage)).isNotNull();
     }
 
@@ -113,7 +113,7 @@ class DoseRangeTest {
         "7,5-12,5 mg / kg toutes les 6 h|250",
     })
     void aRangePerKilogramReadsItsHighEndTimesTheWeight(String dosage, double expectedMg) {
-        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, null)).isCloseTo(expectedMg, offset(0.0001));
+        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, null, null)).isCloseTo(expectedMg, offset(0.0001));
     }
 
     @ParameterizedTest(name = "\"{0}\" -> {1} units, {2} mg")
@@ -128,14 +128,14 @@ class DoseRangeTest {
     })
     void aRangeOfTabletsReadsItsHighEnd(String dosage, double expectedUnits, double expectedMg) {
         assertThat(CdsRuleEngine.parseDoseUnits(dosage)).isCloseTo(expectedUnits, offset(0.0001));
-        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, fiveHundredMg())).isCloseTo(expectedMg, offset(0.0001));
+        assertThat(CdsRuleEngine.parseDoseMg(dosage, WEIGHT_KG, fiveHundredMg(), null)).isCloseTo(expectedMg, offset(0.0001));
     }
 
     @Test
     @DisplayName("a range in a unit with no mg stays unread in mg: it was read as its first number in mg")
     void aRangeInAnotherUnitIsNotMilligrams() {
-        assertThat(CdsRuleEngine.parseDoseMg("5-10 ml", WEIGHT_KG, fiveHundredMg())).isNull();
-        assertThat(CdsRuleEngine.parseDoseMg("5 ml - 10 ml", WEIGHT_KG, fiveHundredMg())).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("5-10 ml", WEIGHT_KG, fiveHundredMg(), null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml - 10 ml", WEIGHT_KG, fiveHundredMg(), null)).isNull();
         assertThat(CdsRuleEngine.parseDoseUnits("5-10 ml")).isNull();
     }
 
@@ -194,7 +194,7 @@ class DoseRangeTest {
     @Test
     void noDoseIsNoDose() {
         assertThat(DoseRange.highEnd(null)).isNull();
-        assertThat(CdsRuleEngine.parseDoseMg(null, WEIGHT_KG, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg(null, WEIGHT_KG, null, null)).isNull();
         assertThat(CdsRuleEngine.parseDoseUnits(null)).isNull();
     }
 

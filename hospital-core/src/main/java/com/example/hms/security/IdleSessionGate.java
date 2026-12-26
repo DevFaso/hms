@@ -40,6 +40,12 @@ import java.util.UUID;
  * must reject — silent refresh of an idle session would defeat the
  * purpose of the timeout).
  *
+ * <p>A support session is the one case where the window is not the
+ * principal's: {@link #shouldRejectSupportSession} and
+ * {@link #touchSupportSession} take the impersonator the verified token
+ * names. Only {@code JwtAuthenticationFilter} can meet one: a support
+ * session has no refresh token and is never a Keycloak token.
+ *
  * <p>Added in v1.0 / Security / Idle session timeout (roadmap row 7).
  */
 @Slf4j
@@ -96,6 +102,28 @@ public class IdleSessionGate {
         if (!tracker.isEnabled() || userId == null) return;
         if (hasMachineRole(authorities)) return;
         tracker.touch(userId);
+    }
+
+    /**
+     * The idle check of a support session. The session is the super admin's:
+     * it is held to the window of the impersonator named by the verified
+     * token, never to the target account's. No machine-role carve-out: the
+     * person at the keyboard is a human whatever role the target holds.
+     * A support session with no impersonator is refused.
+     */
+    public boolean shouldRejectSupportSession(UUID impersonatorUserId) {
+        if (!tracker.isEnabled()) return false;
+        if (impersonatorUserId == null) return true;
+        return tracker.isIdle(impersonatorUserId);
+    }
+
+    /**
+     * Activity in a support session extends the impersonator's own window and
+     * no other: the target account's window is neither read nor written.
+     */
+    public void touchSupportSession(UUID impersonatorUserId) {
+        if (!tracker.isEnabled() || impersonatorUserId == null) return;
+        tracker.touch(impersonatorUserId);
     }
 
     /** Drop the user's entry on logout. No-op for null users / disabled tracker. */

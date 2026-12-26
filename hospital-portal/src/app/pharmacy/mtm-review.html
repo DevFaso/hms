@@ -2,7 +2,9 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ 'PHARMACY.MTM_TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY.MTM_SUBTITLE' | translate }}</p>
+      <p class="page-subtitle" data-testid="mtm-subtitle">
+        {{ (canAct ? 'PHARMACY.MTM_SUBTITLE' : 'PHARMACY.MTM_SUBTITLE_READ_ONLY') | translate }}
+      </p>
     </div>
     <div class="header-actions">
       @if (canAct) {
@@ -122,10 +124,21 @@
     </div>
   }
 
-  @if (loading()) {
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not « no review »; over rows it says they may be out of date. -->
+    <app-list-load-failed
+      data-testid="mtm-load-failed"
+      [stale]="reviews().length > 0"
+      [retrying]="loading()"
+      (retry)="loadReviews()"
+    />
+  }
+  @if (loadFailed() && reviews().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (loading()) {
     <div class="loading-bar"></div>
   } @else if (reviews().length === 0) {
-    <div class="empty-state">
+    <div class="empty-state" data-testid="mtm-empty">
       <span class="material-symbols-outlined empty-icon">medication</span>
       <h3>{{ 'PHARMACY.MTM_EMPTY' | translate }}</h3>
     </div>
@@ -140,7 +153,9 @@
             <th>{{ 'PHARMACY.MTM_ADHERENCE' | translate }}</th>
             <th>{{ 'PHARMACY.STATUS' | translate }}</th>
             <th>{{ 'PHARMACY.MTM_FOLLOW_UP_DATE' | translate }}</th>
-            <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            @if (canAct) {
+              <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -164,22 +179,24 @@
               <td>
                 {{ r.followUpDate ? (r.followUpDate | serverTime | dateTime: 'date') : '—' }}
               </td>
-              <td>
-                @if (canEdit(r)) {
-                  <button
-                    class="btn-action"
-                    (click)="openEdit(r)"
-                    [attr.data-testid]="'mtm-edit-' + r.id"
-                  >
-                    <span class="material-symbols-outlined">edit</span>
-                    {{ 'COMMON.EDIT' | translate }}
-                  </button>
-                } @else if (r.status === 'COMPLETED') {
-                  <span class="muted" [attr.data-testid]="'mtm-closed-' + r.id">{{
-                    'PHARMACY.MTM_CLOSED' | translate
-                  }}</span>
-                }
-              </td>
+              @if (canAct) {
+                <td>
+                  @if (canEdit(r)) {
+                    <button
+                      class="btn-action"
+                      (click)="openEdit(r)"
+                      [attr.data-testid]="'mtm-edit-' + r.id"
+                    >
+                      <span class="material-symbols-outlined">edit</span>
+                      {{ 'COMMON.EDIT' | translate }}
+                    </button>
+                  } @else if (r.status === 'COMPLETED') {
+                    <span class="muted" [attr.data-testid]="'mtm-closed-' + r.id">{{
+                      'PHARMACY.MTM_CLOSED' | translate
+                    }}</span>
+                  }
+                </td>
+              }
             </tr>
           }
         </tbody>

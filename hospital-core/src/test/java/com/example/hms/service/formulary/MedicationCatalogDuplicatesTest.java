@@ -14,7 +14,7 @@ class MedicationCatalogDuplicatesTest {
 
     private static FormularySnapshot entry(String name, String form, String strength, String unit) {
         return new FormularySnapshot(name, null, null, null, form, strength, unit, null, null, null, false, true,
-            null, false, null, null);
+            null, false, null, null, null);
     }
 
     @ParameterizedTest(name = "« {0} » {1} {2}{3} is « {4} » {5} {6}{7}")

@@ -226,14 +226,23 @@
     <p id="imaging-search-help" class="field-hint">
       {{ 'IMAGING.SEARCH_PLACEHOLDER' | translate }}
     </p>
-    @if (loading()) {
+    @if (loading() && !loadFailed()) {
       <div class="loading-state">
         <div class="spinner"></div>
         <p>{{ 'IMAGING.LOADING' | translate }}</p>
       </div>
     }
-    @if (!loading() && filtered().length === 0) {
-      <div class="empty-state">
+    @if (loadFailed()) {
+      <!-- QA r117: a failed read is not an empty work list. -->
+      <app-list-load-failed
+        data-testid="imaging-orders-load-failed"
+        [stale]="orders().length > 0"
+        [retrying]="loading()"
+        (retry)="load()"
+      />
+    }
+    @if (!loading() && !(loadFailed() && orders().length === 0) && filtered().length === 0) {
+      <div class="empty-state" data-testid="imaging-orders-empty">
         <span class="material-symbols-outlined empty-icon">radiology</span>
         <h3>{{ 'IMAGING.NO_ORDERS_FOUND' | translate }}</h3>
         <p>{{ 'IMAGING.ORDERS_WILL_APPEAR' | translate }}</p>
@@ -293,6 +302,19 @@
                       class="status-badge {{ getStatusClass(o.status) }}"
                       data-testid="imaging-row-status"
                       >{{ o.status | enumLabel: 'imagingOrderStatus' }}</span
+                    >
+                  }
+                  @if (o.criticalFinding) {
+                    {{ ' '
+                    }}<span
+                      [class]="
+                        o.criticalAcknowledged ? 'status-badge status-completed' : 'critical-badge'
+                      "
+                      data-testid="imaging-row-critical"
+                      >{{
+                        (o.criticalAcknowledged ? 'IMAGING.CRITICAL_ACKED' : 'IMAGING.CRITICAL')
+                          | translate
+                      }}</span
                     >
                   }
                   @if (o.visibleImageCount !== undefined && o.visibleImageCount !== null) {
@@ -507,14 +529,28 @@
         }}
       </p>
     }
-    @if (reportsLoading()) {
+    @if (reportsLoadFailed()) {
+      <!-- QA r117: a failed read of the results is not « no report »; over rows of the same
+           selection it says they may be out of date. -->
+      <app-list-load-failed
+        data-testid="imaging-reports-load-failed"
+        [stale]="reports().length > 0"
+        [retrying]="reportsLoading()"
+        (retry)="retryReports()"
+      />
+    }
+    @if (reportsLoading() && !reportsLoadFailed()) {
       <div class="loading-state">
         <div class="spinner"></div>
         <p>{{ 'IMAGING.LOADING' | translate }}</p>
       </div>
     }
-    @if (!reportsLoading() && visibleReports().length === 0) {
-      <div class="empty-state">
+    @if (
+      !reportsLoading() &&
+      !(reportsLoadFailed() && reports().length === 0) &&
+      visibleReports().length === 0
+    ) {
+      <div class="empty-state" data-testid="imaging-reports-empty">
         <span class="material-symbols-outlined empty-icon">description</span>
         <h3>{{ 'IMAGING.NO_REPORTS_FOUND' | translate }}</h3>
         <p>{{ 'IMAGING.REPORTS_WILL_APPEAR' | translate }}</p>
@@ -971,7 +1007,11 @@
             </div>
           }
           <!-- V316: the study's key images, for the reader of this report (imaging-images block). -->
-          <app-imaging-images [orderId]="rep.imagingOrderId" [canUpload]="false" />
+          <app-imaging-images
+            [orderId]="rep.imagingOrderId"
+            [canUpload]="false"
+            (imagesChanged)="refreshImageCounts()"
+          />
           <!-- QA D2307 (r63): the study's other versions (original, addenda), read with this one. -->
           @if (selectedReportVersions().length) {
             <div class="detail-notes report-versions" data-testid="imaging-report-versions">
@@ -1263,6 +1303,7 @@
             [orderId]="imagesOrderId"
             [reportId]="reportEditId()"
             [canUpload]="true"
+            (imagesChanged)="refreshImageCounts()"
           />
         }
       </div>
@@ -1660,7 +1701,11 @@
           }
 
           <!-- V316: key images of the study (imaging-images block). -->
-          <app-imaging-images [orderId]="ord.id" [canUpload]="canAddStudyImages(ord)" />
+          <app-imaging-images
+            [orderId]="ord.id"
+            [canUpload]="canAddStudyImages(ord)"
+            (imagesChanged)="refreshImageCounts()"
+          />
 
           @if (selectedOrderReports().length > 0) {
             <div class="detail-reports" data-testid="imaging-reports">
@@ -1814,6 +1859,20 @@
                     </option>
                   }
                 </select>
+              } @else if (orderVisitsFailed()) {
+                <!-- QA r117: visits that could not be read are not « no open visit ». -->
+                <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
+                <app-list-load-failed
+                  data-testid="img-visits-load-failed"
+                  [compact]="true"
+                  [retrying]="orderVisitsLoading()"
+                  (retry)="retryOrderVisits()"
+                />
+              } @else if (orderVisitsLoading()) {
+                <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
+                <p class="field-hint" role="status" data-testid="img-visits-loading">
+                  {{ 'COMMON.LOADING' | translate }}
+                </p>
               } @else {
                 <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
                 <p class="field-hint" data-testid="img-no-open-visit">

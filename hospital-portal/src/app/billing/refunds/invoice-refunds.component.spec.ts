@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
+import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { of } from 'rxjs';
 
 import { InvoiceRefundsComponent, newRequestKey } from './invoice-refunds.component';
@@ -246,6 +247,26 @@ describe('InvoiceRefundsComponent (QA D1900)', () => {
     expect(
       host().querySelector('[data-testid="refund-rf-3"] [data-testid="refund-pay"]'),
     ).not.toBeNull();
+  });
+
+  it('QA r117 M-08: a cash refund is paid only after a question naming the amount and the patient', async () => {
+    render(['ROLE_BILLING_SPECIALIST'], invoice(), [
+      { ...requested, status: 'APPROVED', patientName: 'Test Patient' },
+    ]);
+    billing.payRefund.and.returnValue(of({ ...requested, status: 'PAID' }));
+    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
+    const pay = host().querySelector<HTMLButtonElement>('[data-testid="refund-pay"]')!;
+    pay.click();
+    await fixture.whenStable();
+    const asked = ask.calls.mostRecent().args[0];
+    expect(asked.params?.['patient']).toBe('Test Patient');
+    expect(String(asked.params?.['amount'])).toContain('500');
+    expect(billing.payRefund).not.toHaveBeenCalled();
+
+    ask.and.resolveTo(true);
+    pay.click();
+    await fixture.whenStable();
+    expect(billing.payRefund).toHaveBeenCalledOnceWith('inv-13', 'rf-1');
   });
 
   it('a handed-over refund shows when and by whom, with its receipt', () => {

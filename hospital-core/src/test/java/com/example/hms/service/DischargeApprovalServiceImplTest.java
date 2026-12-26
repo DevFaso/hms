@@ -35,7 +35,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +56,8 @@ class DischargeApprovalServiceImplTest {
     @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     @Mock private AdmissionStayEncounterService stayEncounters;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks private DischargeApprovalServiceImpl service;
 
     private UUID approvalId, registrationId, nurseStaffId, nurseAssignmentId;
@@ -65,6 +71,7 @@ class DischargeApprovalServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         approvalId = UUID.randomUUID();
         registrationId = UUID.randomUUID();
         nurseStaffId = UUID.randomUUID();
@@ -381,6 +388,181 @@ class DischargeApprovalServiceImplTest {
         order.verify(encounterAutoCompletion).completeVisitsThatLedToAdmission(stay);
     }
 
+    /** QA R117: the approval discharges the stay, so the open urgent alerts are confirmed there too. */
+    @Test
+    void r117_approve_asksToConfirmTheOpenUrgentAlerts() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        com.example.hms.repository.ObstetricAlertEscalationRepository alerts =
+            mock(com.example.hms.repository.ObstetricAlertEscalationRepository.class);
+        com.example.hms.model.labor.ObstetricAlertEscalation first = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        first.setId(UUID.randomUUID());
+        com.example.hms.model.labor.ObstetricAlertEscalation second = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        second.setId(UUID.randomUUID());
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(List.of(first));
+        com.example.hms.service.support.DischargeOpenAlerts openAlerts =
+            new com.example.hms.service.support.DischargeOpenAlerts(alerts,
+                mock(com.example.hms.service.i18n.NotificationLocalizer.class));
+        service.setOpenAlerts(openAlerts);
+        DischargeApprovalDecisionDTO decision = buildDecision();
+
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("confirmedOpenAlerts"));
+
+        // The first alert is confirmed, a second one is raised before the approval is sent: it is asked for.
+        approval.setStatus(DischargeStatus.PENDING);
+        decision.setConfirmedOpenAlerts(openAlerts.openAt(patientId, hospitalId).stream()
+            .map(com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO::key).toList());
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(List.of(first, second));
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        verify(bedAssignmentService, never()).releaseBedsForPatient(any(), any());
+
+        approval.setStatus(DischargeStatus.PENDING);
+        decision.setConfirmedOpenAlerts(openAlerts.openAt(patientId, hospitalId).stream()
+            .map(com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO::key).toList());
+        service.approve(approvalId, decision);
+        verify(bedAssignmentService).releaseBedsForPatient(patientId, hospitalId);
+    }
+
+    /** R115: each stay the approval closes is a discharge in the audit trail, once; a refused approval is none. */
+    @Test
+    void approve_auditsEachStayItDischarges_once() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission mother = new com.example.hms.model.Admission();
+        mother.setId(UUID.randomUUID());
+        mother.setHospital(hospital);
+        mother.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        mother.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        com.example.hms.model.Admission second = new com.example.hms.model.Admission();
+        second.setId(UUID.randomUUID());
+        second.setHospital(hospital);
+        second.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        second.setStatus(com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(mother, second));
+
+        service.approve(approvalId, buildDecision());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(2)).logEvent(events.capture());
+        assertThat(events.getAllValues()).allSatisfy(event -> {
+            assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
+            assertThat(event.getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+            assertThat(event.getHospitalId()).isEqualTo(hospitalId);
+        });
+        assertThat(events.getAllValues()).extracting(com.example.hms.payload.dto.AuditEventRequestDTO::getResourceId)
+            .containsExactlyInAnyOrder(mother.getId().toString(), second.getId().toString());
+    }
+
+    /** Review of #1753: a stay a direct discharge closed after the approval read it is not discharged or audited twice. */
+    @Test
+    void approve_skipsAStayClosedByAnotherRequestSinceItWasRead_andAuditsOnlyItsOwn() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission mother = new com.example.hms.model.Admission();
+        mother.setId(UUID.randomUUID());
+        mother.setHospital(hospital);
+        mother.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        mother.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        com.example.hms.model.Admission second = new com.example.hms.model.Admission();
+        second.setId(UUID.randomUUID());
+        second.setHospital(hospital);
+        second.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        second.setStatus(com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(mother, second));
+
+        // Read open by this approval; closed and committed by another request before the lock is granted.
+        when(admissionRepository.lockStatusById(mother.getId())).thenReturn(Optional.of("DISCHARGED"));
+        when(admissionRepository.lockStatusById(second.getId())).thenReturn(Optional.of("AWAITING_DISCHARGE"));
+
+        service.approve(approvalId, buildDecision());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(1)).logEvent(events.capture());
+        assertThat(events.getValue().getResourceId()).isEqualTo(second.getId().toString());
+        assertThat(mother.getStatus()).as("not closed a second time here").isEqualTo(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        verify(admissionRepository, never()).save(mother);
+        // The stay closed here is read again once its lock is held, before it is written.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, entityManager);
+        order.verify(admissionRepository).lockStatusById(second.getId());
+        order.verify(entityManager).refresh(second);
+        order.verify(admissionRepository).save(second);
+        verify(entityManager, never()).refresh(mother);
+        assertThat(second.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.DISCHARGED);
+    }
+
+    @Test
+    void approve_refused_auditsNoDischarge() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.empty());
+
+        var decision = buildDecision();
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOf(RuntimeException.class);
+
+        verifyNoInteractions(audit);
+    }
+
     @Test
     void approve_withoutDischargeDiagnosis_refusedAndNothingDischarged() {
         // QA D766: the approval path discharges the stay, so like the direct
@@ -489,6 +671,19 @@ class DischargeApprovalServiceImplTest {
         assertThat(approval.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
     }
 
+    /** Review of #1807: any staff record of the requester names the requester (a colleague's: the test below). */
+    @Test
+    void cancel_namingAnotherRecordOfTheRequester() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        UUID moved = UUID.randomUUID();
+        when(staffRepository.existsByIdAndUser_Id(moved, nurse.getUser().getId())).thenReturn(true);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+
+        service.cancel(approvalId, moved, "Patient refused");
+
+        assertThat(approval.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
+    }
+
     @Test
     void cancel_notRequestingNurse_throwsBusiness() {
         DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
@@ -589,6 +784,28 @@ class DischargeApprovalServiceImplTest {
         when(mapper.toResponse(a)).thenReturn(dto);
 
         assertThat(service.getActiveForPatient(patientId)).hasSize(1);
+    }
+
+    /** As {@code getById}: the request belongs to the hospital it was made at. */
+    @Test
+    void getActiveForPatient_listsTheActingHospitalsRequestsOnly() {
+        DischargeApproval a = buildApproval(DischargeStatus.PENDING);
+        when(dischargeApprovalRepository.findActiveForPatient(eq(patientId), any())).thenReturn(List.of(a));
+        lenient().when(mapper.toResponse(a)).thenReturn(DischargeApprovalResponseDTO.builder().build());
+        try {
+            actingAt(UUID.randomUUID());
+            assertThat(service.getActiveForPatient(patientId)).isEmpty();
+            actingAt(hospitalId);
+            assertThat(service.getActiveForPatient(patientId)).hasSize(1);
+        } finally {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
+    private static void actingAt(UUID hospital) {
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(UUID.randomUUID()).activeHospitalId(hospital).build());
     }
 
     // ---- getPendingForHospital ----

@@ -108,8 +108,24 @@
           }
         </select>
       </div>
-      @if (!dispensesLoading() && dispenses().length === 0) {
-        <p class="field-hint">{{ 'PHARMACY_CHECKOUT.NO_DISPENSES' | translate }}</p>
+      @if (pharmaciesLoadFailed()) {
+        <!-- The pharmacy directory failed: no dispense was asked for, so nothing is known. -->
+        <app-list-load-failed
+          data-testid="checkout-pharmacies-load-failed"
+          [retrying]="pharmaciesLoading()"
+          (retry)="loadPharmacies()"
+        />
+      } @else if (dispensesLoadFailed()) {
+        <!-- QA r117: a failed read is not « nothing to collect ». -->
+        <app-list-load-failed
+          data-testid="dispenses-load-failed"
+          [retrying]="dispensesLoading()"
+          (retry)="loadDispenses()"
+        />
+      } @else if (dispensesAnswered() && !dispensesLoading() && dispenses().length === 0) {
+        <p class="field-hint" data-testid="dispenses-empty">
+          {{ 'PHARMACY_CHECKOUT.NO_DISPENSES' | translate }}
+        </p>
       }
       @if (dispense(); as d) {
         <div class="dispense-summary">
@@ -156,20 +172,24 @@
         </p>
       }
       <div class="form-row">
-        <label for="amount">{{ 'PHARMACY_CHECKOUT.AMOUNT_XOF' | translate }} *</label>
-        <input
-          required
-          id="amount"
-          type="number"
-          min="1"
-          step="1"
-          [(ngModel)]="amount"
-          [readonly]="hasCharge()"
-        />
-        <!-- QA D843: the server's price, as text as well as in the read-only box. Review of #1408: a top-up
-             always carries the fill's charge, so its amount is read-only too. -->
+        <!-- QA D264 / D843: a priced fill (a top-up included, review of #1408) is paid at the server's price.
+             QA R110-02: it was a read-only number box: "1e" typed into it went nowhere, the box still showed
+             the amount due, and that amount was recorded. The fixed amount is text now, never a field that
+             looks typed into; only an unpriced fill has a field, checked by the shared number check. -->
         @if (hasCharge()) {
-          <p class="field-hint" data-testid="checkout-charge">{{ amount | cfa: 'XOF' }}</p>
+          <span class="form-label" id="amount-label">{{
+            'PHARMACY_CHECKOUT.AMOUNT_XOF' | translate
+          }}</span>
+          <output
+            id="amount"
+            class="amount-fixed"
+            aria-labelledby="amount-label"
+            data-testid="checkout-charge"
+            >{{ amount | cfa: 'XOF' }}</output
+          >
+        } @else {
+          <label for="amount">{{ 'PHARMACY_CHECKOUT.AMOUNT_XOF' | translate }} *</label>
+          <input required id="amount" type="number" min="1" step="1" [(ngModel)]="amount" />
         }
         @if (dispense()?.insurerShareAmount; as insurer) {
           <p class="field-hint" data-testid="checkout-insurer-share">
@@ -294,6 +314,11 @@
         <dl>
           <dt>{{ 'PHARMACY_CHECKOUT.MEDICATION' | translate }}</dt>
           <dd>{{ r.receipt?.medicationName || dispense()?.medicationName | medicationLabel }}</dd>
+          @if (r.receipt?.substitutedFor; as prescribed) {
+            <!-- R117-D-12: a substituted fill names the prescribed product it was given in place of. -->
+            <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.SUBSTITUTED_FOR' | translate }}</dt>
+            <dd data-testid="receipt-substituted-for">{{ prescribed | medicationLabel }}</dd>
+          }
           <!-- QA D2310: how many, at what price each, and what the line comes to. -->
           @if (receiptQuantity(r); as qty) {
             <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.QUANTITY' | translate }}</dt>

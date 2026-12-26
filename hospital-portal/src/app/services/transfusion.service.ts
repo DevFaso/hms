@@ -90,6 +90,16 @@ export interface AntibodyStatusResponse {
   severeTransfusionReactionAt?: string | null;
   /** QA D4151 review: the hospital that holds the reaction's record (it follows the patient). */
   severeTransfusionReactionHospitalName?: string | null;
+  /** QA R117: every earlier reaction the reader may know of, newest first. */
+  previousReactions?: PreviousReaction[];
+}
+
+/** QA R117: an earlier transfusion reaction; `hospitalName` only when another hospital recorded it. */
+export interface PreviousReaction {
+  type: TransfusionReactionType;
+  severity: TransfusionReactionSeverity;
+  onsetAt: string | null;
+  hospitalName?: string | null;
 }
 
 export interface AntibodyWorkupRequest {
@@ -206,6 +216,14 @@ export interface CrossmatchResponse {
   /** Compatible AND unexpired — what the issue path actually requires. */
   usable: boolean;
   /**
+   * QA r117: set when the patient's group was corrected or antibodies were found after this result. It is to
+   * be done again: no bag is issued or hung on it, whatever `compatible` says.
+   */
+  invalidatedAt?: string | null;
+  /** QA r117: an emergency release let this bag out since the mark; the server allows the bedside start. */
+  releasedSinceInvalidation?: boolean;
+  invalidationReason?: 'PATIENT_GROUP_CHANGED' | 'ANTIBODY_FOUND' | null;
+  /**
    * The one pairing this facility's platelet protocol permits and nobody has
    * confirmed was meant: group O platelets to a group B recipient.
    *
@@ -272,6 +290,16 @@ export interface TransfusionAdministrationResponse {
   administeredByName: string | null;
   verifiedByName: string | null;
   verificationMethod: string | null;
+  /** QA r117: the unit's recorded volume, the most the volume given can be. */
+  unitVolumeMl?: number | null;
+  /** QA r117: the vital signs taken before the start; `baselineVitalsMissing` when there is none. */
+  baselineTemperatureCelsius?: number | null;
+  baselineHeartRateBpm?: number | null;
+  baselineSystolicBpMmHg?: number | null;
+  baselineDiastolicBpMmHg?: number | null;
+  baselineRespiratoryRateBpm?: number | null;
+  baselineSpo2Percent?: number | null;
+  baselineVitalsMissing?: boolean;
   stopReason: string | null;
   notes: string | null;
   reactions: TransfusionReactionResponse[];
@@ -592,6 +620,14 @@ export interface EmergencyReleaseRequest {
   additionalUnit?: boolean;
 }
 
+/** QA r117: how the patient's identity was checked at the bedside (the server accepts these three). */
+export type BedsideIdentityMethod = 'WRISTBAND_SCAN' | 'WRISTBAND_READ' | 'STATED_IDENTITY';
+export const BEDSIDE_IDENTITY_METHODS: readonly BedsideIdentityMethod[] = [
+  'WRISTBAND_SCAN',
+  'WRISTBAND_READ',
+  'STATED_IDENTITY',
+];
+
 export interface TransfusionAdministrationRequest {
   requestId: string;
   bloodUnitId: string;
@@ -602,7 +638,17 @@ export interface TransfusionAdministrationRequest {
    * Sent once, never kept by the page after the call.
    */
   verifierSecret: string;
-  verificationMethod?: string;
+  /** QA r117: the bedside identity check, chosen by the person hanging the unit; never prefilled. */
+  verificationMethod?: BedsideIdentityMethod;
+  /** QA r117: they state that patient and unit were compared at the bedside. */
+  identityConfirmed?: boolean;
+  /** QA r117: the vital signs before the start; each optional. */
+  baselineTemperatureCelsius?: number;
+  baselineHeartRateBpm?: number;
+  baselineSystolicBpMmHg?: number;
+  baselineDiastolicBpMmHg?: number;
+  baselineRespiratoryRateBpm?: number;
+  baselineSpo2Percent?: number;
   notes?: string;
 }
 
@@ -623,6 +669,8 @@ export interface TransfusionRequestResponse {
   patientId: string;
   patientName: string;
   patientMrn: string | null;
+  /** QA r117: shown beside the unit at the bedside check. */
+  patientDateOfBirth?: string | null;
   encounterId: string | null;
   productType: BloodProductType;
   unitsRequested: number;
@@ -650,6 +698,8 @@ export interface TransfusionRequestResponse {
   rhdPositiveExposedHospitalName?: string | null;
   /** The bag was given (true), or is out with no administration on record (false). */
   rhdPositiveExposureConfirmed?: boolean | null;
+  /** QA R117: the patient's earlier reactions, shown at issue and at the bedside check. Absent on a list row. */
+  previousReactions?: PreviousReaction[];
 }
 
 export interface TransfusionRequestRequest {
@@ -979,10 +1029,19 @@ export class TransfusionService {
   }
 }
 
+/** The stock of one product and blood group, with the state the stock alert uses (GET /transfusions/stock-levels). */
 export interface BloodStockLevel {
   product: string;
   abo: string;
   rh: string;
+  /** Usable units: on hand or returned fit for use, in date, never hung. */
   available: number;
+  /** Of those, the units that expire within the warning window. */
   expiring: number;
+  /** At or below the minimum: the stock alert is open for this group. */
+  lowStock: boolean;
+  /** A usable unit expires within the warning window. */
+  nearExpiry: boolean;
+  minimumUnits: number;
+  expiryWarningDays: number;
 }

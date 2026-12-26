@@ -26,6 +26,16 @@ import java.util.UUID;
 public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     /**
+     * Review of #1788: a query for one clinician's work names their staff record ({@code :staffId}) and matches the
+     * PERSON, at the hospital given: never at the record's own, which another request may be moving. A person has a
+     * record per hospital, and a record can move to another one: matched by
+     * record, their work at the former hospital shows at the new one, and stays unanswered where it was done.
+     * {@code StaffKeyedReadsGuardTest} fails on a new query that matches the record.
+     */
+    String PERSON = " = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)";
+
+
+    /**
      * Where a staff record belongs and whose it is: one row of
      * {@code [hospital id, user id]}, none for an unknown id. Ids only, so a
      * caller can measure a staff id against its own hospital without loading
@@ -45,12 +55,95 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @Query("SELECT s FROM Staff s WHERE s.id = :id")
     Optional<Staff> findLockedById(@Param("id") UUID id);
 
+    /**
+     * Review of #1788: every staff record of the person of {@code id}, locked in id order: two hospitals booking the
+     * same person at once wait for each other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Staff s WHERE s.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :id) ORDER BY s.id")
+    List<Staff> lockAllOfSamePerson(@Param("id") UUID id);
+
+    /**
+     * The same for several people at once, all in one id order. A transaction that goes on to
+     * {@link #lockAllOfSamePerson} takes these first: holding one record alone, it would wait for another that a
+     * booking of the same person holds while waiting for this one.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Staff s WHERE s.user.id IN (SELECT own.user.id FROM Staff own WHERE own.id IN :ids) ORDER BY s.id")
+    List<Staff> lockAllOfSamePeople(@Param("ids") Collection<UUID> ids);
+
+    /**
+     * QA r112 R112-02: staff rows no longer active for new work (the rule of {@link #isActivePractitionerNow},
+     * negated) that still have work at their own hospital a deactivation hands over: a free slot, an active weekly
+     * template, a scheduled shift, or an open visit not yet flagged « à réaffecter ». Staff switched off before
+     * #1732, or by any path that skipped the hand-over, are found here. {@code sinceDate}/{@code since} reach back
+     * a day so no hospital's clock is ahead of the cut; the hand-over itself keeps to that hospital's clock, so a
+     * row listed here whose work turns out to be past changes nothing. In id order, the lock order.
+     */
+    @Query("SELECT s.id FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+        + " WHERE (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true))"
+        + " OR (asg IS NOT NULL AND asg.active = false))"
+        + " AND (EXISTS (SELECT 1 FROM AppointmentSlot sl WHERE sl.staff.id = s.id AND sl.hospital.id = s.hospital.id"
+        + " AND sl.startAt > :since AND sl.status IN :free)"
+        + " OR EXISTS (SELECT 1 FROM SessionTemplate t WHERE t.staff.id = s.id AND t.hospital.id = s.hospital.id"
+        + " AND t.active = true)"
+        + " OR EXISTS (SELECT 1 FROM StaffShift sh WHERE sh.staff.id = s.id AND sh.hospital.id = s.hospital.id"
+        + " AND sh.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED AND sh.shiftDate >= :sinceDate)"
+        + " OR EXISTS (SELECT 1 FROM Appointment a WHERE a.staff.id = s.id AND a.hospital.id = s.hospital.id"
+        + " AND a.needsReassignment = false AND a.status IN :open AND a.appointmentDate >= :sinceDate))"
+        + " ORDER BY s.id")
+    java.util.List<UUID> findNoLongerActiveWithWorkLeft(
+        @Param("since") java.time.LocalDateTime since, @Param("sinceDate") java.time.LocalDate sinceDate,
+        @Param("free") java.util.Collection<com.example.hms.enums.SlotStatus> free,
+        @Param("open") java.util.Collection<com.example.hms.enums.AppointmentStatus> open);
+
+    /**
+     * Review of #1732: is this staff member active for new work, read from the database now (never from a copy
+     * already loaded in this transaction)? The same rule as {@code ActivePractitionerGuard.isActive}: the record
+     * on, its account on and not deleted, its assignment not switched off. Asked under {@link #findLockedById},
+     * it sees a deactivation that committed while the caller waited for the lock.
+     */
+    @Query("SELECT COUNT(s) > 0 FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment a WHERE s.id = :id"
+        + " AND s.active = true AND (u IS NULL OR (u.isActive = true AND u.isDeleted = false))"
+        + " AND (a IS NULL OR a.active IS NULL OR a.active = true)")
+    boolean isActivePractitionerNow(@Param("id") UUID id);
+
+    /**
+     * Review of #1739 (Rex): does this staff row belong to this hospital, read from the database now (never from a
+     * copy already loaded in this transaction)? Asked under {@link #findLockedById}, it sees a move to another
+     * hospital that committed while the caller waited for the lock.
+     */
+    @Query("SELECT COUNT(s) > 0 FROM Staff s WHERE s.id = :id AND s.hospital.id = :hospitalId")
+    boolean belongsToHospitalNow(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Review of #1734: the hospital this staff row belongs to, read from the database now (never from a copy already
+     * loaded in this transaction). Asked under {@link #findLockedById}, it sees a move that committed while the
+     * caller waited for the lock.
+     */
+    @Query("SELECT s.hospital.id FROM Staff s WHERE s.id = :id")
+    Optional<UUID> findHospitalIdNow(@Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
     @Query("SELECT s FROM Staff s WHERE s.user.isDeleted = false")
     List<Staff> findAllExcludingDeletedUsers();
 
     @Query("SELECT s FROM Staff s WHERE s.user.username = :identifier OR s.licenseNumber = :identifier OR s.assignment.role.code = :identifier")
-    java.util.Optional<Staff> findByUsernameOrLicenseOrRoleCode(@Param("identifier") String identifier);
+    List<Staff> findAllByUsernameOrLicenseOrRoleCode(@Param("identifier") String identifier);
+
+    /**
+     * The person this names, by their record at {@code hospitalId}, else their oldest. A role code several people
+     * hold names nobody in particular, and is refused as before.
+     */
+    default Optional<Staff> findByUsernameOrLicenseOrRoleCode(String identifier, UUID hospitalId) {
+        List<Staff> found = findAllByUsernameOrLicenseOrRoleCode(identifier);
+        long people = found.stream().map(Staff::getUser).map(User::getId).distinct().count();
+        if (people > 1) {
+            throw new org.springframework.dao.IncorrectResultSizeDataAccessException(1, found.size());
+        }
+        return com.example.hms.service.support.StaffRecords.pick(found, hospitalId);
+    }
+
     @Query("SELECT s FROM Staff s JOIN s.user u WHERE " + UserRepository.EMAIL_IS + " AND u.isDeleted = false")
     List<Staff> findByUserEmailEntry(@Param("email") String email,
                                      @Param("emailEntries") Collection<String> emailEntries,
@@ -77,19 +170,23 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     /** Is any staff row linked to this account? Answered without loading (and decrypting) a Staff row. */
     boolean existsByUserId(UUID userId);
 
-    @Query("select s.licenseNumber from Staff s where s.user.id = :userId order by s.createdAt asc")
-    Optional<String> findAnyLicenseByUserId(@Param("userId") UUID userId);
-
     Optional<Staff> findByIdAndActiveTrue(UUID id);
     boolean existsByIdAndActiveTrue(UUID id);
 
     boolean existsByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 
+    /** Review of #1732, round 12: is this staff member of this hospital (active or not)? Asked before locking them. */
+    boolean existsByIdAndHospital_Id(UUID id, UUID hospitalId);
+
+    /** Whether the record is this account's own, at whatever hospital it is now; ask {@code StaffRecords.isTheirs}. */
+    boolean existsByIdAndUser_Id(UUID id, UUID userId);
+
     /** QA D4282: an active staff row, only when it belongs to {@code hospitalId}. */
     Optional<Staff> findByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 
     boolean existsByLicenseNumberAndUserId(String licenseNumber, UUID userId);
-    boolean existsByLicenseNumber(String licenseNumber);
+    /** Does somebody else hold this licence number? The same person's record at another hospital is no duplicate. */
+    boolean existsByLicenseNumberAndUserIdNot(String licenseNumber, UUID userId);
 
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
     @Query("SELECT s FROM Staff s WHERE s.hospital.id = :hospitalId AND s.user.isDeleted = false")
@@ -110,7 +207,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * QA D3301 (r70): the staff of the departments one person heads at one hospital, with their accounts: the
      * prescribers a designated cover may answer for ({@code RenewalAlertRouting} decides which).
      */
-    @EntityGraph(attributePaths = {"user", "user.patientProfile", "user.staffProfile", "department",
+    @EntityGraph(attributePaths = {"user", "user.patientProfile", "department",
         "department.headOfDepartment"})
     @Query("""
         SELECT s FROM Staff s
@@ -125,7 +222,8 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     /** QA D907: the staff records an assignment stands for. */
     List<Staff> findByAssignment_Id(UUID assignmentId);
 
-    @Query("select s.user.id from Staff s where lower(s.licenseNumber) = lower(CAST(:license AS string))")
+    /** The one person holding this licence: their records at several hospitals carry the same number. */
+    @Query("select distinct s.user.id from Staff s where lower(s.licenseNumber) = lower(CAST(:license AS string))")
     Optional<UUID> findUserIdByLicense(@Param("license") String license);
 
     /**

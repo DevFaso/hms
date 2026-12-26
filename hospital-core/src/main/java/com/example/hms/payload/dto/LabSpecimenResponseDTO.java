@@ -17,6 +17,8 @@ import java.util.UUID;
 public class LabSpecimenResponseDTO {
 
     private UUID id;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean recollection;
     private UUID labOrderId;
     /** QA D429: the order's patient, so the write audit can name it. */
     private UUID patientId;
@@ -24,6 +26,8 @@ public class LabSpecimenResponseDTO {
     private String barcodeValue;
     private String specimenType;
     private LocalDateTime collectedAt;
+    /** Why the sample was collected before its order was entered; null when it was not. */
+    private String collectedBeforeOrderReason;
     private UUID collectedById;
     /** Lab requests drawer timeline: who collected it (set on the per-order specimen list). */
     private String collectedByName;

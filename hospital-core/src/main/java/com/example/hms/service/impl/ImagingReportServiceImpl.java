@@ -124,6 +124,14 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         this.notificationLedger = notificationLedger;
     }
 
+    /** QA R117: the In-Basket copies of a critical finding; null in a hand-built unit test. */
+    private com.example.hms.repository.InBasketItemRepository inBasketItems;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setInBasketItems(com.example.hms.repository.InBasketItemRepository inBasketItems) {
+        this.inBasketItems = inBasketItems;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPreAuthorisationFollowUp(
             com.example.hms.service.imaging.ImagingPreAuthorisationFollowUp preAuthorisationFollowUp) {
@@ -131,6 +139,58 @@ public class ImagingReportServiceImpl implements ImagingReportService {
     }
 
     // ── Authoring ────────────────────────────────────────────────────────
+
+    /**
+     * QA R116-P5-01: the cross-hospital read (setter-injected: absent in a hand-built instance, which
+     * then reads its own hospital only, as before).
+     */
+    private com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
+    private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecordAccessPolicy(com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy) {
+        this.recordAccessPolicy = recordAccessPolicy;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReachRecorder(com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder) {
+        this.reachRecorder = reachRecorder;
+    }
+
+    static final String SHARED_REPORT_READ = "Cross-hospital imaging report read on the treatment relationship";
+
+    /**
+     * QA R116-P5-01: whether the caller reads this OTHER hospital's study on the patient's
+     * record-access policy ({@link com.example.hms.service.imaging.ImagingSharedReach}). They read
+     * its released reports, as another hospital's copy ({@link #sharedCopy}); never a write.
+     */
+    private boolean readsAcross(ImagingOrder order) {
+        return order != null && new com.example.hms.service.imaging.ImagingSharedReach(roleValidator,
+            recordAccessPolicy, reachRecorder).admits(order, roleValidator.requireActiveHospitalId());
+    }
+
+    private void recordAcross(ImagingOrder order) {
+        new com.example.hms.service.imaging.ImagingSharedReach(roleValidator, recordAccessPolicy, reachRecorder)
+            .record(order, roleValidator.requireActiveHospitalId(), SHARED_REPORT_READ);
+    }
+
+    /**
+     * Another hospital's copy of a released report: the read and who signed it, as the patient reads
+     * it (no status trail, lock, escalation or working set), less the source hospital's record number.
+     */
+    static ImagingReportResponseDTO sharedCopy(ImagingReportResponseDTO staff) {
+        ImagingReportResponseDTO copy = PatientSafeView.imagingReport(staff);
+        if (copy != null) {
+            copy.setPatientMrn(null);
+        }
+        return copy;
+    }
+
+    /** The order by id: in scope, else (for the cross-hospital read only, decided by the caller) any hospital's. */
+    private java.util.Optional<ImagingOrder> findOrderForRead(UUID imagingOrderId) {
+        return imagingOrderRepository.findById(imagingOrderId)
+            .or(() -> imagingOrderRepository.findByIdUnscoped(imagingOrderId));
+    }
 
     @Override
     public ImagingReportResponseDTO createReport(ImagingReportUpsertRequestDTO request) {
@@ -161,6 +221,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         report.setDepartment(resolveDepartment(request.getDepartmentId(), hospital));
 
         applyStaffAssociations(report, request, hospital);
+        refusePerformedBeforeOrder(request, imagingOrder);
         imagingReportMapper.updateReportFromRequest(report, request);
         inheritExamRecord(report, imagingOrder, hospital);
         applyAuthoredStatus(report, request, imagingOrder, true);
@@ -182,6 +243,12 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // contract — a notification failure must not roll back the report.
         criticalNotificationService.notifyIfCritical(saved);
         return imagingReportMapper.toResponseDTO(saved);
+    }
+
+    /** R116 RT2-L5 class: a study is not performed before it was ordered. Only a time the request sends is checked. */
+    private static void refusePerformedBeforeOrder(ImagingReportUpsertRequestDTO request, ImagingOrder order) {
+        com.example.hms.service.support.OrderTimeline.refuseBeforeOrder(request.getPerformedAt(),
+            order.getOrderedAt(), "performedAt", "imaging.report.performedBeforeOrder");
     }
 
     /**
@@ -253,6 +320,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         }
         applyStaffAssociations(report, request, hospital);
         String numberBefore = report.getReportNumber();
+        refusePerformedBeforeOrder(request, imagingOrder);
         imagingReportMapper.updateReportFromRequest(report, request);
         // QA D6104 (r94): a revision never takes the report's number away.
         if (!StringUtils.hasText(report.getReportNumber())) {
@@ -335,6 +403,9 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // on a draft that was never separately saved still calls someone the
         // moment it is signed.
         criticalNotificationService.notifyIfCritical(saved);
+        // QA R117-D-14: and a read with no critical finding is told to the clinician who ordered the study, in
+        // their In-Basket and their bell, after the commit. An addendum is a report of its own: told again.
+        criticalNotificationService.tellOrdererOfSignedReport(saved, roleValidator.getCurrentUserId());
         // V312: the signature releases the read to the patient: tell them a
         // result is available (SMS / email, after commit, once per order: an
         // addendum signed later is not a second notice). Never its content.
@@ -374,11 +445,20 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // The audit row of the acknowledgement says when its author, the ordering provider himself, gave it.
         ImagingOrder ordered = report.getImagingOrder();
         com.example.hms.security.audit.WriteAuditDetail.describe(
-            com.example.hms.enums.AuditEventType.IMAGING_RESULT_UPDATED, report.getId(),
+            com.example.hms.enums.AuditEventType.IMAGING_CRITICAL_ACKNOWLEDGED, report.getId(),
             ordered != null && ordered.getPatient() != null ? ordered.getPatient().getId() : null,
             java.util.Map.of("criticalAcknowledgement", true, "selfAcknowledged", selfAcknowledged));
+        if (inBasketItems != null) {
+            // QA R117: one acknowledgement answers the finding for everybody it was filed to.
+            inBasketItems.acknowledgeOpenByReference(report.getId(),
+                com.example.hms.service.ImagingCriticalNotificationService.IN_BASKET_REFERENCE_TYPE,
+                roleValidator.getCurrentUserId(), report.getCriticalResultAcknowledgedAt());
+        }
 
-        return imagingReportMapper.toResponseDTO(imagingReportRepository.save(report));
+        ImagingReport saved = imagingReportRepository.save(report);
+        // R117-D-09: the incident of the unanswered finding ends with the acknowledgement, not at a later sweep.
+        criticalNotificationService.closeAcknowledgedIncident(saved);
+        return imagingReportMapper.toResponseDTO(saved);
     }
 
     @Override
@@ -419,6 +499,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
     @Transactional(readOnly = true)
     public ImagingReportResponseDTO getReport(UUID reportId) {
         ImagingReport report = imagingReportRepository.findById(reportId)
+            .or(() -> imagingReportRepository.findByIdUnscoped(reportId))
             .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId));
         // A patient caller reads only their own, released report, wherever it
         // was written: another patient's, or one not yet signed, answers
@@ -433,6 +514,12 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             return PatientSafeView.imagingReport(imagingReportMapper.toResponseDTO(report));
         }
         if (!reportInScope(report)) {
+            // QA R116-P5-01: another hospital's released report, read on the patient's sharing rules.
+            if (report.isReleasedToPatient() && !releasedToCallerAsItsPatient(report)
+                    && readsAcross(report.getImagingOrder())) {
+                recordAcross(report.getImagingOrder());
+                return sharedCopy(imagingReportMapper.toResponseDTO(report));
+            }
             if (!releasedToCallerAsItsPatient(report)) {
                 throw new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId);
             }
@@ -451,13 +538,17 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         if (reader == Reader.TECHNICIAN && !technicianMayRead(report)) {
             throw new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId);
         }
+        // QA R115: a draft is read by who interprets at its hospital; to the rest of the care team it is missing.
+        if (!roles().careTeamReads(report)) {
+            throw new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId);
+        }
         return imagingReportMapper.toResponseDTO(report);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ImagingReportResponseDTO getLatestReportForOrder(UUID imagingOrderId) {
-        ImagingOrder order = imagingOrderRepository.findById(imagingOrderId)
+        ImagingOrder order = findOrderForRead(imagingOrderId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_ORDER_NOT_FOUND, imagingOrderId));
         // A patient caller reads only their own: another patient's order
         // answers exactly as a missing id does, and before the hospital check.
@@ -472,7 +563,19 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             // its patient (#754's rule): released reports only, below.
             asPatient = subjectReadGuard.ownsAsItsPatient(order.getPatient());
             if (!asPatient) {
-                throw new ResourceNotFoundException(MSG_ORDER_NOT_FOUND, imagingOrderId);
+                // QA R116-P5-01: the chart of another hospital opens the study's newest released report.
+                if (!readsAcross(order)) {
+                    throw new ResourceNotFoundException(MSG_ORDER_NOT_FOUND, imagingOrderId);
+                }
+                ImagingReportResponseDTO shared = imagingReportRepository
+                    .findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
+                    .filter(ImagingReport::isReleasedToPatient)
+                    .findFirst()
+                    .map(imagingReportMapper::toResponseDTO)
+                    .map(ImagingReportServiceImpl::sharedCopy)
+                    .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId));
+                recordAcross(order);
+                return shared;
             }
         }
         // QA D2915: staff read as what they are at the order's hospital.
@@ -492,6 +595,10 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         ImagingReport report = imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(imagingOrderId)
             .orElseGet(() -> imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId)
                 .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId)));
+        // QA R115: a draft is not the care team's to read; they get the newest version that is.
+        if (!asPatient && !roles().careTeamReads(report)) {
+            report = newestCareTeamVersion(imagingOrderId);
+        }
         // Their own order, but the latest read is not signed yet: the patient
         // is answered as though the study had no report.
         if (asPatient && !report.isReleasedToPatient()) {
@@ -502,10 +609,32 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             : imagingReportMapper.toResponseDTO(report);
     }
 
+    /** The newest version of the study's report the caller reads as its care team ({@link ImagingRoleScope#careTeamReads}). */
+    private ImagingReport newestCareTeamVersion(UUID imagingOrderId) {
+        ImagingRoleScope roles = roles();
+        return imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
+            .filter(roles::careTeamReads)
+            .findFirst()
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId));
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<ImagingReportResponseDTO> getReportsForOrder(UUID imagingOrderId) {
-        ImagingOrder order = loadOrderScoped(imagingOrderId);
+        ImagingOrder unscoped = findOrderForRead(imagingOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_ORDER_NOT_FOUND, imagingOrderId));
+        // QA R116-P5-01: the chart of another hospital reads the study's released versions, as its copy.
+        if (!orderInScope(unscoped) && readsAcross(unscoped)) {
+            List<ImagingReportResponseDTO> shared = imagingReportRepository
+                .findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
+                .filter(ImagingReport::isReleasedToPatient)
+                .map(imagingReportMapper::toResponseDTO)
+                .map(ImagingReportServiceImpl::sharedCopy)
+                .toList();
+            recordAcross(unscoped);
+            return shared;
+        }
+        ImagingOrder order = requireOrderInScope(unscoped);
         // QA D2915: read as what the caller is at the order's hospital.
         Reader reader = roles().reader(order);
         // Policy rule 3: an exam somebody else performed has no report a technician reads.
@@ -513,8 +642,11 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             return List.of();
         }
         boolean releasedOnly = reader != Reader.CLINICAL;
+        ImagingRoleScope roles = roles();
         return imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
             .filter(report -> !releasedOnly || report.isReleasedToPatient())
+            // QA R115: a draft stays with who interprets at the order's hospital.
+            .filter(roles::careTeamReads)
             .map(imagingReportMapper::toResponseDTO)
             .toList();
     }
@@ -567,7 +699,9 @@ public class ImagingReportServiceImpl implements ImagingReportService {
 
     /**
      * What the caller is at the order's hospital, never the role their token names
-     * ({@code ImagingRoleScope}). The care team there reads every report. An administrator (user
+     * ({@code ImagingRoleScope}). The care team there reads every report but a draft, which is the
+     * working copy of who interprets there ({@link ImagingRoleScope#careTeamReads}, QA R115; a
+     * preliminary read stays the care team's). An administrator (user
      * decision 2026-11-14) reads released reports only: signed, not cancelled or in error, never a
      * draft or a preliminary read. An imaging technician there (policy rule 3, provisional) reads
      * the released reports of the exams they performed, never a draft, never another's exam.
@@ -585,7 +719,8 @@ public class ImagingReportServiceImpl implements ImagingReportService {
     private java.util.function.Predicate<ImagingReport> releasedFilter(UUID hospitalId) {
         Reader reader = roles().readerAt(hospitalId);
         if (reader == Reader.CLINICAL) {
-            return report -> true;
+            // QA R115: every report but a draft, which stays with who interprets here.
+            return roles()::careTeamReads;
         }
         return reader == Reader.TECHNICIAN ? this::technicianMayRead : ImagingReport::isReleasedToPatient;
     }

@@ -35,6 +35,7 @@ public class LabReflexRuleController {
     private final LabReflexRuleService labReflexRuleService;
 
     @PostMapping
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_RULE_CREATED)
     @PreAuthorize("hasAnyRole('LAB_MANAGER', 'LAB_SCIENTIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Create Reflex Rule",
                description = "Creates a new reflex/add-on rule. Condition JSON examples: {\"severityFlag\":\"ABNORMAL\"} or {\"thresholdOperator\":\"GT\",\"thresholdValue\":11.0}")
@@ -61,6 +62,7 @@ public class LabReflexRuleController {
     }
 
     @PutMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_RULE_UPDATED)
     @PreAuthorize("hasAnyRole('LAB_MANAGER', 'LAB_SCIENTIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Update Reflex Rule", description = "Updates condition, active flag, or description of an existing reflex rule.")
     @ApiResponse(responseCode = "200", description = "Rule updated")

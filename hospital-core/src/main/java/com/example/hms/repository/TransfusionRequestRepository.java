@@ -51,4 +51,30 @@ public interface TransfusionRequestRepository extends JpaRepository<TransfusionR
         UUID hospitalId, TransfusionRequestStatus status);
 
     List<TransfusionRequest> findByPatient_IdAndHospital_IdOrderByRequestedAtDesc(UUID patientId, UUID hospitalId);
+
+    /**
+     * QA r115: the hospital's orders carried out that no checkout bills (no visit, a visit that ended unseen, or an
+     * order placed after its visit was closed), with no live invoice line naming them and not set aside by the cashier.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "patient")
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT o FROM TransfusionRequest o
+             LEFT JOIN o.encounter e
+            WHERE o.hospital.id = :hospitalId
+              AND o.status IN (com.example.hms.enums.TransfusionRequestStatus.ISSUED,
+                               com.example.hms.enums.TransfusionRequestStatus.COMPLETED)
+              AND (e.id IS NULL OR e.status IN (com.example.hms.enums.EncounterStatus.CANCELLED,
+                                  com.example.hms.enums.EncounterStatus.LEFT_WITHOUT_BEING_SEEN)
+                   OR (e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND (o.requestedAt > e.checkoutTimestamp
+                       OR EXISTS (SELECT 1 FROM TransfusionAdministration a
+                                   WHERE a.request = o AND a.startedAt > e.checkoutTimestamp))))
+              AND NOT EXISTS (SELECT 1 FROM InvoiceItem i WHERE i.sourceOrderType = :type AND i.sourceOrderId = o.id
+                                 AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED)
+              AND NOT EXISTS (SELECT 1 FROM OrderChargeSetAside s WHERE s.hospitalId = :hospitalId
+                                 AND s.orderType = :type AND s.orderId = o.id)
+            ORDER BY o.requestedAt DESC, o.id ASC
+           """)
+    org.springframework.data.domain.Page<TransfusionRequest> findUnbilled(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("type") String type,
+        org.springframework.data.domain.Pageable page);
 }

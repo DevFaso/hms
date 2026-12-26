@@ -607,7 +607,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(user)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        if (hospitalId == null || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.sensitivityDirectorOnly"));
@@ -622,7 +623,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(user)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        if (hospitalId == null || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.pointOfCareDirectorOnly"));
@@ -640,7 +642,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         details.put("to", after);
         details.put("testCode", definition.getTestCode());
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_POC_CHANGED)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
@@ -675,7 +677,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         details.put("to", String.valueOf(after));
         details.put("testCode", definition.getTestCode());
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_SENSITIVITY_CHANGED)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
@@ -823,7 +825,10 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(currentUser)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        // The role is held at the definition's hospital AND the request acts there.
+        if (hospitalId == null
+                || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 currentUser.getId(), hospitalId, HOSPITAL_MANAGE_ROLES)) {
             throw new AccessDeniedException("Unauthorized to manage lab tests for this hospital.");
         }
@@ -1105,7 +1110,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         // step leaves no row, and a failed audit does not undo the step.
         com.example.hms.model.Hospital hospital = definition.getHospital();
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_APPROVAL_STEP)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
@@ -1154,6 +1159,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             return;
         }
         if (isGlobalDefinition(definition)
+            || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(
+                definition.getHospital().getId())
             || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), definition.getHospital().getId(), roles)) {
             throw new AccessDeniedException("Insufficient role to perform this approval action.");

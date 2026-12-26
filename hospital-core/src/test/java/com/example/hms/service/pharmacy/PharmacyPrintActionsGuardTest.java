@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>Every handler a pharmacy template binds to a click whose name says
  *       print ("print", "imprim") reaches a document: its body, or the body of
  *       a method of the same component it calls, opens a fetched PDF
- *       ({@code openForPrint(}) or prints a rendered view
+ *       ({@code printPdf(}, which keys it to its request since the review
+ *       of #1729; formerly {@code openForPrint(}) or prints a rendered view
  *       ({@code window.print(}).</li>
  *   <li>No pharmacy page opens an API path with {@code window.open('/...')}:
  *       the request would skip the interceptors that add /api and the token.</li>
@@ -37,7 +38,7 @@ class PharmacyPrintActionsGuardTest {
     private static final Path PHARMACY = Path.of("..", "hospital-portal", "src", "app", "pharmacy");
     private static final Pattern CLICK = Pattern.compile("\\(click\\)=\"(\\w+)\\(");
     private static final Pattern PRINTS = Pattern.compile("(?i)print|imprim");
-    private static final List<String> DOCUMENT_MARKERS = List.of("openForPrint(", "window.print(");
+    private static final List<String> DOCUMENT_MARKERS = List.of("printPdf(", "window.print(");
     private static final Pattern BARE_API_OPEN = Pattern.compile("window\\.open\\(\\s*[`'\"]/");
     private static final Pattern CALLS = Pattern.compile("this\\.(\\w+)\\(");
 
@@ -93,7 +94,7 @@ class PharmacyPrintActionsGuardTest {
                     this.openCopy(id);
                   }
                   private openCopy(id: string): void {
-                    this.printService.openForPrint(blob);
+                    this.printService.printPdf(this.svc.copy(id), printFileName('ordonnance', id)).subscribe();
                   }
                 """;
         assertThat(reachesADocument(fixed, "printForPatient")).isTrue();

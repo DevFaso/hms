@@ -42,8 +42,15 @@
                   <span class="ah-title">{{ 'PORTAL.VITALS.RECORD_GROUP' | translate }}</span>
                   <span class="ah-subtitle"
                     >{{ group.recordedAt | serverTime | dateTime: 'dateTime' }} ·
-                    {{ group.source | enumLabel: 'vitalSource' }}</span
-                  >
+                    {{ group.source | enumLabel: 'vitalSource' }}
+                    <!-- QA R116-P5-09: the hospital, as on every other portal page. -->
+                    @if (group.hospitalName) {
+                      ·
+                      <span class="ah-hospital" data-testid="vitals-hospital">{{
+                        group.hospitalName
+                      }}</span>
+                    }
+                  </span>
                 </div>
               </div>
 

@@ -66,6 +66,7 @@ export const SESSION_SCOPED_KEYS: readonly string[] = [
   'hms_lock_ts',
   'hms-chunk-reload',
   'hms.heldRoles',
+  'hms.chosenHospital',
   'PKCE_verifier',
   'nonce',
   'session_state',

@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
  *       label, the abnormal flag mapped from OBX-8, and all three
  *       source columns populated.</li>
  *   <li>Service emits the IntegrationMessageRecorder RECEIVED row and
- *       the LAB_RESULT_UPDATED audit event.</li>
+ *       the LAB_RESULT_INGESTED audit event.</li>
  *   <li>A second dispatch of the same raw message — analyzer
  *       retransmit — hits the composite-key index and ACCEPTs without
  *       a second {@code save}.</li>
@@ -91,7 +91,8 @@ class OruR01EndToEndIngestionTest {
             auditEventLogService, criticalValueNotificationService,
             new com.example.hms.mapper.LabResultMapper(),
             new com.example.hms.service.LabQcReleaseGate(
-                mock(com.example.hms.repository.LabQcEventRepository.class)));
+                mock(com.example.hms.repository.LabQcEventRepository.class),
+                mock(com.example.hms.repository.LabQcTargetRepository.class)));
         // The order's status is written by a compare-and-set statement, not
         // through the entity; the stub applies it so assertions can read it.
         lenient().when(labOrderRepository.findStatusById(any()))
@@ -140,9 +141,9 @@ class OruR01EndToEndIngestionTest {
             .thenReturn(Optional.of(hospital));
         // Composite-key lookup returns empty — fresh write.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L", "MINDRAY-2026-00417"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(specimenRepository.findByAccessionNumber("ACC-2026-00417"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -177,11 +178,11 @@ class OruR01EndToEndIngestionTest {
         verify(messageRecorder).recordMessage(
             eq("MLLP:MINDRAY^BS-240^L/LAB-A^FACILITY-1^L"), any(),
             eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq(mindray), eq(IntegrationMessageStatus.RECEIVED), any());
+            eq(mindray), eq(IntegrationMessageStatus.RECEIVED), any(), any());
 
         ArgumentCaptor<AuditEventRequestDTO> auditCap = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCap.capture());
-        assertThat(auditCap.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCap.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
         assertThat(auditCap.getValue().getEntityType()).isEqualTo("LabResult");
     }
 
@@ -228,7 +229,7 @@ class OruR01EndToEndIngestionTest {
             "OBX|1|NM|15074-8^GLUCOSE^LN||5.7|mmol/L|3.9-5.6|H",
             "") + "\r";
 
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
 
         when(allowlist.resolveHospital("MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L"))
@@ -236,10 +237,10 @@ class OruR01EndToEndIngestionTest {
         // First dispatch: lookup returns empty, fresh write happens.
         // Second dispatch: lookup returns the saved row → short-circuit.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L", "MINDRAY-2026-REPLAY"))
-            .thenReturn(Optional.empty())
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of())
+            .thenReturn(java.util.List.of(existing));
         when(specimenRepository.findByAccessionNumber("ACC-2026-00417"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -278,9 +279,9 @@ class OruR01EndToEndIngestionTest {
         // (sender app, sender facility) means different buckets, so
         // both lookups return empty and both messages persist.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 anyString(), anyString(), eq("SHARED-ID")))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
 
         LabSpecimen mindraySpec = new LabSpecimen();
         mindraySpec.setId(UUID.randomUUID()); mindraySpec.setLabOrder(labOrder);
@@ -315,9 +316,9 @@ class OruR01EndToEndIngestionTest {
         when(allowlist.resolveHospital("SYSMEX^XN-1000", "LAB-A"))
             .thenReturn(Optional.of(hospital));
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "SYSMEX^XN-1000", "LAB-A", "SXN-CBC-0001"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(specimenRepository.findByAccessionNumber("ACC-2026-00499"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -340,7 +341,7 @@ class OruR01EndToEndIngestionTest {
         // One RECEIVED integration row for the whole message.
         verify(messageRecorder, times(1)).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq(sysmex), eq(IntegrationMessageStatus.RECEIVED), any());
+            eq(sysmex), eq(IntegrationMessageStatus.RECEIVED), any(), any());
         // One audit event per persisted row.
         verify(auditEventLogService, times(3)).logEvent(any(AuditEventRequestDTO.class));
     }

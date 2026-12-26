@@ -21,6 +21,18 @@
   gap: 0.75rem;
 }
 
+.edit-notice {
+  color: var(--info-text);
+  font-size: 0.875rem;
+  margin: 0;
+
+  // Empty, it stays in the page (a live region must be there before its text) and takes no room:
+  // the margin gives back the dialog body's gap.
+  &:empty {
+    margin-top: -1rem;
+  }
+}
+
 .edit-error {
   color: #b91c1c;
   font-size: 0.875rem;

@@ -105,6 +105,13 @@ class AppointmentSpecificationTest {
         lenient().when(query.subquery(Integer.class)).thenAnswer(inv -> mock(jakarta.persistence.criteria.Subquery.class,
             Answers.RETURNS_DEEP_STUBS));
         lenient().when(criteriaBuilder.exists(any())).thenAnswer(inv -> mock(Predicate.class));
+        // A contact matches for the record's own organisation: a subquery on the acting hospital.
+        lenient().when(query.subquery(UUID.class)).thenAnswer(inv -> mock(jakarta.persistence.criteria.Subquery.class,
+            Answers.RETURNS_DEEP_STUBS));
+        lenient().when(criteriaBuilder.isNotNull(any())).thenAnswer(inv -> mock(Predicate.class));
+        lenient().when(criteriaBuilder.isNull(any())).thenAnswer(inv -> mock(Predicate.class));
+        lenient().when(criteriaBuilder.and(any(Expression.class), any(Expression.class)))
+            .thenAnswer(inv -> mock(Predicate.class));
 
     Join<Object, Object> patientJoin = mock(Join.class, Answers.RETURNS_DEEP_STUBS);
     Join<Object, Object> staffJoin = mock(Join.class, Answers.RETURNS_DEEP_STUBS);

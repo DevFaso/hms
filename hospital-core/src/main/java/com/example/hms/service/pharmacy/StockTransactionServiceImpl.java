@@ -44,6 +44,7 @@ import java.util.UUID;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.ClinicalActor;
 
 @Service
 @RequiredArgsConstructor
@@ -335,7 +336,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                 "ROLE_PHARMACIST", "ROLE_STORE_MANAGER", "ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN");
         List<com.example.hms.payload.dto.pharmacy.ReturnableDispenseDTO> out = new java.util.ArrayList<>();
         for (com.example.hms.model.pharmacy.Dispense d : fills) {
-            BigDecimal returnable = nz(d.getQuantityDispensed()).subtract(nz(returned.get(d.getId())));
+            // S1777-1: a fill recorded in packs is listed in the unit the stock is counted in today.
+            boolean inPacks = PackCountedQuantity.countsPacks(item, d.getCreatedAt());
+            BigDecimal given = PackCountedQuantity.inTodaysUnit(d.getQuantityDispensed(), item, d.getCreatedAt());
+            BigDecimal returnable = given.subtract(nz(returned.get(d.getId())));
             if (returnable.signum() <= 0) {
                 continue;
             }
@@ -345,9 +349,9 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     showsPatient ? patientName(d.getPatient()) : null,
                     d.getMedicationName(),
                     d.getDispensedAt(),
-                    d.getQuantityDispensed(),
+                    given,
                     returnable,
-                    d.getUnit(),
+                    inPacks && item.getUnit() != null ? item.getUnit() : d.getUnit(),
                     d.getStockLot() != null ? d.getStockLot().getLotNumber() : null,
                     d.getStockLot() != null ? d.getStockLot().getId() : null,
                     ClosedCircuitReturn.eligible(d, item.getPharmacy())));
@@ -597,12 +601,15 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             com.example.hms.model.pharmacy.PharmacySale sale = pharmacySaleRepository == null ? null
                     : pharmacySaleRepository.findLockedById(dto.getReferenceId()).orElse(null);
             if (sale != null) {
+                ClinicalActor.requirePatientReturnRole();
                 requireReturnOfSale(dto, item, lot, sale);
                 return com.example.hms.enums.ReturnedStockOrigin.PATIENT;
             }
             requireReturnOfTransfer(dto, item, lot);
             return com.example.hms.enums.ReturnedStockOrigin.OWN_STORE;
         }
+        // R1754-03: what a patient was given is taken back by the pharmacy or its stores, never an administrator alone.
+        ClinicalActor.requirePatientReturnRole();
         if (dispense.getStatus() != com.example.hms.enums.DispenseStatus.COMPLETED
                 && dispense.getStatus() != com.example.hms.enums.DispenseStatus.PARTIAL) {
             throw new com.example.hms.exception.FieldBusinessException("referenceId", MessageUtil.resolve("stockTransaction.return.dispenseNotReturnable"));
@@ -616,7 +623,9 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         if (!sameStock) {
             throw new BusinessException(MessageUtil.resolve("stockTransaction.return.wrongDispense"));
         }
-        BigDecimal returnable = nz(dispense.getQuantityDispensed()).subtract(nz(
+        // S1777-1: the fill in the unit the stock is counted in today (a fill of 3 blisters takes back 30 tablets).
+        BigDecimal returnable = PackCountedQuantity.inTodaysUnit(dispense.getQuantityDispensed(), item,
+                dispense.getCreatedAt()).subtract(nz(
                 stockTransactionRepository.sumQuantityForReference(dispense.getId(), RETURNED_TYPES)));
         if (dto.getQuantity().compareTo(returnable) > 0) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY, "stockTransaction.return.exceedsDispensed",
@@ -657,7 +666,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     : lot == null && line.getMedicationCatalogItem() != null && item.getMedicationCatalogItem() != null
                         && line.getMedicationCatalogItem().getId().equals(item.getMedicationCatalogItem().getId());
             if (sameStock) {
-                sold = sold.add(nz(line.getQuantity()));
+                // S1777-1: a sale recorded in packs, in the unit the stock is counted in today.
+                sold = sold.add(PackCountedQuantity.inTodaysUnit(line.getQuantity(), item, sale.getCreatedAt()));
             }
         }
         if (sold.signum() <= 0) {
@@ -693,7 +703,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         if (!sameStock) {
             throw new BusinessException(MessageUtil.resolve("stockTransaction.return.referenceNotReturnable"));
         }
-        BigDecimal returnable = nz(transfer.getQuantity()).subtract(nz(
+        BigDecimal returnable = PackCountedQuantity.inTodaysUnit(transfer.getQuantity(), item,
+                transfer.getCreatedAt()).subtract(nz(
                 stockTransactionRepository.sumQuantityForReference(transfer.getId(), RETURNED_TYPES)));
         if (dto.getQuantity().compareTo(returnable) > 0) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY, "stockTransaction.return.exceedsDispensed",

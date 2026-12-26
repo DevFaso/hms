@@ -16,6 +16,14 @@ import org.junit.Test
 class MedicationModelsTest {
     private val moshi = Moshi.Builder().build()
 
+    @Test fun allergyStopIsInactiveAndKeepsItsReason() {
+        val json = """{"id":"test","status":"DISCONTINUED","stoppedAfterAllergyReview":true}"""
+        val med = requireNotNull(moshi.adapter(MedicationDto::class.java).fromJson(json))
+        assertFalse(med.isActive)
+        assertTrue(med.stoppedAfterAllergyReview)
+        assertTrue(requireNotNull(moshi.adapter(PrescriptionDto::class.java).fromJson(json)).stoppedAfterAllergyReview)
+    }
+
     private fun decode(json: String): PrescriptionDto {
         val listType = Types.newParameterizedType(List::class.java, PrescriptionDto::class.java)
         val responseType = Types.newParameterizedType(ApiResponse::class.java, listType)

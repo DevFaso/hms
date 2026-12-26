@@ -29,14 +29,24 @@ public interface PanelAssignmentRepository extends JpaRepository<PanelAssignment
 
     /** One provider's live panel — the worklist page. Patient fetched for the row rendering. */
     @EntityGraph(attributePaths = {"patient", "providerStaff"})
+    @org.springframework.data.jpa.repository.Query("SELECT p FROM PanelAssignment p WHERE p.providerStaff.user.id" + StaffRepository.PERSON
+            + " AND p.hospital.id = :hospitalId AND p.status = :status ORDER BY p.assignedOn DESC")
     Page<PanelAssignment> findByProviderStaff_IdAndHospital_IdAndStatusOrderByAssignedOnDesc(
-            UUID providerStaffId, UUID hospitalId, PanelAssignmentStatus status, Pageable pageable);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") PanelAssignmentStatus status,
+        Pageable pageable);
 
     /** Role-filtered worklist: the overview drills into one (provider, role) pair. */
     @EntityGraph(attributePaths = {"patient", "providerStaff"})
+    @org.springframework.data.jpa.repository.Query("SELECT p FROM PanelAssignment p WHERE p.providerStaff.user.id" + StaffRepository.PERSON
+            + " AND p.hospital.id = :hospitalId AND p.panelRole = :panelRole AND p.status = :status ORDER BY p.assignedOn DESC")
     Page<PanelAssignment> findByProviderStaff_IdAndHospital_IdAndPanelRoleAndStatusOrderByAssignedOnDesc(
-            UUID providerStaffId, UUID hospitalId, PanelRole panelRole,
-            PanelAssignmentStatus status, Pageable pageable);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("panelRole") PanelRole panelRole,
+        @org.springframework.data.repository.query.Param("status") PanelAssignmentStatus status,
+        Pageable pageable);
 
     /**
      * Admin overview: every provider with at least one ACTIVE assignment and

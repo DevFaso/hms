@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { finalize } from 'rxjs';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -295,6 +296,8 @@ export class RecordRightsComponent implements OnInit {
     this.error.set('');
     this.http
       .get(`/me/patient/roi-requests/${request.id}/record.pdf`, { responseType: 'blob' })
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.downloadingId.set(null)))
       .subscribe({
         next: (blob) => {
           this.downloadingId.set(null);

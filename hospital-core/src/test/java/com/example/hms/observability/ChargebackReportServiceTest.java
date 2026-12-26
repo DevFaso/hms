@@ -48,7 +48,7 @@ class ChargebackReportServiceTest {
     @Test
     @DisplayName("auditEventCountsPerTenant maps Object[] rows to TenantCostRow records")
     void mapsRepositoryRowsToTypedRecords() {
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {UUID.randomUUID(), "Aspen Memorial", 42L},
             new Object[] {UUID.randomUUID(), "Beacon General", 7L}
         ));
@@ -68,7 +68,7 @@ class ChargebackReportServiceTest {
     @Test
     @DisplayName("auditEventCountsPerTenant accepts Integer counts (boxed Long path)")
     void acceptsIntegerCountFromRepository() {
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {UUID.randomUUID(), "Aspen Memorial", 5}
         ));
         var rows = service.auditEventCountsPerTenant(
@@ -82,7 +82,7 @@ class ChargebackReportServiceTest {
     @Test
     @DisplayName("auditEventCountsPerTenant returns empty list when repository returns no rows")
     void emptyRepositoryReturnsEmptyList() {
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.of());
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.of());
         assertThat(service.auditEventCountsPerTenant(
             LocalDateTime.now().minusDays(1),
             LocalDateTime.now()
@@ -100,7 +100,7 @@ class ChargebackReportServiceTest {
         costModel.getRates().setPerAuditEvent(new BigDecimal("0.01"));
         properties.setEnabled(true);
 
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {h1, "Aspen Memorial", 100L},
             new Object[] {h2, "Beacon General", 250L}
         ));
@@ -122,7 +122,7 @@ class ChargebackReportServiceTest {
     @DisplayName("chargebackPerTenant carries the configured currency through to the output rows")
     void chargebackCarriesCurrency() {
         costModel.setCurrency("XOF");
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {UUID.randomUUID(), "Aspen Memorial", 1L}
         ));
 
@@ -138,7 +138,7 @@ class ChargebackReportServiceTest {
     void amountIsComputedInWholeFrancsByDefault() {
         UUID h1 = UUID.randomUUID();
         costModel.getRates().setPerAuditEvent(new BigDecimal("1.5"));
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {h1, "Aspen Memorial", 2_598L},
             new Object[] {UUID.randomUUID(), "Beacon General", 104L}
         ));
@@ -159,7 +159,7 @@ class ChargebackReportServiceTest {
     @Test
     @DisplayName("D4307: the two endpoints read the same rows, so they cannot disagree on a count")
     void bothEndpointsGiveTheSameCount() {
-        when(repository.countAttributedToHospitalBetween(any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.countAttributedToHospitalBetween(any(), any(), org.mockito.ArgumentMatchers.eq(ChargebackReportService.BILLABLE))).thenReturn(List.<Object[]>of(
             new Object[] {UUID.randomUUID(), "Aspen Memorial", 1_747L}
         ));
         LocalDateTime from = LocalDateTime.now().minusDays(1);
@@ -199,5 +199,12 @@ class ChargebackReportServiceTest {
         long oneGib = 1L * 1024L * 1024L * 1024L;
         assertThat(service.computeAmount(100L, 5000L, 20L, oneGib))
             .isEqualByComparingTo("8.50");
+    }
+
+    @org.junit.jupiter.api.Test
+    void onlyCompletedBusinessEventsAreBillable() {
+        org.assertj.core.api.Assertions.assertThat(ChargebackReportService.BILLABLE).extracting(Enum::name)
+            .containsExactlyInAnyOrder("APPOINTMENT_CREATED", "ADMISSION_DISCHARGED", "LAB_RESULT_RELEASED",
+                "IMAGING_ORDER_CREATED", "PAYMENT_POSTED");
     }
 }

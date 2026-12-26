@@ -318,6 +318,14 @@ describe('MyMedicationsComponent — refill visibility', () => {
     ).not.toBeNull();
   });
 
+  it('marks an allergy stop without offering another refill', async () => {
+    await render(
+      med({ status: 'DISCONTINUED', refillable: false, stoppedAfterAllergyReview: true }),
+    );
+    expect(fixture.nativeElement.querySelector('[data-testid="med-refill-btn-rx-1"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('PRESCRIPTIONS.ALLERGY_STOPPED');
+  });
+
   it('suppresses a duplicate request while one is awaiting review', async () => {
     await render(med({ refillRequestStatus: 'REQUESTED', refillRequestOpen: true }));
     expect(fixture.nativeElement.querySelector('[data-testid="med-refill-btn-rx-1"]')).toBeNull();
@@ -769,6 +777,17 @@ describe('MyMedicationsComponent — prescription document (QA D2353)', () => {
     expect(text('rx-quantity-rx-a')).toContain('21');
     expect(text('rx-quantity-rx-a')).toContain('gélules');
     expect(text('rx-instructions-rx-a')).toBe('Pendant les repas');
+  });
+
+  // QA R108-03: « Durée du traitement : 3 » - the unit is shown, in the reader's language, and never guessed.
+  it('shows the duration with its unit, and says when the prescriber gave none', async () => {
+    await render([rx({ duration: '2 weeks' }), rx({ id: 'rx-b', duration: '3' })]);
+    fixture.componentInstance.toggleRx('rx-a');
+    fixture.detectChanges();
+    expect(text('rx-duration-rx-a')).toBe('2 semaines');
+    fixture.componentInstance.toggleRx('rx-b');
+    fixture.detectChanges();
+    expect(text('rx-duration-rx-b')).toBe('3 (unité non précisée)');
   });
 
   it("opens the visit's prescription as one document, with prescriber, date, medicines and instructions", async () => {

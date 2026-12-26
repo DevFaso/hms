@@ -33,6 +33,14 @@ public interface MedicationCatalogItemService {
     Page<MedicationCatalogItemResponseDTO> search(UUID hospitalId, com.example.hms.enums.MedicationCatalogScope owner,
         String query, Pageable pageable);
 
+    /**
+     * QA r117: the active catalogue narrowed to one dispensing class (the entries still unclassified), and further
+     * by the owner filter and the search box when they are set ({@code owner} and {@code query} may be null).
+     */
+    Page<MedicationCatalogItemResponseDTO> listByDispensingClass(UUID hospitalId,
+        com.example.hms.enums.MedicationDispensingClass dispensingClass,
+        com.example.hms.enums.MedicationCatalogScope owner, String query, Pageable pageable);
+
     Page<MedicationCatalogItemResponseDTO> listByCategory(UUID hospitalId, String category, Pageable pageable);
 
     MedicationCatalogItemResponseDTO update(UUID id, MedicationCatalogItemRequestDTO dto);

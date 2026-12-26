@@ -87,6 +87,15 @@ DOCTOR), hit `app.mfa.required-roles` (or a provider user's) needs a current
 second factor in the refresh token. `app.auth.refresh-not-before`
 (`AUTH_REFRESH_NOT_BEFORE`, ISO instant) refuses every older refresh token.
 `SessionRoleScopeGuardTest` holds all of this.
+What describes or extends a session describes the SESSION, never the account:
+the session bootstrap's roles and flags come from the session's rows, its
+`staffId` / `staffRoleCode` (and the sign-in answer's staff id) only through
+`SessionStaffRecord`; a ws-ticket carries the session's roles and the hospital
+the issuing request acts at (`WsTicketService.Session`), and the socket acts
+through those roles at that hospital (`WsTicketScope`); a support session is
+minted with ONE role of the target, chosen as at sign-in
+(`GET /super-admin/impersonation/roles`, the start request's `role`).
+`SessionDescriptorGuardTest` holds this.
 `app.auth.session-max-lifetime` (`AUTH_SESSION_MAX_LIFETIME`, `PT12H`) ends a
 session that long after sign-in; a session whose role set is exactly
 `ROLE_PATIENT` uses `app.auth.patient-session-max-lifetime`

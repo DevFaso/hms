@@ -346,7 +346,7 @@ class DigitalSignatureServiceImplTenantTest {
         UUID reportId = UUID.randomUUID();
         pinTo(hospitalB);
         when(signatureRepository.findById(atA.getId())).thenReturn(java.util.Optional.of(atA));
-        when(signatureRepository.findBySignedBy_IdOrderBySignatureDateTimeDesc(providerId)).thenReturn(List.of(atA));
+        when(signatureRepository.findBySignedBy_IdOrderBySignatureDateTimeDesc(org.mockito.ArgumentMatchers.eq(providerId), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(atA));
         when(signatureRepository.findByReportIdAndReportTypeOrderBySignatureDateTimeDesc(
                 reportId, com.example.hms.enums.SignatureType.LAB_RESULT)).thenReturn(List.of(atA));
 
@@ -366,7 +366,7 @@ class DigitalSignatureServiceImplTenantTest {
         UUID providerId = UUID.randomUUID();
         pinTo(hospitalA);
         when(signatureRepository.findById(atA.getId())).thenReturn(java.util.Optional.of(atA));
-        when(signatureRepository.findBySignedBy_IdOrderBySignatureDateTimeDesc(providerId)).thenReturn(List.of(atA));
+        when(signatureRepository.findBySignedBy_IdOrderBySignatureDateTimeDesc(org.mockito.ArgumentMatchers.eq(providerId), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(atA));
         when(signatureMapper.toResponseDTO(atA)).thenReturn(new SignatureResponseDTO());
 
         assertThat(service.getSignatureById(atA.getId())).isNotNull();

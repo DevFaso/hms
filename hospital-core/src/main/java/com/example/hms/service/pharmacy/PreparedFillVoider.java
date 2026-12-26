@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -136,6 +137,9 @@ public class PreparedFillVoider {
             return;
         }
         InventoryItem item = lot.getInventoryItem();
+        // S1777-1: what the bag took, in the unit the stock is counted in today (the one shared rule).
+        BigDecimal quantity = PackCountedQuantity.inTodaysUnit(dispense.getQuantityDispensed(), item,
+                dispense.getCreatedAt());
         if (condition.isLoss()) {
             User performer = support.resolveCurrentUser();
             stockTransactionRepository.save(StockTransaction.builder()
@@ -143,11 +147,11 @@ public class PreparedFillVoider {
                     .stockLot(lot)
                     .transactionType(StockTransactionType.RETURN)
                     .referenceId(dispense.getId())
-                    .quantity(dispense.getQuantityDispensed())
+                    .quantity(quantity)
                     .reason(NOT_FOR_SALE_PREFIX + ": " + condition.name())
                     .performedByUser(performer)
                     .build());
-            stockQuarantine.recordLoss(item, lot, dispense.getQuantityDispensed(), dispense.getId(), performer,
+            stockQuarantine.recordLoss(item, lot, quantity, dispense.getId(), performer,
                     witness);
             return;
         }
@@ -159,12 +163,12 @@ public class PreparedFillVoider {
                     .stockLot(lot)
                     .transactionType(StockTransactionType.RETURN)
                     .referenceId(dispense.getId())
-                    .quantity(dispense.getQuantityDispensed())
+                    .quantity(quantity)
                     // The fill (and through it the prescription) is the row's reference.
                     .reason(NOT_FOR_SALE_PREFIX + ": " + condition.name())
                     .performedByUser(performer)
                     .build());
-            stockQuarantine.quarantine(item, lot, dispense.getQuantityDispensed(), dispense.getId(), condition,
+            stockQuarantine.quarantine(item, lot, quantity, dispense.getId(), condition,
                     performer, witness);
             return;
         }
@@ -172,8 +176,8 @@ public class PreparedFillVoider {
         // stock writer moves quantities this way, so a return racing a fill,
         // a receipt or an adjustment of the same lot cannot be lost.
         LocalDateTime now = LocalDateTime.now(clock);
-        stockLotRepository.incrementRemaining(lot.getId(), dispense.getQuantityDispensed(), now);
-        inventoryItemRepository.incrementOnHand(item.getId(), dispense.getQuantityDispensed(), now);
+        stockLotRepository.incrementRemaining(lot.getId(), quantity, now);
+        inventoryItemRepository.incrementOnHand(item.getId(), quantity, now);
         if (entityManager.contains(lot)) {
             entityManager.refresh(lot);
         }
@@ -187,7 +191,7 @@ public class PreparedFillVoider {
                 .stockLot(lot)
                 .transactionType(StockTransactionType.RETURN)
                 .referenceId(dispense.getId())
-                .quantity(dispense.getQuantityDispensed())
+                .quantity(quantity)
                 .reason("Prepared fill cancelled — stock returned for prescription "
                         + (dispense.getPrescription() != null ? dispense.getPrescription().getId() : "unknown"))
                 .performedByUser(performer)

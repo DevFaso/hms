@@ -133,6 +133,22 @@ public class NurseMedicationTaskResponseDTO implements com.example.hms.payload.d
      */
     private com.example.hms.payload.dto.prescription.AllergyReviewStateDTO allergyReview;
 
+    /**
+     * Owner decision 2026-12-24: true when the order's name states another strength than its catalogue item;
+     * {@link #strengthInName} and {@link #strengthOfCatalogItem} then say both, in the reader's language. A GIVEN
+     * dose of such an order needs the nurse's documented reason and the strength given. A controlled or co-signed
+     * order is asked the same, and still waits for a pharmacist's verification, which the conflict prevents.
+     */
+    private boolean strengthConflict;
+    private String strengthInName;
+    private String strengthOfCatalogItem;
+    /**
+     * The same two strengths written for no particular reader. A GIVEN dose recorded on the acknowledgement
+     * sends them back, so the server knows which pair the nurse was shown.
+     */
+    private String strengthInNameToken;
+    private String strengthOfCatalogItemToken;
+
     @Override
     public void setAllergyCards(java.util.List<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard> cards) {
         this.cdsAdvisories = cards;

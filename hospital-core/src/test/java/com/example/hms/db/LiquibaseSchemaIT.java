@@ -1,6 +1,8 @@
 package com.example.hms.db;
 
 import liquibase.Liquibase;
+import liquibase.Scope;
+import liquibase.changelog.FastCheckService;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -15,11 +17,16 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
-
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 
 /**
  * Runs the full Liquibase changelog against a real PostgreSQL instance.
@@ -562,6 +569,196 @@ class LiquibaseSchemaIT {
             }).as("duplicate hospital-scoped code must be rejected by uq_mci_code_hospital")
                 .isInstanceOf(java.sql.SQLException.class);
         }
+    }
+
+    /**
+     * V750 to V753: the watch agents read the last minutes of these tables every 15 seconds. Sequential scans are switched off
+     * because the tables are empty here: PostgreSQL then uses an index if one serves the read, and only then.
+     */
+    @Test
+    void v750RecentRowsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        String recent = " >= now() - interval '30 minutes'";
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "billing.payment_transactions WHERE created_at" + recent + " OR confirmed_at" + recent))
+                .contains("idx_pt_created_at", "idx_pt_confirmed_at");
+            assertThat(plan(stmt, "billing.pharmacy_payments WHERE created_at" + recent)).contains("idx_pp_created_at");
+            assertThat(plan(stmt, "clinical.pharmacy_sales WHERE created_at" + recent)).contains("idx_psale_created_at");
+            assertThat(plan(stmt, "clinical.dispenses WHERE created_at" + recent)).contains("idx_disp_created_at");
+        }
+    }
+
+    /**
+     * V750 to V753 during a rolling deploy: a dispense cancellation changes the dispense, then its payments, while the
+     * migration waits for the dispenses. Built in one transaction, the indexes would hold the payments meanwhile and
+     * PostgreSQL would stop one of the two. An UPDATE that matches no row takes the same table lock.
+     */
+    @Test
+    void v750ToV753DoNotDeadlockWithADispenseCancellation() throws Exception {
+        runLiquibaseUpdate();
+        ExecutorService deploy = Executors.newSingleThreadExecutor();
+        try (Connection cancellation = newConnection(); Statement cancel = cancellation.createStatement();
+             Connection other = newConnection(); Statement stmt = other.createStatement()) {
+            stmt.execute("DROP INDEX billing.idx_pt_created_at, billing.idx_pt_confirmed_at, billing.idx_pp_created_at, "
+                + "clinical.idx_psale_created_at, clinical.idx_disp_created_at");
+            assertThat(stmt.executeUpdate("DELETE FROM public.databasechangelog WHERE id ~ '^V75[0-3]-'")).isEqualTo(4);
+            // Liquibase remembers, for the whole JVM, that this database was up to date.
+            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
+
+            cancellation.setAutoCommit(false);
+            cancel.executeUpdate("UPDATE clinical.dispenses SET notes = notes WHERE false");
+            Future<?> migration = deploy.submit(() -> {
+                runLiquibaseUpdate();
+                return null;
+            });
+            await().atMost(Duration.ofSeconds(60)).until(() -> waitsForTheDispenses(stmt));
+
+            assertThatCode(() -> cancel.executeUpdate("UPDATE billing.pharmacy_payments SET notes = notes WHERE false"))
+                .as("the cancellation").doesNotThrowAnyException();
+            cancellation.commit();
+            assertThatCode(() -> migration.get(60, TimeUnit.SECONDS)).as("the migration").doesNotThrowAnyException();
+        } finally {
+            deploy.shutdownNow();
+        }
+    }
+
+    private static boolean waitsForTheDispenses(Statement stmt) throws Exception {
+        try (ResultSet rs = stmt.executeQuery("SELECT count(*) FROM pg_locks WHERE NOT granted "
+            + "AND mode = 'ShareLock' AND relation = 'clinical.dispenses'::regclass")) {
+            return rs.next() && rs.getInt(1) > 0;
+        }
+    }
+
+    /** V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
+    @Test
+    void v773RecentSignaturesAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.prescriptions WHERE signed_at >= now() - interval '30 minutes' "
+                + "AND signed_at < now()")).contains("idx_rx_signed_at");
+        }
+    }
+
+    /** V774: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
+    @Test
+    void v774UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // The escalation sweep's indexes (V109, V116) also start with the alert stamp, and on an empty table the planner
+            // takes either. They hold every result that is not critical, though; this read is given its own. Rolled back.
+            conn.setAutoCommit(false);
+            stmt.execute("DROP INDEX lab.idx_lab_results_critical_sweep, lab.idx_lab_results_critical_pending");
+            stmt.execute("SET LOCAL enable_seqscan = off");
+            assertThat(plan(stmt, "lab.lab_results WHERE released AND abnormal_flag = 'CRITICAL' "
+                + "AND critical_notified_at IS NULL AND released_at >= now() - interval '30 minutes' AND released_at < now()"))
+                .contains("idx_lab_results_critical_unalerted");
+            conn.rollback();
+        }
+    }
+
+    /** V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. */
+    @Test
+    void v775RecentTransfusionsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.transfusion_administrations WHERE started_at >= now() - interval '30 minutes' "
+                + "AND started_at < now()")).contains("idx_admin_started_at");
+        }
+    }
+
+    /** V776: the round reads the waiting failures oldest first, and the sign-in agent the locks of a period, every 15 seconds. */
+    @Test
+    void v776WaitingFailuresAndAccountLocksAreReadThroughTheirIndexes() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "platform.watch_failures_waiting ORDER BY seen_at, id LIMIT 1000"))
+                .contains("idx_watch_failures_waiting_seen");
+            assertThat(plan(stmt, "platform.watch_account_locks WHERE locked_at > now() - interval '40 minutes' "
+                + "AND locked_at <= now()")).contains("idx_watch_account_locks_at");
+        }
+    }
+
+    /**
+     * V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. The queries are
+     * explained as they run, with their order and their cap and with sequential scans allowed, on a table of invoices
+     * most of which are older than the period: the index of V778 is what PostgreSQL then chooses. The SQL is written
+     * here, not taken from the checks: that every check is ordered by its period is {@code WatchDataCheckGuardTest}'s.
+     */
+    @Test
+    void v778RecentlyWrittenInvoicesAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            conn.setAutoCommit(false);
+            stmt.execute("SET LOCAL session_replication_role = replica");
+            stmt.execute("INSERT INTO billing.billing_invoices (id, patient_id, hospital_id, invoice_number, invoice_date, "
+                + "due_date, total_amount, amount_paid, amount_refunded, status, created_at, updated_at) "
+                + "SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'T-' || n, current_date, current_date, "
+                + "1000, 1000, 0, 'PAID', now(), now() - (n * 30 || ' minutes')::interval FROM generate_series(1, 20000) n");
+            // One line each: an invoice table with no line at all would be read from its lines, whatever the index.
+            stmt.execute("INSERT INTO billing.invoice_items (id, billing_invoice_id, assignment_id, item_description, "
+                + "item_category, quantity, unit_price, total_price, created_at, updated_at) "
+                + "SELECT gen_random_uuid(), i.id, gen_random_uuid(), 'test', 'GENERAL', 1, 1000, 1000, now(), now() "
+                + "FROM billing.billing_invoices i");
+            stmt.execute("ANALYZE billing.billing_invoices");
+            stmt.execute("ANALYZE billing.invoice_items");
+            String latestOfThePeriod = " ORDER BY i.updated_at DESC, i.id LIMIT 51";
+
+            assertThat(explain(stmt, "SELECT i.id, i.hospital_id FROM billing.billing_invoices i "
+                + "WHERE i.updated_at >= now() - interval '14 days' AND i.amount_refunded > i.amount_paid" + latestOfThePeriod))
+                .contains("idx_bi_updated_at").doesNotContain("Seq Scan on billing_invoices");
+            assertThat(explain(stmt, "SELECT i.id, i.hospital_id FROM billing.billing_invoices i "
+                + "WHERE i.updated_at >= now() - interval '14 days' AND i.status IN ('SENT', 'PARTIALLY_PAID', 'PAID') "
+                + "AND EXISTS (SELECT 1 FROM billing.invoice_items l WHERE l.billing_invoice_id = i.id) "
+                + "AND i.total_amount <> (SELECT COALESCE(SUM(l.total_price), 0) FROM billing.invoice_items l "
+                + "WHERE l.billing_invoice_id = i.id) - (SELECT COALESCE(SUM(a.amount), 0) "
+                + "FROM billing.invoice_adjustments a WHERE a.invoice_id = i.id AND a.reversed_at IS NULL)" + latestOfThePeriod))
+                .contains("idx_bi_updated_at").doesNotContain("Seq Scan on billing_invoices");
+            conn.rollback();
+        }
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // The other checks bounded by a period read through indexes that were already there. Their tables are empty
+            // here, where the planner would read them whole whatever the index.
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "public.admissions WHERE created_at >= now() - interval '14 days' "
+                + "ORDER BY created_at DESC, id LIMIT 51")).contains("idx_admissions_created_at_desc");
+            assertThat(plan(stmt, "lab.qc_events WHERE recorded_at >= now() - interval '14 days' "
+                + "ORDER BY recorded_at DESC, id LIMIT 51")).contains("idx_qc_events_recorded_at");
+            assertThat(plan(stmt, "clinical.transfusion_administrations WHERE started_at >= now() - interval '14 days' "
+                + "ORDER BY started_at DESC, id LIMIT 51")).contains("idx_admin_started_at");
+            assertThat(plan(stmt, "clinical.patient_notification_deliveries WHERE status IN ('PENDING', 'RETRYING') "
+                + "AND next_attempt_at >= now() - interval '14 days' AND next_attempt_at < now() - interval '15 minutes' "
+                + "ORDER BY next_attempt_at DESC, id LIMIT 51")).contains("idx_pnd_dispatch");
+        }
+    }
+
+    private static String explain(Statement stmt, String query) throws Exception {
+        StringBuilder plan = new StringBuilder();
+        try (ResultSet rs = stmt.executeQuery("EXPLAIN " + query)) {
+            while (rs.next()) {
+                plan.append(rs.getString(1)).append('\n');
+            }
+        }
+        return plan.toString();
+    }
+
+    private static String plan(Statement stmt, String fromAndWhere) throws Exception {
+        StringBuilder plan = new StringBuilder();
+        try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {
+            while (rs.next()) {
+                plan.append(rs.getString(1)).append('\n');
+            }
+        }
+        return plan.toString();
     }
 
     private static void assertColumnNullable(Statement stmt, String schema, String table, String column) throws Exception {

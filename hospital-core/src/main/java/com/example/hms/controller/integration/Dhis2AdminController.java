@@ -52,7 +52,8 @@ public class Dhis2AdminController {
         }
         return configService.getFacilityConfig(hospitalId)
             .map(ResponseEntity::ok)
-            .orElseThrow(() -> new ResourceNotFoundException("dhis2.facilityConfig.notFound", hospitalId));
+            // QA r111 P3-14: no technical hospital id in the admin's message.
+            .orElseThrow(() -> new ResourceNotFoundException("dhis2.facilityConfig.notFound"));
     }
 
     @PutMapping("/facility")

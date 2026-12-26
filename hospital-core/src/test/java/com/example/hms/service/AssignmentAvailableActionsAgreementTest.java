@@ -55,6 +55,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * QA R107-07 guard, server half: for every row state and caller the
@@ -304,6 +307,29 @@ class AssignmentAvailableActionsAgreementTest {
             .isEmpty();
     }
 
+    /**
+     * Review of #1711: activateVerifiedAssignment refuses a row at a closed hospital (QA D789), so its code is a
+     * dead one. Asserted outright, not only as agreement: the code is neither listed nor handed to its registrar,
+     * and neither is a re-send, for every caller.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"SUPER_ADMIN", "HOSPITAL_ADMIN"})
+    void anArchivedHospitalHandsOverNoCode(Caller who) {
+        this.caller = who;
+        this.state = RowState.AT_ARCHIVED_HOSPITAL;
+        Set<AssignmentAction> listed = freshServiceView();
+        // Sonar (#1729): the row is listed with its other actions (deactivate, at least), so the absence below
+        // is asserted on a set that holds something; an empty set would pass it for the wrong reason.
+        assertThat(listed).as("%s: actions listed, neither the code nor a re-send, at an archived hospital", who)
+            .isNotEmpty()
+            .doesNotContain(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
+        setUp();
+        assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
+            .as("%s: the registrar is not shown a code the activation would refuse", who)
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        verifyNoInteractions(auditEventLogService);
+    }
+
     /** The row as the list shows it to the caller. */
     private Set<AssignmentAction> freshServiceView() {
         setUp();
@@ -356,7 +382,7 @@ class AssignmentAvailableActionsAgreementTest {
     }
 
     private void setUp() {
-        org.mockito.Mockito.reset(assignmentRepository, accountAccess, roleValidator, userRepository,
+        reset(assignmentRepository, accountAccess, roleValidator, userRepository,
             patientRepository, minorPortalRights);
         clearInvocations(eventPublisher, auditEventLogService);
         UserRoleHospitalAssignment row = buildRow();

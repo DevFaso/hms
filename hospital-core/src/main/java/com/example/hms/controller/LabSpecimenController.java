@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.example.hms.enums.AuditEventType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,7 +52,8 @@ public class LabSpecimenController {
         // Override labOrderId with path variable to avoid inconsistency
         requestDTO.setLabOrderId(id);
         LabSpecimenResponseDTO created = labSpecimenService.createSpecimen(requestDTO, locale);
-        auditSpecimen(created);
+        auditSpecimen(created, created != null && created.isRecollection()
+            ? AuditEventType.LAB_SPECIMEN_RECOLLECTED : AuditEventType.LAB_SPECIMEN_COLLECTED);
         return ResponseEntity.status(201).body(ApiResponseWrapper.success(created));
     }
 
@@ -107,7 +109,7 @@ public class LabSpecimenController {
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
 
         LabSpecimenResponseDTO received = labSpecimenService.receiveSpecimen(id, locale);
-        auditSpecimen(received);
+        auditSpecimen(received, AuditEventType.LAB_SPECIMEN_RECEIVED);
         return ResponseEntity.ok(ApiResponseWrapper.success(received));
     }
 
@@ -131,7 +133,7 @@ public class LabSpecimenController {
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
 
         LabSpecimenResponseDTO rejected = labSpecimenService.rejectSpecimen(id, request.getReason(), locale);
-        auditSpecimen(rejected);
+        auditSpecimen(rejected, AuditEventType.LAB_SPECIMEN_REJECTED);
         return ResponseEntity.ok(ApiResponseWrapper.success(rejected));
     }
 
@@ -149,10 +151,20 @@ public class LabSpecimenController {
     }
 
     /** QA D429: the lab audit row names the event, the specimen and its patient. Ids only. */
-    private static void auditSpecimen(LabSpecimenResponseDTO specimen) {
+    private static void auditSpecimen(LabSpecimenResponseDTO specimen, AuditEventType type) {
         if (specimen != null) {
-            com.example.hms.security.audit.WriteAuditDetail.describe(
-                com.example.hms.enums.AuditEventType.LAB_SPECIMEN_UPDATED, specimen.getId(), specimen.getPatientId());
+            String reason = reasonOf(specimen, type);
+            com.example.hms.security.audit.WriteAuditDetail.describe(type, specimen.getId(), specimen.getPatientId(),
+                reason != null ? java.util.Map.of("reason", reason) : null);
         }
+    }
+
+    /** The reason the write was given: of a rejection, or of a sample collected before its order was entered. */
+    private static String reasonOf(LabSpecimenResponseDTO specimen, AuditEventType type) {
+        if (specimen.getRejectionReason() != null) {
+            return specimen.getRejectionReason();
+        }
+        boolean collection = type == AuditEventType.LAB_SPECIMEN_COLLECTED || type == AuditEventType.LAB_SPECIMEN_RECOLLECTED;
+        return collection ? specimen.getCollectedBeforeOrderReason() : null;
     }
 }

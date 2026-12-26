@@ -334,6 +334,8 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
     private static void shapePatient(PatientResponseDTO patient, UUID actingHospitalId) {
         // The home organisation's fields: the server refuses this caller's change to them (ForeignPatientWrite).
         patient.setDemographicsEditable(false);
+        // QA R109-03: what is left out below is withheld, which the screens say, never « none recorded ».
+        patient.setContactsWithheld(true);
         patient.setPhoneNumberPrimary(maskPhone(patient.getPhoneNumberPrimary()));
         patient.setPhoneNumberSecondary(maskPhone(patient.getPhoneNumberSecondary()));
         patient.setEmail(maskEmail(patient.getEmail()));
@@ -362,6 +364,9 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             if (!java.util.Objects.equals(actingHospitalId, patient.getHospitalId())) {
                 patient.setHospitalId(NIL);
                 patient.setHospitalName("");
+                // Review of #1720: an answer not built on this hospital's registration names the record's own
+                // organisation, its home: left out, as the write accepts only its omission then.
+                patient.setOrganizationId(NIL);
             }
         }
     }

@@ -107,4 +107,23 @@ public class LabQcEvent extends BaseEntity {
      */
     @Column(name = "westgard_rule", length = 20)
     private String westgardRule;
+
+    /**
+     * QA r117 (V777): false when the control could not be judged: no target was set for the test and level, so
+     * an acceptance has nothing to stand on. Such a run is neither passed nor failed: it never counts as a
+     * conforming control and the release gate does not read it. True on every run recorded before V777.
+     */
+    @Column(name = "evaluable", nullable = false)
+    @Builder.Default
+    private boolean evaluable = true;
+
+    /** QA r117 (V777): the lot of the target the run was read against, to show a control of another lot. */
+    @Column(name = "target_lot_number", length = 100)
+    private String targetLotNumber;
+
+    /** The control's lot is not the lot the target was set for (both known). A warning, never a refusal. */
+    public boolean isLotMismatch() {
+        return lotNumber != null && targetLotNumber != null
+            && !lotNumber.trim().equalsIgnoreCase(targetLotNumber.trim());
+    }
 }

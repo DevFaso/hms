@@ -17,7 +17,7 @@ public interface InventoryService {
 
     InventoryItemResponseDTO getInventoryItem(UUID id);
 
-    Page<InventoryItemResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable);
+    Page<InventoryItemResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable, UUID afterId);
 
     Page<InventoryItemResponseDTO> listByHospital(Pageable pageable);
 

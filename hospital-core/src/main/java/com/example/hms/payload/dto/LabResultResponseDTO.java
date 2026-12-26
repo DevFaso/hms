@@ -126,6 +126,9 @@ public class LabResultResponseDTO {
     private LocalDateTime supersededReleasedAt;
     /** The user who entered the result (its assignment's user), so a client can ask for the self-release confirmation up front. */
     private String enteredByUserId;
+    private String returnReason;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Long workflowVersion;
     private LocalDateTime signedAt;
     private String signedBy;
     private String signatureValue;
@@ -158,6 +161,8 @@ public class LabResultResponseDTO {
     private String specimenType;
     /** When that specimen was collected. */
     private LocalDateTime specimenCollectedAt;
+    /** Why it was collected before the order was entered; null when it was not. */
+    private String specimenCollectedBeforeOrderReason;
     /** The laboratory the order was sent to, when it was not the ordering hospital's own (B1). */
     private String performingLabName;
 

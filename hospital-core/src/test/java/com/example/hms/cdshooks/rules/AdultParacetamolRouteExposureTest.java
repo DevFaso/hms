@@ -64,7 +64,7 @@ class AdultParacetamolRouteExposureTest {
     private static CdsRuleContext order(String dose, String frequency, String route, MedicationCatalogItem item,
                                         ParacetamolFacts facts) {
         return new CdsRuleContext(adult(), UUID.randomUUID(), "Paracétamol", null, null,
-            CdsRuleEngine.parseDoseMg(dose, 70d, item), item, 70d, List.of(), List.of(), frequency,
+            CdsRuleEngine.parseDoseMg(dose, 70d, item, null), item, 70d, List.of(), List.of(), frequency,
             CdsRuleEngine.parseDoseUnits(dose), null, null, facts)
             .withRoute(route, item == null ? null : item.getForm());
     }

@@ -236,6 +236,43 @@ class AppointmentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(appointmentId.toString()));
     }
+    /**
+     * Review of #1789: a patient reading their own visit by id must never get needsReassignment: false when
+     * the practitioner can no longer take it. The key is absent from the patient's JSON; staff keep the flag.
+     */
+    @Test
+    void getAppointmentById_aPatientNeverReadsAWrongReassignmentFlag() throws Exception {
+        responseDTO.setNeedsReassignment(true);
+        responseDTO.setNotes("note de l'accueil");
+        when(appointmentService.getAppointmentById(eq(appointmentId), any(Locale.class), eq("testuser")))
+                .thenReturn(responseDTO);
+        when(appointmentService.getAppointmentsByPatientId(eq(patientId), any(Locale.class), eq("testuser")))
+                .thenReturn(List.of(responseDTO));
+        Authentication patient = new UsernamePasswordAuthenticationToken("testuser", "password",
+                List.of(new SimpleGrantedAuthority("ROLE_PATIENT")));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(patient);
+        try {
+            mockMvc.perform(get("/appointments/{id}", appointmentId).principal(patient))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.reason").value("Checkup"))
+                    .andExpect(jsonPath("$.startTime").exists())
+                    .andExpect(jsonPath("$.needsReassignment").doesNotExist())
+                    .andExpect(jsonPath("$.notes").doesNotExist());
+            mockMvc.perform(get("/appointments/patients/{patientId}", patientId).principal(patient))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].reason").value("Checkup"))
+                    .andExpect(jsonPath("$[0].needsReassignment").doesNotExist())
+                    .andExpect(jsonPath("$[0].notes").doesNotExist());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+        // Staff read the flag the mapper computed.
+        mockMvc.perform(get("/appointments/{id}", appointmentId).principal(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.needsReassignment").value(true))
+                .andExpect(jsonPath("$.notes").value("note de l'accueil"));
+    }
+
     @Test
     void getAppointmentById_shouldReturnOk() throws Exception {
         when(appointmentService.getAppointmentById(eq(appointmentId), any(Locale.class), eq("testuser")))

@@ -274,7 +274,7 @@ public class PrescriptionController {
         Locale locale) {
         PrescriptionResponseDTO dto = prescriptionService.getPrescriptionById(id, locale);
         if (isPatientOnly(auth)) {
-            dto = dto.withoutClarificationExchange();
+            dto = com.example.hms.service.support.PatientSafeView.prescription(dto);
         }
         return ResponseEntity.ok(dto);
     }

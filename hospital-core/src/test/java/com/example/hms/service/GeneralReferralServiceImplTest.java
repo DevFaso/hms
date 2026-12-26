@@ -81,6 +81,12 @@ class GeneralReferralServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         com.example.hms.testsupport.SlotPolicyStubs.defaultLength(slotPolicy);
         org.mockito.Mockito.lenient().when(registrationRepository.existsByPatientIdAndHospitalId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isDoctor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
@@ -191,6 +197,25 @@ class GeneralReferralServiceImplTest {
 
             assertThat(result.getReceivingProviderId()).isEqualTo(receivingProviderId);
             assertThat(result.getTargetDepartmentId()).isEqualTo(departmentId);
+        }
+
+        @Test
+        @DisplayName("review of #1739: a receiver moved to another hospital while the referral waited for the lock")
+        void createRefusesAReceiverMovedUnderTheLock() {
+            GeneralReferralRequestDTO request = buildRequest();
+            request.setReceivingProviderId(receivingProviderId);
+
+            when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+            when(staffRepository.findById(referringProviderId)).thenReturn(Optional.of(referringProvider));
+            when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+            when(staffRepository.belongsToHospitalNow(receivingProviderId, hospitalId)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.createReferral(request))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            verify(staffRepository).findLockedById(receivingProviderId);
+            verify(referralRepository, never()).save(any(GeneralReferral.class));
         }
 
         @Test
@@ -380,6 +405,41 @@ class GeneralReferralServiceImplTest {
         GeneralReferralResponseDTO result = service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId);
 
         assertThat(result.getStatus()).isEqualTo(ReferralStatus.ACKNOWLEDGED);
+    }
+
+    @Test
+    @DisplayName("QA r112 R112-01: a receiver who has left is never named on acknowledge")
+    void acknowledgeReferralRefusesAReceiverWhoHasLeft() {
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        receivingProvider.setActive(false);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+        org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
+        verify(referralRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("review of #1739: a receiver moved to another hospital while the acknowledgement waited for the lock")
+    void acknowledgeReferralRefusesAReceiverMovedUnderTheLock() {
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+        when(staffRepository.belongsToHospitalNow(receivingProviderId, hospitalId)).thenReturn(false);
+        org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        verify(staffRepository).findLockedById(receivingProviderId);
+        assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
+        verify(referralRepository, never()).save(any());
     }
 
     @Test
@@ -588,6 +648,83 @@ class GeneralReferralServiceImplTest {
         assertThat(result).extracting(GeneralReferralResponseDTO::getId).containsExactly(referralId, foreign.getId());
         verify(reachRecorder).recordReach(eq(patientId), eq(hospitalId), any(), isNull(),
                 eq(Map.of(otherHospitalId.toString(), 1L)), anyString());
+    }
+
+    /**
+     * QA R116-P5-11: the patient closed sharing; the referral hospital B received (and is handling) vanished from
+     * B's patient view while it stayed on B's queue. Addressed to B, it stays on B's patient list too, and is not
+     * accounted as a read of another hospital's record; a referral of a third hospital stays withheld.
+     */
+    @Test
+    @DisplayName("getReferralsByPatient keeps a referral addressed to this hospital when sharing is closed")
+    void aReferralAddressedHereStaysOnThePatientListWhenSharingIsClosed() {
+        UUID sendingHospitalId = UUID.randomUUID();
+        Hospital sending = new Hospital();
+        sending.setId(sendingHospitalId);
+        Hospital here = new Hospital();
+        here.setId(hospitalId);
+        GeneralReferral addressedHere = buildReferral();
+        addressedHere.setId(UUID.randomUUID());
+        addressedHere.setHospital(sending);
+        addressedHere.setReceivingHospital(here);
+        addressedHere.setStatus(ReferralStatus.ACKNOWLEDGED);
+        addressedHere.setSubmittedAt(java.time.LocalDateTime.now());
+        GeneralReferral draftAddressedHere = buildReferral();
+        draftAddressedHere.setId(UUID.randomUUID());
+        draftAddressedHere.setHospital(sending);
+        draftAddressedHere.setReceivingHospital(here);
+        draftAddressedHere.setStatus(ReferralStatus.DRAFT);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        // The patient opted out: the readable set is this hospital alone.
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(patientId), eq(hospitalId))).thenReturn(Set.of(hospitalId));
+        when(referralRepository.findByPatient_IdAndHospital_IdInOrderByCreatedAtDesc(patientId, Set.of(hospitalId)))
+                .thenReturn(List.of());
+        when(referralRepository.findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(patientId, hospitalId))
+                .thenReturn(List.of(addressedHere, draftAddressedHere));
+
+        List<GeneralReferralResponseDTO> result = service.getReferralsByPatient(patientId);
+
+        assertThat(result).extracting(GeneralReferralResponseDTO::getId).containsExactly(addressedHere.getId());
+        verify(reachRecorder).recordReach(eq(patientId), eq(hospitalId), any(), isNull(), eq(Map.of()), anyString());
+    }
+
+    @Test
+    @DisplayName("getReferralsByPatient counts only the third-hospital referrals as disclosures when sharing is open")
+    void aReferralAddressedHereIsNeverCountedAsACrossHospitalRead() {
+        UUID sendingHospitalId = UUID.randomUUID();
+        Hospital sending = new Hospital();
+        sending.setId(sendingHospitalId);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        Hospital here = new Hospital();
+        here.setId(hospitalId);
+        GeneralReferral addressedHere = buildReferral();
+        addressedHere.setId(UUID.randomUUID());
+        addressedHere.setHospital(sending);
+        addressedHere.setReceivingHospital(here);
+        addressedHere.setStatus(ReferralStatus.ACKNOWLEDGED);
+        addressedHere.setSubmittedAt(java.time.LocalDateTime.now());
+        GeneralReferral thirdParty = buildReferral();
+        thirdParty.setId(UUID.randomUUID());
+        thirdParty.setHospital(sending);
+        thirdParty.setReceivingHospital(elsewhere);
+        thirdParty.setStatus(ReferralStatus.ACKNOWLEDGED);
+        thirdParty.setSubmittedAt(java.time.LocalDateTime.now());
+        Set<UUID> readable = Set.of(hospitalId, sendingHospitalId);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(patientId), eq(hospitalId))).thenReturn(readable);
+        when(referralRepository.findByPatient_IdAndHospital_IdInOrderByCreatedAtDesc(patientId, readable))
+                .thenReturn(List.of(addressedHere, thirdParty));
+        when(referralRepository.findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(patientId, hospitalId))
+                .thenReturn(List.of(addressedHere));
+
+        List<GeneralReferralResponseDTO> result = service.getReferralsByPatient(patientId);
+
+        assertThat(result).extracting(GeneralReferralResponseDTO::getId)
+                .containsExactlyInAnyOrder(addressedHere.getId(), thirdParty.getId());
+        // Rex review of #1778: the receiving hospital is a party to the referral addressed to it.
+        verify(reachRecorder).recordReach(eq(patientId), eq(hospitalId), any(), isNull(),
+                eq(Map.of(sendingHospitalId.toString(), 1L)), anyString());
     }
 
     @Test

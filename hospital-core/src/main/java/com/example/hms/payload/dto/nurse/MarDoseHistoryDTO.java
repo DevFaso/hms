@@ -38,4 +38,17 @@ public class MarDoseHistoryDTO {
     private String administeredBy;
     /** QA D922: the clinician who witnessed a controlled dose. */
     private String witnessName;
+    /**
+     * A dose given although the order's name and its catalogue item stated two strengths: the line the nurse's
+     * acknowledgement left on the dose (both strengths, the strength actually given and the reason), in the
+     * language it was written in. Null for every other dose.
+     */
+    private String strengthConflictNote;
+
+    /**
+     * The nurse's free-text note on a dose given, as written: always shown with the dose, so what was written
+     * on it is read by the next nurse whatever else is known of the dose. When {@link #strengthConflictNote}
+     * holds the acknowledgement's line, this is the rest of the note, so the line is not read twice.
+     */
+    private String note;
 }

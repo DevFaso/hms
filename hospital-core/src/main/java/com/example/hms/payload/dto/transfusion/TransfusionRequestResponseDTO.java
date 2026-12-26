@@ -27,6 +27,8 @@ public class TransfusionRequestResponseDTO {
     private UUID patientId;
     private String patientName;
     private String patientMrn;
+    /** QA r117: shown beside the unit at the bedside check, with the name and the record number. */
+    private java.time.LocalDate patientDateOfBirth;
     private UUID hospitalId;
     private UUID encounterId;
     private BloodProductType productType;
@@ -77,6 +79,8 @@ public class TransfusionRequestResponseDTO {
     private com.example.hms.enums.VitalUrgencyLevel vitalUrgencyLevel;
     private String vitalUrgencyReason;
     private Boolean preTransfusionSampleDrawn;
+    /** QA R117: the patient's earlier transfusion reactions, the newest first; null on a list row. */
+    private List<PreviousReactionDTO> previousReactions;
 
     private List<BloodUnitResponseDTO> units;
     private List<CrossmatchResponseDTO> crossmatches;

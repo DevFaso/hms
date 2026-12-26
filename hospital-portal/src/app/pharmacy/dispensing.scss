@@ -1,5 +1,6 @@
 @use './operations-workspace' as operations;
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .header-actions {
   display: flex;
@@ -166,7 +167,7 @@
   /* QA D2462 (r64): at a 1024 laptop the refill notes wrap narrower so
      Prescripteur stays out from under the sticky actions column; r104: up to
      1439 px (the D4199 minimums below start at 1440). */
-  @media (max-width: 1439px) {
+  @include desktop-fit.compact {
     min-width: 0;
   }
 }

@@ -1,4 +1,5 @@
 @use '../shared/styles/operations-dashboard';
+@use '../shared/styles/desktop-fit';
 .roi-page {
   padding: 1.5rem;
   max-width: 1100px;
@@ -450,7 +451,7 @@ table {
    it is no longer squeezed until the headers hyphenate (« De-mand-le ») and the buttons are cut. Its headers keep
    whole words. */
 .request-directory table {
-  min-width: 780px;
+  @include desktop-fit.scroll-floor(780px);
 }
 .request-directory table th {
   white-space: nowrap !important;

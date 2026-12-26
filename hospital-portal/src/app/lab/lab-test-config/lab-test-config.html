@@ -1023,7 +1023,7 @@
                       </span>
                     </td>
                     <td>
-                      @if (canEditReflexRules) {
+                      @if (mayMaintainReflexRule(rule.triggerHospitalId)) {
                         <button
                           type="button"
                           class="btn-link"
@@ -1068,7 +1068,7 @@
               >
               <select id="reflexTrigger" required [(ngModel)]="reflexForm.triggerTestDefinitionId">
                 <option value="">&mdash;</option>
-                @for (d of definitions(); track d.id) {
+                @for (d of reflexTriggerOptions(); track d.id) {
                   <option [value]="d.id">{{ d.testName }}</option>
                 }
               </select>
@@ -1077,7 +1077,7 @@
               <label for="reflexTest">{{ 'LAB_TEST_CONFIG.REFLEX_TEST' | translate }} *</label>
               <select id="reflexTest" required [(ngModel)]="reflexForm.reflexTestDefinitionId">
                 <option value="">&mdash;</option>
-                @for (d of definitions(); track d.id) {
+                @for (d of reflexTestOptions(); track d.id) {
                   <option [value]="d.id">{{ d.testName }}</option>
                 }
               </select>

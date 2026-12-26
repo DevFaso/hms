@@ -167,6 +167,7 @@ public class InBasketServiceImpl implements InBasketService {
         }
         requireClinicalAcknowledger(item);
         requireReadBackOfCriticalResult(item);
+        requireCriticalFindingAcknowledged(item);
 
         item.setStatus(InBasketItemStatus.ACKNOWLEDGED);
         item.setAcknowledgedAt(LocalDateTime.now());
@@ -349,6 +350,31 @@ public class InBasketServiceImpl implements InBasketService {
                 });
     }
 
+    /** QA R117: a critical imaging finding is acknowledged on its report, read; null in a hand-built unit test. */
+    private com.example.hms.repository.ImagingReportRepository imagingReportRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setImagingReportRepository(com.example.hms.repository.ImagingReportRepository imagingReportRepository) {
+        this.imagingReportRepository = imagingReportRepository;
+    }
+
+    /**
+     * QA R117, as for a critical lab result: closing the item while the finding itself still waits would read
+     * « acknowledged » with the escalation still running. Acknowledging the report closes every copy of the item.
+     */
+    private void requireCriticalFindingAcknowledged(InBasketItem item) {
+        if (imagingReportRepository == null || item.getReferenceId() == null
+                || !com.example.hms.service.ImagingCriticalNotificationService.IN_BASKET_REFERENCE_TYPE
+                    .equals(item.getReferenceType())) {
+            return;
+        }
+        imagingReportRepository.findById(item.getReferenceId())
+                .filter(report -> report.isCriticalFlagged() && !report.isCriticalAcknowledged())
+                .ifPresent(report -> {
+                    throw new BusinessException("imaging.report.criticalAcknowledgeOnReport");
+                });
+    }
+
     private long countByType(UUID userId, UUID hospitalId, InBasketItemType type) {
         return inBasketItemRepository
                 .countByRecipientAndTypeForSummary(
@@ -360,6 +386,11 @@ public class InBasketServiceImpl implements InBasketService {
                 .orElseThrow(() -> new ResourceNotFoundException("error.inBasketItem.notFound", itemId));
         if (!item.getRecipientUser().getId().equals(userId)) {
             throw new BusinessException("inbasket.item.otherOwner");
+        }
+        // An item is handled at its own hospital, where it is listed; a platform item has none.
+        if (item.getHospital() != null && com.example.hms.security.tenant.TenantOwnership
+                .actsAtAnotherHospitalThan(item.getHospital().getId())) {
+            throw new ResourceNotFoundException("error.inBasketItem.notFound", itemId);
         }
         return item;
     }

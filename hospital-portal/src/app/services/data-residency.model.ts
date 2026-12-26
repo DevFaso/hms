@@ -20,6 +20,7 @@ export interface OrganizationRegionRow {
  * Body for the region-update endpoint.
  */
 export interface OrganizationRegionUpdate {
+  regionConfirmed: boolean;
   region: OrganizationRegion;
   /** Required (QA r82 D4709): the change is audited with it. */
   reason: string;

@@ -70,6 +70,19 @@ public enum PrescriptionStatus {
     }
 
     /**
+     * QA R117-D-01 (review): a signed order no pharmacy has handed anything over for yet: waiting to be dispensed,
+     * for stock, for a clarification or at a partner. Its stated duration has not begun to run, so the interaction
+     * checks never count its course as over.
+     */
+    public boolean isAwaitingSupply() {
+        return switch (this) {
+            case SIGNED, TRANSMITTED, TRANSMISSION_FAILED, PENDING_CLARIFICATION, PENDING_STOCK, SENT_TO_PARTNER,
+                    PARTNER_ACCEPTED -> true;
+            default -> false;
+        };
+    }
+
+    /**
      * Whether this prescription is still a live authorization a refill can be
      * released against.
      *

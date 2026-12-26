@@ -60,6 +60,8 @@ public class HospitalOnboardingReadinessService {
     private final AppointmentSlotPolicy slotPolicy;
     /** V356: the rule sets this hospital's approver signed off, of the registry's. */
     private final HospitalRuleSignoffService ruleSignoffService;
+    /** QA r117 (V779): the medicines step. */
+    private final com.example.hms.repository.MedicationCatalogItemRepository medicationCatalogItemRepository;
 
     @Transactional(readOnly = true)
     public HospitalOnboardingReadinessDTO readiness(UUID hospitalId) {
@@ -86,6 +88,13 @@ public class HospitalOnboardingReadinessService {
         long rulesSigned = ruleSignoffService.signedCount(hospitalId);
         long rulesTotal = ClinicalRuleRegistry.all().size();
 
+        // QA r117: the hospital's own medicines nobody classified yet (over the counter or prescription only).
+        // The national list is classified by the platform: a hospital administrator cannot edit it, so it is
+        // not counted here, and a hospital with no entry of its own has nothing left to do.
+        long medicines = medicationCatalogItemRepository.countActiveOwnedBy(hospitalId);
+        long medicinesClassified = medicines - medicationCatalogItemRepository.countActiveOwnedByAndDispensingClass(
+            hospitalId, com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
+
         List<Item> items = List.of(
             // First: a department cannot be created until the hospital has its administrator.
             item(Step.HOSPITAL_ADMIN, hospitalAdmins, true),
@@ -98,7 +107,9 @@ public class HospitalOnboardingReadinessService {
             item(Step.LAB_TESTS, labTests, false),
             item(Step.PRICE_LIST, prices, false),
             item(Step.PAYERS, payers, false),
-            new Item(Step.CLINICAL_RULES, rulesSigned >= rulesTotal, rulesSigned, false, rulesTotal));
+            new Item(Step.CLINICAL_RULES, rulesSigned >= rulesTotal, rulesSigned, false, rulesTotal),
+            new Item(Step.MEDICINE_CLASSES, medicinesClassified >= medicines,
+                medicinesClassified, false, medicines));
         return new HospitalOnboardingReadinessDTO(hospitalId, !bookableDepartments.isEmpty(), items);
     }
 

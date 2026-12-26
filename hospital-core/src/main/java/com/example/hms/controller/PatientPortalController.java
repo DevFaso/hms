@@ -3,7 +3,6 @@ package com.example.hms.controller;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.security.tenant.HospitalScopeExempt;
 import com.example.hms.payload.dto.ApiResponseWrapper;
-import com.example.hms.payload.dto.AppointmentResponseDTO;
 import com.example.hms.payload.dto.BillingInvoiceResponseDTO;
 import com.example.hms.payload.dto.EncounterResponseDTO;
 import com.example.hms.payload.dto.GeneralReferralResponseDTO;
@@ -25,12 +24,14 @@ import com.example.hms.payload.dto.portal.CancelAppointmentRequestDTO;
 import com.example.hms.payload.dto.portal.CareTeamDTO;
 import com.example.hms.payload.dto.portal.HealthSummaryDTO;
 import com.example.hms.security.context.ImpersonationContextHolder;
+import com.example.hms.service.support.PatientSafeView;
 import com.example.hms.service.support.LabValueRedaction;
 import com.example.hms.payload.dto.portal.HomeVitalReadingDTO;
 import com.example.hms.payload.dto.portal.MedicationRefillRequestDTO;
 import com.example.hms.payload.dto.portal.MedicationRefillResponseDTO;
 import com.example.hms.payload.dto.portal.PatientProfileDTO;
 import com.example.hms.payload.dto.portal.PatientProfileUpdateDTO;
+import com.example.hms.payload.dto.portal.PortalAppointmentDTO;
 import com.example.hms.payload.dto.portal.PortalBookAppointmentRequestDTO;
 import com.example.hms.payload.dto.portal.RescheduleAppointmentRequestDTO;
 import com.example.hms.payload.dto.portal.PatientPaymentRequestDTO;
@@ -271,10 +272,12 @@ public class PatientPortalController {
     @Operation(summary = "View my appointments")
     @GetMapping("/appointments")
     @PreAuthorize("hasAuthority('ROLE_PATIENT')")
-    public ResponseEntity<ApiResponseWrapper<List<AppointmentResponseDTO>>> getMyAppointments(
+    public ResponseEntity<ApiResponseWrapper<List<PortalAppointmentDTO>>> getMyAppointments(
             Authentication auth) {
         Locale locale = LocaleContextHolder.getLocale();
-        List<AppointmentResponseDTO> appointments = portalService.getMyAppointments(auth, locale);
+        // The patient's own view carries only what the patient screens show.
+        List<PortalAppointmentDTO> appointments = portalService.getMyAppointments(auth, locale).stream()
+            .map(PatientSafeView::appointment).toList();
         return ResponseEntity.ok(ApiResponseWrapper.success(appointments));
     }
 
@@ -406,10 +409,10 @@ public class PatientPortalController {
             description = "Patients can self-schedule an appointment at a hospital they are registered with")
     @PostMapping("/appointments")
     @PreAuthorize("hasAuthority('ROLE_PATIENT')")
-    public ResponseEntity<ApiResponseWrapper<AppointmentResponseDTO>> scheduleMyAppointment(
+    public ResponseEntity<ApiResponseWrapper<PortalAppointmentDTO>> scheduleMyAppointment(
             Authentication auth, @Valid @RequestBody PortalBookAppointmentRequestDTO dto) {
         Locale locale = LocaleContextHolder.getLocale();
-        AppointmentResponseDTO result = portalService.scheduleMyAppointment(auth, dto, locale);
+        PortalAppointmentDTO result = PatientSafeView.appointment(portalService.scheduleMyAppointment(auth, dto, locale));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponseWrapper.success(result));
     }
 
@@ -479,10 +482,10 @@ public class PatientPortalController {
             description = "Patients can cancel their own upcoming appointments")
     @PutMapping("/appointments/cancel")
     @PreAuthorize("hasAuthority('ROLE_PATIENT')")
-    public ResponseEntity<ApiResponseWrapper<AppointmentResponseDTO>> cancelMyAppointment(
+    public ResponseEntity<ApiResponseWrapper<PortalAppointmentDTO>> cancelMyAppointment(
             Authentication auth, @Valid @RequestBody CancelAppointmentRequestDTO dto) {
         Locale locale = LocaleContextHolder.getLocale();
-        AppointmentResponseDTO result = portalService.cancelMyAppointment(auth, dto, locale);
+        PortalAppointmentDTO result = PatientSafeView.appointment(portalService.cancelMyAppointment(auth, dto, locale));
         return ResponseEntity.ok(ApiResponseWrapper.success(result));
     }
 
@@ -492,10 +495,10 @@ public class PatientPortalController {
             description = "Patients can request rescheduling of their own appointments")
     @PutMapping("/appointments/reschedule")
     @PreAuthorize("hasAuthority('ROLE_PATIENT')")
-    public ResponseEntity<ApiResponseWrapper<AppointmentResponseDTO>> rescheduleMyAppointment(
+    public ResponseEntity<ApiResponseWrapper<PortalAppointmentDTO>> rescheduleMyAppointment(
             Authentication auth, @Valid @RequestBody RescheduleAppointmentRequestDTO dto) {
         Locale locale = LocaleContextHolder.getLocale();
-        AppointmentResponseDTO result = portalService.rescheduleMyAppointment(auth, dto, locale);
+        PortalAppointmentDTO result = PatientSafeView.appointment(portalService.rescheduleMyAppointment(auth, dto, locale));
         return ResponseEntity.ok(ApiResponseWrapper.success(result));
     }
 
@@ -727,10 +730,12 @@ public class PatientPortalController {
     @Operation(summary = "View grantor's appointments as proxy")
     @GetMapping("/proxy-access/{patientId}/appointments")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ApiResponseWrapper<List<AppointmentResponseDTO>>> getProxyAppointments(
+    public ResponseEntity<ApiResponseWrapper<List<PortalAppointmentDTO>>> getProxyAppointments(
             Authentication auth, @PathVariable UUID patientId) {
         Locale locale = LocaleContextHolder.getLocale();
-        List<AppointmentResponseDTO> data = portalService.getProxyAppointments(auth, patientId, locale);
+        // A proxy reads the same patient view, and only under a grant that covers appointments.
+        List<PortalAppointmentDTO> data = portalService.getProxyAppointments(auth, patientId, locale).stream()
+            .map(PatientSafeView::appointment).toList();
         return ResponseEntity.ok(ApiResponseWrapper.success(data));
     }
 

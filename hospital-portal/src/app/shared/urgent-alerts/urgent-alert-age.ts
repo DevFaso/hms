@@ -12,6 +12,17 @@ export const URGENT_ALERT_READER_ROLES = [
   'ROLE_LAB_DIRECTOR',
 ];
 
+/**
+ * QA R117-I-03: who may have an urgent alert of their own (GET /urgent-alerts/mine). The blood bank reads the
+ * emergency blood requests filed to it; the marks on other lists (/patients) stay with the clinicians.
+ */
+export const OWN_URGENT_ALERT_ROLES = [
+  ...URGENT_ALERT_READER_ROLES,
+  'ROLE_LAB_SCIENTIST',
+  'ROLE_LAB_TECHNICIAN',
+  'ROLE_LAB_MANAGER',
+];
+
 /** How long an alert has waited, as a translation key and its parameters. */
 export interface UrgentAlertAge {
   key: string;

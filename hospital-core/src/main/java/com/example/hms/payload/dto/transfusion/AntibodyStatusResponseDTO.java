@@ -60,6 +60,8 @@ public class AntibodyStatusResponseDTO {
     private LocalDateTime severeTransfusionReactionAt;
     /** The hospital that holds that reaction's record (it follows the patient to every hospital). */
     private String severeTransfusionReactionHospitalName;
+    /** QA R117: every reaction known here, the newest first; empty with none. */
+    private List<PreviousReactionDTO> previousReactions;
 
     @Data
     @Builder

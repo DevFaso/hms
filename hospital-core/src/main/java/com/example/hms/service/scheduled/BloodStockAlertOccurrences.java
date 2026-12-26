@@ -1,14 +1,23 @@
 package com.example.hms.service.scheduled;
 
 import com.example.hms.repository.BloodUnitRepository.StockLevel;
+import com.example.hms.service.transfusion.BloodStockThresholds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
+/**
+ * The open stock alert of each hospital, product and blood group. Every method runs in its caller's transaction and
+ * refuses to run without one ({@link Propagation#MANDATORY}): a change of occurrence and the withdrawal of the alert
+ * it supersedes commit together, or neither does and the next sweep finds the old occurrence to withdraw again.
+ */
 @Repository
 @RequiredArgsConstructor
+@Transactional(propagation = Propagation.MANDATORY)
 public class BloodStockAlertOccurrences {
     private final JdbcTemplate jdbc;
 
@@ -25,8 +34,8 @@ public class BloodStockAlertOccurrences {
      * Clear the occurrence of a cohort that has recovered and return its id, so the open alerts it filed can be
      * withdrawn; {@code null} when the cohort is still at risk or never had one.
      */
-    public UUID recover(StockLevel group, int minimum) {
-        if (group.getAvailable() <= minimum || group.getExpiring() > 0) {
+    public UUID recover(StockLevel group, BloodStockThresholds thresholds) {
+        if (thresholds.atRisk(group)) {
             return null;
         }
         var cleared = jdbc.queryForList("""
@@ -38,9 +47,9 @@ public class BloodStockAlertOccurrences {
     }
 
     /** Return the active occurrence, or {@code null} when the cohort is not at risk (see {@link #recover}). */
-    public UUID observe(StockLevel group, int minimum) {
-        boolean low = group.getAvailable() <= minimum;
-        boolean expiring = group.getExpiring() > 0;
+    public UUID observe(StockLevel group, BloodStockThresholds thresholds) {
+        boolean low = thresholds.low(group);
+        boolean expiring = thresholds.nearExpiry(group);
         if (!low && !expiring) {
             return null;
         }

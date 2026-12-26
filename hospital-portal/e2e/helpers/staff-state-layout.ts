@@ -26,6 +26,18 @@ export function registerStaffStateLayoutChecks(): void {
           }
         });
         await page.route(/\/api\/staff(?:[/?]|$)/, (route) => {
+          // QA r111 P3-01: the dialog first reads what the deactivation does; nothing here.
+          if (route.request().url().includes('/deactivation-impact')) {
+            return route.fulfill({
+              json: {
+                futureAppointments: 0,
+                activeTemplates: 0,
+                openSlots: 0,
+                appointments: [],
+                templates: [],
+              },
+            });
+          }
           if (route.request().method() === 'DELETE') {
             active = false;
             return route.fulfill({ status: 204 });

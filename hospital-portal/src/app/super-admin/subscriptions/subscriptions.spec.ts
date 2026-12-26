@@ -38,9 +38,18 @@ describe('SubscriptionsComponent', () => {
       'deactivatePlan',
       'reactivatePlan',
       'listFeatureKeys',
+      'usage',
     ]);
     service.listPlans.and.returnValue(of([] as SubscriptionPlan[]));
     service.listFeatureKeys.and.returnValue(of(['ff.platform.billing', 'ff.platform.ehr']));
+    service.usage.and.returnValue(of([]));
+  });
+
+  it('R115-P4b-M1: the plans page itself shows subscription usage, with no hospital picked', () => {
+    setup();
+
+    expect(service.usage).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-testid="plan-usage"]')).not.toBeNull();
   });
 
   it('opens the form when New plan is clicked even though every field is empty', () => {
@@ -86,6 +95,25 @@ describe('SubscriptionsComponent', () => {
     cmp.submit();
 
     expect(cmp.formError()).toBe('SUBSCRIPTIONS.ERROR.SAVE_FAILED');
+  });
+
+  it('refuses a negative price, zero seats and an empty currency before saving', () => {
+    const cmp = setup();
+    cmp.startCreate();
+    cmp.updateForm('name', 'Test');
+    cmp.updateForm('tierCode', 'TEST');
+    cmp.updatePrice(-1);
+    cmp.submit();
+    expect(cmp.formError()).toBe('PLATFORM_QA.PRICE');
+    cmp.updatePrice(0);
+    cmp.updateForm('includedSeats', 0);
+    cmp.submit();
+    expect(cmp.formError()).toBe('PLATFORM_QA.SEATS');
+    cmp.updateForm('includedSeats', 1);
+    cmp.updateForm('currency', '');
+    cmp.submit();
+    expect(cmp.formError()).toBe('PLATFORM_QA.CURRENCY');
+    expect(service.createPlan).not.toHaveBeenCalled();
   });
 
   it('QA D865: a new plan is priced in F CFA, typed in francs, stored in hundredths', () => {
@@ -210,6 +238,7 @@ describe('SubscriptionsComponent', () => {
       tierCode: 'PRO',
       currency: 'XOF',
       monthlyPriceCents: 0,
+      includedSeats: 1,
       active: true,
     } as SubscriptionPlan);
     cmp.submit();

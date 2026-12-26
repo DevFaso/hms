@@ -10,6 +10,9 @@ package com.example.hms.enums;
  */
 public enum PriceListSystemKey {
     CONSULTATION_DEFAULT,
+    CONSULTATION_MIDWIFE,
+    CONSULTATION_NURSE,
+    CONSULTATION_SPECIALIST,
     BED_DAY,
     DELIVERY_VAGINAL,
     DELIVERY_CAESAREAN,

@@ -43,7 +43,10 @@ import { Router } from '@angular/router';
 import { RoleContextService } from '../../core/role-context.service';
 import { IMAGING_PAGE_ROLES } from '../../shared/imaging-access';
 import { ImagingImagesComponent } from '../../imaging/imaging-images/imaging-images.component';
+import { SourceHospitalChipComponent } from '../../shared/source-hospital-chip/source-hospital-chip.component';
+import { SharedImagingReportComponent } from './shared-imaging-report/shared-imaging-report.component';
 import { isChartRestricted } from '../chart-restricted';
+import { TreatmentDurationPipe } from '../../shared/treatment-duration';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error' | 'restricted';
 
@@ -90,6 +93,7 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
   selector: 'app-chart-review',
   standalone: true,
   imports: [
+    TreatmentDurationPipe,
     NoteAddendaComponent,
     DateTimePipe,
     LabCorrectionBadgeComponent,
@@ -103,6 +107,8 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
     CredentialsLabelPipe,
     RangePagerComponent,
     ImagingImagesComponent,
+    SourceHospitalChipComponent,
+    SharedImagingReportComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './chart-review.component.html',
@@ -214,6 +220,17 @@ export class ChartReviewComponent implements OnChanges, OnDestroy {
   private inFlight?: Subscription;
   /** QA D1380: the in-flight read of a further tab page. */
   private pageInFlight?: Subscription;
+
+  /** QA R116-P5-01: another hospital's study, open read-only over the chart (null when closed). */
+  protected readonly sharedImaging = signal<ChartReviewImaging | null>(null);
+
+  /**
+   * QA R116-P5-01: the study was recorded at another hospital than the one the chart is read at. It
+   * opens read-only here; this hospital's imaging workspace is for its own orders.
+   */
+  protected isFromAnotherHospital(study: ChartReviewImaging, chart: ChartReview): boolean {
+    return !!study.hospitalId && !!chart.hospitalId && study.hospitalId !== chart.hospitalId;
+  }
 
   /** QA D1924 (r53): the order's drawer on Imagerie, with every version of its report. */
   protected openImagingOrder(orderId: string): void {

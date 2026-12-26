@@ -177,6 +177,36 @@ describe('StoryboardBannerComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="storyboard-empty"]')).not.toBeNull();
   });
 
+  // QA R116-P5-04: at hospital B, with the patient's other hospitals withheld, the banner said « Aucune donnée
+  // clinique » and « Aucune allergie connue »: a severe allergy may be recorded at hospital A.
+  for (const flag of ['allergiesWithheld', 'recordsWithheld'] as const) {
+    it(`QA R116-P5-04 — with ${flag}, an empty banner says the list may be incomplete, never « nothing »`, () => {
+      storyboardSpy.getStoryboard.and.returnValue(of({ ...emptySummary(), [flag]: true }));
+      setPatient('p-empty');
+      const el: HTMLElement = fixture.nativeElement;
+      expect(bannerEl()?.dataset['state']).toBe('empty');
+      expect(el.querySelector('[data-testid="storyboard-empty-withheld"]')?.textContent).toContain(
+        'STORYBOARD.EMPTY_HERE_WITHHELD',
+      );
+      expect(el.querySelector('[data-testid="storyboard-empty"]')).toBeNull();
+      expect(el.textContent).not.toMatch(/STORYBOARD\.EMPTY(?!_)/);
+    });
+
+    it(`QA R116-P5-04 — with ${flag}, no allergy here is never « no known allergies »`, () => {
+      storyboardSpy.getStoryboard.and.returnValue(
+        of({ ...populatedSummary(), allergies: [], [flag]: true }),
+      );
+      setPatient('p-123');
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).not.toContain('STORYBOARD.NO_KNOWN_ALLERGIES');
+      expect(text).toContain('CHART.ALLERGIES_WITHHELD');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="blood-group-missing"]')?.textContent ??
+          '',
+      ).not.toContain('PATIENT_SAFETY.NOT_DOCUMENTED');
+    });
+  }
+
   // QA D4950 (r82): at hospital B the patient had no group, no allergy and no visit, and the banner said « nothing
   // on record » for a patient with a severe haemolytic reaction recorded at hospital A.
   for (const [flag, testid] of [

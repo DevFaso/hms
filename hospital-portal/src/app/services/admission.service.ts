@@ -126,6 +126,21 @@ export interface DischargeApprovalResponse {
   currentStayStatus: string;
 }
 
+/**
+ * Re-test of QA R117-I-01: an open stay of this hospital whose patient has left in labour for another hospital.
+ * Her labour continues there; the stay here is still to be closed by a physician.
+ */
+export interface StayLeftInLabour {
+  admissionId: string;
+  patientId: string;
+  destinationHospitalName: string | null;
+  leftAt: string | null;
+  /** A transfer with a handover; false when she arrived there without one. */
+  handedOver: boolean;
+  /** The stay still holds a bed here (a bed of the board, or a room typed at admission). */
+  bedHeld: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdmissionService {
   private readonly http = inject(HttpClient);
@@ -177,6 +192,12 @@ export class AdmissionService {
 
   getByPatient(patientId: string): Observable<AdmissionResponse[]> {
     return this.http.get<AdmissionResponse[]>(`${this.baseUrl}/patient/${patientId}`);
+  }
+
+  /** The acting hospital's open stays whose patient left in labour for another hospital; of one patient if given. */
+  leftInLabour(patientId?: string): Observable<StayLeftInLabour[]> {
+    const params = patientId ? new HttpParams().set('patientId', patientId) : new HttpParams();
+    return this.http.get<StayLeftInLabour[]>(`${this.baseUrl}/left-in-labour`, { params });
   }
 
   /** QA D1082 class: null (204 No Content) when the patient has no open stay. */

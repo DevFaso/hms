@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 
@@ -15,7 +15,10 @@ import { HospitalService } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import {
+  ImpersonationIdentityChangedError,
+  ImpersonationService,
+} from '../services/impersonation.service';
 
 /**
  * Registration: no username or password is asked (the server generates
@@ -99,6 +102,210 @@ describe('UserListComponent registration', () => {
     expect(component.canImpersonate(target)).toBeFalse();
     expect(component.canImpersonate({ ...target, impersonationEligible: true })).toBeTrue();
     expect(component.canImpersonate({ ...target, impersonationEligible: undefined })).toBeFalse();
+  });
+
+  it('support session: the target role is chosen as at sign-in, and sent with the start', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    const start = jasmine.createSpy('start').and.returnValue(of({}));
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN']));
+    impersonation['start'] = start;
+    const target = {
+      id: 'multi',
+      username: 'multi.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Staff',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 2,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    };
+
+    component.openImpersonate(target);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      '[data-test="impersonate-role"]',
+    ) as HTMLSelectElement;
+    expect(select).withContext('several roles: a choice is offered').not.toBeNull();
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      'ROLE_NURSE',
+      'ROLE_HOSPITAL_ADMIN',
+    ]);
+
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+    expect(start).withContext('no role chosen: refused before the server').not.toHaveBeenCalled();
+
+    component.impersonateRole = 'ROLE_HOSPITAL_ADMIN';
+    component.submitImpersonate();
+    expect(start).toHaveBeenCalledWith(
+      {
+        targetUserId: 'multi',
+        reason: 'Reproducing a reported issue',
+        role: 'ROLE_HOSPITAL_ADMIN',
+      },
+      undefined,
+    );
+  });
+
+  it('R115: the support-session dialog is a house modal whose actions stay on screen', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN']));
+    component.openImpersonate({
+      id: 'multi',
+      username: 'multi.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Staff',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 2,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    fixture.detectChanges();
+
+    const backdrop = fixture.nativeElement.querySelector(
+      '[data-test="impersonate-modal"]',
+    ) as HTMLElement;
+    const dialog = backdrop.querySelector('dialog') as HTMLElement;
+    // The same classes as the other dialogs of this page, not ones nothing styles.
+    expect(backdrop.classList).toContain('modal-backdrop');
+    expect(dialog.classList).toContain('modal');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.hasAttribute('appdialogfocus')).withContext('focus is kept inside').toBeTrue();
+    // An overlay over the page, and a dialog that fits the viewport with its buttons in view.
+    expect(getComputedStyle(backdrop).position).toBe('fixed');
+    const start = dialog.querySelector('.modal-actions .btn-danger') as HTMLElement;
+    const box = dialog.getBoundingClientRect();
+    const button = start.getBoundingClientRect();
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(button.bottom)
+      .withContext('the start button is on screen')
+      .toBeLessThanOrEqual(window.innerHeight);
+    expect(button.top).toBeGreaterThanOrEqual(0);
+  });
+
+  it('support session of a single-role target: no choice, that role is sent', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    const start = jasmine.createSpy('start').and.returnValue(of({}));
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE']));
+    impersonation['start'] = start;
+
+    component.openImpersonate({
+      id: 'single',
+      username: 'single.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Nurse',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-test="impersonate-role"]')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-test="impersonate-single-role"]'),
+    ).not.toBeNull();
+
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+    expect(start).toHaveBeenCalledWith(
+      { targetUserId: 'single', reason: 'Reproducing a reported issue', role: 'ROLE_NURSE' },
+      undefined,
+    );
+  });
+
+  it('review of #1742: a start dropped by an identity change leaves "starting" and shows why', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE']));
+    impersonation['start'] = jasmine
+      .createSpy('start')
+      .and.returnValue(throwError(() => new ImpersonationIdentityChangedError()));
+    const translate = TestBed.inject(TranslateService);
+    spyOn(translate, 'instant').and.callFake((key: string | string[]) => `t:${key}`);
+
+    component.openImpersonate({
+      id: 'single',
+      username: 'single.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Nurse',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+
+    expect(component.impersonating()).toBeFalse();
+    expect(component.impersonateError()).toBe('t:IMPERSONATION.IDENTITY_CHANGED');
+  });
+
+  it('review of #1742: a start ended quietly by a sign-out leaves "starting" with no error', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE']));
+    impersonation['start'] = jasmine.createSpy('start').and.returnValue(EMPTY);
+
+    component.openImpersonate({
+      id: 'single',
+      username: 'single.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Nurse',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+
+    expect(component.impersonating()).toBeFalse();
+    expect(component.impersonateError()).toBeNull();
   });
 
   it('D4021: an enabled account with revoked scoped access appears in the inactive filter', () => {

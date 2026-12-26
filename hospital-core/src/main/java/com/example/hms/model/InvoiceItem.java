@@ -33,6 +33,8 @@ import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.UUID;
 
+// Only what changed is written: a pre-authorisation number recorded from the order at the same moment stays.
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "invoice_items", schema = "billing",
     indexes = {
@@ -128,9 +130,21 @@ public class InvoiceItem extends BaseEntity {
     @Column(name = "tariff_unit_price", precision = 12, scale = 2)
     private BigDecimal tariffUnitPrice;
 
+    /**
+     * V744: a person typed this line at the till, rather than the server posting it. Set at its creation only: no later
+     * edit of its price, reason or quantity changes who made it. False too for any line older than V744.
+     */
+    @Builder.Default
+    @Column(name = "added_by_hand", nullable = false, updatable = false)
+    private boolean addedByHand = false;
+
     /** The cashier's reason for that override, as typed. */
     @Column(name = "override_reason", length = 500)
     private String overrideReason;
+
+    /** V756: why the quantity the server posted was last changed, as typed; never in place of the reason above. */
+    @Column(name = "quantity_reason", length = 500)
+    private String quantityReason;
 
     /**
      * Billing-money plan PR 7 (V306): the payer's part of this line under the invoice's live share ("Part
@@ -166,6 +180,15 @@ public class InvoiceItem extends BaseEntity {
 
     @Column(name = "pre_authorisation_recorded_at")
     private java.time.LocalDateTime preAuthorisationRecordedAt;
+
+    /**
+     * QA R116-P2-01 (V720): when the order this line bills ({@link #sourceOrderId}) was cancelled or voided while the
+     * line stood on an invoice already issued. The issued invoice is never rewritten: the line keeps its amount and
+     * this stamp shows billing it is owed a credit note, under the existing refund rules. Null otherwise; a draft's
+     * line of a cancelled order is taken off instead ({@code CancelledOrderBilling}).
+     */
+    @Column(name = "source_order_cancelled_at")
+    private java.time.LocalDateTime sourceOrderCancelledAt;
 
     /**
      * QA D72: this ran on update only, so a NEW line reached the insert with

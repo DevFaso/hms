@@ -51,7 +51,10 @@ export const NAV_ENTRY_LOAD_ENDPOINTS: Readonly<Record<string, readonly string[]
   '/lab-results': ['GET /lab-results', 'GET /lab-orders'],
   '/hospitals': ['GET /hospitals'],
   '/admin/integrations/dhis2': ['GET /admin/integrations/dhis2/facility'],
-  '/patient-notifications': ['GET /patient-notification-deliveries'],
+  '/patient-notifications': [
+    'GET /patient-notification-deliveries',
+    'GET /patient-notification-deliveries/activation-problems',
+  ],
   '/urgent-alerts/incidents': ['GET /urgent-alerts/incidents'],
   '/break-glass-review': ['GET /break-glass/audit'],
   '/pharmacy-registry': ['GET /pharmacy-registry'],

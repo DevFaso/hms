@@ -50,7 +50,7 @@ public interface PatientHospitalRegistrationRepository
      *
      * <p>Projecting also drops the fetch from ~6 statements per row to one. The
      * entity path pulled {@code Patient} → {@code User} → ({@code userRoles} →
-     * {@code Role}, {@code patientProfile}, {@code staffProfile}) for every row,
+     * {@code Role}, {@code patientProfile}) for every row,
      * the last two forced EAGER by {@code @NotFound}.
      *
      * <p>Filtered on {@code r.hospital.id} rather than the joined {@code h.id}:
@@ -231,7 +231,8 @@ public interface PatientHospitalRegistrationRepository
           AND (
                 r.mrnBidx IN :mrnEntries
              OR (:columnReadable = true AND LOWER(r.mrn) = LOWER(CAST(:identifier AS string)))
-             OR p.emailBidx IN :#{#terms.emails}
+             OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                 AND p.emailBidx IN :#{#terms.emails})
              OR LOWER(COALESCE(u.username, '')) = LOWER(CAST(:identifier AS string))
              OR (:columnReadable = true
                  AND LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string)))
@@ -250,7 +251,8 @@ public interface PatientHospitalRegistrationRepository
           AND r.active = true
           AND (
                 LOWER(r.mrn) = LOWER(CAST(:identifier AS string))
-             OR LOWER(COALESCE(p.email, '')) = LOWER(CAST(:identifier AS string))
+             OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                 AND LOWER(COALESCE(p.email, '')) = LOWER(CAST(:identifier AS string)))
              OR LOWER(COALESCE(p.user.username, '')) = LOWER(CAST(:identifier AS string))
              OR LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string))
              OR LOWER(CONCAT(COALESCE(p.firstName, ''), ' ', COALESCE(p.lastName, ''))) = LOWER(CAST(:identifier AS string))
@@ -266,7 +268,6 @@ public interface PatientHospitalRegistrationRepository
                 JOIN FETCH r.patient p
                 LEFT JOIN FETCH p.user u
                 LEFT JOIN FETCH u.patientProfile
-                LEFT JOIN FETCH u.staffProfile
                 WHERE r.hospital.id = :hospitalId
                     AND r.active = true
         """)
@@ -315,4 +316,68 @@ public interface PatientHospitalRegistrationRepository
         )
     """)
     List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRows();
+
+    /**
+     * {@link #findPatientsRegisteredInMultipleHospitals()} for the patients registered at one hospital: every
+     * active registration of each, that hospital's and the others'. A registration that was deactivated is
+     * neither counted nor named. Which of the others a caller may be shown is the service's to decide.
+     */
+    default List<PatientMultiHospitalSummaryDTO> findPatientsRegisteredInMultipleHospitalsIncluding(UUID hospitalId) {
+        return findMultiHospitalRegistrationRowsIncluding(hospitalId).stream()
+            .sorted(MultiHospitalRegistrationRow.ORDER)
+            .map(MultiHospitalRegistrationRow::toSummary)
+            .toList();
+    }
+
+    @Query("""
+        SELECT new com.example.hms.repository.MultiHospitalRegistrationRow(
+            p.id, p.firstName, p.middleName, p.lastName, h.id, h.name)
+        FROM PatientHospitalRegistration r
+        JOIN r.patient p
+        JOIN r.hospital h
+        WHERE r.active = true
+        AND p.id IN (
+            SELECT r2.patient.id
+            FROM PatientHospitalRegistration r2
+            WHERE r2.active = true
+            GROUP BY r2.patient.id
+            HAVING COUNT(DISTINCT r2.hospital.id) > 1
+        )
+        AND p.id IN (
+            SELECT r3.patient.id
+            FROM PatientHospitalRegistration r3
+            WHERE r3.hospital.id = :hospitalId
+              AND r3.active = true
+        )
+    """)
+    List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRowsIncluding(@Param("hospitalId") UUID hospitalId);
+
+    /** The patients a hospital registers whose chart is restricted, in one query. */
+    @Query("""
+        SELECT DISTINCT r.patient.id
+        FROM PatientHospitalRegistration r
+        WHERE r.hospital.id = :hospitalId
+          AND r.patient.chartRestricted = true
+        """)
+    List<UUID> findChartRestrictedPatientIdsRegisteredAt(@Param("hospitalId") UUID hospitalId);
+
+    /** Every hospital that registers a patient of this hospital (itself included), in one query. */
+    @Query("""
+        SELECT DISTINCT h
+        FROM PatientHospitalRegistration r
+        JOIN r.hospital h
+        WHERE r.patient.id IN (
+            SELECT r3.patient.id FROM PatientHospitalRegistration r3 WHERE r3.hospital.id = :hospitalId)
+        """)
+    List<com.example.hms.model.Hospital> findHospitalsOfPatientsRegisteredAt(@Param("hospitalId") UUID hospitalId);
+
+    /**
+     * QA r115: this patient's registration here, locked until the caller's transaction ends, so two orders carried out
+     * without a visit are billed one after the other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM PatientHospitalRegistration r WHERE r.patient.id = :patientId AND r.hospital.id = :hospitalId "
+        + "ORDER BY r.id")
+    List<PatientHospitalRegistration> lockForBilling(@Param("patientId") UUID patientId,
+                                                     @Param("hospitalId") UUID hospitalId);
 }

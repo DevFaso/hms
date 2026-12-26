@@ -258,7 +258,7 @@ export class WebhooksComponent implements OnInit, OnDestroy {
           this.toast.success(this.translate.instant('WEBHOOKS.ENDPOINT_SAVED'));
           this.load();
         },
-        error: (err: HttpErrorResponse) => this.actionFailed(err),
+        error: (err: HttpErrorResponse) => this.endpointFormFailed(err),
       });
     } else {
       this.api.registerEndpoint(req).subscribe({
@@ -268,7 +268,7 @@ export class WebhooksComponent implements OnInit, OnDestroy {
           this.reveal('WEBHOOKS.SECRET_REVEAL_TITLE', registered.secret);
           this.load();
         },
-        error: (err: HttpErrorResponse) => this.actionFailed(err),
+        error: (err: HttpErrorResponse) => this.endpointFormFailed(err),
       });
     }
   }
@@ -464,6 +464,19 @@ export class WebhooksComponent implements OnInit, OnDestroy {
     APPOINTMENT_CANCELLED: 'WEBHOOKS.EVENT_APPOINTMENT_CANCELLED',
     APPOINTMENT_RESCHEDULED: 'WEBHOOKS.EVENT_APPOINTMENT_RESCHEDULED',
   };
+
+  /**
+   * QA r111 P3-13: a refused URL is said under the URL field (the field-errors interceptor marks it, and the next
+   * submit replaces the mark), not in a toast per attempt that piled up with the earlier, no longer true ones.
+   */
+  private endpointFormFailed(err: HttpErrorResponse): void {
+    const field = (err?.error as { field?: unknown } | null)?.field;
+    if (field === 'url') {
+      this.saving.set(false);
+      return;
+    }
+    this.actionFailed(err);
+  }
 
   private actionFailed(err: HttpErrorResponse): void {
     this.saving.set(false);

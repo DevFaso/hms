@@ -40,6 +40,10 @@
                   <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
                   {{ 'SENSITIVE_POLICY.RELEASE.VERIFIED' | translate }}
                 </span>
+              } @else if (!canVerify()) {
+                <span class="family-release__note" data-testid="guardian-verify-at-home">
+                  {{ 'SENSITIVE_POLICY.RELEASE.VERIFY_AT_HOME' | translate }}
+                </span>
               } @else {
                 <button
                   type="button"

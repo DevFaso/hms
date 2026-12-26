@@ -274,6 +274,32 @@ describe('FlowBoardComponent', () => {
       expect(component.patientClicked.emit).not.toHaveBeenCalled();
     });
 
+    // QA r117 RT-H Low 6: the button sat nearer the NEXT patient's card than its own.
+    it('the close-unseen button is the foot of its own card, a clear step above the next card', () => {
+      component.board = board([
+        makeItem({ patientName: 'Boukary', patientId: 'p1', encounterId: 'e1' }),
+        makeItem({ patientName: 'Awa', patientId: 'p2', encounterId: 'e2' }),
+      ]);
+      component.ngOnChanges({ board: { currentValue: component.board } as never });
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const cards = Array.from(host.querySelectorAll<HTMLElement>('.patient-card'));
+      const buttons = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-testid="flow-close-unseen"]'),
+      );
+      expect(cards.length).toBe(2);
+      expect(buttons.length).toBe(2);
+      expect(buttons[0].previousElementSibling).toBe(cards[0]);
+      const own = cards[0].getBoundingClientRect();
+      const button = buttons[0].getBoundingClientRect();
+      const next = cards[1].getBoundingClientRect();
+      // Joined to its card: no gap between them, and the same width.
+      expect(Math.abs(button.top - own.bottom)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(button.width - own.width)).toBeLessThanOrEqual(1);
+      // And apart from the next patient's card.
+      expect(next.top - button.bottom).toBeGreaterThanOrEqual(12);
+    });
+
     it('a seen card has no close-unseen button', () => {
       component.board = board([], [makeItem({ status: 'IN_PROGRESS' })]);
       component.ngOnChanges({ board: { currentValue: component.board } as never });

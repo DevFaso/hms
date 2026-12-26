@@ -2,11 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { LockScreenComponent } from './lock-screen';
 import { AuthService } from '../auth/auth.service';
 import { IdleService } from '../core/idle.service';
+import { SessionEndService } from '../core/session-end.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { SSO_TAB_KEY } from '../core/browser-storage';
 import { signal, WritableSignal } from '@angular/core';
@@ -113,6 +114,20 @@ describe('LockScreenComponent — unlock', () => {
 
     expectVerify().flush({ message: 'Password verified.' });
     expect(idle.unlock).toHaveBeenCalled();
+  });
+
+  it('sign-out cancels a pending renewal: its answer installs no token and verifies nothing', () => {
+    setUp({ tokenExpired: true });
+    const renewal = new Subject<typeof FRESH_TOKENS>();
+    auth.refreshTokenRequest.and.returnValue(renewal);
+    component.unlock();
+
+    TestBed.inject(SessionEndService).end();
+    renewal.next(FRESH_TOKENS);
+
+    expect(auth.setToken).not.toHaveBeenCalled();
+    expect(auth.setRefreshToken).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone('/auth/verify-password');
   });
 
   it('a renewal that mints another account signs the tab out locally, never verifying the password', () => {

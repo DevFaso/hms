@@ -110,10 +110,11 @@ public class AdtIntakeProviderConfigServiceImpl
      */
     private void requireReferencesAt(AdtIntakeProviderConfigRequestDTO request, UUID hospitalId) {
         Staff provider = staffRepository.findById(request.admittingProviderId())
-            .filter(s -> s.isActive() && s.getHospital() != null
-                && hospitalId.equals(s.getHospital().getId()))
+            .filter(s -> s.getHospital() != null && hospitalId.equals(s.getHospital().getId()))
             .orElseThrow(() -> new FieldBusinessException("admittingProviderId",
                 "adtIntakeProviderConfig.admittingProvider.notAtHospital"));
+        // QA r111 P3-01: one who has left is named as such, not as "not at this hospital".
+        com.example.hms.service.support.ActivePractitionerGuard.require(provider, "admittingProviderId");
         UUID userId = provider.getUser() != null ? provider.getUser().getId() : null;
         if (userId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 userId, hospitalId, ADMITTING_ROLE_CODES)) {

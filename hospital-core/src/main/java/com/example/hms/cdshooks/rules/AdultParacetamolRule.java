@@ -456,7 +456,7 @@ public class AdultParacetamolRule implements CdsRule {
                     times.get(0).atOffset(ZoneOffset.UTC));
             }
             for (ParacetamolFacts.Dose dose : documented.doses()) {
-                Double mg = CdsRuleEngine.parseLabelledDoseMg(dose.dose(), weightKg(), dose.item());
+                Double mg = CdsRuleEngine.parseLabelledDoseMg(dose.dose(), weightKg(), dose.item(), dose.name());
                 if (mg == null) {
                     exposure.unknownNames.add(dose.name());
                 } else {
@@ -602,7 +602,7 @@ public class AdultParacetamolRule implements CdsRule {
             Totals totals = new Totals();
             for (ParacetamolFacts.OtherOrder other : facts.otherOrders()) {
                 Prescription rx = other.order();
-                Double mg = CdsRuleEngine.parseLabelledDoseMg(rx.getDosage(), weightKg(), other.item());
+                Double mg = CdsRuleEngine.parseLabelledDoseMg(rx.getDosage(), weightKg(), other.item(), rx.getMedicationName());
                 if (!other.durationRead()) {
                     totals.noDuration++;
                 }

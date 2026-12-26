@@ -39,6 +39,11 @@ export interface AssignmentResponse {
   confirmationVerified: boolean;
   /** Present after regenerate-with-resend: did the new code go anywhere? */
   activationDelivery?: NotificationDeliveryStatus[];
+  /**
+   * R112-K3-02: the last activation-message outcome per channel, kept by the server since the
+   * registration or the last re-send. Only on an invitation still waiting for its code.
+   */
+  lastActivationDelivery?: ActivationDeliveryState[];
   registeredByUserId?: string;
   registeredByUserName?: string;
   profileCompletionUrl?: string;
@@ -46,6 +51,24 @@ export interface AssignmentResponse {
   profileChecklist?: string[];
   /** QA R107-07: the row actions the server takes from this caller; no button without it. */
   availableActions?: ServerRowAction[];
+}
+
+/**
+ * R112-K3-02: one channel's last activation-message outcome. The target is masked by the server;
+ * the reason is a fixed code the page translates (ASSIGN_ADMIN.DELIVERY.REASON.*).
+ */
+export interface ActivationDeliveryState {
+  channel: 'SMS' | 'EMAIL';
+  outcome: 'SENT' | 'QUEUED' | 'FAILED' | 'SKIPPED' | 'UNKNOWN';
+  reasonCode?: string | null;
+  target?: string | null;
+  /** Server clock, without a zone (as every assignment timestamp). */
+  attemptedAt?: string;
+  attemptCount: number;
+  resolution?: 'CODE_SHOWN' | 'ACTIVATED' | null;
+  resolvedAt?: string | null;
+  /** The message did not reach the person and nothing has resolved it since. */
+  needsAttention: boolean;
 }
 
 /** QA r65 D2764: a pending assignment's one-time activation code and when it stops working. */
@@ -132,6 +155,8 @@ export interface AssignmentListFilters {
   active?: boolean;
   search?: string;
   assignmentCode?: string;
+  /** R112-K3-02: only invitations whose activation message did not reach the person. */
+  deliveryProblem?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -149,6 +174,7 @@ export class AssignmentAdminService {
     if (f.hospitalId) params = params.set('hospitalId', f.hospitalId);
     if (f.active !== undefined) params = params.set('active', f.active);
     if (f.assignmentCode) params = params.set('assignmentCode', f.assignmentCode);
+    if (f.deliveryProblem) params = params.set('deliveryProblem', true);
     // QA D3750: the typed term (a colleague's name, phone number or e-mail) is posted in the
     // body, never put in the URL; the other filters and the paging stay in the query.
     const search = f.search?.trim();

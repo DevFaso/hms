@@ -67,6 +67,44 @@
   @if (showRefundQueue()) {
     <app-refund-queue (openInvoice)="openInvoiceById($event)" />
   }
+  @if (cancelledOrderLinesToCredit().length > 0) {
+    <!-- QA R116-P2-01: issued lines of orders cancelled afterwards, until a credit note settles each. -->
+    <section
+      class="notes-section cancelled-order-notice"
+      data-testid="cancelled-order-lines"
+      role="status"
+    >
+      <span class="field-label">
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        {{
+          'BILLING.CANCELLED_ORDER.TO_CREDIT_TITLE'
+            | translate: { count: cancelledOrderLinesToCredit().length }
+        }}
+      </span>
+      <p class="field-hint">{{ 'BILLING.CANCELLED_ORDER.TO_CREDIT_HINT' | translate }}</p>
+      <ul class="cancelled-order-list">
+        @for (line of cancelledOrderLinesToCredit(); track line.id) {
+          <li>
+            <button
+              type="button"
+              class="btn-link"
+              [attr.data-testid]="'cancelled-order-open-' + line.id"
+              (click)="openInvoiceById(line.billingInvoiceId)"
+            >
+              {{
+                'BILLING.CANCELLED_ORDER.OPEN_INVOICE' | translate: { number: line.invoiceNumber }
+              }}
+            </button>
+            · {{ line.itemDescription }} · {{ formatCurrency(line.totalPrice) }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (canSeeUnbilledOrders) {
+    <app-unbilled-orders [canBill]="canBillOrders" (billed)="onOrderBilled($event)" />
+  }
 
   <div class="summary-cards">
     <div class="summary-card">
@@ -305,7 +343,7 @@
             <th scope="col">{{ 'BILLING.INVOICE_NUM' | translate }}</th>
             <th scope="col">{{ 'APPOINTMENTS.PATIENT' | translate }}</th>
             @if (showHospitalColumn()) {
-              <th scope="col">{{ 'ENCOUNTERS.HOSPITAL' | translate }}</th>
+              <th scope="col" class="col-hospital">{{ 'ENCOUNTERS.HOSPITAL' | translate }}</th>
             }
             <th scope="col">{{ 'COMMON.DATE' | translate }}</th>
             <th scope="col">{{ 'BILLING.DUE_DATE' | translate }}</th>
@@ -319,13 +357,13 @@
         <tbody>
           @for (inv of filtered(); track inv.id) {
             <tr class="data-row">
-              <td class="invoice-num">{{ inv.invoiceNumber }}</td>
-              <td>
+              <td class="invoice-num" data-token>{{ inv.invoiceNumber }}</td>
+              <td class="patient-cell">
                 <!-- The list names the patient only; the e-mail address stays in the invoice detail. -->
                 <div class="cell-primary">{{ inv.patientFullName || '—' }}</div>
               </td>
               @if (showHospitalColumn()) {
-                <td>{{ inv.hospitalName || '—' }}</td>
+                <td class="hospital-cell">{{ inv.hospitalName || '—' }}</td>
               }
               <td class="date-cell">
                 {{ inv.invoiceDate ? (inv.invoiceDate | serverTime | dateTime: 'date') : '—' }}
@@ -333,31 +371,38 @@
               <td class="date-cell">
                 {{ inv.dueDate ? (inv.dueDate | serverTime | dateTime: 'date') : '—' }}
               </td>
+              <!-- QA r117 (RT-H Low 5): an amount may put its unit on a second line (« 125 000 » /
+                   « F CFA ») where the list has no room; the figure and the unit are never cut. -->
               <td class="amount">
-                {{ formatCurrency(inv.totalAmount) }}
+                {{ amountParts(inv.totalAmount)[0] }}<wbr />{{ amountParts(inv.totalAmount)[1] }}
                 <!-- r96 (BL1): the insurer / patient split only when an insurer pays part of
                      the invoice; an uninsured patient's row shows the total alone. -->
                 @if (hasInsurerShare(inv)) {
                   <div class="invoice-share" data-testid="invoice-payer-share">
-                    {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                    {{
+                      (payerPartIsEstimate(inv)
+                        ? 'BILLING.PAYER_SHARES.PAYER_SHARE_ESTIMATED'
+                        : 'BILLING.PAYER_SHARES.PAYER_SHARE'
+                      ) | translate
                     }}{{ 'COMMON.COLON' | translate }}
-                    {{ formatCurrency(inv.insuranceCoverageAmount) }}
+                    {{ formatCurrency(payerPart(inv)) }}
                   </div>
                   <div class="invoice-share" data-testid="invoice-patient-share">
-                    {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
-                    }}{{ 'COMMON.COLON' | translate }}
                     {{
-                      inv.patientResponsibilityAmount === null ||
-                      inv.patientResponsibilityAmount === undefined
-                        ? '—'
-                        : formatCurrency(inv.patientResponsibilityAmount)
-                    }}
+                      (payerPartIsEstimate(inv)
+                        ? 'BILLING.PAYER_SHARES.PATIENT_SHARE_ESTIMATED'
+                        : 'BILLING.PAYER_SHARES.PATIENT_SHARE'
+                      ) | translate
+                    }}{{ 'COMMON.COLON' | translate }}
+                    {{ patientPart(inv) === null ? '—' : formatCurrency(patientPart(inv) ?? 0) }}
                   </div>
                 }
               </td>
-              <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
+              <td class="amount paid-amount">
+                {{ amountParts(inv.amountPaid)[0] }}<wbr />{{ amountParts(inv.amountPaid)[1] }}
+              </td>
               <td class="amount balance-amount">
-                {{ formatCurrency(inv.balanceDue) }}
+                {{ amountParts(inv.balanceDue)[0] }}<wbr />{{ amountParts(inv.balanceDue)[1] }}
                 @if (inv.refundDue) {
                   <!-- QA D1466: a copay above the visit total, owed back to the patient. -->
                   <span class="field-hint" data-testid="refund-due-row">{{
@@ -365,7 +410,7 @@
                   }}</span>
                 }
               </td>
-              <td>
+              <td class="status-cell">
                 <span
                   class="status-badge"
                   [class]="getStatusClass(inv.status)"
@@ -394,7 +439,7 @@
                     [attr.aria-label]="'BILLING.VIEW_DETAILS_TITLE' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                    {{ 'BILLING.VIEW_DETAILS_TITLE' | translate }}
+                    {{ 'BILLING.ROW_ACTION.VIEW' | translate }}
                   </button>
                   <button
                     class="action-link"
@@ -403,7 +448,7 @@
                     [attr.aria-label]="'BILLING.DOWNLOAD_PDF' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
-                    {{ 'BILLING.DOWNLOAD_PDF' | translate }}
+                    {{ 'BILLING.ROW_ACTION.PDF' | translate }}
                   </button>
                   @if (canPayInvoice(inv)) {
                     <button
@@ -413,7 +458,7 @@
                       [attr.aria-label]="'BILLING.RECORD_PAYMENT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">payments</span>
-                      {{ 'BILLING.RECORD_PAYMENT' | translate }}
+                      {{ 'BILLING.ROW_ACTION.PAYMENT' | translate }}
                     </button>
                   }
                   @if (canEmail && inv.status !== 'DRAFT' && inv.status !== 'CANCELLED') {
@@ -424,7 +469,7 @@
                       [attr.aria-label]="'BILLING.EMAIL_INVOICE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">email</span>
-                      {{ 'BILLING.EMAIL_INVOICE' | translate }}
+                      {{ 'BILLING.ROW_ACTION.SEND' | translate }}
                     </button>
                   }
                   @if (canEdit) {
@@ -587,25 +632,39 @@
                 >{{ formatCurrency(inv.totalAmount) }}</span
               >
             </div>
+            @if (inv.insurerWithoutPlan) {
+              <!-- QA r117 M-09: why an insured patient is asked for everything. -->
+              <p class="coverage-note" role="note" data-testid="invoice-insurer-without-plan">
+                {{
+                  'BILLING.INSURER_WITHOUT_PLAN' | translate: { insurer: inv.insurerWithoutPlan }
+                }}
+                @if (inv.status === 'DRAFT') {
+                  {{ 'BILLING.INSURER_WITHOUT_PLAN_DRAFT' | translate }}
+                }
+              </p>
+            }
             <!-- r96 (BL1): no « Part assureur : 0 F CFA » on an uninsured patient's invoice. -->
             @if (hasInsurerShare(inv)) {
               <div class="detail-field">
                 <span class="field-label">{{
-                  'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                  (payerPartIsEstimate(inv)
+                    ? 'BILLING.PAYER_SHARES.PAYER_SHARE_ESTIMATED'
+                    : 'BILLING.PAYER_SHARES.PAYER_SHARE'
+                  ) | translate
                 }}</span>
                 <span class="field-value" data-testid="invoice-detail-payer-share">{{
-                  formatCurrency(inv.insuranceCoverageAmount)
+                  formatCurrency(payerPart(inv))
                 }}</span>
               </div>
               <div class="detail-field">
                 <span class="field-label">{{
-                  'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                  (payerPartIsEstimate(inv)
+                    ? 'BILLING.PAYER_SHARES.PATIENT_SHARE_ESTIMATED'
+                    : 'BILLING.PAYER_SHARES.PATIENT_SHARE'
+                  ) | translate
                 }}</span>
                 <span class="field-value" data-testid="invoice-detail-patient-share">{{
-                  inv.patientResponsibilityAmount === null ||
-                  inv.patientResponsibilityAmount === undefined
-                    ? '—'
-                    : formatCurrency(inv.patientResponsibilityAmount)
+                  patientPart(inv) === null ? '—' : formatCurrency(patientPart(inv) ?? 0)
                 }}</span>
               </div>
             }
@@ -651,7 +710,49 @@
 
           <div class="lines-section">
             <h3>{{ 'BILLING.LINES' | translate }}</h3>
-            @if (itemsLoading()) {
+            @if (orderRemovals().length > 0) {
+              <!-- QA R116-P2-01: lines that left this draft because their order was cancelled. -->
+              <div
+                class="notes-section cancelled-order-notice"
+                data-testid="order-removals"
+                role="status"
+              >
+                <span class="field-label">{{
+                  'BILLING.CANCELLED_ORDER.REMOVED_TITLE' | translate
+                }}</span>
+                <p class="field-hint">{{ 'BILLING.CANCELLED_ORDER.REMOVED_HINT' | translate }}</p>
+                <ul class="cancelled-order-list">
+                  @for (row of orderRemovals(); track row.id) {
+                    <li [attr.data-testid]="'order-removal-' + row.id">
+                      @if (cancelledOrderTypeKey(row.cancelledOrderType); as typeKey) {
+                        <span class="cell-secondary">{{ typeKey | translate }} ·</span>
+                      }
+                      <s
+                        >{{ row.line }} × {{ row.quantity }} ·
+                        {{ formatCurrency(row.unitPrice * row.quantity) }}</s
+                      >
+                      @if (row.removedAt) {
+                        <span class="cell-secondary">
+                          ·
+                          {{
+                            'BILLING.CANCELLED_ORDER.REMOVED_ON'
+                              | translate: { at: (row.removedAt | serverTime | dateTime) }
+                          }}</span
+                        >
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (itemsLoadFailed()) {
+              <app-list-load-failed
+                data-testid="invoice-lines-failed"
+                [compact]="true"
+                [retrying]="itemsLoading()"
+                (retry)="retryItems()"
+              />
+            } @else if (itemsLoading()) {
               <p class="field-hint">{{ 'COMMON.LOADING' | translate }}</p>
             } @else if (items().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_LINES' | translate }}</p>
@@ -741,7 +842,7 @@
                                     | translate: { amount: formatCurrency(it.tariffUnitPrice ?? 0) }
                                 }}
                               </div>
-                            } @else {
+                            } @else if (isUnpricedLine(it)) {
                               <!-- QA D2703: an unpriced line priced by hand says why; the day report lists it. -->
                               <div
                                 class="cell-secondary"
@@ -751,7 +852,12 @@
                               </div>
                             }
                             <label class="line-edit-label" for="line-edit-override-reason"
-                              >{{ 'BILLING.OVERRIDE_REASON' | translate }}
+                              >{{
+                                (quantityReasonRequired(it)
+                                  ? 'BILLING.CHANGE_REASON'
+                                  : 'BILLING.OVERRIDE_REASON'
+                                ) | translate
+                              }}
                               @if (overrideReasonRequired(it)) {
                                 *
                               }
@@ -809,6 +915,21 @@
                                 : (it.itemCategory | enumLabel: 'invoiceItemCategory')
                             }}
                           </div>
+                          @if (it.sourceOrderCancelledAt) {
+                            <!-- QA R116-P2-01: the order was cancelled after issue; a credit note settles it. -->
+                            <div
+                              class="cancelled-order-flag"
+                              role="note"
+                              [attr.data-testid]="'line-order-cancelled-' + it.id"
+                            >
+                              <span class="to-price-badge">{{
+                                'BILLING.CANCELLED_ORDER.FLAG' | translate
+                              }}</span>
+                              <div class="cell-secondary">
+                                {{ 'BILLING.CANCELLED_ORDER.FLAG_HINT' | translate }}
+                              </div>
+                            </div>
+                          }
                           <!-- Insurer claims PR 1 (QA D3984): the act's insurer pre-authorisation number. -->
                           <app-line-pre-authorisation
                             [invoiceId]="inv.id"
@@ -840,19 +961,24 @@
                               }}
                             </div>
                             <div class="cell-secondary">
-                              {{
-                                'BILLING.OVERRIDE_REASON_VALUE'
-                                  | translate: { reason: it.overrideReason }
-                              }}
+                              {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
                             </div>
                           } @else if (it.overrideReason) {
                             <div
                               class="cell-secondary"
                               [attr.data-testid]="'line-priced-reason-' + it.id"
                             >
+                              {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
+                            </div>
+                          }
+                          @if (it.quantityReason) {
+                            <div
+                              class="cell-secondary"
+                              [attr.data-testid]="'line-quantity-reason-' + it.id"
+                            >
                               {{
-                                'BILLING.OVERRIDE_REASON_VALUE'
-                                  | translate: { reason: it.overrideReason }
+                                'BILLING.QUANTITY_REASON_VALUE'
+                                  | translate: { reason: it.quantityReason }
                               }}
                             </div>
                           }
@@ -921,6 +1047,16 @@
                           [attr.data-testid]="'line-remove-' + it.id"
                         >
                           <td colspan="5">
+                            @if (it.lastConsultationOfEpisode) {
+                              <!-- Review of #1775: said, never refused. -->
+                              <p
+                                role="alert"
+                                class="line-remove-warning"
+                                [attr.data-testid]="'line-remove-last-consultation-' + it.id"
+                              >
+                                {{ 'BILLING.LINE_REMOVE_LAST_CONSULTATION' | translate }}
+                              </p>
+                            }
                             <label class="line-edit-label" for="line-remove-reason"
                               >{{ 'BILLING.LINE_REMOVE_REASON' | translate }} *</label
                             >
@@ -929,7 +1065,8 @@
                               type="text"
                               maxlength="500"
                               id="line-remove-reason"
-                              class="line-edit-input"
+                              appFormControl
+                              class="line-remove-input"
                               [attr.data-testid]="'line-remove-reason-' + it.id"
                               [placeholder]="'BILLING.LINE_REMOVE_REASON_PLACEHOLDER' | translate"
                               [ngModel]="removeLineReason()"
@@ -963,6 +1100,9 @@
               </table>
             }
 
+            @if (linesLockedKey(inv); as locked) {
+              <p class="field-hint" data-testid="lines-locked">{{ locked | translate }}</p>
+            }
             @if (canEditLines(inv)) {
               <div class="line-form">
                 <!-- QA D3980 (r77): the act of the price list the line bills; without one it is never claimed. -->
@@ -1153,7 +1293,7 @@
                 data-testid="adjustment-toggle"
                 [attr.aria-expanded]="showAdjustmentForm()"
                 [attr.aria-controls]="showAdjustmentForm() ? 'invoice-adjustment-form' : null"
-                (click)="showAdjustmentForm.set(!showAdjustmentForm())"
+                (click)="toggleAdjustmentForm(inv)"
               >
                 {{ 'BILLING.ADD_ADJUSTMENT' | translate }}
               </button>
@@ -1238,7 +1378,16 @@
 
           <div class="lines-section payments-section">
             <h3>{{ 'BILLING.PAYMENTS' | translate }}</h3>
-            @if (payments().length === 0) {
+            @if (paymentsLoadFailed()) {
+              <app-list-load-failed
+                data-testid="invoice-payments-failed"
+                [compact]="true"
+                [retrying]="paymentsLoading()"
+                (retry)="retryPayments()"
+              />
+            } @else if (paymentsLoading() && payments().length === 0) {
+              <p class="field-hint">{{ 'COMMON.LOADING' | translate }}</p>
+            } @else if (payments().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_PAYMENTS' | translate }}</p>
             } @else {
               <table class="lines-table" data-invoice-detail>

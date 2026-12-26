@@ -175,6 +175,46 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
+    @DisplayName("QA r117: the desk reads, before it asks, the amount the request will store")
+    void theProposedAmountIsTheOneTheRequestStores() {
+        actAs(pharmacist);
+
+        assertThat(service.proposedFor(ret.getId())).as("4 returned at the 250 paid").isEqualByComparingTo("1000");
+        assertThat(service.request(body()).getAmount()).isEqualByComparingTo("1000");
+        verify(refundRepository, times(1)).save(any(PharmacyRefund.class));
+
+        // Bounded by what was paid less the sale's other live refunds, as the request is.
+        when(refundRepository.sumForSale(eq(sale.getId()), any())).thenReturn(new BigDecimal("2000"));
+        assertThat(service.proposedFor(ret.getId())).isEqualByComparingTo("500");
+        // Nothing left to give back, or a refund already asked for this return: zero, not a refusal.
+        when(refundRepository.sumForSale(eq(sale.getId()), any())).thenReturn(new BigDecimal("2500"));
+        assertThat(service.proposedFor(ret.getId())).isEqualByComparingTo("0");
+        when(refundRepository.sumForSale(eq(sale.getId()), any())).thenReturn(BigDecimal.ZERO);
+        when(refundRepository.existsByReturnTransactionIdAndStatusIn(eq(ret.getId()), any())).thenReturn(true);
+        assertThat(service.proposedFor(ret.getId())).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("QA r117: the proposed amount is read by who may ask for the refund, on a return of their hospital")
+    void theProposedAmountIsForRequestersOfTheHospital() {
+        actAs(pharmacist);
+        UUID unknown = UUID.randomUUID();
+        when(stockTransactionRepository.findById(unknown)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.proposedFor(unknown))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        // A return of another hospital's pharmacy answers as one that does not exist.
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        pharmacy.setHospital(other);
+        assertThatThrownBy(() -> service.proposedFor(ret.getId()))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+
+        when(roleValidator.canRequestPharmacyRefund(pharmacist, hospitalId)).thenReturn(false);
+        assertThatThrownBy(() -> service.proposedFor(ret.getId()))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
     @DisplayName("a second refund of the same return is refused")
     void oneLiveRefundPerReturn() {
         actAs(pharmacist);
@@ -403,6 +443,62 @@ class PharmacyRefundServiceTest {
         ret.setCreatedAt(java.time.LocalDateTime.of(2026, 11, 18, 15, 0));
         when(refundRepository.existsByReturnTransactionIdAndStatusIn(eq(ret.getId()), any())).thenReturn(false);
         assertThat(service.request(body()).getAmount()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    @DisplayName("QA r117: a box handed over before its conversion and paid after it: the desk proposes 708 F for 5 of 12 capsules, 1 700 for the 12")
+    void aReturnOfAPackFillPaidAfterItsConversion() {
+        actAs(pharmacist);
+        com.example.hms.repository.pharmacy.InventoryItemRepository inventory =
+                mock(com.example.hms.repository.pharmacy.InventoryItemRepository.class);
+        com.example.hms.repository.pharmacy.PharmacyClaimRepository claims =
+                mock(com.example.hms.repository.pharmacy.PharmacyClaimRepository.class);
+        FillCoverShare share = new FillCoverShare(dispenseRepository,
+                mock(com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository.class), inventory,
+                paymentRepository, claims, mock(com.example.hms.service.billing.InvoiceCoverageService.class), clock);
+        share.setInsuredFillReturns(new InsuredFillReturns(dispenseRepository, stockTransactionRepository, claims,
+                mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class), paymentRepository,
+                refundRepository, inventory, support));
+        service.setFillCoverShare(share);
+        // The stock counts capsules at 141.67 F since the conversion: a box of 12 was 1 700 F.
+        java.time.LocalDateTime converted = java.time.LocalDateTime.of(2026, 11, 19, 12, 0);
+        InventoryItem item = lot.getInventoryItem();
+        item.setUnit("gélule");
+        item.setUnitPrice(new BigDecimal("141.67"));
+        item.setUnitsPerPack(12);
+        item.setPackSizeSetAt(converted);
+        when(inventory.findByPharmacyIdAndMedicationCatalogItemId(pharmacy.getId(),
+                item.getMedicationCatalogItem().getId())).thenReturn(Optional.of(item));
+        com.example.hms.model.pharmacy.Dispense box = com.example.hms.model.pharmacy.Dispense.builder()
+                .pharmacy(pharmacy).medicationCatalogItem(item.getMedicationCatalogItem())
+                .quantityDispensed(BigDecimal.ONE).unit("boîte de 12")
+                .status(com.example.hms.enums.DispenseStatus.COMPLETED).build();
+        box.setId(UUID.randomUUID());
+        box.setCreatedAt(converted.minusHours(3));
+        // Paid after the conversion: the payment kept the capsule's price as its line total.
+        com.example.hms.model.pharmacy.PharmacyPayment kept = com.example.hms.model.pharmacy.PharmacyPayment.builder()
+                .dispense(box).amount(new BigDecimal("1700")).paymentMethod(PharmacyPaymentMethod.CASH)
+                .status(com.example.hms.enums.PharmacyPaymentStatus.POSTED)
+                .chargedUnitPrice(new BigDecimal("141.67")).chargedLineTotal(new BigDecimal("142")).build();
+        kept.setCreatedAt(converted.plusHours(2));
+        when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(box.getId())).thenReturn(Optional.of(kept));
+        when(paymentRepository.sumPostedForDispense(box.getId())).thenReturn(new BigDecimal("1700"));
+        when(refundRepository.sumForDispense(eq(box.getId()), any())).thenReturn(BigDecimal.ZERO);
+        when(saleRepository.findLockedById(box.getId())).thenReturn(Optional.empty());
+        when(dispenseRepository.findLockedById(box.getId())).thenReturn(Optional.of(box));
+        // 5 capsules come back after the conversion.
+        ret.setReferenceId(box.getId());
+        ret.setQuantity(new BigDecimal("5"));
+        ret.setCreatedAt(converted.plusHours(20));
+        when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(box.getId(),
+                StockTransactionType.RETURN)).thenReturn(List.of(ret));
+
+        assertThat(service.proposedFor(ret.getId())).as("shown before the request").isEqualByComparingTo("708");
+        assertThat(service.request(body()).getAmount()).as("1 700 x 5/12 (it proposed 59)").isEqualByComparingTo("708");
+
+        ret.setQuantity(new BigDecimal("12"));
+        when(refundRepository.existsByReturnTransactionIdAndStatusIn(eq(ret.getId()), any())).thenReturn(false);
+        assertThat(service.request(body()).getAmount()).as("the whole box back").isEqualByComparingTo("1700");
     }
 
     @Test

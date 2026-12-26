@@ -3,9 +3,11 @@ import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import es from '../../assets/i18n/es.json';
+import fr from '../../assets/i18n/fr.json';
 
 import { PatientNotificationsComponent } from './patient-notifications';
 import {
+  PatientActivationProblem,
   PatientNotificationDelivery,
   PatientNotificationDeliveryPage,
   PatientNotificationDeliveryService,
@@ -54,12 +56,36 @@ describe('PatientNotificationsComponent', () => {
     };
   }
 
-  function setup(page: PatientNotificationDeliveryPage, canVerifyContact = true) {
+  function activationProblem(
+    overrides: Partial<PatientActivationProblem> = {},
+  ): PatientActivationProblem {
+    return {
+      id: 'a-1',
+      patientId: 'p-9',
+      patientName: 'Patient FICTIF',
+      channel: 'SMS',
+      outcome: 'SKIPPED',
+      reasonCode: 'RECIPIENT_NOT_ALLOWED',
+      attemptedAt: '2026-12-21T18:50:00',
+      attemptCount: 1,
+      ...overrides,
+    };
+  }
+
+  function setup(
+    page: PatientNotificationDeliveryPage,
+    canVerifyContact = true,
+    activation: PatientActivationProblem[] = [],
+    activationTotal = activation.length,
+  ) {
     service = jasmine.createSpyObj<PatientNotificationDeliveryService>(
       'PatientNotificationDeliveryService',
-      ['search', 'retry'],
+      ['search', 'retry', 'activationProblems'],
     );
     service.search.and.returnValue(of(page));
+    service.activationProblems.and.returnValue(
+      of({ content: activation, totalElements: activationTotal }),
+    );
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
@@ -332,5 +358,142 @@ describe('PatientNotificationsComponent', () => {
     expect(summary?.textContent).toContain('PATIENT_NOTIFICATIONS.ERROR.RECIPIENT_UNVERIFIED');
     (summary?.querySelector('button') as HTMLButtonElement).click();
     expect(service.search).toHaveBeenCalledWith('SKIPPED', 0, 25);
+  });
+
+  it('QA r111 P3-10: the heading and each reason read apart, and a never-tried row says so', () => {
+    const page = pageOf([
+      delivery({ id: 'd-20', status: 'SKIPPED', attempts: 0, lastAttemptAt: null }),
+    ]);
+    page.skippedCountsByReason = { RECIPIENT_UNVERIFIED: 4, OPTED_OUT: 2 };
+    setup(page);
+    const host = fixture.nativeElement as HTMLElement;
+    const text = (host.querySelector('[data-testid="pn-skipped-reasons"]')?.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    // The heading ends with its colon, then a space: never glued to the first reason.
+    expect(text).toMatch(/SKIPPED_REASONS\S*COLON\s+PATIENT_NOTIFICATIONS\.ERROR\./);
+    expect(text).toContain(' · ');
+    expect(host.querySelectorAll('[data-testid="pn-skipped-reason"]').length).toBe(2);
+    expect(host.querySelector('[data-testid="pn-row-d-20"]')?.textContent).toContain('0');
+    expect(host.querySelector('[data-testid="pn-date-d-20"]')?.textContent).toContain(
+      'PATIENT_NOTIFICATIONS.RECORDED',
+    );
+  });
+  describe('R115-P3-02: undelivered patient activation messages', () => {
+    async function inFrench(): Promise<HTMLElement> {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('fr', fr);
+      await firstValueFrom(translate.use('fr'));
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('lists the patient, the channel, the reason and the time, with a link to the record', async () => {
+      setup(pageOf([]), true, [activationProblem()]);
+      const host = await inFrench();
+
+      const section = host.querySelector('[data-testid="pn-activation-problems"]') as HTMLElement;
+      expect(section.querySelector('h2')?.textContent).toContain('Messages d’activation non remis');
+      expect(host.querySelector('[data-testid="pn-activation-count"]')?.textContent?.trim()).toBe(
+        '1',
+      );
+      const row = host.querySelector('[data-testid="pn-activation-row-a-1"]')?.textContent ?? '';
+      expect(row).toContain('Patient FICTIF');
+      expect(row).toContain('SMS');
+      expect(row).toContain('non envoyé');
+      expect(row).toContain('numéro non autorisé sur ce serveur');
+      expect(row).toContain('2026');
+      const link = host.querySelector(
+        '[data-testid="pn-activation-open-a-1"]',
+      ) as HTMLAnchorElement;
+      expect(link.textContent).toContain('Ouvrir le dossier');
+      expect(link.getAttribute('href')).toContain('/patients/p-9');
+      // Shown above the sends, read once with the page.
+      expect(service.activationProblems).toHaveBeenCalledTimes(1);
+    });
+
+    it('never shows an activation code, a number or an address, whatever the server sends', async () => {
+      const leaky = {
+        ...activationProblem(),
+        confirmationCode: '482913',
+        target: '+226*****12',
+      } as PatientActivationProblem;
+      setup(pageOf([]), true, [leaky]);
+      const host = await inFrench();
+
+      const text = host.querySelector('[data-testid="pn-activation-problems"]')?.textContent ?? '';
+      expect(text).not.toContain('482913');
+      expect(text).not.toContain('+226');
+    });
+
+    it('an unknown reason or outcome reads as a failed send, never as a raw code', async () => {
+      setup(pageOf([]), true, [
+        activationProblem({ reasonCode: 'SOMETHING_NEW', outcome: 'FAILED' }),
+        activationProblem({ id: 'a-2', reasonCode: null, outcome: 'UNKNOWN' }),
+      ]);
+      const host = await inFrench();
+
+      const first = host.querySelector('[data-testid="pn-activation-reason-a-1"]')?.textContent;
+      expect(first).toContain('non remis');
+      expect(first).toContain('échec de l’envoi');
+      expect(first).not.toContain('SOMETHING_NEW');
+      const second = host.querySelector('[data-testid="pn-activation-reason-a-2"]')?.textContent;
+      expect(second?.trim()).toBe('remise non confirmée');
+    });
+
+    it('says so when no activation message is waiting', async () => {
+      setup(pageOf([delivery({})]));
+      const host = await inFrench();
+
+      expect(host.querySelector('[data-testid="pn-activation-empty"]')?.textContent).toContain(
+        'Aucun message d’activation',
+      );
+      expect(host.querySelector('[data-testid^="pn-activation-row-"]')).toBeNull();
+      // The sends below are unaffected.
+      expect(host.querySelector('[data-testid="pn-row-d-1"]')).not.toBeNull();
+    });
+
+    it('a viewer without the activation card (scoped super-admin) gets no dead link, and is told who acts', async () => {
+      setup(pageOf([]), false, [activationProblem()]);
+      const host = await inFrench();
+
+      expect(host.querySelector('[data-testid="pn-activation-open-a-1"]')).toBeNull();
+      expect(host.querySelector('[data-testid="pn-activation-problems"]')?.textContent).toContain(
+        'L’accueil ou l’administration de l’hôpital',
+      );
+    });
+
+    it('says how many rows the list leaves out', async () => {
+      setup(pageOf([]), true, [activationProblem()], 140);
+      const host = await inFrench();
+
+      expect(host.querySelector('[data-testid="pn-activation-count"]')?.textContent?.trim()).toBe(
+        '140',
+      );
+      expect(host.querySelector('[data-testid="pn-activation-more"]')?.textContent).toContain(
+        '1 lignes affichées sur 140',
+      );
+    });
+
+    it('a failed read says so and leaves the sends in place; refresh reads it again', async () => {
+      setup(pageOf([delivery({})]));
+      service.activationProblems.and.returnValue(throwError(() => ({ status: 500 })));
+      component.load();
+      const host = await inFrench();
+
+      expect(host.querySelector('[data-testid="pn-activation-error"]')?.textContent).toContain(
+        'Impossible de charger les messages d’activation non remis',
+      );
+      expect(host.querySelector('[data-testid="pn-activation-problems"]')).toBeNull();
+      expect(host.querySelector('[data-testid="pn-row-d-1"]')).not.toBeNull();
+
+      service.activationProblems.and.returnValue(
+        of({ content: [activationProblem()], totalElements: 1 }),
+      );
+      component.load();
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="pn-activation-error"]')).toBeNull();
+      expect(host.querySelector('[data-testid="pn-activation-row-a-1"]')).not.toBeNull();
+    });
   });
 });

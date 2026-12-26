@@ -47,7 +47,7 @@ export class MinorReadOnlyService {
   readonly bannerKey = computed(() => readOnlyBannerKey(this.rights()));
 
   constructor() {
-    const subscription = this.auth.sessionEnded$?.subscribe(() => this.reset());
+    const subscription = this.auth.identityEnded$?.subscribe(() => this.reset());
     inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
   }
 

@@ -118,14 +118,15 @@ public class CrossTenantReadAudit {
      * @param username    their principal name, the row's actor label
      * @param method      the HTTP method
      * @param handlerPath the matched route pattern, e.g. {@code /patients/{id}}
+     * @return whether the row was written; a failure is logged and never thrown
      */
-    public void recordGlobalViewRequest(UUID actorUserId, String username, String method, String handlerPath) {
+    public boolean recordGlobalViewRequest(UUID actorUserId, String username, String method, String handlerPath) {
         try {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("method", method);
             details.put("path", handlerPath);
             details.put(DETAIL_SCOPE, "GLOBAL_VIEW");
-            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+            return auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .userId(actorUserId)
                 .userName(username)
                 .eventType(AuditEventType.DATA_ACCESS)
@@ -136,9 +137,10 @@ public class CrossTenantReadAudit {
                 .status(AuditStatus.SUCCESS)
                 .ipAddress(resolveClientIp())
                 .details(details)
-                .build());
+                .build()) != null;
         } catch (RuntimeException ex) {
             log.warn("[AUDIT] Failed to record a global-view request on {}: {}", handlerPath, ex.getMessage());
+            return false;
         }
     }
 

@@ -1,5 +1,7 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.security.audit.PlatformAudit;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.exception.FieldBusinessException;
@@ -38,7 +40,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private static final String SUBSCRIPTION_PLAN_NOT_FOUND_KEY = "subscription.plan.notFound";
 
 
-    private static final String DEFAULT_CURRENCY = "USD";
+
 
     /** Prices are stored in hundredths of the currency unit, whatever its minor unit. */
     private static final long HUNDREDTHS_PER_UNIT = 100L;
@@ -139,8 +141,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional
     public SubscriptionPlanResponseDTO createPlan(SubscriptionPlanRequestDTO request) {
-        String currency = normalizeCurrency(request.getCurrency());
-        requirePriceFitsCurrency(request.getMonthlyPriceCents(), currency);
+        String currency = validateTerms(request);
         requireTierCodeFree(request.getTierCode());
         List<String> featureKeys = requireKnownFeatureKeys(request.getFeatureKeys());
         SubscriptionPlan plan = SubscriptionPlan.builder()
@@ -153,7 +154,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             .active(request.getActive() == null || request.getActive())
             .build();
         applyFeatureKeys(plan, featureKeys);
-        return toDtoWithUsage(planRepository.save(plan));
+        SubscriptionPlan saved = planRepository.save(plan);
+        PlatformAudit.describe(AuditEventType.PLAN_CREATED, saved.getId(), saved.getName());
+        return toDtoWithUsage(saved);
     }
 
     @Override
@@ -161,10 +164,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     public SubscriptionPlanResponseDTO updatePlan(UUID planId, SubscriptionPlanRequestDTO request) {
         SubscriptionPlan plan = planRepository.findByIdForUpdate(planId)
             .orElseThrow(() -> new ResourceNotFoundException(SUBSCRIPTION_PLAN_NOT_FOUND_KEY, planId));
-        String currency = request.getCurrency() != null
-            ? normalizeCurrency(request.getCurrency())
-            : plan.getCurrency();
-        requirePriceFitsCurrency(request.getMonthlyPriceCents(), currency);
+        String currency = validateTerms(request);
         // QA D850: deactivating through an edit is the same act as DELETE.
         if (Boolean.FALSE.equals(request.getActive()) && plan.isActive()) {
             requireNotInUse(plan);
@@ -184,7 +184,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         if (request.getActive() != null) {
             plan.setActive(request.getActive());
         }
-        return toDtoWithUsage(planRepository.save(plan));
+        SubscriptionPlan saved = planRepository.save(plan);
+        PlatformAudit.describe(AuditEventType.PLAN_UPDATED, saved.getId(), saved.getName());
+        return toDtoWithUsage(saved);
     }
 
     @Override
@@ -198,6 +200,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         requireNotInUse(plan);
         plan.setActive(false);
         planRepository.save(plan);
+        PlatformAudit.describe(AuditEventType.PLAN_DEACTIVATED, plan.getId(), plan.getName());
     }
 
     @Override
@@ -211,6 +214,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             plan.setActive(true);
             plan = planRepository.save(plan);
         }
+        PlatformAudit.describe(AuditEventType.PLAN_REACTIVATED, plan.getId(), plan.getName());
         return toDtoWithUsage(plan);
     }
 
@@ -247,7 +251,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
      */
     private static String normalizeCurrency(String raw) {
         if (raw == null || raw.isBlank()) {
-            return DEFAULT_CURRENCY;
+            throw new FieldBusinessException("currency", "subscription.plan.currency.required");
         }
         String code = raw.trim().toUpperCase(Locale.ROOT);
         if (isoCurrency(code) == null) {
@@ -304,9 +308,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             : request.getBillingPeriod();
         // QA D4311: the same plan, seats and period again is not a change; it
         // used to end the subscription and open an identical one each time.
-        boolean unchanged = subscriptionRepository
-            .findByOrganizationIdAndStatus(organizationId, OrganizationSubscription.Status.ACTIVE)
-            .filter(existing -> existing.getPlan() != null
+        var current = subscriptionRepository
+            .findByOrganizationIdAndStatus(organizationId, OrganizationSubscription.Status.ACTIVE);
+        boolean unchanged = current.filter(existing -> existing.getPlan() != null
                 && plan.getId() != null && plan.getId().equals(existing.getPlan().getId())
                 && existing.getSeatLimit() == request.getSeatLimit()
                 && existing.getBillingPeriod() == requestedPeriod)
@@ -319,8 +323,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         // (one ACTIVE per org) holds, in a single tx. Flushed at once (QA CX-011):
         // Hibernate runs INSERTs before UPDATEs, so with a plain save the new row
         // reached uq_orgsub_active_per_org while this one still held it.
-        subscriptionRepository.findByOrganizationIdAndStatus(organizationId, OrganizationSubscription.Status.ACTIVE)
-            .ifPresent(existing -> {
+        current.ifPresent(existing -> {
                 existing.setStatus(OrganizationSubscription.Status.CANCELLED);
                 existing.setEndsAt(Instant.now());
                 subscriptionRepository.saveAndFlush(existing);
@@ -341,7 +344,10 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             .status(OrganizationSubscription.Status.ACTIVE)
             .startedAt(Instant.now())
             .build();
-        return mapper.toDto(subscriptionRepository.save(sub));
+        OrganizationSubscription saved = subscriptionRepository.save(sub);
+        PlatformAudit.describe(current.isPresent() ? AuditEventType.SUBSCRIPTION_UPDATED : AuditEventType.PLAN_ASSIGNED,
+            saved.getId(), plan.getName() + " — " + organization.getName() + " (" + sub.getSeatLimit() + ")");
+        return mapper.toDto(saved);
     }
 
     /**
@@ -384,7 +390,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         }
         sub.setStatus(OrganizationSubscription.Status.CANCELLED);
         sub.setEndsAt(Instant.now());
-        return mapper.toDto(subscriptionRepository.save(sub));
+        OrganizationSubscription saved = subscriptionRepository.save(sub);
+        PlatformAudit.describe(AuditEventType.SUBSCRIPTION_ENDED, subscriptionId, sub.getOrganization().getName());
+        return mapper.toDto(saved);
     }
 
     @Override
@@ -403,4 +411,17 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             .map(mapper::toDto)
             .orElse(null);
     }
+
+    private String validateTerms(SubscriptionPlanRequestDTO request) {
+        String currency = normalizeCurrency(request.getCurrency());
+        if (request.getMonthlyPriceCents() < 0) {
+            throw new FieldBusinessException("monthlyPriceCents", "subscription.plan.price.negative");
+        }
+        if (request.getIncludedSeats() < 1) {
+            throw new FieldBusinessException("includedSeats", "subscription.plan.seats.minimum");
+        }
+        requirePriceFitsCurrency(request.getMonthlyPriceCents(), currency);
+        return currency;
+    }
+
 }

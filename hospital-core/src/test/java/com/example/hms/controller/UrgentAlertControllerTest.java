@@ -85,6 +85,21 @@ class UrgentAlertControllerTest {
     }
 
     @Test
+    void r117_theBloodBankReadsItsOwnUrgentItemsAtItsHospital_andNoPatientsMark() {
+        when(roles.isNurse(USER, HOSPITAL_A)).thenReturn(false);
+        when(roles.isLabStaff(USER, HOSPITAL_A)).thenReturn(true);
+
+        controller.mine(auth);
+        verify(overview).mine(USER, HOSPITAL_A);
+        assertThatThrownBy(() -> controller.patients(auth)).isInstanceOf(ClientSafeAccessDeniedException.class);
+
+        // Laboratory staff of another hospital only: nothing here.
+        when(roles.isLabStaff(USER, HOSPITAL_A)).thenReturn(false);
+        when(roles.isLabStaff(USER, HOSPITAL_B)).thenReturn(true);
+        assertThatThrownBy(() -> controller.mine(auth)).isInstanceOf(ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
     void theMenuProbeAsksTheServiceWithTheRolesHeldAtTheActingHospital() {
         // QA D6007 (r94): an administrator at B acting at A, a nurse there: not offered A's register.
         when(overview.canReadRegister(USER, HOSPITAL_A, false, false)).thenReturn(false);

@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -104,6 +106,14 @@ class AppointmentBookingSlotRuleTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         hospital.setId(UUID.randomUUID());
         department.setId(UUID.randomUUID());
         department.setHospital(hospital);
@@ -144,6 +154,8 @@ class AppointmentBookingSlotRuleTest {
         when(appointmentRepository.findByStaff_IdAndAppointmentDate(any(), any())).thenReturn(List.of());
         when(slotPolicy.endFor(any(), any(), any())).thenReturn(TIME.plusMinutes(30));
         lenient().when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        // Every request acts somewhere; the tests about another scope say so themselves.
+        actingAs(false, hospital.getId());
     }
 
     private AppointmentRequestDTO request(String overbookReason) {
@@ -237,6 +249,26 @@ class AppointmentBookingSlotRuleTest {
     }
 
     @Test
+    @DisplayName("review of #1759: a super-admin books at the hospital selected, or in global view; never at another")
+    void aSuperAdminBooksWhereTheyAct() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        AppointmentRequestDTO request = request(null);
+
+        actingAs(true, UUID.randomUUID());
+        assertThatThrownBy(() -> service.createAppointment(request, Locale.FRENCH, "root"))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verify(appointmentRepository, never()).save(any());
+
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(root.getId());
+        service.createAppointment(request, Locale.FRENCH, "root");
+        actingAs(true, hospital.getId());
+        service.createAppointment(request, Locale.FRENCH, "root");
+        verify(appointmentRepository, org.mockito.Mockito.times(2)).save(any());
+    }
+
+    @Test
     @DisplayName("staff with no reason off the slots: the rule's refusal stands and nothing is booked")
     void theRefusalBooksNothing() {
         when(slotPolicy.overbookReasonOffSlot(staff.getId(), START, hospital.getId(), null))
@@ -255,10 +287,35 @@ class AppointmentBookingSlotRuleTest {
     void aSlotIsNoOverbooking() {
         when(slotPolicy.overbookReasonOffSlot(any(), any(), any(), any())).thenReturn(null);
 
-        service.createAppointment(request(null), Locale.FRENCH, "desk");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.createAppointment(request(null), Locale.FRENCH, "desk");
+            verify(auditEventLogService, never()).logEvent(any());
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
 
         verify(appointmentRepository).save(argThat(a -> a.getOverbookReason() == null));
-        verify(auditEventLogService, never()).logEvent(any());
+        verify(auditEventLogService).logEvent(argThat(event -> event.getEventType() == AuditEventType.APPOINTMENT_CREATED
+            && hospital.getId().equals(event.getHospitalId())
+            && event.getStatus() == com.example.hms.enums.AuditStatus.SUCCESS
+            && !event.getEventDescription().contains("overbooked")));
+    }
+
+    @Test
+    @DisplayName("review of #1739: a practitioner moved to another hospital while the booking waited for the lock is refused")
+    void aPractitionerMovedUnderTheLockIsNotBooked() {
+        org.mockito.Mockito.lenient().when(slotPolicy.overbookReasonOffSlot(any(), any(), any(), any())).thenReturn(null);
+        when(staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createAppointment(request(null), Locale.FRENCH, "desk"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), hospital.getId());
+        verify(appointmentRepository, never()).save(any());
     }
 
     @Test
@@ -393,5 +450,153 @@ class AppointmentBookingSlotRuleTest {
         when(appointmentRepository.findById(kept.getId())).thenReturn(Optional.of(kept));
 
         assertThat(service.bookingTimeRefusal(staff.getId(), yesterday, TIME, kept.getId(), Locale.FRENCH, "desk")).isNull();
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: the time check tells the desk a slot was closed by hand, and why")
+    void theDeskIsToldASlotWasClosed() {
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.of(
+            new AppointmentSlotPolicy.ClosedSlotNotice("appointment.overbook.slotClosed", "Department meeting")));
+        when(messageSource.getMessage(eq("appointment.overbook.slotClosed"),
+            org.mockito.AdditionalMatchers.aryEq(new Object[] {"Department meeting"}), eq(Locale.FRENCH)))
+            .thenReturn("CLOSED: Department meeting");
+        actingAs(false, hospital.getId());
+
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk"))
+            .isEqualTo("CLOSED: Department meeting");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+    }
+
+    /** The scope of a request: a super-admin who selected {@code selected}, or staff acting at it. */
+    private static void actingAs(boolean superAdmin, UUID selected) {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.context.HospitalContextHolder.setContext(com.example.hms.security.context
+            .HospitalContext.builder().principalUserId(UUID.randomUUID()).superAdmin(superAdmin).build()
+            .actingAt(selected));
+    }
+
+    @Test
+    @DisplayName("review of #1752: a super-admin who selected another hospital is not told a slot was closed, nor why")
+    void aSuperAdminPinnedElsewhereIsNotToldWhy() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.of(
+            new AppointmentSlotPolicy.ClosedSlotNotice("appointment.overbook.slotClosed", "Department meeting")));
+        when(messageSource.getMessage(eq("appointment.overbook.slotClosed"),
+            org.mockito.AdditionalMatchers.aryEq(new Object[] {"Department meeting"}), eq(Locale.FRENCH)))
+            .thenReturn("CLOSED: Department meeting");
+
+        actingAs(true, UUID.randomUUID());
+        // Follow-up to #1752: the time check as a whole, so its clinician answers as an unknown one.
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+
+        // Having selected the clinician's hospital, the same super-admin reads what its desk reads.
+        actingAs(true, hospital.getId());
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root"))
+            .isEqualTo("CLOSED: Department meeting");
+    }
+
+    /** A time the clinician is not scheduled at, so the check has a reason to give; {@code root} signed up. */
+    private void aRefusedTime() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(false);
+        when(messageSource.getMessage(eq("appointment.staff.unavailable.schedule"), any(), any()))
+            .thenReturn("OFF DUTY");
+    }
+
+    private void assertClinicianUnknownTo(String username) {
+        assertThatThrownBy(() ->
+            service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, username))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, username))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a super-admin who selected another hospital is not told why a time is refused")
+    void theTimeCheckFollowsTheHospitalASuperAdminSelected() {
+        aRefusedTime();
+
+        actingAs(true, UUID.randomUUID());
+        assertClinicianUnknownTo("root");
+
+        actingAs(true, hospital.getId());
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, "root"))
+            .isEqualTo("OFF DUTY");
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a super-admin in global view acts at no hospital, so has no time check")
+    void theTimeCheckHasNoGlobalView() {
+        aRefusedTime();
+
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(UUID.randomUUID());
+        assertClinicianUnknownTo("root");
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a desk of two hospitals is told of the one it acts at only")
+    void theTimeCheckFollowsTheHospitalADeskOfTwoActsAt() {
+        aRefusedTime();
+        Hospital second = new Hospital();
+        second.setId(UUID.randomUUID());
+        UserRoleHospitalAssignment here = assignmentRepository.findAllByUserId(desk.getId()).get(0);
+        UserRoleHospitalAssignment there = new UserRoleHospitalAssignment();
+        there.setUser(desk);
+        there.setRole(here.getRole());
+        there.setHospital(second);
+        there.setActive(true);
+        when(assignmentRepository.findAllByUserId(desk.getId())).thenReturn(List.of(here, there));
+
+        actingAs(false, second.getId());
+        assertClinicianUnknownTo("desk");
+
+        actingAs(false, hospital.getId());
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, "desk"))
+            .isEqualTo("OFF DUTY");
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a time whose slot is not closed has no notice")
+    void noNoticeForAnOrdinaryTime() {
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.empty());
+        actingAs(false, hospital.getId());
+
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a caller of another hospital is not told a slot was closed, nor why")
+    void anotherHospitalsCallerIsNotToldWhy() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        staff.setHospital(other);
+
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a deactivated practitioner stays refused, with or without an overbooking reason")
+    void aDeactivatedPractitionerStaysRefused() {
+        staff.setActive(false);
+
+        assertThatThrownBy(() -> service.createAppointment(request("Urgence signalée"), Locale.FRENCH, "desk"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(slotPolicy, never()).overbookReasonOffSlot(any(), any(), any(), any());
+        verify(appointmentRepository, never()).save(any());
+        // Nothing to overbook: the time check refuses outright and gives no closed-slot notice.
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
     }
 }

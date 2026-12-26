@@ -15,7 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, of, switchMap, tap } from 'rxjs';
+import { catchError, finalize, of, Subject, switchMap, tap } from 'rxjs';
 import {
   PatientDocumentPage,
   PatientDocumentsService,
@@ -30,6 +30,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { saveBlob } from '../../shared/download-file';
 
 /** Same order as the patient's own upload form; labels reuse its keys. */
 export const DOCUMENT_TYPE_OPTIONS: { value: PatientDocumentType; labelKey: string }[] = [
@@ -202,25 +203,23 @@ export class DocumentsTabComponent implements OnInit, OnChanges {
   download(doc: PatientDocumentResponse): void {
     if (this.downloading()) return;
     this.downloading.set(doc.id);
-    this.documentsService.downloadBlob(this.patientId, doc.id).subscribe({
-      next: (blob) => {
-        this.downloading.set(null);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = doc.displayName || 'document';
-        anchor.click();
-        // Defer revoke so Safari/WebKit has time to start reading the blob.
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-      },
-      error: (err: unknown) => {
-        this.downloading.set(null);
-        // QA D1184: a file the disk no longer holds says so, in the reader's language.
-        void blobRefusalReason(err).then((reason) =>
-          this.toast.error(reason ?? this.translate.instant('PATIENT_DOCUMENTS.DOWNLOAD_FAILED')),
-        );
-      },
-    });
+    this.documentsService
+      .downloadBlob(this.patientId, doc.id)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.downloading.set(null)))
+      .subscribe({
+        next: (blob) => {
+          this.downloading.set(null);
+          saveBlob(blob, doc.displayName || 'document');
+        },
+        error: (err: unknown) => {
+          this.downloading.set(null);
+          // QA D1184: a file the disk no longer holds says so, in the reader's language.
+          void blobRefusalReason(err).then((reason) =>
+            this.toast.error(reason ?? this.translate.instant('PATIENT_DOCUMENTS.DOWNLOAD_FAILED')),
+          );
+        },
+      });
   }
 
   /** Bytes → « 47 Ko » / « 3,4 Mo » in the reader's units (QA D4237); null when the server did not record a size. */

@@ -35,6 +35,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type StatusFilter = 'ALL' | ProgramEnrollmentStatus;
 
 interface RegistryLoad {
@@ -62,6 +63,7 @@ interface RegistryLoad {
   selector: 'app-registries',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,

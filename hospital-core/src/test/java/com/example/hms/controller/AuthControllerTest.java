@@ -103,6 +103,7 @@ class AuthControllerTest {
 
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private UserRoleHospitalAssignmentRepository assignmentRepository;
+    @MockitoBean private com.example.hms.repository.StaffRepository staffRepository;
     @MockitoBean private AuthenticationManager authenticationManager;
     @MockitoBean private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private AuthNotificationFacade authNotificationFacade;
@@ -205,6 +206,35 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("mock.access.token"));
         verify(supportImpersonationService).endForImpersonator(userId, "the super admin signed in again");
+    }
+
+    /** The earlier support session cannot be ended: 503, worth trying again, and the sign-in is not recorded as a success. */
+    @Test
+    void login_aSupportSessionThatCannotBeEndedAnswers503() throws Exception {
+        givenAuthenticatedWith("ROLE_SUPER_ADMIN");
+        java.util.UUID userId = java.util.UUID.randomUUID();
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("admin1")
+                .email("admin1@example.com")
+                .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", userId);
+        when(userRepository.findByUsername("admin1")).thenReturn(java.util.Optional.of(user));
+        when(impersonationSessionTracker.hasActive(userId)).thenReturn(true);
+        when(supportImpersonationService.endForImpersonator(eq(userId), any()))
+                .thenThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                        new IllegalStateException("blacklist store down")));
+
+        LoginRequest login = new LoginRequest();
+        login.setUsername("admin1");
+        login.setPassword("password123");
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        verify(userCredentialLifecycleService, never()).recordSuccessfulLogin(any());
+        verify(loginAttemptService, never()).resetAttempts(any());
     }
 
     @Test

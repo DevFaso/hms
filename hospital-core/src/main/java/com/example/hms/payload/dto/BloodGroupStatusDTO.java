@@ -51,6 +51,13 @@ public class BloodGroupStatusDTO {
     private boolean discrepancy;
 
     /**
+     * QA R116-P5-06: the confirmed group above was typed by ANOTHER hospital's laboratory, read on the patient's
+     * sharing rules. Shown as typed there (where and when) and to be re-checked here before any transfusion;
+     * never this hospital's blood bank grouping.
+     */
+    private Boolean confirmedElsewhere;
+
+    /**
      * A positive antibody screen or an identified antibody is on record for the patient at any hospital. Null when
      * this read did not look (list reads); true or false on the reads of one chart (record, safety strip).
      */

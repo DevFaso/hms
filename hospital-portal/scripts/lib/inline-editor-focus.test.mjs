@@ -210,6 +210,10 @@ const ROW_PANEL_PINS = new Map([
     'bed-board/bed-board.html board',
     'not a panel: the whole census board, reloaded after a row action (found by the round-29 transitive follow); its filters were on the page before the click',
   ],
+  [
+    'pharmacy/stock-routing.html showBackOrderForm',
+    'review of #1747: a queue row only CLOSES the back-order form (pickPrescription → resetOrderForms → showBackOrderForm.set(false)), so another order never inherits it; it opens only from openBackOrderForm, a button outside any list',
+  ],
 ]);
 
 function isDialogTag(t) {

@@ -124,6 +124,38 @@ describe('ImagingImagesComponent (V316)', () => {
     expect(service.list).toHaveBeenCalledTimes(2);
   });
 
+  it('QA R115: tells its host when an image is sent, removed or withdrawn, and only then', async () => {
+    init([image('a'), image('b', { locked: true, deletable: false, withdrawable: true })], true);
+    let changes = 0;
+    component.imagesChanged.subscribe(() => changes++);
+    expect(changes).withContext('loading the strip changes nothing').toBe(0);
+
+    const events = new Subject<HttpEvent<ImagingStudyImage>>();
+    service.upload.and.returnValue(events);
+    component.onDrop({
+      preventDefault: () => undefined,
+      dataTransfer: { files: [new File(['png'], 'thorax.png', { type: 'image/png' })] },
+    } as unknown as DragEvent);
+    component.sendStaged();
+    events.next({ type: HttpEventType.UploadProgress, loaded: 5, total: 10 });
+    expect(changes).withContext('an upload in progress is not an image yet').toBe(0);
+    events.next(new HttpResponse({ body: image('n') }));
+    expect(changes).toBe(1);
+
+    service.delete.and.returnValue(of(undefined));
+    confirm.ask.and.resolveTo(false);
+    await component.remove(component.images()[0]);
+    expect(changes).withContext('a removal called off').toBe(1);
+    confirm.ask.and.resolveTo(true);
+    await component.remove(component.images()[0]);
+    expect(changes).toBe(2);
+
+    service.withdraw.and.returnValue(of(undefined));
+    component.withdrawing.set(component.images()[1]);
+    component.confirmWithdraw('Mauvais patient');
+    expect(changes).toBe(3);
+  });
+
   it('removes an image only after the confirmation', async () => {
     init([image('a')]);
     service.delete.and.returnValue(of(undefined));

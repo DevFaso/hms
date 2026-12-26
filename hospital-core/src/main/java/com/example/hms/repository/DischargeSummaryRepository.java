@@ -96,8 +96,8 @@ public interface DischargeSummaryRepository extends JpaRepository<DischargeSumma
     @Query("SELECT ds FROM DischargeSummary ds WHERE ds.dischargingProvider.id = :providerId" + NEWEST_FIRST)
     List<DischargeSummary> findByDischargingProvider_IdOrderByDischargeDateDesc(@Param("providerId") UUID providerId);
 
-    @Query("SELECT ds FROM DischargeSummary ds WHERE ds.dischargingProvider.id = :providerId AND ds.hospital.id = :hospitalId" + NEWEST_FIRST)
-    List<DischargeSummary> findByDischargingProvider_IdAndHospital_IdOrderByDischargeDateDesc(@Param("providerId") UUID providerId, @Param("hospitalId") UUID hospitalId);
+    @Query("SELECT ds FROM DischargeSummary ds WHERE ds.dischargingProvider.user.id" + StaffRepository.PERSON + " AND ds.hospital.id = :hospitalId" + NEWEST_FIRST)
+    List<DischargeSummary> findByDischargingProvider_IdAndHospital_IdOrderByDischargeDateDesc(@Param("staffId") UUID providerId, @Param("hospitalId") UUID hospitalId);
 
     /**
      * Check if discharge summary exists for encounter

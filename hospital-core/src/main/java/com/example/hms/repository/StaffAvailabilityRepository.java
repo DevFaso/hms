@@ -34,6 +34,19 @@ public interface StaffAvailabilityRepository extends JpaRepository<StaffAvailabi
            "ORDER BY sa.date DESC")
     Page<StaffAvailability> findAllByOrderByDateDesc(Pageable pageable);
 
+    /** The same, of one hospital. */
+    @Query("SELECT DISTINCT sa FROM StaffAvailability sa " +
+           "LEFT JOIN FETCH sa.staff s " +
+           "LEFT JOIN FETCH s.user su " +
+           "LEFT JOIN FETCH su.patientProfile " +
+           "LEFT JOIN FETCH s.department d " +
+           "LEFT JOIN FETCH d.departmentTranslations " +
+           "LEFT JOIN FETCH sa.hospital h " +
+           "WHERE h.id = :hospitalId " +
+           "ORDER BY sa.date DESC")
+    Page<StaffAvailability> findAllOfHospitalByOrderByDateDesc(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId, Pageable pageable);
+
     // ── MVP 19: Hospital-scoped leave/absence queries ───────────
     @Query("SELECT sa FROM StaffAvailability sa WHERE sa.hospital.id = :hospitalId AND sa.date = :date AND sa.dayOff = true AND sa.active = true")
     List<StaffAvailability> findOnLeaveByHospitalAndDate(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId, @org.springframework.data.repository.query.Param("date") LocalDate date);

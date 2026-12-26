@@ -65,13 +65,29 @@ public interface ConsultationRepository extends JpaRepository<Consultation, UUID
     List<Consultation> findByHospital_IdOrderByRequestedAtDesc(UUID hospitalId);
 
     @EntityGraph(attributePaths = {LIST_GRAPH_PATIENT, LIST_GRAPH_HOSPITAL, LIST_GRAPH_REQUESTER, LIST_GRAPH_CONSULTANT, LIST_GRAPH_ENCOUNTER})
-    List<Consultation> findByRequestingProvider_IdOrderByRequestedAtDesc(UUID providerId);
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM Consultation c WHERE c.requestingProvider.user.id" + StaffRepository.PERSON
+            + " AND c.hospital.id = :hospitalId"
+            + " ORDER BY c.requestedAt DESC")
+    List<Consultation> findByRequestingProvider_IdOrderByRequestedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     @EntityGraph(attributePaths = {LIST_GRAPH_PATIENT, LIST_GRAPH_HOSPITAL, LIST_GRAPH_REQUESTER, LIST_GRAPH_CONSULTANT, LIST_GRAPH_ENCOUNTER})
-    List<Consultation> findByConsultant_IdAndStatusOrderByRequestedAtDesc(UUID consultantId, ConsultationStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM Consultation c WHERE c.consultant.user.id" + StaffRepository.PERSON
+            + " AND c.hospital.id = :hospitalId"
+            + " AND c.status = :status ORDER BY c.requestedAt DESC")
+    List<Consultation> findByConsultant_IdAndStatusOrderByRequestedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") ConsultationStatus status);
 
     @EntityGraph(attributePaths = {LIST_GRAPH_PATIENT, LIST_GRAPH_HOSPITAL, LIST_GRAPH_REQUESTER, LIST_GRAPH_CONSULTANT, LIST_GRAPH_ENCOUNTER})
-    List<Consultation> findByConsultant_IdOrderByRequestedAtDesc(UUID consultantId);
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM Consultation c WHERE c.consultant.user.id" + StaffRepository.PERSON
+            + " AND c.hospital.id = :hospitalId"
+            + " ORDER BY c.requestedAt DESC")
+    List<Consultation> findByConsultant_IdOrderByRequestedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     @EntityGraph(attributePaths = {LIST_GRAPH_PATIENT, LIST_GRAPH_HOSPITAL, LIST_GRAPH_REQUESTER, LIST_GRAPH_CONSULTANT, LIST_GRAPH_ENCOUNTER})
     List<Consultation> findByStatusOrderByRequestedAtDesc(ConsultationStatus status);

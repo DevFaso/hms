@@ -12,6 +12,7 @@ const controllerPath = fileURLToPath(
 );
 const servicePath = fileURLToPath(new URL('../src/app/services/lab.service.ts', import.meta.url));
 const clients = {
+  myCorrections: 'myCorrections',
   getLabResultById: 'getResult',
   getAllLabResults: 'listAllResults',
   getPendingRelease: 'listPendingRelease',

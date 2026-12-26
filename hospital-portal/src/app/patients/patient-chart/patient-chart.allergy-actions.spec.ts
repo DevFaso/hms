@@ -3,10 +3,10 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
-import { PatientAllergy, PatientService } from '../../services/patient.service';
+import { PatientAllergy, PatientProblem, PatientService } from '../../services/patient.service';
 import { HospitalRegistration, RegistrationService } from '../../services/registration.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -39,6 +39,7 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     hospitalId: string;
     registrations: Partial<HospitalRegistration>[];
     allergies: PatientAllergy[];
+    problems?: PatientProblem[];
   }) {
     const patientService = jasmine.createSpyObj<PatientService>('PatientService', [
       'listAllergies',
@@ -47,7 +48,9 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
       'getDoctorTimeline',
     ]);
     patientService.listAllergies.and.returnValue(of({ items: opts.allergies, withheld: false }));
-    patientService.listDiagnoses.and.returnValue(of({ items: [], withheld: false }));
+    patientService.listDiagnoses.and.returnValue(
+      of({ items: opts.problems ?? [], withheld: false }),
+    );
     patientService.listChartUpdates.and.returnValue(
       of({ items: { content: [], totalElements: 0 }, withheld: false }),
     );
@@ -151,6 +154,213 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     // QA D1288: the time and the reason are not glued ("04:03Motif").
     expect(note?.textContent?.replaceAll(/\s+/g, ' ')).toContain(' · CHART.DEACTIVATION_REASON');
     expect(el.querySelector('[data-testid="allergy-deactivation-al-hosp-b"]')).toBeNull();
+  });
+
+  it('QA r117 RT-N: an entered-in-error allergy reads as history, not as Active', () => {
+    const voided = {
+      ...allergy(HOSPITAL_A),
+      active: true,
+      countsAsCurrent: false,
+      verificationStatus: 'ENTERED_IN_ERROR',
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [voided, allergy(HOSPITAL_B)],
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    const mark = el.querySelector(`[data-testid="allergy-not-current-${voided.id}"]`);
+    expect(mark?.textContent).toContain('CHART.VERIF_ENTERED_IN_ERROR');
+    const row = mark?.closest('tr');
+    expect(row?.classList.contains('inactive-row')).toBeTrue();
+    expect(row?.textContent).not.toContain('COMMON.ACTIVE');
+    // A current allergy keeps its Active status and no mark.
+    expect(el.querySelector('[data-testid="allergy-not-current-al-hosp-b"]')).toBeNull();
+  });
+
+  it('QA r117 RT-N: marking a current allergy entered in error asks for the reason and sends it', () => {
+    const current = { ...allergy(HOSPITAL_A), countsAsCurrent: true } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [current],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(of(current));
+    const component = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const reasonField = () => el.querySelector('[data-testid="allergy-status-reason-field"]');
+
+    component.openEditAllergy(current);
+    fixture.detectChanges();
+    expect(reasonField()).withContext('another status needs no reason').toBeNull();
+
+    component.allergyForm.verificationStatus = 'ENTERED_IN_ERROR';
+    fixture.detectChanges();
+    expect(reasonField()?.textContent).toContain('CHART.ALLERGY_NOT_CURRENT_HINT');
+
+    component.submitAllergy();
+    expect(service.updateAllergy).withContext('refused without a reason').not.toHaveBeenCalled();
+
+    component.allergyStatusReason = '  Confusion de dossier ';
+    component.submitAllergy();
+    expect(service.updateAllergy).toHaveBeenCalledTimes(1);
+    const sent = service.updateAllergy.calls.mostRecent().args[2];
+    expect(sent.verificationStatus).toBe('ENTERED_IN_ERROR');
+    expect(sent.reason).toBe('Confusion de dossier');
+  });
+
+  it('QA r117 RT-N: an allergy that already counts for nothing is edited without a reason', () => {
+    const legacy = {
+      ...allergy(HOSPITAL_A),
+      countsAsCurrent: false,
+      verificationStatus: 'ENTERED_IN_ERROR',
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [legacy],
+    });
+    const component = fixture.componentInstance;
+    component.openEditAllergy(legacy);
+    component.allergyForm.verificationStatus = 'REFUTED';
+    expect(component.allergyNeedsStatusReason()).toBeFalse();
+    component.openAddAllergy();
+    component.allergyForm.verificationStatus = 'REFUTED';
+    expect(component.allergyNeedsStatusReason()).withContext('a new entry').toBeFalse();
+  });
+
+  it('review of #1833: an inactive allergy comes back only through the Reactivate box', async () => {
+    const inactive = {
+      ...allergy(HOSPITAL_A),
+      active: false,
+      countsAsCurrent: false,
+      verificationStatus: 'ENTERED_IN_ERROR',
+      deactivationReason: 'Confusion de dossier',
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [inactive],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(of(inactive));
+    const success = (TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>).success;
+    const el = fixture.nativeElement as HTMLElement;
+    const sent = () => service.updateAllergy.calls.mostRecent().args[2];
+
+    // The row says it alerts for nothing.
+    expect(
+      el.querySelector(`[data-testid="allergy-no-alert-${inactive.id}"]`)?.textContent,
+    ).toContain('CHART.ALLERGY_NO_ALERT');
+
+    // « Modifier » opens the dialog with the note and the box, unticked.
+    (el.querySelector('tbody .action-link') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    // ngModel writes the stored values into the inputs asynchronously.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const field = el.querySelector('[data-testid="allergy-reactivate-field"]');
+    expect(field?.textContent).toContain('CHART.ALLERGY_INACTIVE_NOTE');
+    const box = el.querySelector('#allergy-reactivate') as HTMLInputElement;
+    expect(box.checked).toBeFalse();
+
+    // Reactivating under « entered in error » is refused before any call.
+    box.click();
+    fixture.detectChanges();
+    const save = el.querySelector('.modal-actions .btn-primary') as HTMLButtonElement;
+    const error = (TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>).error;
+    save.click();
+    expect(service.updateAllergy).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith('CHART.ALLERGY_REACTIVATE_NEEDS_STATUS');
+
+    // « Confirmée » with the box ticked sends active: true, and says reactivated.
+    const select = el.querySelector('#allergy-verification') as HTMLSelectElement;
+    select.value = 'CONFIRMED';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.allergyForm.verificationStatus).toBe('CONFIRMED');
+    save.click();
+    expect(service.updateAllergy).toHaveBeenCalledTimes(1);
+    expect(sent().active).toBeTrue();
+    expect(sent().reactivate).toBeTrue();
+    expect(sent().verificationStatus).toBe('CONFIRMED');
+    expect(sent().reason).toBeUndefined();
+    expect(success).toHaveBeenCalledWith('CHART.ALLERGY_REACTIVATED');
+  });
+
+  it('review of #1833: without the box, an edit of an inactive allergy leaves it inactive and says so', () => {
+    const inactive = {
+      ...allergy(HOSPITAL_A),
+      active: false,
+      countsAsCurrent: false,
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [inactive, allergy(HOSPITAL_B)],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(of(inactive));
+    const component = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    component.openEditAllergy(inactive);
+    component.allergyForm.verificationStatus = 'CONFIRMED';
+    component.submitAllergy();
+    expect(service.updateAllergy.calls.mostRecent().args[2].active).toBeFalse();
+
+    // An active allergy has neither the box nor the note on its row.
+    component.openEditAllergy(allergy(HOSPITAL_A));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="allergy-reactivate-field"]')).toBeNull();
+    expect(el.querySelector('[data-testid="allergy-no-alert-al-hosp-b"]')).toBeNull();
+  });
+
+  it('review of #1833: an edit refused because the allergy was deactivated meanwhile closes the dialog and reloads', async () => {
+    const shown = { ...allergy(HOSPITAL_A), countsAsCurrent: true } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [shown],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: { message: 'Désactivée entre-temps', field: 'active' },
+      })),
+    );
+    const error = (TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>).error;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (el.querySelector('tbody .action-link') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // Meanwhile another clinician deactivated the row; the next read shows it.
+    service.listAllergies.and.returnValue(
+      of({ items: [{ ...shown, active: false, countsAsCurrent: false }], withheld: false }),
+    );
+    service.listAllergies.calls.reset();
+    (el.querySelector('.modal-actions .btn-primary') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const sent = service.updateAllergy.calls.mostRecent().args[2];
+    expect(sent.active).toBeTrue();
+    expect(sent.reactivate)
+      .withContext('no stated reactivation from an unticked dialog')
+      .toBeUndefined();
+    expect(error).toHaveBeenCalledWith('Désactivée entre-temps');
+    expect(fixture.componentInstance.showAllergyModal()).toBeFalse();
+    expect(service.listAllergies).toHaveBeenCalledTimes(1);
+    expect(el.querySelector(`[data-testid="allergy-no-alert-${shown.id}"]`)).not.toBeNull();
   });
 
   it('a pharmacist (who cannot read registrations) keeps the role gate alone', () => {
@@ -266,5 +476,31 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
       allergies: [],
     });
     expect(desk.fixture.componentInstance.showProblemActions()).toBeFalse();
+  });
+
+  it('QA R117-J-01: a diagnosis of another hospital offers no edit, sensitivity or delete', () => {
+    const diagnosis = (hospitalId: string): PatientProblem =>
+      ({
+        id: 'pb-' + hospitalId,
+        problemDisplay: 'Pneumopathie',
+        hospitalId,
+        hospitalName: hospitalId,
+      }) as unknown as PatientProblem;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_B,
+      registrations: [{ hospitalId: HOSPITAL_B, active: true }],
+      allergies: [],
+      problems: [diagnosis(HOSPITAL_A), diagnosis(HOSPITAL_B)],
+    });
+    fixture.componentInstance.setSection('problems');
+    fixture.detectChanges();
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'),
+    ) as HTMLElement[];
+
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('.action-link')).toBeNull();
+    expect(rows[1].querySelector('[data-testid="problem-edit"]')).not.toBeNull();
   });
 });

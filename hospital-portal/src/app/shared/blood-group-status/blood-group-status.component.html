@@ -2,7 +2,28 @@
   @if (confirmed(); as group) {
     <strong class="bgs-group bgs-confirmed" data-testid="blood-group-confirmed">{{ group }}</strong>
     <span class="bgs-note" data-testid="blood-group-source">
-      @if (compact()) {
+      @if (status()?.confirmedElsewhere) {
+        <!-- QA R116-P5-06: typed at another hospital, shown as such and to re-check; the flag alone decides,
+             the date is shown when known (security review of #1778). -->
+        <span data-testid="blood-group-typed-elsewhere">
+          @if (status()?.confirmedAt) {
+            {{
+              'BLOOD_GROUP.TYPED_ELSEWHERE'
+                | translate
+                  : {
+                      lab: status()?.confirmedHospitalName || ('BLOOD_GROUP.THE_LAB' | translate),
+                      date: (status()?.confirmedAt | serverTime | dateTime: 'tableDate'),
+                    }
+            }}
+          } @else {
+            {{
+              'BLOOD_GROUP.TYPED_ELSEWHERE_UNDATED'
+                | translate
+                  : { lab: status()?.confirmedHospitalName || ('BLOOD_GROUP.THE_LAB' | translate) }
+            }}
+          }
+        </span>
+      } @else if (compact()) {
         {{ 'BLOOD_GROUP.CONFIRMED_SHORT' | translate }}
       } @else if (status()?.confirmedAt) {
         {{
@@ -27,9 +48,13 @@
     <span class="bgs-group bgs-declared" data-testid="blood-group-declared">{{ group }}</span>
     <span class="bgs-note bgs-unverified">{{ 'BLOOD_GROUP.DECLARED_UNVERIFIED' | translate }}</span>
   } @else {
-    <span class="bgs-missing" data-testid="blood-group-missing">{{
-      'PATIENT_SAFETY.NOT_DOCUMENTED' | translate
-    }}</span>
+    <span class="bgs-missing" data-testid="blood-group-missing">
+      @if (withheld()) {
+        {{ 'BLOOD_GROUP.MISSING_MAY_BE_ELSEWHERE' | translate }}
+      } @else {
+        {{ 'PATIENT_SAFETY.NOT_DOCUMENTED' | translate }}
+      }
+    </span>
   }
   @if (alloImmunised()) {
     <span class="bgs-antibody" data-testid="blood-group-antibody">

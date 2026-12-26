@@ -1,0 +1,490 @@
+{
+  "$comment": [
+    "QA r117: lists whose template has an empty branch and whose read raises no failure flag the",
+    "template reads (scripts/lib/load-failure-scan.mjs). A failed read shows the empty state there.",
+    "Fix: a loadFailed signal raised in the error path, <app-list-load-failed> in the template, the",
+    "empty state only when the read succeeded; then delete the pin. Never add a pin for a new list."
+  ],
+  "pinned": {
+    "src/app/admin/adt-intake-config/adt-intake-config.component.ts::load-failure-not-empty::departmentOptions": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admin/adt-intake-config/adt-intake-config.component.ts::load-failure-not-empty::hospitalOptions": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admin/adt-intake-config/adt-intake-config.component.ts::load-failure-not-empty::staffOptions": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admin/integrations/dhis2-export-panel/dhis2-export-panel.component.ts::load-failure-not-empty::runs": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admin/integrations/dhis2-mapping-editor/dhis2-mapping-editor.component.ts::load-failure-not-empty::rows": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admissions/admissions.ts::load-failure-not-empty::availableBeds": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/admissions/admissions.ts::load-failure-not-empty::takeHomeOrders": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/admissions/admissions.ts::load-failure-not-empty::takeHomeUnsigned": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/announcements/announcement-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/appointments/appointment-detail.ts::load-failure-not-empty::rescheduleStaffOptions": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/appointments/appointment-form.ts::load-failure-not-empty::freeSlots": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/audit-logs/audit-logs.ts::load-failure-not-empty::logs": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/bed-board/bed-board.ts::load-failure-not-empty::pendingTransfers": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/bed-board/bed-board.ts::load-failure-not-empty::precautionHistory": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/bed-management/bed-management.ts::load-failure-not-empty::beds": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/billing/billing.ts::load-failure-not-empty::adjustments": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/billing/billing.ts::load-failure-not-empty::filtered": {
+      "count": 4,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/billing/billing.ts::load-failure-not-empty::priceListItems": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/billing/insurer-claims/claim-batch-detail.component.ts::load-failure-not-empty::available": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/billing/insurer-claims/insurer-payments.component.ts::load-failure-not-empty::openLines": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/break-glass-review/break-glass-review.ts::load-failure-not-empty::sessions": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/chat/chat.ts::load-failure-not-empty::messages": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::billingRecentInvoices": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::myAppointments": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::myInvoices": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::myLabResults": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::myMedications": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/dashboard/dashboard.ts::load-failure-not-empty::recentPatients": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/departments/department-detail.ts::load-failure-not-empty::staff": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/departments/department-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/digital-signatures/digital-signatures.ts::load-failure-not-empty::auditTrail": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/digital-signatures/digital-signatures.ts::load-failure-not-empty::signableReports": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/feature-flags/feature-flags.ts::load-failure-not-empty::flags": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/hospitals/hospital-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-approval-queue/lab-approval-queue.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-approval-queue/lab-approval-queue.ts::load-failure-not-empty::qcEvents": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-approval-queue/lab-approval-queue.ts::load-failure-not-empty::validationStudies": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-qc-dashboard/lab-qc-dashboard.ts::load-failure-not-empty::qcEvents": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-qc-dashboard/lab-qc-dashboard.ts::load-failure-not-empty::qcSummary": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-qc-dashboard/lab-qc-dashboard.ts::load-failure-not-empty::validationSummary": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-sensitivity-recommendations/lab-sensitivity-recommendations.component.ts::load-failure-not-empty::rows": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/lab/lab-test-config/lab-test-config.ts::load-failure-not-empty::editRanges": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab-test-config/lab-test-config.ts::load-failure-not-empty::reflexRules": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/lab/lab.ts::load-failure-not-empty::specimens": {
+      "count": 1,
+      "why": "r117: the specimens of one order inside its dialog; the order list of the same screen is converted, this one is not yet"
+    },
+    "src/app/maternity/birth-plan-tab.ts::load-failure-not-empty::plans": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/labor-tab.ts::load-failure-not-empty::episodes": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/maternity-stay.component.ts::load-failure-not-empty::beds": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/maternity.ts::load-failure-not-empty::messages": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/maternity.ts::load-failure-not-empty::referrals": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/ultrasound-tab.ts::load-failure-not-empty::orders": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/maternity/ultrasound-tab.ts::load-failure-not-empty::reports": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/medication-history/medication-history.ts::load-failure-not-empty::fills": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/micro/microbiology.ts::load-failure-not-empty::cultures": {
+      "count": 6,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/notifications/notification-list.ts::load-failure-not-empty::filtered": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/organizations/organization-list.ts::load-failure-not-empty::organizations": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-education/patient-education.ts::load-failure-not-empty::progressEntries": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-appointments/my-appointments.component.ts::load-failure-not-empty::appointments": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-appointments/pre-checkin-form/pre-checkin-form.component.ts::load-failure-not-empty::questionnaires": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-billing/my-billing.component.ts::load-failure-not-empty::invoices": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-documents/my-documents.component.ts::load-failure-not-empty::documents": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-education/my-education.component.ts::load-failure-not-empty::items": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-education/my-education.component.ts::load-failure-not-empty::questions": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-family-access/my-family-access.component.ts::load-failure-not-empty::proxies": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-family-access/my-family-access.component.ts::load-failure-not-empty::proxyAccess": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-medical-history/my-medical-history.component.ts::load-failure-not-empty::familyHistory": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-medical-history/my-medical-history.component.ts::load-failure-not-empty::medicalHistory": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-medical-history/my-medical-history.component.ts::load-failure-not-empty::surgicalHistory": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-medications/my-medications.component.ts::load-failure-not-empty::prescriptions": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-notifications/my-notifications.component.ts::load-failure-not-empty::notifications": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-pharmacy-invoices/my-pharmacy-invoices.component.ts::load-failure-not-empty::claims": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-pharmacy-invoices/my-pharmacy-invoices.component.ts::load-failure-not-empty::payments": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-records/my-records.component.ts::load-failure-not-empty::immunizations": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/patient-portal/my-records/my-records.component.ts::load-failure-not-empty::labs": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/patient-portal/my-records/my-records.component.ts::load-failure-not-empty::medications": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/patient-portal/my-summaries/my-summaries.component.ts::load-failure-not-empty::summaries": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patient-portal/my-visits/my-visits.component.ts::load-failure-not-empty::encounters": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/coverage-tab/coverage-tab.component.ts::load-failure-not-empty::consents": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/coverage-tab/coverage-tab.component.ts::load-failure-not-empty::guarantors": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/coverage-tab/coverage-tab.component.ts::load-failure-not-empty::insurances": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/coverage-tab/coverage-tab.component.ts::load-failure-not-empty::registrations": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/medical-history-tab/medical-history-tab.component.ts::load-failure-not-empty::familyEntries": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/medical-history-tab/medical-history-tab.component.ts::load-failure-not-empty::immunizations": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-chart/patient-chart.component.ts::load-failure-not-empty::allergies": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-chart/patient-chart.component.ts::load-failure-not-empty::problems": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-chart/patient-chart.component.ts::load-failure-not-empty::updates": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-detail.ts::load-failure-not-empty::addressHistory": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-detail.ts::load-failure-not-empty::appointments": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-detail.ts::load-failure-not-empty::encounters": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-detail.ts::load-failure-not-empty::vitals": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/patients/patient-list.ts::load-failure-not-empty::filtered": {
+      "count": 2,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/pharmacy/stock-adjustment.ts::load-failure-not-empty::itemLots": {
+      "count": 1,
+      "why": "r117: the lots of the chosen item; the test is form logic (lot required), not an empty-state text. A failed read still leaves the lot select absent: not converted"
+    },
+    "src/app/pharmacy/stock-adjustment.ts::load-failure-not-empty::returnableDispenses": {
+      "count": 1,
+      "why": "r117 review, traced: the read of the item lots clears this list through loadReturnableDispenses; the list own read raises returnableFailed. What is missing is the failure state of the lots read (see itemLots)"
+    },
+    "src/app/pharmacy/stock-adjustment.ts::load-failure-not-empty::returnableTransfers": {
+      "count": 1,
+      "why": "r117 review, traced: the read of the item lots clears this list through loadReturnableDispenses; the list own read raises returnableFailed. What is missing is the failure state of the lots read (see itemLots)"
+    },
+    "src/app/pharmacy/stock-routing.ts::load-failure-not-empty::decisions": {
+      "count": 6,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    },
+    "src/app/platform/platform.ts::load-failure-not-empty::catalog": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/platform/platform.ts::load-failure-not-empty::organizations": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/platform/platform.ts::load-failure-not-empty::orgServices": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/profile/profile.ts::load-failure-not-empty::activityLog": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/reception/waitlist-panel/waitlist-panel.component.ts::load-failure-not-empty::offerSlots": {
+      "count": 1,
+      "why": "r117: the slots offered for one waiting-list entry; the waiting list itself is converted, this one is not yet"
+    },
+    "src/app/registrations/registrations.ts::load-failure-not-empty::multiHospitalRows": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/reports/reports.ts::load-failure-not-empty::definitions": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/reports/reports.ts::load-failure-not-empty::runs": {
+      "count": 2,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/roles/role-list.ts::load-failure-not-empty::allPermissions": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/roles/role-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/scheduling/scheduling.ts::load-failure-not-empty::shifts": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/shell/shell.ts::load-failure-not-empty::recentNotifications": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/slot-admin/slot-admin.ts::load-failure-not-empty::slots": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/slot-admin/slot-admin.ts::load-failure-not-empty::templates": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/slot-admin/slot-admin.ts::load-failure-not-empty::visitTypes": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/staff/staff-detail.ts::load-failure-not-empty::leaves": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/staff/staff-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/audit-search/audit-search.ts::load-failure-not-empty::savedSearches": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/data-residency-policy/data-residency-policy.ts::load-failure-not-empty::rows": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/data-residency/data-residency.ts::load-failure-not-empty::rows": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/providers/provider-detail/provider-detail.ts::load-failure-not-empty::lifecycleEvents": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/subscriptions/subscriptions.ts::load-failure-not-empty::featureCatalogue": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/super-admin/subscriptions/subscriptions.ts::load-failure-not-empty::plans": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/users/user-list.ts::load-failure-not-empty::availableRoles": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/users/user-list.ts::load-failure-not-empty::filtered": {
+      "count": 1,
+      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
+    },
+    "src/app/webhooks/webhooks.ts::load-failure-not-empty::deliveryRows": {
+      "count": 1,
+      "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
+    }
+  }
+}

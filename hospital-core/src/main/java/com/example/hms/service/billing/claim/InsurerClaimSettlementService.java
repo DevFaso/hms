@@ -304,7 +304,7 @@ public class InsurerClaimSettlementService {
         }
         // The invoice first, then the bordereau: the order a credit note takes them in.
         BillingInvoice invoice = resolution == ClaimRefusalResolution.REBILL_PATIENT
-            ? invoiceRepository.findLockedById(ref.invoiceId())
+            ? invoiceRepository.findLockedAtHospital(ref.invoiceId(), actor.hospitalId())
                 .filter(found -> found.getHospital() != null
                     && actor.hospitalId().equals(found.getHospital().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException(InsurerClaimLedger.LINE_NOT_FOUND))

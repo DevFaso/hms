@@ -32,6 +32,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { MeasurePipe } from '../../shared/pipes/measure.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { RuleStatusComponent } from '../../shared/rule-status/rule-status.component';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** An order a patient can still be checked in for: placed and not yet done (ImagingExamRecord). */
 const CHECK_IN_OPEN: readonly ImagingOrderStatus[] = [
@@ -57,6 +58,7 @@ const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS', 'COMPLETED'];
   selector: 'app-imaging-exam-record',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormControlStyleDirective,
     RuleStatusComponent,
     FormsModule,

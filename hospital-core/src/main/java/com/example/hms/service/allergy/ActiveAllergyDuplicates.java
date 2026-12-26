@@ -39,7 +39,7 @@ public final class ActiveAllergyDuplicates {
             return Optional.empty();
         }
         return visible.stream()
-            .filter(PatientAllergy::isActive)
+            .filter(PatientAllergy::countsAsCurrent)
             .filter(a -> self == null || !self.equals(a.getId()))
             .filter(a -> (codeKey != null && codeKey.equals(codeKey(a.getAllergenCode())))
                 || (nameKey != null && nameKey.equals(PatientMatchKeys.foldName(a.getAllergenDisplay()))))

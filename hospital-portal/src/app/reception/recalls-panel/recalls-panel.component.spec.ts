@@ -9,7 +9,7 @@ import { PatientService } from '../../services/patient.service';
 import { ReferralService } from '../../services/referral.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { provideRouter } from '@angular/router';
 import { localDateString } from '../../shared/date-utils';
 import { crossMidnight } from '../../testing/local-day-clock';
@@ -98,6 +98,62 @@ describe('RecallsPanelComponent', () => {
     fixture = TestBed.createComponent(RecallsPanelComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('review of #1822: a failed read of another filter drops the rows; the same filter keeps them, marked', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    mockReceptionService.getRecalls.and.returnValue(of([recall({ id: 'r1', status: 'PENDING' })]));
+    component.loadRecalls();
+    fixture.detectChanges();
+    expect(component.recalls().length).toBeGreaterThan(0);
+
+    mockReceptionService.getRecalls.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadRecalls();
+    fixture.detectChanges();
+    expect(component.recalls().length).toBeGreaterThan(0);
+    expect(shown('recalls-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    component.statusFilter.set('ALL');
+    component.loadRecalls();
+    fixture.detectChanges();
+    expect(component.recalls()).toEqual([]);
+    expect(shown('recalls-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('recalls-empty')).toBeNull();
+  });
+
+  it('review of #1822: an older answer landing late changes nothing', () => {
+    const older = new Subject<never>();
+    const newer = new Subject<never>();
+    mockReceptionService.getRecalls.and.returnValues(older, newer);
+    component.loadRecalls();
+    component.loadRecalls();
+    newer.error({ status: 504 });
+    older.next([recall({ id: 'r1', status: 'PENDING' })] as never);
+    fixture.detectChanges();
+    expect(component.loadFailed()).toBeTrue();
+    expect(component.recalls()).toEqual([]);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="recalls-load-failed"]'),
+    ).not.toBeNull();
+  });
+
+  it('QA r117: recalls that could not be read are not « none »; « Réessayer » reads them again', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('recalls-empty')).not.toBeNull();
+
+    mockReceptionService.getRecalls.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadRecalls();
+    fixture.detectChanges();
+    expect(shown('recalls-load-failed')).not.toBeNull();
+    expect(shown('recalls-empty')).toBeNull();
+
+    mockReceptionService.getRecalls.and.returnValue(of([]));
+    shown('recalls-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('recalls-load-failed')).toBeNull();
+    expect(shown('recalls-empty')).not.toBeNull();
   });
 
   it('r96: without the appointment capability the recalls are read; nothing is added, closed or cancelled', () => {

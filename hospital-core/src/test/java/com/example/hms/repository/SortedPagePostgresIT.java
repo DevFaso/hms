@@ -368,7 +368,7 @@ class SortedPagePostgresIT {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object sample(Class<?> type, Type generic) {
-        Map<Class<?>, Object> simple = Map.ofEntries(
+        Map<Class<?>, Object> simple = Map.<Class<?>, Object>ofEntries(
             Map.entry(UUID.class, UUID.fromString("00000000-0000-0000-0000-000000001361")),
             Map.entry(String.class, "d1361"),
             Map.entry(boolean.class, false), Map.entry(Boolean.class, false),

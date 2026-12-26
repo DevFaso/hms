@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { finalize } from 'rxjs';
 import { ShownRows } from '../shown-rows';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { allPages } from '../../shared/all-pages';
@@ -28,6 +29,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { saveBlob } from '../../shared/download-file';
 /**
  * The largest file the upload endpoint accepts: spring.servlet.multipart
  * max-file-size is 10MB (the backend is being aligned on this one number).
@@ -217,24 +219,23 @@ export class MyDocumentsComponent implements OnInit {
   downloadDocument(doc: PatientDocumentResponse): void {
     if (this.downloading()) return;
     this.downloading.set(doc.id);
-    this.portalService.downloadDocumentBlob(doc.id).subscribe({
-      next: (blob) => {
-        this.downloading.set(null);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = doc.displayName || 'document';
-        anchor.click();
-        URL.revokeObjectURL(url);
-      },
-      error: (err: unknown) => {
-        this.downloading.set(null);
-        // QA D1184: a file the disk no longer holds says so, in the reader's language.
-        void blobRefusalReason(err).then((reason) =>
-          this.toast.error(reason ?? this.translate.instant('PORTAL.DOCUMENTS.DOWNLOAD_FAILED')),
-        );
-      },
-    });
+    this.portalService
+      .downloadDocumentBlob(doc.id)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.downloading.set(null)))
+      .subscribe({
+        next: (blob) => {
+          this.downloading.set(null);
+          saveBlob(blob, doc.displayName || 'document');
+        },
+        error: (err: unknown) => {
+          this.downloading.set(null);
+          // QA D1184: a file the disk no longer holds says so, in the reader's language.
+          void blobRefusalReason(err).then((reason) =>
+            this.toast.error(reason ?? this.translate.instant('PORTAL.DOCUMENTS.DOWNLOAD_FAILED')),
+          );
+        },
+      });
   }
 
   async deleteDocument(docId: string): Promise<void> {

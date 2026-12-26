@@ -310,6 +310,52 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
     expect(el.querySelector('[data-test="catalog-approvals-count"]')).not.toBeNull();
   });
 
+  it('QA r117: classifying a medicine is a change sent for approval; the unclassified filter lists what is left', () => {
+    render(['ROLE_HOSPITAL_ADMIN'], [zidovudine]);
+    const component = fixture.componentInstance;
+    // An entry that predates the field reads as unclassified.
+    expect(el.querySelector('[data-test="catalog-dispensing-class"]')!.textContent).toContain(
+      'PHARMACY.DISPENSING_CLASS.UNCLASSIFIED',
+    );
+    el.querySelector<HTMLButtonElement>('[data-test="catalog-edit"]')!.click();
+    fixture.detectChanges();
+    expect(component.form.dispensingClass).toBe('UNCLASSIFIED');
+    expect(component.needsApproval()).toBeFalse();
+
+    component.form.dispensingClass = 'PRESCRIPTION_ONLY';
+    expect(component.needsApproval()).toBeTrue();
+    component.form.changeReason = 'Liste I';
+    component.submitForm();
+    http.match((r) => r.url === '/medication-catalog/similar').forEach((r) => r.flush([]));
+    const put = http.expectOne((r) => r.method === 'PUT');
+    expect(put.request.body.dispensingClass).toBe('PRESCRIPTION_ONLY');
+    put.flush({ ...zidovudine, pendingFormularyVersionId: 'v-1' });
+    http
+      .expectOne((r) => r.method === 'GET' && r.url === '/medication-catalog')
+      .flush(page([{ ...zidovudine, pendingFormularyVersionId: 'v-1' }]));
+    flushPendingCount(1);
+    fixture.detectChanges();
+
+    const filter = el.querySelector<HTMLInputElement>('[data-test="catalog-unclassified-filter"]')!;
+    filter.click();
+    fixture.detectChanges();
+    const unclassified = http.expectOne(
+      (r) => r.method === 'GET' && r.url === '/medication-catalog',
+    );
+    expect(unclassified.request.params.get('dispensingClass')).toBe('UNCLASSIFIED');
+    unclassified.flush(page([zidovudine]));
+
+    // Review of #1812: the search box narrows within the filter instead of being ignored.
+    component.searchTerm = 'zido';
+    component.loadItems();
+    const searched = http.expectOne(
+      (r) => r.method === 'GET' && r.url === '/medication-catalog/search',
+    );
+    expect(searched.request.params.get('q')).toBe('zido');
+    expect(searched.request.params.get('dispensingClass')).toBe('UNCLASSIFIED');
+    searched.flush(page([zidovudine]));
+  });
+
   it('proposes a new medicine with its reason: 202, a version awaiting approval, never "created"', () => {
     render(['ROLE_HOSPITAL_ADMIN'], []);
     const component = fixture.componentInstance;

@@ -19,6 +19,7 @@ import com.example.hms.repository.EncounterRepository;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
+import com.example.hms.utility.HospitalCalendar;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -43,11 +44,12 @@ import java.util.function.Function;
  *   <li><b>a visit the admission came from already carries the fee</b> (this decision): the admission ended one
  *       or more visits that were still open (a walk-in or an outpatient consultation; each records the admission,
  *       V690, and the admission the latest, V675), and one of those visits' invoices carries a consultation line.
- *       The patient was seen once; the episode is billed one consultation.</li>
+ *       The patient was seen once; the episode is billed one consultation;</li>
+ *   <li><b>a visit of the admission's day, already closed, carries the fee</b> (R116-P1-01): seen at the desk, billed
+ *       and closed, then admitted the same day (the hospital's day) is still one episode.</li>
  * </ul>
  *
- * <p><b>Not a duplicate</b>, so the stay bills as before: a visit already checked out before the admission (it is
- * never the originating visit); a visit entered after the admission was recorded (a back-dated entry never led to
+ * <p><b>Not a duplicate</b>, so the stay bills as before: a visit closed on an earlier day; a visit entered after the admission was recorded (a back-dated entry never led to
  * it); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
  * consultation line was removed; a visit of another hospital or another patient (the link is read inside the
  * admission's own hospital and patient, never across).
@@ -158,6 +160,10 @@ public class ConsultationFeeDecision {
         Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, episode, true);
         carriedBy.filter(member -> member.evidence() != Evidence.EMERGENCY_INVOICE_ONLY)
             .ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, member));
+        // V742: that invoice now carries the fee of this visit too (EpisodeFeeGuard).
+        if (encounterRepository != null) {
+            carriedBy.ifPresent(member -> encounterRepository.recordConsultationFeeVisit(visit.getId(), member.visitId()));
+        }
         return carriedBy.isEmpty();
     }
 
@@ -247,7 +253,9 @@ public class ConsultationFeeDecision {
         /** A visit the admission ended: its V675 link, or a V690 link. */
         LINKED,
         /** A same-day emergency visit that led to the stay, found by {@link EmergencyEpisodeConsultation}. */
-        EMERGENCY_FALLBACK
+        EMERGENCY_FALLBACK,
+        /** R116-P1-01: a visit of the admission's day the admission did not end, already closed. Never linked. */
+        SAME_DAY
     }
 
     record Member(Encounter visit, MemberKind kind) { }
@@ -256,7 +264,7 @@ public class ConsultationFeeDecision {
      * Owner decision 2026-12-12: THE one place the members of an admission's episode are assembled, whoever asks
      * (the stay, a visit the admission ended): the stay's own visits, every visit the admission ended (V675, V690,
      * entered no later than the admission was recorded, {@link EpisodeOrigin}), and every same-day emergency visit
-     * the emergency-episode rule finds. Read inside the episode's hospital and patient, never across. Called under
+     * the emergency-episode rule finds, and every other visit of the admission's day (R116-P1-01). Read inside the episode's hospital and patient, never across. Called under
      * the episode lock. {@code EpisodeMemberSetGuardTest} fails any other code that assembles members itself.
      */
     List<Member> episodeMembers(AdmissionEpisodeRow episode) {
@@ -289,7 +297,37 @@ public class ConsultationFeeDecision {
                 members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.EMERGENCY_FALLBACK));
             }
         }
+        if (encounterRepository != null && episode.admittedAt() != null) {
+            java.time.LocalDateTime admittedAt = episode.admittedAt();
+            // The physician may date the admission a little before its recording (QA D760).
+            java.time.LocalDateTime cutoff = episode.recordedAt() != null && episode.recordedAt().isAfter(admittedAt)
+                ? episode.recordedAt() : admittedAt;
+            for (Encounter visit : nullSafe(encounterRepository.findDeskVisitsClosedBetween(patientId, hospitalId,
+                    // Wider than any day, a 25-hour one included: onTheAdmissionsDay decides.
+                    admittedAt.minusDays(2), cutoff.plusDays(2)))) {
+                if (isVisitOfThePatient(visit, patientId) && EpisodeOrigin.enteredBy(visit, episode.recordedAt())
+                    && onTheAdmissionsDay(visit, admittedAt, cutoff)
+                    && !EpisodeOrigin.ofAnotherAdmission(visit, episode, admissionRepository)) {
+                    members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.SAME_DAY));
+                }
+            }
+        }
         return List.copyOf(members.values());
+    }
+
+    /**
+     * Begun before the admission, and closed (begun, for one not closed) on the hospital's day of the admission or of
+     * its recording: a visit begun at 23:30 and closed at 00:20 led to an admission at 01:00.
+     */
+    private static boolean onTheAdmissionsDay(Encounter visit, java.time.LocalDateTime admittedAt,
+                                              java.time.LocalDateTime cutoff) {
+        if (visit.getEncounterDate() == null || visit.getEncounterDate().isAfter(cutoff)) {
+            return false;
+        }
+        java.time.LocalDate day = HospitalCalendar.dayOf(visit.getCheckoutTimestamp() != null
+            ? visit.getCheckoutTimestamp() : visit.getEncounterDate(), visit.getHospital());
+        return day.equals(HospitalCalendar.dayOf(admittedAt, visit.getHospital()))
+            || day.equals(HospitalCalendar.dayOf(cutoff, visit.getHospital()));
     }
 
     private static void addLinkedVisits(java.util.Map<UUID, Member> members, List<Encounter> linked,
@@ -319,7 +357,15 @@ public class ConsultationFeeDecision {
         UUID hospitalId = episode.hospitalId();
         // A live consultation outranks a pending one, which outranks an invoice-only exemption.
         EpisodeFee fallback = null;
-        for (Member member : episodeMembers(episode)) {
+        List<Member> members = episodeMembers(episode);
+        if (orWillBill && encounterRepository != null) {
+            // Review of #1775: each visit is locked before its invoices are read, so a cancellation made at the same
+            // moment (EpisodeFeeGuard, the same lock) is seen here, or sees this decision. In id order: two stays
+            // never wait on each other.
+            members.stream().map(member -> member.visit().getId()).filter(id -> !id.equals(visit.getId())).sorted()
+                .forEach(encounterRepository::lockById);
+        }
+        for (Member member : members) {
             Encounter other = member.visit();
             if (other.getId().equals(visit.getId())) {
                 continue;
@@ -334,13 +380,25 @@ public class ConsultationFeeDecision {
         return Optional.ofNullable(fallback);
     }
 
+    /** Whether another visit of this one's episode has a consultation billed now. Reads only, locks nothing. */
+    boolean anotherMemberCarriesTheFee(Encounter visit) {
+        UUID episodeId = visit.getAdmissionId() != null ? visit.getAdmissionId() : visit.getLedToAdmissionId();
+        if (episodeId == null || admissionRepository == null) {
+            return false;
+        }
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, null);
+        return episode != null && otherMemberCarriesTheFee(visit, episode, false).isPresent();
+    }
+
     private Optional<EpisodeFee> defaultFeeExemption(Member member, UUID hospitalId) {
         var other = member.visit();
         // Policy 6 still suppresses the default fee. An invoice alone proves no consultation was billed.
         if (member.kind() == MemberKind.EMERGENCY_FALLBACK && emergencyEpisode.billed(other)) {
             return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.EMERGENCY_INVOICE_ONLY));
         }
-        if (invoiceRepository != null && consultationRecordedNotYetBilled(other, hospitalId)) {
+        // R116-P1-01: a closed visit counts by the fee on its live invoice only; its checkout is not to come.
+        if (member.kind() != MemberKind.SAME_DAY && invoiceRepository != null
+            && consultationRecordedNotYetBilled(other, hospitalId)) {
             return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.PENDING));
         }
         return Optional.empty();
@@ -418,14 +476,18 @@ public class ConsultationFeeDecision {
      */
     private boolean carriesAConsultationFee(UUID visitId, UUID hospitalId) {
         Function<UUID, PriceListCategory> itemCategory = itemCategoryAt(hospitalId);
+        return carriesALine(visitId, line -> BillingLineCategory.isConsultation(line, itemCategory));
+    }
+
+    /** Whether a live invoice of the visit (the check-in copay alone is not one) has a line that matches. */
+    boolean carriesALine(UUID visitId, java.util.function.Predicate<com.example.hms.model.InvoiceItem> matches) {
         for (BillingInvoice invoice : invoiceRepository.findByEncounter_IdAndStatusNot(visitId,
                 InvoiceStatus.CANCELLED)) {
             if (invoice.isCheckInCopay() || invoice.getStatus() == InvoiceStatus.CANCELLED
                 || invoice.getInvoiceItems() == null) {
                 continue;
             }
-            if (invoice.getInvoiceItems().stream()
-                    .anyMatch(line -> BillingLineCategory.isConsultation(line, itemCategory))) {
+            if (invoice.getInvoiceItems().stream().anyMatch(matches)) {
                 return true;
             }
         }
@@ -433,7 +495,7 @@ public class ConsultationFeeDecision {
     }
 
     /** The category of a price-list item of this hospital; null for an unknown item or another hospital's. */
-    private Function<UUID, PriceListCategory> itemCategoryAt(UUID hospitalId) {
+    Function<UUID, PriceListCategory> itemCategoryAt(UUID hospitalId) {
         if (priceListItemRepository == null || hospitalId == null) {
             return id -> null;
         }

@@ -265,7 +265,7 @@
                         [attr.placeholder]="question.text"
                         [title]="'PRE_CHECKIN.NUMERIC_ANSWER_TITLE' | translate"
                         [value]="answers().get(q.id)?.[question.id] ?? ''"
-                        (input)="onAnswerChange(q.id, question.id, +$any($event.target).value)"
+                        (numberInput)="onNumberAnswer(q.id, question.id, $event)"
                       />
                     }
                     @default {

@@ -1142,6 +1142,16 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex.getStatus(), ex.getMessage(), request);
     }
 
+    /** A support session whose token could not be revoked has not ended: said so, and worth trying again. */
+    @ExceptionHandler(SupportSessionNotEndedException.class)
+    public ResponseEntity<Object> handleSupportSessionNotEnded(
+            SupportSessionNotEndedException ex, WebRequest request) {
+        if (log.isWarnEnabled()) {
+            log.warn("Support session not ended at path {}: {}", logPath(request), ex.getMessageKey());
+        }
+        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(RoiAuditUnavailableException.class)
     public ResponseEntity<Object> handleRoiAuditUnavailable(
             RoiAuditUnavailableException ex, WebRequest request) {
@@ -1356,6 +1366,10 @@ public class GlobalExceptionHandler {
         if (com.example.hms.security.ClinicalActor.REFUSED_ROLE.equals(reason)) {
             return localized("error.access.clinicalRoleRequired",
                 "This is a clinical action: it needs a clinical role you hold at this hospital.");
+        }
+        if (com.example.hms.security.ClinicalActor.REFUSED_DISPENSING.equals(reason)) {
+            return localized("error.access.dispensingRoleRequired",
+                "Dispensing a medicine needs a pharmacy role you hold at this hospital.");
         }
         if (com.example.hms.security.ClinicalActor.REFUSED_IMPERSONATION_ACT.equals(reason)) {
             return localized("error.access.supportSessionAct",

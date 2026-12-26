@@ -34,6 +34,16 @@ public class TransfusionAdministrationResponseDTO {
     /** QA D4141: when the second checker confirmed with their own factor, and which one (TOTP, PASSWORD). */
     private java.time.LocalDateTime verifierConfirmedAt;
     private String verifierConfirmationMethod;
+    /** QA r117: the unit's recorded volume, the most « volume transfusé » can be; null when none was recorded. */
+    private Integer unitVolumeMl;
+    /** QA r117: the vital signs taken before the start; {@link #baselineVitalsMissing} when there is none. */
+    private java.math.BigDecimal baselineTemperatureCelsius;
+    private Integer baselineHeartRateBpm;
+    private Integer baselineSystolicBpMmHg;
+    private Integer baselineDiastolicBpMmHg;
+    private Integer baselineRespiratoryRateBpm;
+    private Integer baselineSpo2Percent;
+    private boolean baselineVitalsMissing;
     private String stopReason;
     private String notes;
     private List<TransfusionReactionResponseDTO> reactions;

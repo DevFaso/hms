@@ -166,6 +166,7 @@ class PatientMedicationServiceImplTest {
         p.setMedicationName("Med");
         p.setStatus(PrescriptionStatus.SIGNED); // QA D1537: a stopped order was signed first
         p.setStatus(PrescriptionStatus.DISCONTINUED);
+        p.setAllergyReviewDecision(com.example.hms.enums.AllergyReviewDecision.STOP);
 
         when(patientChartAccess.require(eq(patientId), any())).thenReturn(patient);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
@@ -175,6 +176,8 @@ class PatientMedicationServiceImplTest {
         List<PatientMedicationResponseDTO> result = service.getMedicationsForPatient(patientId, hospitalId, 10);
 
         assertThat(result.get(0).getStatus()).isEqualTo("DISCONTINUED");
+        assertThat(result.getFirst().isStoppedAfterAllergyReview()).isTrue();
+        assertThat(result.getFirst().isRefillable()).isFalse();
     }
 
     @Test

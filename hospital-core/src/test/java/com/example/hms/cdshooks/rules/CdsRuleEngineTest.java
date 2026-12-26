@@ -198,6 +198,28 @@ class CdsRuleEngineTest {
         assertThat(result).extracting(CdsCard::summary).containsExactly("ok");
     }
 
+    /** The watch agents hear of a rule that broke by its code, and a listener that breaks costs no card. */
+    @Test
+    void aRuleThatBreaksIsToldByItsCodeAndTellingNeverCostsTheOtherRules() {
+        CdsRule explosive = new CdsRule() {
+            @Override public String id() { return "explosive"; }
+            @Override public List<CdsCard> evaluate(CdsRuleContext c) {
+                throw new IllegalStateException("boom");
+            }
+        };
+        List<String> told = new java.util.ArrayList<>();
+        CdsRuleEngine engine = engineWith(List.of(explosive, stubRule("healthy", List.of(card("ok")))));
+        engine.setFailureListener(told::add);
+
+        assertThat(engine.evaluate(emptyContext())).extracting(CdsCard::summary).containsExactly("ok");
+        assertThat(told).containsExactly("explosive");
+
+        engine.setFailureListener(check -> {
+            throw new IllegalStateException("the listener broke");
+        });
+        assertThat(engine.evaluate(emptyContext())).extracting(CdsCard::summary).containsExactly("ok");
+    }
+
     @Test
     void unpagedFallbackWhenHospitalIdMissing() {
         UUID patientId = UUID.randomUUID();
@@ -245,5 +267,114 @@ class CdsRuleEngineTest {
             assertThat(held.needsReasonAtSignature()).isTrue();
             assertThat(held.exceptionKey()).isEqualTo("checkFailed:adult-paracetamol");
         });
+    }
+
+    /** QA R117-D-16: the context reads a dose in mL through the concentration the order's name states. */
+    @Test
+    void buildContextReadsMillilitresThroughTheConcentrationInTheName() {
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(any(), eq(hospitalId))).thenReturn(List.of());
+        Patient p = Patient.builder().build();
+        p.setId(UUID.randomUUID());
+        p.setDateOfBirth(LocalDate.now().minusYears(40));
+
+        CdsRuleEngine engine = engineWith(List.of());
+
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop 250 mg/5 ml", null, "10 ml", null)
+            .proposedDoseMg()).isEqualTo(500.0);
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop", null, "10 ml", null)
+            .proposedDoseMg()).isNull();
+    }
+
+    private static com.example.hms.model.medication.MedicationCatalogItem product(String name, String strength,
+                                                                                  String unit, String form) {
+        com.example.hms.model.medication.MedicationCatalogItem item =
+            new com.example.hms.model.medication.MedicationCatalogItem();
+        item.setId(UUID.randomUUID());
+        item.setNameFr(name);
+        item.setGenericName(name);
+        item.setStrength(strength);
+        item.setStrengthUnit(unit);
+        item.setForm(form);
+        return item;
+    }
+
+    private Double doseOf(String name, String dose, com.example.hms.model.medication.MedicationCatalogItem item,
+                          boolean oneOfSeveral) {
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(any(), eq(hospitalId))).thenReturn(List.of());
+        Patient p = Patient.builder().build();
+        p.setId(UUID.randomUUID());
+        p.setDateOfBirth(LocalDate.now().minusYears(40));
+        return engineWith(List.of()).buildContext(p, hospitalId, new CdsRuleEngine.ProposedOrder(name, null, dose,
+            null, item, null, null, null, null, false, oneOfSeveral)).proposedDoseMg();
+    }
+
+    /**
+     * Review of R117-D-16: a name that matches several syrups links none, and the item kept for the dose limits
+     * is one of them. Its concentration is not the ordered product's: 10 mL is 240 mg of one and 500 mg of the
+     * other, so the dose is not read, whichever of the two the catalogue handed over.
+     */
+    @Test
+    void theStrengthOfAnItemThatStandsForSeveralProductsIsNeverTheOrdersStrength() {
+        var weak = product("Paracétamol sirop", "120", "mg/5 mL", "SYRUP");
+        var strong = product("Paracétamol sirop", "250", "mg/5 mL", "SYRUP");
+        // Either ordering of the catalogue: whichever item was kept, the volume is not converted.
+        assertThat(doseOf("Paracétamol sirop", "10 mL", weak, true)).isNull();
+        assertThat(doseOf("Paracétamol sirop", "10 mL", strong, true)).isNull();
+        // The same for a count of tablets.
+        assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
+        assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true)).isNull();
+        // Review: a count is read from the strength the name itself states, whatever the kept item says.
+        assertThat(doseOf("Paracétamol 500 mg", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg cp", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 1 g", "2 comprimés", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(2000.0);
+        // A name whose strength is not one mass leaves the count unread.
+        assertThat(doseOf("Paracétamol 500 mg/5 mL", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isNull();
+        assertThat(doseOf("Paracétamol 500", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
+        // The strength the name itself states is the order's own.
+        assertThat(doseOf("Paracétamol sirop 250 mg/5 mL", "10 mL", weak, true)).isEqualTo(500.0);
+        // A dose written in mg needs no strength; an order linked to its item reads the item's.
+        assertThat(doseOf("Paracétamol sirop", "500 mg", weak, true)).isEqualTo(500.0);
+        assertThat(doseOf("Paracétamol sirop", "10 mL", weak, false)).isEqualTo(240.0);
+        assertThat(doseOf("Paracétamol sirop", "10 mL", strong, false)).isEqualTo(500.0);
+    }
+
+    /**
+     * Review: a linked 500 mg item and a name that says « 1 g » beside the count of its pack. Two tablets were
+     * counted as 1000 mg from the item. The pack is now read past, so the name's 1 g is seen: the two strengths
+     * differ and the count is not read (the strength alert stops the order); with no item to contradict it reads
+     * 2000 mg. A name whose strength is not understood, one that states none, or a bare number, leaves the item's
+     * strength in use, as before.
+     */
+    @Test
+    void aCountIsNeverReadFromAnItemWhoseStrengthTheNameDoesNotConfirm() {
+        var tablet500 = product("Paracétamol", "500", "mg", "TABLET");
+        var tablet1g = product("Paracétamol", "1", "g", "TABLET");
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 g B/16", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 000 mg", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet1g, false)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 000 mg 8 cp", "2 cp", tablet1g, false)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet500, true)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", null, false)).isEqualTo(2000.0);
+        // A name whose strength is not understood (a number nothing explains beside it, a bare count of tablets)
+        // contradicts nothing: the linked item's strength counts the tablets, as on the base branch. Review: every
+        // rule that left such a count unread lost the dose of a correct order (« 500 mg 16 cp », « 500 mg 3 cp »).
+        assertThat(doseOf("Paracétamol 1 g x 2", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg + caféine 50 mg", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 250 mg", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg 16 cp", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Azithromycine 500 mg 3 cp", "1 cp", tablet500, false)).isEqualTo(500.0);
+        assertThat(doseOf("Paracétamol 500 mg comprimé effervescent 16 cp", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg 16 cp", "2 cp", null, false)).isNull();
+        // No strength stated: the linked item's, as it always was.
+        assertThat(doseOf("Paracétamol", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol comprimé boîte de 16", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg boîte de 16", "2 cp", tablet500, false)).isEqualTo(1000.0);
     }
 }

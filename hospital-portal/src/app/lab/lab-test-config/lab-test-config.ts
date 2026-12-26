@@ -24,7 +24,7 @@ import {
   LabReflexRuleRequest,
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
-import { ProfileService } from '../../services/profile.service';
+import { ActingAssignmentService } from '../../shared/acting-assignment/acting-assignment.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -33,6 +33,11 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import {
+  injectUnreadableNumberCheck,
+  withUnreadableNumbers,
+} from '../../shared/forms/number-entry';
+import { joinReasons } from '../../shared/required-fields';
 import { SensitivitySelectComponent } from '../../shared/sensitivity/sensitivity-select';
 import { LabSensitivityRecommendationsComponent } from '../lab-sensitivity-recommendations/lab-sensitivity-recommendations.component';
 import {
@@ -40,6 +45,8 @@ import {
   sensitivityLabelKey,
 } from '../../shared/sensitivity/sensitivity-category';
 import { SERVICE_RULE_ROLES } from '../../core/action-permissions';
+import { saveBlob } from '../../shared/download-file';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** Every reflex-rule field submitReflexRule() may refuse. */
 const REFLEX_FIELD_IDS = ['reflexTrigger', 'reflexTest', 'reflexValue'];
@@ -72,6 +79,7 @@ const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
   selector: 'app-lab-test-config',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PluralPipe,
     HospitalOfPipe,
     LabSensitivityRecommendationsComponent,
@@ -100,12 +108,52 @@ export class LabTestConfigComponent implements OnInit {
       0,
     );
   }
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly labService = inject(LabService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly enumLabels = inject(EnumLabelService);
-  private readonly profileService = inject(ProfileService);
+  /**
+   * R118 M-1: the assignment a definition is saved with, read again after a failure and handed
+   * to a form that was opened before it arrived. It is what ties a definition to a hospital for
+   * a platform administrator: without it the server saves the definition for every hospital.
+   */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.roleContext.effectiveHospitalIdForRequest(),
+    (id) => {
+      if (this.defForm && !this.defForm.assignmentId) this.defForm.assignmentId = id;
+    },
+    true,
+  );
+
+  /**
+   * R118 M-1 (review of #1838): the assignment is taken when the definition is SENT, not when
+   * the form was opened. A platform administrator working in one hospital whose assignment
+   * could not be read is refused the creation: sent without it, the definition would be global.
+   * The read is asked again and the form stays as typed.
+   */
+  private assignmentForSubmit(): boolean {
+    const platformAdmin = this.roleContext.isSuperAdmin();
+    if (platformAdmin && !this.roleContext.effectiveHospitalIdForRequest()) {
+      // Every-hospital view: a definition for every hospital names no assignment (the server
+      // refuses a hospital-less one).
+      this.defForm.assignmentId = undefined;
+      return true;
+    }
+    const id = this.assignment.require();
+    this.defForm.assignmentId = id || undefined;
+    if (id || this.editingDefCrud() || !platformAdmin) return true;
+    this.toast.error(
+      this.translate.instant(
+        this.assignment.known()
+          ? 'R118.NO_ASSIGNMENT_AT_HOSPITAL'
+          : 'R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL',
+      ),
+    );
+    return false;
+  }
   private readonly roleContext = inject(RoleContextService);
 
   /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
@@ -123,6 +171,49 @@ export class LabTestConfigComponent implements OnInit {
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_SUPER_ADMIN',
   ]);
+
+  /**
+   * A reflex rule is maintained where its trigger test is defined: a rule on a
+   * shared test (no hospital) by a super-admin only, a rule on a hospital's test
+   * by the lab roles acting at that hospital, or a super-admin who selected it.
+   */
+  mayMaintainReflexRule(triggerHospitalId: string | null | undefined): boolean {
+    if (!this.canEditReflexRules) return false;
+    if (!triggerHospitalId) return this.roleContext.isSuperAdmin();
+    return triggerHospitalId === this.roleContext.effectiveHospitalIdForRequest();
+  }
+
+  /** The trigger tests the caller may write a rule on. */
+  reflexTriggerOptions(): LabTestDefinition[] {
+    return this.definitions().filter((d) => this.mayMaintainReflexRule(d.hospitalId));
+  }
+
+  /** The tests a rule may order: shared ones, plus those of the trigger test's hospital. */
+  reflexTestOptions(): LabTestDefinition[] {
+    const triggerId = this.reflexForm.triggerTestDefinitionId;
+    const owner = this.definitions().find((d) => d.id === triggerId)?.hospitalId ?? null;
+    return this.definitions().filter(
+      (d) => !d.hospitalId || (owner !== null && d.hospitalId === owner),
+    );
+  }
+
+  /**
+   * A refused reflex-rule write, in words: the server's own sentence when it
+   * gave one, the reflex-rule refusal for the opaque 403.
+   */
+  private reflexRefusal(err: unknown): string {
+    const status = (err as { status?: unknown } | null)?.status;
+    const code = (err as { error?: { code?: unknown } | null } | null)?.error?.code;
+    if (status === 403 && code === 'ACCESS_DENIED') {
+      return this.translate.instant('LAB_TEST_CONFIG.REFLEX_FORBIDDEN');
+    }
+    return (
+      refusalReason(err) ??
+      this.translate.instant(
+        status === 403 ? 'LAB_TEST_CONFIG.REFLEX_FORBIDDEN' : 'LAB_TEST_CONFIG.REFLEX_SAVE_ERROR',
+      )
+    );
+  }
 
   /**
    * QA D2730: which tests are sensitive is the lab director's decision (the
@@ -176,16 +267,13 @@ export class LabTestConfigComponent implements OnInit {
   editingRuleId = signal<string | null>(null);
   reflexForm = this.emptyReflexForm();
 
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
 
   ngOnInit(): void {
     this.loadDefinitions();
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a: { active: boolean }) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   emptyDefForm(): LabTestDefinitionRequest {
@@ -351,6 +439,9 @@ export class LabTestConfigComponent implements OnInit {
   saveRanges(): void {
     const def = this.editingDef();
     if (!def) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
 
     this.saving.set(true);
     this.labService.updateReferenceRanges(def.id, this.editRanges()).subscribe({
@@ -391,16 +482,7 @@ export class LabTestConfigComponent implements OnInit {
   }
 
   private downloadBlob(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      a.remove();
-      URL.revokeObjectURL(url);
-    }, 0);
+    saveBlob(blob, filename);
   }
 
   // ── Test Definition CRUD ─────────────────────────────────────────────
@@ -456,6 +538,7 @@ export class LabTestConfigComponent implements OnInit {
 
   submitDefForm(): void {
     refuseFields(this.host.nativeElement, [], DEF_CONTROL_IDS, '');
+    if (!this.assignmentForSubmit()) return;
     this.savingDef.set(true);
     // QA D6501: a culture or a grouping is never a bedside test (the server refuses the pair).
     const body = this.withSensitivity({
@@ -706,11 +789,20 @@ export class LabTestConfigComponent implements OnInit {
 
   submitReflexRule(): void {
     const req = this.buildReflexRequest();
-    if (!req) {
-      const message = this.translate.instant('LAB_TEST_CONFIG.REFLEX_VALIDATION');
+    // A threshold the browser cannot read ("12,5" in a Firefox or Safari
+    // field) reads as empty: it is refused as such, with the blank fields, on
+    // the same press, and nothing is sent (PR #1714 review).
+    const validation = this.translate.instant('LAB_TEST_CONFIG.REFLEX_VALIDATION');
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      REFLEX_FIELD_IDS,
+      req ? [] : this.reflexBlankFields().map((id) => ({ id, message: validation })),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (!req || refusals.length > 0) {
       // QA D1306 (round 28): the blank fields are marked, not only a toast.
-      refuseFields(this.host.nativeElement, this.reflexBlankFields(), REFLEX_FIELD_IDS, message);
-      this.toast.error(message);
+      refuseFields(this.host.nativeElement, refusals, REFLEX_FIELD_IDS);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? validation);
       return;
     }
     refuseFields(this.host.nativeElement, [], REFLEX_FIELD_IDS, '');
@@ -731,9 +823,7 @@ export class LabTestConfigComponent implements OnInit {
         this.loadReflexRules();
       },
       error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('LAB_TEST_CONFIG.REFLEX_SAVE_ERROR'),
-        );
+        this.toast.error(this.reflexRefusal(err));
         this.reflexSaving.set(false);
       },
     });
@@ -750,10 +840,7 @@ export class LabTestConfigComponent implements OnInit {
       })
       .subscribe({
         next: () => this.loadReflexRules(),
-        error: (err: unknown) =>
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('LAB_TEST_CONFIG.REFLEX_SAVE_ERROR'),
-          ),
+        error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
       });
   }
 

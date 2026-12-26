@@ -1,3 +1,4 @@
+import { forkJoin, of } from 'rxjs';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { ResultEvolutionComponent } from '../shared/result-evolution.component';
 import { ResultRangeComponent } from '../shared/result-range.component';
@@ -30,13 +31,14 @@ import {
   LabTestComponent,
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
-import { ProfileService } from '../../services/profile.service';
+import { ActingAssignmentService } from '../../shared/acting-assignment/acting-assignment.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { AuthService } from '../../auth/auth.service';
 import { HospitalScopeUrlService } from '../../core/hospital-scope-url.service';
 import { HospitalScopeChipComponent } from '../../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { shortOrderCode } from '../../shared/lab/order-code';
+import { ORDER_STATUSES_AWAITING_SPECIMEN } from '../../shared/lab/awaiting-specimen';
 import { nowLocalDatetime, toLocalInputValue, toServerDateTime } from '../../shared/date-utils';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { labSeverityFlag, labSeverityTone, labReleaseNeedsReview } from '../shared/lab-severity';
@@ -53,6 +55,7 @@ import { deltaPrecision, previousObservation } from '../shared/result-evolution'
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 /**
  * D49: the order code the API sends is the order's UUID. Readers get its first
  * eight characters, enough to tell two orders apart on one screen.
@@ -76,26 +79,11 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
   'ENTERED_IN_ERROR',
 ]);
 
-/**
- * QA D1204 / D1176 (round 22): the server refuses a hand-entered result on an
- * order whose specimen was never taken or was rejected
- * (LabResultServiceImpl.requireSpecimenTaken: status ORDERED or PENDING,
- * "Aucun prélèvement n'a encore été enregistré…"). The picker offered them
- * and the refusal came only after "Créer". The server exempts point-of-care
- * tests (the bedside test is its own specimen), and QA D6501 sends that flag
- * with the order (`labTestPointOfCare`), so a point-of-care order is offered
- * in these statuses too.
- * `scripts/lib/lab-result-picker.test.mjs` holds this list to the server's.
- */
-export const ORDER_STATUSES_AWAITING_SPECIMEN: ReadonlySet<string> = new Set([
-  'ORDERED',
-  'PENDING',
-]);
-
 @Component({
   selector: 'app-lab-results',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateTimeFieldComponent,
     LabPanelValuesComponent,
     ResultEvolutionComponent,
@@ -123,7 +111,10 @@ export class LabResultsComponent implements OnInit {
   private readonly labService = inject(LabService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly profileService = inject(ProfileService);
+  /** R118 M-1: the assignment a result is saved with, read again after a failure. */
+  private readonly assignment = inject(ActingAssignmentService).reader(() =>
+    this.roleContext.effectiveHospitalIdForRequest(),
+  );
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -193,6 +184,8 @@ export class LabResultsComponent implements OnInit {
   protected readonly globalView = this.roleContext.globalView;
 
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   results = signal<LabResultResponse[]>([]);
   filtered = signal<LabResultResponse[]>([]);
   pageSize = signal(10);
@@ -305,13 +298,23 @@ export class LabResultsComponent implements OnInit {
   }
 
   searchTerm = '';
-  activeTab = signal<'all' | 'released' | 'pending' | 'critical'>('all');
+  activeTab = signal<'all' | 'released' | 'pending' | 'corrections' | 'critical'>('all');
 
   stats = signal({ total: 0, released: 0, pending: 0 });
 
   /* ── Critical queue ── */
   criticalList = signal<LabResultResponse[]>([]);
   criticalLoading = signal(false);
+  /**
+   * QA r117: the read of the unacknowledged critical results failed. The tab said « no result »
+   * for critical values nobody had confirmed; it has its own failure state, loading state and
+   * retry, apart from the main list's.
+   */
+  readonly criticalLoadFailed = signal(false);
+  /** Only the latest critical read's answer is applied. */
+  private criticalRequest = 0;
+  /** The hospital the critical rows on screen belong to; a failed read of another one drops them. */
+  private criticalRowsHospital = '';
 
   /* ── Sign ── */
   showSignModal = signal(false);
@@ -433,7 +436,9 @@ export class LabResultsComponent implements OnInit {
   private resultableOrders: LabOrderResponse[] = [];
   /** Successful saves invalidate the local new-result picker before its order snapshot refreshes. */
   private readonly ordersWithSavedResults = new Set<string>();
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
 
   /* ── CRUD signals ── */
   showModal = signal(false);
@@ -475,12 +480,7 @@ export class LabResultsComponent implements OnInit {
       );
       this.orders.set(this.pickableOrders());
     });
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a: { active: boolean }) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   /**
@@ -580,9 +580,22 @@ export class LabResultsComponent implements OnInit {
     return this.canEnterResults() && !!r.released && !r.supersededByResultId;
   }
 
+  readonly corrections = computed(() => this.results().filter((r) => this.canResubmit(r)));
+
+  canResubmit(r: LabResultResponse): boolean {
+    return !r.released && !!r.returnReason && this.isSelfRelease(r) && this.canEnterResults();
+  }
+
   openEdit(r: LabResultResponse): void {
+    if (!this.canResubmit(r)) return;
+    if (r.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.loadResults();
+      return;
+    }
     this.orders.set(this.pickableOrders(r.labOrderId));
     this.form = {
+      workflowVersion: r.workflowVersion,
       labOrderId: r.labOrderId ?? '',
       assignmentId: this.activeAssignmentId,
       patientId: r.patientId ?? '',
@@ -695,8 +708,14 @@ export class LabResultsComponent implements OnInit {
   submitForm(): void {
     refuseFields(this.host.nativeElement, [], ['lr-orderId']);
     const selectedOrder = this.orders().find((o) => o.id === this.form.labOrderId);
-    this.form.assignmentId = this.activeAssignmentId;
+    this.form.assignmentId = this.assignment.require();
     this.form.patientId = selectedOrder?.patientId ?? this.form.patientId ?? '';
+    if (this.form.labOrderId && this.form.patientId && !this.form.assignmentId) {
+      // R118 M-1: only the assignment is missing (a failed read): it has just been read again,
+      // the form stays as typed, and the user is told to save once more.
+      this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+      return;
+    }
     const panel = this.isPanelEntry();
     // QA D1095: a test with a unit takes its result in a unit (blank was saved as "0,40").
     if (!panel && !this.form.resultUnit?.trim() && this.selectedTestUnit()) {
@@ -742,7 +761,9 @@ export class LabResultsComponent implements OnInit {
       next: (saved) => {
         this.ordersWithSavedResults.add(payload.labOrderId);
         this.toast.success(
-          this.translate.instant(this.editing() ? 'LAB_RESULTS.UPDATED' : 'LAB_RESULTS.CREATED'),
+          this.translate.instant(
+            this.editing() ? 'LAB_RELEASE.RESUBMITTED' : 'LAB_RESULTS.CREATED',
+          ),
         );
         // QA D1394: the server graded it and could not: say so at once, not at release.
         if (labReleaseNeedsReview(saved ?? {})) {
@@ -811,7 +832,12 @@ export class LabResultsComponent implements OnInit {
     // Both halves read live. A role snapshot taken at construction goes stale
     // the moment the scope changes in place, and pairing it with a live scope
     // signal brought the button back for a user the endpoint refuses.
-    if (r.released || !this.roleContext.hasAnyActiveRole(LabResultsComponent.RELEASE_ROLES)) {
+    if (
+      r.released ||
+      r.returnReason ||
+      this.isSelfRelease(r) ||
+      !this.roleContext.hasAnyActiveRole(LabResultsComponent.RELEASE_ROLES)
+    ) {
       return false;
     }
     const performing = r.performingHospitalId;
@@ -828,17 +854,13 @@ export class LabResultsComponent implements OnInit {
     return performing === this.roleContext.effectiveHospitalIdForRequest();
   }
 
-  /**
-   * D58: the reader entered this result. A self-release is allowed (many
-   * laboratories here are one technician) but never one click: it is confirmed
-   * in a dialog that says so, and the API records it as a self-release.
-   */
   isSelfRelease(r: LabResultResponse): boolean {
     const me = this.auth.getUserId();
     return !!me && !!r.enteredByUserId && r.enteredByUserId === me;
   }
 
   releaseResult(r: LabResultResponse): void {
+    if (this.isSelfRelease(r) || r.returnReason) return;
     // r63 D2305: a critical result is released with the call recorded (who was
     // told, when, the read-back); that form lives on the release worklist.
     if (labSeverityFlag(r) === 'CRITICAL') {
@@ -848,7 +870,7 @@ export class LabResultsComponent implements OnInit {
     }
     // QA D1092: a value no range can grade is released only once someone
     // has read the warning, in the same confirmation dialog.
-    if (this.isSelfRelease(r) || labReleaseNeedsReview(r)) {
+    if (labReleaseNeedsReview(r)) {
       this.selfReleaseTarget.set(r);
       return;
     }
@@ -859,7 +881,7 @@ export class LabResultsComponent implements OnInit {
     const target = this.selfReleaseTarget();
     if (!target) return;
     this.selfReleaseTarget.set(null);
-    this.sendRelease(target, this.isSelfRelease(target), labReleaseNeedsReview(target));
+    this.sendRelease(target, false, labReleaseNeedsReview(target));
   }
 
   cancelSelfRelease(): void {
@@ -867,29 +889,29 @@ export class LabResultsComponent implements OnInit {
   }
 
   private sendRelease(r: LabResultResponse, selfRelease: boolean, ungradedConfirmed = false): void {
-    this.labService.releaseResult(r.id, selfRelease, ungradedConfirmed).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('LAB_RESULTS.RELEASED'));
-        this.loadResults();
-      },
-      error: (err: unknown) => {
-        // 409: the API knows this reader entered the result — ask, explicitly.
-        if (!selfRelease && (err as { status?: number } | null)?.status === 409) {
-          this.selfReleaseTarget.set(r);
-          return;
-        }
-        // r63 D2304 / D2305: a release that must be documented (a rejected QC run,
-        // a critical value) is refused here with the reason; the worklist asks for it.
-        const field = (err as { error?: { field?: string } } | null)?.error?.field ?? '';
-        if (field === 'qcOverrideReason' || field.startsWith('critical')) {
-          this.toast.error(
-            `${refusalReason(err) ?? ''} ${this.translate.instant('LAB_RESULTS.RELEASE_FROM_WORKLIST')}`.trim(),
-          );
-          return;
-        }
-        this.toast.error(this.translate.instant('LAB_RESULTS.RELEASE_ERROR'));
-      },
-    });
+    if (r.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.loadResults();
+      return;
+    }
+    this.labService
+      .releaseResult(r.id, selfRelease, ungradedConfirmed, { workflowVersion: r.workflowVersion })
+      .subscribe({
+        next: () => {
+          this.toast.success(this.translate.instant('LAB_RESULTS.RELEASED'));
+          this.loadResults();
+        },
+        error: (err: unknown) => {
+          const field = (err as { error?: { field?: string } } | null)?.error?.field ?? '';
+          if (field === 'qcOverrideReason' || field.startsWith('critical')) {
+            this.toast.error(
+              `${refusalReason(err) ?? ''} ${this.translate.instant('LAB_RESULTS.RELEASE_FROM_WORKLIST')}`.trim(),
+            );
+            return;
+          }
+          this.toast.error(this.translate.instant('LAB_RESULTS.RELEASE_ERROR'));
+        },
+      });
   }
 
   /* ── Data loading ── */
@@ -898,14 +920,22 @@ export class LabResultsComponent implements OnInit {
     this.loading.set(true);
     // QA D1347: every result in scope (all pages), not the 200 newest, so the
     // counters and the search reach every one.
-    this.labService.listAllResults().subscribe({
-      next: ({ rows: list }) => {
+    const returned = this.bedsideEntryOnly() ? this.labService.myCorrections() : of([]);
+    forkJoin({ page: this.labService.listAllResults(), returned }).subscribe({
+      next: ({ page, returned }) => {
+        const list = [
+          ...page.rows,
+          ...returned.filter((row) => !page.rows.some((item) => item.id === row.id)),
+        ];
         this.results.set(list);
         this.computeStats(list);
         this.applyFilter(false);
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        // QA r117: the results on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
         this.loading.set(false);
       },
@@ -916,11 +946,11 @@ export class LabResultsComponent implements OnInit {
     this.stats.set({
       total: list.length,
       released: list.filter((r) => r.released).length,
-      pending: list.filter((r) => !r.released).length,
+      pending: list.filter((r) => !r.released && !r.returnReason).length,
     });
   }
 
-  setTab(tab: 'all' | 'released' | 'pending' | 'critical'): void {
+  setTab(tab: 'all' | 'released' | 'pending' | 'corrections' | 'critical'): void {
     this.activeTab.set(tab);
     if (tab === 'critical') {
       this.loadCritical();
@@ -931,16 +961,26 @@ export class LabResultsComponent implements OnInit {
   loadCritical(): void {
     const hospitalId = this.hospitalId();
     if (!hospitalId || !this.canSeeCritical()) return;
+    const request = ++this.criticalRequest;
     this.criticalLoading.set(true);
     this.labService.criticalUnacknowledged(hospitalId).subscribe({
       next: (list) => {
+        if (request !== this.criticalRequest) return;
         this.criticalList.set(list ?? []);
+        this.criticalRowsHospital = hospitalId;
+        this.criticalLoadFailed.set(false);
         this.criticalLoading.set(false);
         this.applyFilter(false);
       },
       error: () => {
-        this.toast.error(this.translate.instant('LAB_RESULTS.CRITICAL_LOAD_ERROR'));
+        if (request !== this.criticalRequest) return;
+        // The same hospital's critical rows stay, marked as possibly out of date; another
+        // hospital's go. Never « no result »: nothing was read.
+        if (hospitalId !== this.criticalRowsHospital) this.criticalList.set([]);
+        this.criticalLoadFailed.set(true);
         this.criticalLoading.set(false);
+        this.applyFilter(false);
+        this.toast.error(this.translate.instant('LAB_RESULTS.CRITICAL_LOAD_ERROR'));
       },
     });
   }
@@ -948,10 +988,12 @@ export class LabResultsComponent implements OnInit {
   applyFilter(resetPage = true): void {
     const tab = this.activeTab();
     let list = tab === 'critical' ? this.criticalList() : this.results();
-    if (tab === 'released') {
+    if (tab === 'corrections') {
+      list = this.corrections();
+    } else if (tab === 'released') {
       list = list.filter((r) => r.released);
     } else if (tab === 'pending') {
-      list = list.filter((r) => !r.released);
+      list = list.filter((r) => !r.released && !r.returnReason);
     }
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {
@@ -1080,9 +1122,16 @@ export class LabResultsComponent implements OnInit {
   submitSign(): void {
     const target = this.signTarget();
     if (!target) return;
+    if (target.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.closeSign();
+      this.loadResults();
+      return;
+    }
     this.signSubmitting.set(true);
     this.labService
       .signResult(target.id, {
+        workflowVersion: target.workflowVersion,
         signature: this.signForm.signature.trim() || undefined,
         notes: this.signForm.notes.trim() || undefined,
       })
@@ -1096,6 +1145,11 @@ export class LabResultsComponent implements OnInit {
         error: (err: unknown) => {
           this.toast.error(refusalReason(err) ?? this.translate.instant('LAB_RESULTS.SIGN_ERROR'));
           this.signSubmitting.set(false);
+          // 409: the value changed since the form was opened. Close it and show the current one.
+          if ((err as { status?: number } | null)?.status === 409) {
+            this.closeSign();
+            this.loadResults();
+          }
         },
       });
   }
@@ -1155,6 +1209,7 @@ export class LabResultsComponent implements OnInit {
       channel === 'IN_APP'
         ? this.labService.readBackCriticalValue(target.id, value)
         : this.labService.readBackCriticalValue(target.id, value, channel);
+    // load-failure-ok: a read-back; its refusal is said below, and the rows on screen are patched.
     sent.subscribe({
       next: (updated) => {
         this.toast.success(this.translate.instant('LAB_RESULTS.READ_BACK_CONFIRMED'));
@@ -1184,6 +1239,7 @@ export class LabResultsComponent implements OnInit {
   }
 
   acknowledge(r: LabResultResponse): void {
+    // load-failure-ok: an acknowledgement; its refusal is said below, and the row is patched.
     this.labService.acknowledgeResult(r.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('LAB_RESULTS.ACKNOWLEDGED'));

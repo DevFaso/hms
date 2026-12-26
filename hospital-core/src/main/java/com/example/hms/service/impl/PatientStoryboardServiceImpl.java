@@ -14,6 +14,7 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientAllergy;
 import com.example.hms.model.PatientProblem;
+import com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO.ActiveEncounterDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO.AllergySummaryDTO;
@@ -96,6 +97,40 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         return assemble(patientId, hospitalId, true);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public DispensePatientStripDTO getDispenseStrip(UUID patientId, UUID hospitalId) {
+        java.util.Objects.requireNonNull(hospitalId, "dispensing hospital");
+        Patient patient = patientChartAccess.require(patientId, hospitalId);
+        UUID requesterUserId = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        List<AllergySummaryDTO> allergies = loadAllergies(patientId, hospitalId, false);
+        reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
+            CrossHospitalReachRecorder.reachOf(
+                allergies.stream().map(AllergySummaryDTO::getHospitalId).toList(), hospitalId),
+            "Cross-hospital allergies read while dispensing");
+        // QA R116-P5-07: the weight the vitals tab shows, wherever it was taken (sharing rules, accounted).
+        Optional<com.example.hms.model.PatientVitalSign> weighing = sharedLatestWeighing(patientId, hospitalId,
+            requesterUserId, "Cross-hospital weight read while dispensing");
+        return new DispensePatientStripDTO(
+            patient.getId(),
+            patient.getDateOfBirth(),
+            ageYearsOf(patient),
+            patient.getGender(),
+            weighing.map(com.example.hms.model.PatientVitalSign::getWeightKg).orElse(null),
+            weighing.map(com.example.hms.model.PatientVitalSign::getRecordedAt).orElse(null),
+            weighedElsewhereName(weighing, hospitalId),
+            allergies.stream()
+                .map(a -> new DispensePatientStripDTO.Allergy(a.getId(), a.getAllergenDisplay(), a.getSeverity()))
+                .toList(),
+            com.example.hms.service.allergy.AllergySharingVisibility.foreignRowsWithheld(
+                allergyRepository, recordAccessPolicy, requesterUserId, patientId, hospitalId));
+    }
+
+    private static Integer ageYearsOf(Patient patient) {
+        LocalDate dob = patient.getDateOfBirth();
+        return dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
+    }
+
     private PatientStoryboardDTO assemble(UUID patientId, UUID hospitalId, boolean release) {
         // See PatientChartAccess: the tenant-scoped findById 404'd the whole
         // storyboard for cross-hospital patients ("Impossible de charger le
@@ -146,7 +181,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         boolean chronicProblem = problems.stream().anyMatch(ProblemSummaryDTO::isChronic);
 
         return PatientStoryboardDTO.builder()
-            .patient(buildHeader(patient, hospitalId, release))
+            .patient(buildHeader(patient, hospitalId, release, requesterUserId))
             .allergies(allergies)
             // QA D504 (round 2): the list above is narrowed by the patient's opt-out; say so.
             .allergiesWithheld(!release && com.example.hms.service.allergy.AllergySharingVisibility.foreignRowsWithheld(
@@ -174,9 +209,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         return release ? bloodGroupStatus.of(patient, hospitalId) : bloodGroupStatus.withAntibodies(patient, hospitalId);
     }
 
-    private PatientHeaderDTO buildHeader(Patient patient, UUID hospitalId, boolean release) {
-        LocalDate dob = patient.getDateOfBirth();
-        Integer age = dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
+    private PatientHeaderDTO buildHeader(Patient patient, UUID hospitalId, boolean release, UUID requesterUserId) {
         String mrn = hospitalId != null ? patient.getMrnForHospital(hospitalId) : null;
         UUID mrnHospitalId = mrn != null ? hospitalId : null;
         if (mrn == null) {
@@ -188,7 +221,12 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
                 mrnHospitalId = mrn != null ? primary.getId() : null;
             }
         }
-        Optional<com.example.hms.model.PatientVitalSign> weighing = latestWeighing(patient.getId(), hospitalId);
+        // QA R116-P5-07: a chart read shows the weight the vitals tab shows, wherever it was taken; a release
+        // copy keeps this hospital's own.
+        Optional<com.example.hms.model.PatientVitalSign> weighing = release
+            ? latestWeighing(patient.getId(), hospitalId)
+            : sharedLatestWeighing(patient.getId(), hospitalId, requesterUserId,
+                "Cross-hospital weight read on the treatment relationship");
         return PatientHeaderDTO.builder()
             .id(patient.getId())
             .firstName(patient.getFirstName())
@@ -196,8 +234,8 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             .fullName(patient.getFullName())
             .mrn(mrn)
             .mrnHospitalId(mrnHospitalId)
-            .dateOfBirth(dob)
-            .ageYears(age)
+            .dateOfBirth(patient.getDateOfBirth())
+            .ageYears(ageYearsOf(patient))
             .gender(patient.getGender())
             .bloodType(patient.getBloodType())
             // QA D3901: a release copy carries this hospital's groups only; a chart read adds the antibody flag,
@@ -206,13 +244,55 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             .latestWeightKg(weighing.map(com.example.hms.model.PatientVitalSign::getWeightKg).orElse(null))
             .latestWeightRecordedAt(weighing.map(com.example.hms.model.PatientVitalSign::getRecordedAt)
                 .orElse(null))
+            .latestWeightHospitalName(weighedElsewhereName(weighing, hospitalId))
             .build();
+    }
+
+    /**
+     * QA R116-P5-07: the hospital a weight was taken at when it is not the reading one (null for a weight taken
+     * here, or none). Every surface that shows the shared weight (chart header, dispense strip) names it with this.
+     */
+    static String weighedElsewhereName(Optional<com.example.hms.model.PatientVitalSign> weighing, UUID hospitalId) {
+        UUID weighedAt = weighing.map(v -> CrossHospitalReachRecorder.hospitalIdOf(v.getHospital())).orElse(null);
+        return weighedAt != null && hospitalId != null && !hospitalId.equals(weighedAt)
+            ? weighing.map(v -> v.getHospital().getName()).orElse(null) : null;
     }
 
     /**
      * QA r70 D3220: the latest row that records a weight, at the acting hospital when there is one (the dose
      * checks read the same row, {@code CdsRuleEngine#loadLatestWeighing}); dated, so an old weight shows as old.
      */
+    /**
+     * QA R116-P5-07: the visit and dispensing panels said « Aucun poids enregistré » while the vitals tab showed
+     * the 62 kg weighed at another hospital. The newest weighing across the hospitals the vitals tab reads
+     * ({@code PatientVitalSignServiceImpl#getRecentVitals}: the readable set, less a withheld visit's day), a
+     * foreign one accounted on the patient's disclosure ledger.
+     */
+    private Optional<com.example.hms.model.PatientVitalSign> sharedLatestWeighing(UUID patientId, UUID hospitalId,
+                                                                                  UUID requesterUserId,
+                                                                                  String description) {
+        if (vitalSignRepository == null || patientId == null || hospitalId == null) {
+            return latestWeighing(patientId, hospitalId);
+        }
+        Set<UUID> readable = recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, hospitalId);
+        if (readable == null || readable.isEmpty()) {
+            return latestWeighing(patientId, hospitalId);
+        }
+        com.example.hms.service.recordaccess.RestrictedVisitScope restricted =
+            com.example.hms.service.recordaccess.RestrictedVisitScope.of(
+                recordAccessPolicy.withheldVisits(requesterUserId, patientId, hospitalId));
+        Optional<com.example.hms.model.PatientVitalSign> weighing = vitalSignRepository
+            .findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(patientId, readable,
+                restricted.isEmpty() ? org.springframework.data.domain.PageRequest.of(0, 1)
+                    : org.springframework.data.domain.Pageable.unpaged())
+            .stream().filter(restricted::admits).findFirst();
+        weighing.ifPresent(v -> reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
+            CrossHospitalReachRecorder.reachOf(java.util.Collections.singletonList(CrossHospitalReachRecorder.hospitalIdOf(v.getHospital())),
+                hospitalId),
+            description));
+        return weighing;
+    }
+
     private Optional<com.example.hms.model.PatientVitalSign> latestWeighing(UUID patientId, UUID hospitalId) {
         if (vitalSignRepository == null || patientId == null) {
             return Optional.empty();
@@ -239,7 +319,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             allergyRepository, recordAccessPolicy,
             HospitalContextHolder.getContextOrEmpty().getPrincipalUserId(), patientId, hospitalId);
         return source.stream()
-            .filter(PatientAllergy::isActive)
+            .filter(PatientAllergy::countsAsCurrent)
             .sorted(Comparator
                 .comparing(PatientStoryboardServiceImpl::severityRank).reversed()
                 .thenComparing(a -> Optional.ofNullable(a.getRecordedDate()).orElse(LocalDate.MIN),

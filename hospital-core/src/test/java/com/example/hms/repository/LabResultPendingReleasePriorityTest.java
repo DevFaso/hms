@@ -42,4 +42,30 @@ class LabResultPendingReleasePriorityTest {
 
         assertThat(new LabResultMapper().toResponseDTO(result).getOrderPriority()).isEqualTo("STAT");
     }
+
+    /** QA R117-J-05: a result with no hospital id lost the record number this hospital gave the patient. */
+    @Test
+    void aResultNamesItsHospitalWithoutLoadingIt() {
+        UUID hospitalId = UUID.randomUUID();
+        org.hibernate.proxy.LazyInitializer lazy = org.mockito.Mockito.mock(org.hibernate.proxy.LazyInitializer.class);
+        org.mockito.Mockito.when(lazy.isUninitialized()).thenReturn(true);
+        org.mockito.Mockito.when(lazy.getIdentifier()).thenReturn(hospitalId);
+        com.example.hms.model.Hospital notLoaded = org.mockito.Mockito.mock(com.example.hms.model.Hospital.class,
+            org.mockito.Mockito.withSettings().extraInterfaces(org.hibernate.proxy.HibernateProxy.class));
+        org.mockito.Mockito.when(((org.hibernate.proxy.HibernateProxy) notLoaded).getHibernateLazyInitializer())
+            .thenReturn(lazy);
+        LabOrder order = new LabOrder();
+        order.setHospital(notLoaded);
+        LabResult result = new LabResult();
+        result.setLabOrder(order);
+
+        assertThat(new LabResultMapper().toResponseDTO(result).getHospitalId()).isEqualTo(hospitalId.toString());
+    }
+
+    @Test
+    void theReleaseQueueLoadsTheHospitalItShows() throws NoSuchMethodException {
+        assertThat(LabResultRepository.class.getDeclaredMethod("findPendingReleaseHandledBy", UUID.class, Pageable.class)
+            .getAnnotation(org.springframework.data.jpa.repository.EntityGraph.class).attributePaths())
+            .contains("labOrder.hospital");
+    }
 }

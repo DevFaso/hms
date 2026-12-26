@@ -33,6 +33,11 @@ export class BloodGroupStatusComponent {
   readonly declared = input<string | null | undefined>(null);
   readonly compact = input<boolean>(false);
   readonly showAntibodies = input<boolean>(true);
+  /**
+   * QA R116-P5-04: records of other hospitals are withheld from this read (the patient opted out). With no group
+   * here the line never says « Non renseigné » as if none existed: another hospital may hold one.
+   */
+  readonly withheld = input<boolean | null | undefined>(false);
 
   protected readonly confirmed = computed(() => this.status()?.confirmed || null);
   protected readonly declaredGroup = computed(

@@ -123,6 +123,9 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
             @Param("inventoryItemId") UUID inventoryItemId,
             @Param("statuses") Collection<DispenseStatus> statuses);
 
+    /** R116-P5-03: whether a fill in this state was taken from any lot of the item (a preparation still waiting). */
+    boolean existsByStockLot_InventoryItem_IdAndStatus(UUID inventoryItemId, DispenseStatus status);
+
     /** QA D653: the fills taken from one lot in the given states, newest first. */
     List<Dispense> findByStockLot_IdAndStatusInOrderByCreatedAtDesc(UUID stockLotId,
                                                                     Collection<DispenseStatus> statuses);
@@ -185,12 +188,13 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
             @Param("excludedStatuses") Collection<DispenseStatus> excludedStatuses);
 
     /**
-     * Sum of dispensed quantities for a prescription, excluding the given
+     * Sum of dispensed quantities for a prescription, in the order's unit (R116-P5-03: a fill counted in units of an
+     * order written in packs counts its packs), excluding the given
      * statuses (always {@link #NOT_A_FILL} in production). Returns
      * {@code BigDecimal.ZERO} when no rows match, never {@code null}, thanks
      * to the {@code COALESCE(..., 0)} in the query.
      */
-    @Query("SELECT COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id = :prescriptionId AND d.status NOT IN :excludedStatuses")
     BigDecimal sumQuantityDispensedForPrescription(
             @Param("prescriptionId") UUID prescriptionId,
@@ -209,7 +213,7 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
      * queue page in one query, as {@code [prescriptionId, committed]} rows; a
      * prescription with no fill has no row.
      */
-    @Query("SELECT d.prescription.id, COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT d.prescription.id, COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id IN :prescriptionIds "
          + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
          + "GROUP BY d.prescription.id")
@@ -221,7 +225,7 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
      * MAR in one query, as {@code [prescriptionId, dispensed]} rows; a
      * prescription with no fill has no row. What the MAR row says was supplied.
      */
-    @Query("SELECT d.prescription.id, COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT d.prescription.id, COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id IN :prescriptionIds AND d.status NOT IN :excludedStatuses "
          + "GROUP BY d.prescription.id")
     List<Object[]> sumQuantityDispensedByPrescriptionIds(
@@ -254,6 +258,13 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
          + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
          + "AND d.status <> com.example.hms.enums.DispenseStatus.PENDING")
     List<String> findSubstitutedProductNames(@Param("prescriptionId") UUID prescriptionId);
+
+    /** R117-D-12: why those fills were substituted, as the pharmacist wrote it, for the same notice. */
+    @Query("SELECT DISTINCT d.substitutionReason FROM Dispense d WHERE d.prescription.id = :prescriptionId "
+         + "AND d.substitution = true AND d.substitutionReason IS NOT NULL "
+         + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
+         + "AND d.status <> com.example.hms.enums.DispenseStatus.PENDING")
+    List<String> findSubstitutionReasons(@Param("prescriptionId") UUID prescriptionId);
 
     /** The open preparations of a page of prescriptions, one query. */
     List<Dispense> findByPrescription_IdInAndStatus(Collection<UUID> prescriptionIds, DispenseStatus status);

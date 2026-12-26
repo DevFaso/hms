@@ -56,6 +56,17 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     private final BedAssignmentService bedAssignmentService;
     private final AdmissionStayEncounterService stayEncounters;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    /** Optional, as in the admission service: a unit test builds this class without it. */
+    private AuditEventLogService auditEventLogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAuditEventLogService(AuditEventLogService auditEventLogService) {
+        this.auditEventLogService = auditEventLogService;
+    }
+
     @Override
     @Transactional
     public DischargeApprovalResponseDTO requestDischarge(DischargeApprovalRequestDTO request) {
@@ -109,6 +120,22 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         return mapper.toResponse(saved);
     }
 
+    /** QA R117: the open urgent alerts of the patient, confirmed at the discharge; null in a hand-built unit test. */
+    private com.example.hms.service.support.DischargeOpenAlerts openAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOpenAlerts(com.example.hms.service.support.DischargeOpenAlerts openAlerts) {
+        this.openAlerts = openAlerts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO> getOpenAlerts(UUID approvalId) {
+        PatientHospitalRegistration registration = getApprovalOrThrow(approvalId).getRegistration();
+        return openAlerts == null ? List.of()
+            : openAlerts.openAt(registration.getPatient().getId(), registration.getHospital().getId());
+    }
+
     @Override
     @Transactional
     public DischargeApprovalResponseDTO approve(UUID approvalId, DischargeApprovalDecisionDTO decision) {
@@ -139,18 +166,35 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         approval.setResolvedAt(LocalDateTime.now());
 
         PatientHospitalRegistration registration = approval.getRegistration();
-        registration.markDischarged();
-        registrationRepository.save(registration);
 
         // QA D134/D151: the approval path closes each open stay as the direct
         // discharge does: beds freed while the stay still holds them, the
         // admission row discharged (so the MAR's closed-stay rule sees it),
         // the discharge carried onto the stay encounter, then that encounter,
         // and never an outpatient visit in progress, completed.
+        //
+        // The stays' row locks come first, before anything else of the discharge is written, as in
+        // the direct discharge, and in id order: two requests closing the same stays wait for each
+        // other instead of crossing. Under the lock the status is the committed one, so a stay a
+        // direct discharge (or a second approval) closed meanwhile is theirs, with their discharge
+        // row; it is not closed, or audited, again here.
         java.util.List<com.example.hms.model.Admission> openStays = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
                 registration.getPatient().getId(),
                 registration.getHospital().getId(),
-                OPEN_ADMISSION_STATUSES);
+                OPEN_ADMISSION_STATUSES).stream()
+            .sorted(java.util.Comparator.comparing(com.example.hms.model.Admission::getId,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+            .filter(stay -> !closedSinceLoaded(stay.getId()))
+            .toList();
+        // The stays were read before their locks were held: each is read again now, so what another
+        // writer (an HL7 transfer) committed meanwhile is kept and not overwritten by an earlier copy.
+        openStays.forEach(entityManager::refresh);
+        List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(registration.getPatient().getId(),
+            registration.getHospital().getId(), decision.getConfirmedOpenAlerts());
+
+        registration.markDischarged();
+        registrationRepository.save(registration);
+
         bedAssignmentService.releaseBedsForPatient(
                 registration.getPatient().getId(),
                 registration.getHospital().getId());
@@ -158,6 +202,8 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             stay.discharge(stay.getDischargeDisposition(), stay.getDischargeSummary(),
                 stay.getDischargeInstructions(), doctor);
             admissionRepository.save(stay);
+            // Each stay closed here is a discharge, audited as the direct one is.
+            CommittedActivityAudit.discharged(auditEventLogService, stay, alertsLeftOpen);
             stayEncounters.recordDischarge(stay, dischargeDiagnosis);
             encounterAutoCompletion.completeAdmissionEncounters(stay.getId());
             // QA D760: and the visit that led to the stay, as the direct discharge does.
@@ -167,6 +213,17 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} approved discharge request {}", doctor.getId(), approvalId);
         return mapper.toResponse(saved);
+    }
+
+    /**
+     * Takes the stay's row lock and says whether the stay was closed by somebody else since this
+     * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
+     */
+    private boolean closedSinceLoaded(UUID admissionId) {
+        return admissionRepository.lockStatusById(admissionId)
+            .map(status -> com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(status)))
+            .orElse(false);
     }
 
     @Override
@@ -218,7 +275,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         }
         // QA D1112: the refusal names the rule (the requesting nurse withdraws
         // her own request), in the reader's language.
-        if (cancelledByStaffId != null && !Objects.equals(approval.getNurse().getId(), cancelledByStaffId)) {
+        if (cancelledByStaffId != null && !Objects.equals(approval.getNurse().getId(), cancelledByStaffId)
+                && !com.example.hms.service.support.StaffRecords.isTheirs(staffRepository,
+                    approval.getNurse(), cancelledByStaffId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw(CANCEL_REQUESTER_ONLY));
         }
@@ -252,8 +311,13 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     @Override
     @Transactional(readOnly = true)
     public List<DischargeApprovalResponseDTO> getActiveForPatient(UUID patientId) {
+        // As getApprovalOrThrow: the requests of the acting hospital only.
+        UUID acting = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
         List<DischargeApproval> approvals = dischargeApprovalRepository.findActiveForPatient(patientId, ACTIVE_STATUSES);
-        return approvals.stream().map(mapper::toResponse).toList();
+        return approvals.stream()
+            .filter(approval -> acting == null
+                || (approval.getHospital() != null && acting.equals(approval.getHospital().getId())))
+            .map(mapper::toResponse).toList();
     }
 
     @Override

@@ -196,9 +196,10 @@
         <label>
           <span>{{ 'SUBSCRIPTIONS.FORM.INCLUDED_SEATS' | translate }}</span>
           <input
+            class="keneya-form-control"
             id="plan-seats"
             type="number"
-            min="0"
+            min="1"
             data-server-field="includedSeats"
             [ngModel]="form().includedSeats"
             (ngModelChange)="updateForm('includedSeats', +$event)"
@@ -265,5 +266,8 @@
   }
 
   <!-- QA r65 D2766: the « affectations par organisation » the subtitle promises. -->
-  <app-plan-assignments [plans]="plans()" />
+  <app-plan-assignments [plans]="plans()" (changed)="planUsage.reload()" />
+
+  <!-- R115-P4b-M1: seats and out-of-plan modules of every organisation, no hospital to pick. -->
+  <app-plan-usage #planUsage />
 </div>

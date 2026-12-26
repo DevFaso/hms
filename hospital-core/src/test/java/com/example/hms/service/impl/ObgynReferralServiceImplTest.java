@@ -84,6 +84,12 @@ class ObgynReferralServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         referralId = UUID.randomUUID();
@@ -276,8 +282,43 @@ class ObgynReferralServiceImplTest {
         assertThat(referral.getObgyn()).isNull();
     }
 
+    /** Review of #1739: an obstetrician moved to another hospital while the acknowledgement waited for the lock. */
+    @Test void acknowledgeReferral_obgynMovedUnderTheLock_isUnknown() {
+        ObgynReferralAcknowledgeRequestDTO req = new ObgynReferralAcknowledgeRequestDTO();
+        req.setObgynUserId(userId); req.setPlanSummary("Will consult");
+        com.example.hms.model.Staff staff = activeStaff();
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findByUserIdAndHospitalId(userId, hospitalId)).thenReturn(Optional.of(staff));
+        when(staffRepository.belongsToHospitalNow(staff.getId(), hospitalId)).thenReturn(false);
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, req, "admin"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), hospitalId);
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).findByIdWithRolesAndProfiles(any());
+        assertThat(referral.getObgyn()).isNull();
+    }
+
+    /** QA r112 R112-01: an active staff row whose account was deactivated passed; it answers as unknown too. */
+    @Test void acknowledgeReferral_obgynWhoseAccountWasDeactivated_isUnknown() {
+        ObgynReferralAcknowledgeRequestDTO req = new ObgynReferralAcknowledgeRequestDTO();
+        req.setObgynUserId(userId); req.setPlanSummary("Will consult");
+        com.example.hms.model.Staff staff = activeStaff();
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        account.setActive(false);
+        staff.setUser(account);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findByUserIdAndHospitalId(userId, hospitalId)).thenReturn(Optional.of(staff));
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, req, "admin"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).findByIdWithRolesAndProfiles(any());
+        assertThat(referral.getObgyn()).isNull();
+    }
+
     private static com.example.hms.model.Staff activeStaff() {
         com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setId(UUID.randomUUID());
         staff.setActive(true);
         return staff;
     }
@@ -408,6 +449,78 @@ class ObgynReferralServiceImplTest {
         ReferralStatusSummaryDTO result = service.getStatusSummary();
         assertThat(result.getSubmitted()).isEqualTo(5L);
         assertThat(result.getOverdue()).isEqualTo(4L);
+    }
+
+    /** The summary a hospital reads counts its own referrals, never another hospital's. */
+    @Test void getStatusSummary_actingAtAHospital_countsThatHospitalOnly() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .activeHospitalId(hospitalId)
+            .permittedHospitalIds(Set.of(hospitalId))
+            .superAdmin(false)
+            .build());
+        when(referralRepository.countByStatusAndHospital_Id(any(), eq(hospitalId))).thenReturn(1L);
+        when(referralRepository.countByStatusAndHospital_Id(ObgynReferralStatus.CANCELLED, hospitalId)).thenReturn(3L);
+        when(referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(any(), eq(hospitalId), any())).thenReturn(2L);
+        // What the other hospitals hold must not reach the answer.
+        lenient().when(referralRepository.countByStatus(any())).thenReturn(50L);
+        lenient().when(referralRepository.countByStatusAndSlaDueAtBefore(any(), any())).thenReturn(20L);
+
+        ReferralStatusSummaryDTO result = service.getStatusSummary();
+
+        assertThat(result.getSubmitted()).isEqualTo(1L);
+        assertThat(result.getAcknowledged()).isEqualTo(1L);
+        assertThat(result.getInProgress()).isEqualTo(1L);
+        assertThat(result.getCompleted()).isEqualTo(1L);
+        assertThat(result.getCancelled()).isEqualTo(3L);
+        assertThat(result.getOverdue()).isEqualTo(4L);
+        verify(referralRepository, never()).countByStatus(any());
+        verify(referralRepository, never()).countByStatusAndSlaDueAtBefore(any(), any());
+    }
+
+    /** A super-admin who selected a hospital reads that hospital's summary, as its staff do. */
+    @Test void getStatusSummary_superAdminWhoSelectedAHospital_countsThatHospitalOnly() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .activeHospitalId(hospitalId)
+            .superAdmin(true)
+            .headerOverridden(true)
+            .build());
+        when(referralRepository.countByStatusAndHospital_Id(any(), eq(hospitalId))).thenReturn(1L);
+
+        assertThat(service.getStatusSummary().getSubmitted()).isEqualTo(1L);
+        verify(referralRepository, never()).countByStatus(any());
+    }
+
+    /** Somebody who works at several hospitals and selected none is refused: no total stands in for a choice. */
+    @Test void getStatusSummary_noHospitalSelected_refused() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .permittedHospitalIds(Set.of(hospitalId, UUID.randomUUID()))
+            .superAdmin(false)
+            .build());
+
+        assertThatThrownBy(() -> service.getStatusSummary())
+            .isInstanceOfSatisfying(BusinessException.class, refused -> assertThat(refused.getMessageKey())
+                .isEqualTo(com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED));
+        verify(referralRepository, never()).countByStatus(any());
+        verify(referralRepository, never()).countByStatusAndHospital_Id(any(), any());
+    }
+
+    /** The verified super-admin's global view keeps the platform's totals. */
+    @Test void getStatusSummary_superAdminGlobalView_countsEveryHospital() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .superAdmin(true)
+            .build());
+        when(referralRepository.countByStatus(any())).thenReturn(5L);
+        when(referralRepository.countByStatusAndSlaDueAtBefore(any(), any())).thenReturn(2L);
+
+        ReferralStatusSummaryDTO result = service.getStatusSummary();
+
+        assertThat(result.getSubmitted()).isEqualTo(5L);
+        assertThat(result.getOverdue()).isEqualTo(4L);
+        verify(referralRepository, never()).countByStatusAndHospital_Id(any(), any());
     }
 
     @AfterEach

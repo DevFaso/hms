@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { ConfirmService } from './confirm.service';
+import { SessionEndService } from '../../core/session-end.service';
 
 /**
  * QA D1229 (round 24): the in-app confirmation that replaces the browser's
@@ -70,5 +71,23 @@ describe('ConfirmService', () => {
     expect(await service.ask({ titleKey: 'Y' })).toBeFalse();
     document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click();
     expect(await first).toBeFalse();
+  });
+
+  it('a sign-out answers an open question « no » and removes it: the sign-in page never shows it (review of #1729)', async () => {
+    const answer = service.ask({
+      titleKey: 'PORTAL.DOCUMENTS.DELETE_CONFIRM',
+      params: { name: 'Patient Fictif' },
+    });
+    expect(dialog()).not.toBeNull();
+
+    TestBed.inject(SessionEndService).end();
+
+    expect(await answer).toBeFalse();
+    expect(dialog()).toBeNull();
+    // The next session can ask again.
+    const next = service.ask({ titleKey: 'PORTAL.DOCUMENTS.DELETE_CONFIRM' });
+    expect(dialog()).not.toBeNull();
+    document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!.click();
+    expect(await next).toBeTrue();
   });
 });

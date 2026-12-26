@@ -160,7 +160,7 @@
         </div>
       } @else {
         <div class="table-wrap">
-          <table class="admin-table">
+          <table class="admin-table templates-table" data-testid="templates-table">
             <thead>
               <tr>
                 <th>{{ 'SLOT_ADMIN.TPL_DAY' | translate }}</th>
@@ -182,13 +182,17 @@
                   <td class="numeric">
                     {{ 'SLOT_ADMIN.MINUTES' | translate: { count: tpl.slotMinutes } }}
                   </td>
-                  <td>{{ tpl.staffName || tpl.staffId }}</td>
-                  <td>{{ tpl.departmentName || '—' }}</td>
-                  <td>{{ tpl.visitTypeName || ('SLOT_ADMIN.ANY_VISIT_TYPE' | translate) }}</td>
-                  <td>
-                    {{ tpl.effectiveFrom | serverTime | dateTime: 'date' }}
+                  <td class="wrap-cell">{{ tpl.staffName || tpl.staffId }}</td>
+                  <td class="wrap-cell">{{ tpl.departmentName || '—' }}</td>
+                  <td class="wrap-cell">
+                    {{ tpl.visitTypeName || ('SLOT_ADMIN.ANY_VISIT_TYPE' | translate) }}
+                  </td>
+                  <td class="period-cell">
+                    <span>{{ tpl.effectiveFrom | serverTime | dateTime: 'date' }}</span>
                     →
-                    {{ tpl.effectiveTo ? (tpl.effectiveTo | serverTime | dateTime: 'date') : '∞' }}
+                    <span>{{
+                      tpl.effectiveTo ? (tpl.effectiveTo | serverTime | dateTime: 'date') : '∞'
+                    }}</span>
                   </td>
                   <td>
                     <!-- QA D6305 (r94): the server's state, never « Actif » past the last day. -->
@@ -284,6 +288,13 @@
                       skipped: result.skippedExisting,
                     }
             }}
+            @if (result.slotsReopened) {
+              <span data-testid="slot-generate-reopened">{{
+                result.slotsReopened
+                  | pluralKey: 'SLOT_ADMIN.GENERATED_REOPENED'
+                  | translate: { count: result.slotsReopened }
+              }}</span>
+            }
           </p>
         }
       </div>

@@ -268,7 +268,7 @@ public class InstrumentOutboxServiceImpl implements InstrumentOutboxService {
                 .hospitalId(hospitalId)
                 .roleName(ActingAssignments.roleName(null, ActingAssignments.actingRoles(auth)))
                 .patientId(patientId)
-                .eventType(AuditEventType.DATA_ACCESS)
+                .eventType(AuditEventType.LAB_OUTBOX_VIEWED)
                 .entityType(AUDIT_ENTITY_TYPE)
                 .resourceId(String.valueOf(message.getId()))
                 .eventDescription("Instrument outbox message " + message.getId() + " ("

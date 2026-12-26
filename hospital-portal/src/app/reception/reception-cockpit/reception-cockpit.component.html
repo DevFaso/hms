@@ -42,6 +42,25 @@
     </p>
   }
 
+  <!-- QA r112 R112-04: visits waiting for another practitioner are announced, not hidden in a tab. -->
+  @if (reassignCount(); as count) {
+    <div class="reassign-banner" role="status" data-testid="reassign-banner">
+      <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
+      <p>{{ 'RECEPTION.REASSIGN.BANNER_COUNT' | translate: { count: count } }}</p>
+      @if (activeTab() !== 'reassign') {
+        <button
+          type="button"
+          class="btn-secondary"
+          data-date-guard="allow"
+          data-testid="reassign-banner-open"
+          (click)="activeTab.set('reassign')"
+        >
+          {{ 'RECEPTION.REASSIGN.BANNER_OPEN' | translate }}
+        </button>
+      }
+    </div>
+  }
+
   @if (summaryFailed()) {
     <div class="dashboard-error" role="status">
       {{ 'RECEPTION.SUMMARY_UNAVAILABLE' | translate }}
@@ -166,10 +185,29 @@
       >
         {{ 'RECEPTION.RECALLS' | translate }}
       </button>
+      <!-- QA r111 P3-01: visits whose practitioner was deactivated. -->
+      <button
+        [class.active]="activeTab() === 'reassign'"
+        [attr.aria-pressed]="activeTab() === 'reassign'"
+        data-testid="tab-reassign"
+        (click)="activeTab.set('reassign')"
+      >
+        {{ 'RECEPTION.REASSIGN.TAB' | translate }}
+        @if (reassignCount(); as count) {
+          <span
+            class="badge danger"
+            data-testid="reassign-count"
+            [attr.aria-label]="'RECEPTION.REASSIGN.COUNT_LABEL' | translate: { count: count }"
+            >{{ count }}</span
+          >
+        }
+      </button>
       <button
         [class.active]="activeTab() === 'newborns'"
         [attr.aria-pressed]="activeTab() === 'newborns'"
         data-testid="tab-newborns"
+        [appRevealOnArrival]="arrivalTab() === 'newborns'"
+        (revealed)="arrivalTab.set(null)"
         (click)="activeTab.set('newborns')"
       >
         {{ 'RECEPTION.NEWBORNS_TO_REGISTER' | translate }}
@@ -311,11 +349,12 @@
                     <td>{{ item.waitMinutes > 0 ? formatWait(item.waitMinutes) : '—' }}</td>
                     <td>
                       @if (item.hasInsuranceIssue) {
-                        <span
-                          class="flag-chip warn"
-                          [title]="'RECEPTION.INSURANCE_ISSUE' | translate"
-                          >{{ 'RECEPTION.INSURANCE_ISSUE' | translate }}</span
-                        >
+                        <span class="flag-chip warn" data-testid="insurance-flag">{{
+                          (item.insuranceIssueType === 'MISSING_INSURANCE'
+                            ? 'RECEPTION.NO_INSURANCE'
+                            : 'RECEPTION.INSURANCE_ISSUE'
+                          ) | translate
+                        }}</span>
                       }
                       @if (item.hasOutstandingBalance) {
                         {{ ' '
@@ -444,6 +483,13 @@
     @if (activeTab() === 'waitlist') {
       <div class="tab-content">
         <app-waitlist-panel (patientClicked)="openSnapshot($event)" />
+      </div>
+    }
+
+    <!-- Tab: to reassign (QA r111 P3-01) -->
+    @if (activeTab() === 'reassign') {
+      <div class="tab-content">
+        <app-reassign-panel (totalChange)="onReassignTotal($event)" />
       </div>
     }
 

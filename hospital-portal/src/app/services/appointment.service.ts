@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PageSlice } from '../shared/all-pages';
 
 /**
  * Mirrors the backend {@code AppointmentStatus} enum. Every value the API can
@@ -47,6 +48,9 @@ export interface AppointmentResponse {
   statusReason?: string | null;
   /** QA D1429: why this visit was booked outside any published free slot. */
   overbookReason?: string | null;
+  /** QA r111 P3-01: the practitioner was deactivated; reception reassigns or cancels. */
+  needsReassignment?: boolean;
+  reassignmentFlaggedAt?: string | null;
   appointmentDate: string;
   startTime: string;
   endTime: string;
@@ -86,6 +90,31 @@ export interface AppointmentFilterRequest {
   search?: string;
 }
 
+/**
+ * R111-P3-01 (privacy): one row of reception's « à réaffecter » list. The server sends only these fields, never the
+ * visit's notes, reasons or contact details.
+ */
+export interface AppointmentToReassign {
+  id: string;
+  appointmentDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  status: AppointmentStatus;
+  patientName?: string | null;
+  staffId?: string | null;
+  staffName?: string | null;
+  departmentName?: string | null;
+  needsReassignment: boolean;
+}
+
+/** QA D1474 / R115-P3-06: what the desk is told about a time before it books it. */
+export interface BookingTimeCheck {
+  /** Why the time cannot be booked at all. */
+  refusal?: string;
+  /** The slot at this time was closed, and why: bookable only as an overbooking, with a reason. */
+  closedSlotNotice?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppointmentService {
   private readonly http = inject(HttpClient);
@@ -112,6 +141,13 @@ export class AppointmentService {
       : this.http.get<AppointmentResponse[]>(this.baseUrl, { params });
   }
 
+  /** QA r111 P3-01: the acting hospital's visits whose practitioner was deactivated. */
+  toReassign(page = 0, size = 50): Observable<PageSlice<AppointmentToReassign>> {
+    return this.http.get<PageSlice<AppointmentToReassign>>(`${this.baseUrl}/to-reassign`, {
+      params: new HttpParams().set('page', page).set('size', size),
+    });
+  }
+
   getById(id: string): Observable<AppointmentResponse> {
     return this.http.get<AppointmentResponse>(`${this.baseUrl}/${id}`);
   }
@@ -123,16 +159,18 @@ export class AppointmentService {
   /**
    * QA D1474: why a booking at this time would be refused (past, off the clinician's schedule,
    * overlapping a held visit), in the reader's language; absent when it can be booked.
+   * QA R115-P3-06: `closedSlotNotice` says, when the time can still be overbooked, that its slot was
+   * closed and why. Staff only: the patient's own booking never reads it.
    */
   bookingTimeCheck(
     staffId: string,
     date: string,
     time: string,
     movedAppointmentId?: string,
-  ): Observable<{ refusal?: string }> {
+  ): Observable<BookingTimeCheck> {
     let params = new HttpParams().set('staffId', staffId).set('date', date).set('time', time);
     if (movedAppointmentId) params = params.set('movedAppointmentId', movedAppointmentId);
-    return this.http.get<{ refusal?: string }>(`${this.baseUrl}/booking-time-check`, { params });
+    return this.http.get<BookingTimeCheck>(`${this.baseUrl}/booking-time-check`, { params });
   }
 
   update(id: string, req: AppointmentUpsertRequest): Observable<AppointmentResponse> {

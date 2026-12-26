@@ -49,7 +49,9 @@ public class PatientRecipientVerificationController {
     private UUID authorize(UUID patientId, UUID hospitalId, Authentication auth) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, true);
-        if (scope == null || !registrations.existsByPatientIdAndHospitalId(patientId, scope))
+        // Review of #1729: only an ACTIVE registration here lets this desk send or confirm a code to the patient's
+        // contact; a registration the desk deactivated keeps its row and answers as an unknown patient.
+        if (scope == null || registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, scope).isEmpty())
             throw new ResourceNotFoundException("patient.notFound", patientId);
         return authUtils.resolveUserId(auth).orElseThrow(() -> new ResourceNotFoundException("user.notFound", (Object) null));
     }

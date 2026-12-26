@@ -21,7 +21,7 @@ function rule(scss, selector) {
 }
 
 const ROWS = {
-  '../src/app/dashboard/doctor-worklist/doctor-worklist.scss': ['.wl-filters'],
+  '../src/app/dashboard/doctor-worklist/doctor-worklist.scss': ['.wl-filters', '.wl-row'],
   '../src/app/dashboard/dashboard.scss': ['.card-head', '.card-head-right'],
 };
 

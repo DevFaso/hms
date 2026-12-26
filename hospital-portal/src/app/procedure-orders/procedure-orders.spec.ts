@@ -1,3 +1,4 @@
+import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ElementRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -200,6 +201,68 @@ describe('ProcedureOrdersComponent', () => {
     );
   });
 
+  it('asks for confirmation, the checklist when present and the operative note', () => {
+    component.viewedOrder.set({
+      ...order,
+      status: 'SCHEDULED',
+      preProcedureInstructions: 'Checklist',
+    });
+    component.openAction('start');
+    component.confirmStep();
+    expect(service.update).not.toHaveBeenCalled();
+    component.checklistConfirmed = true;
+    component.confirmStep();
+    expect(service.update).toHaveBeenCalledWith(order.id, {
+      status: 'IN_PROGRESS',
+      procedureConfirmed: true,
+      checklistConfirmed: true,
+    });
+    component.viewedOrder.set({ ...order, status: 'IN_PROGRESS' });
+    component.openAction('finish');
+    component.operativeNote = '   ';
+    component.confirmStep();
+    expect(service.update).toHaveBeenCalledTimes(1);
+    component.operativeNote = ' Done ';
+    component.confirmStep();
+    expect(service.update).toHaveBeenCalledWith(order.id, {
+      status: 'COMPLETED',
+      procedureConfirmed: true,
+      operativeNote: 'Done',
+    });
+  });
+
+  it('QA r115: an act that needs a consent starts with none recorded only with a reason', () => {
+    component.viewedOrder.set({ ...order, status: 'SCHEDULED', consentRequiredToStart: true });
+    component.openAction('start');
+    component.startWithoutConsentReason = '  short    ';
+    component.confirmStep();
+    expect(service.update).not.toHaveBeenCalled();
+    expect(component.consentReasonTooShort()).toBeTrue();
+
+    component.startWithoutConsentReason = ' Life-threatening emergency ';
+    component.confirmStep();
+    expect(service.update).toHaveBeenCalledOnceWith(
+      order.id,
+      jasmine.objectContaining({
+        status: 'IN_PROGRESS',
+        startWithoutConsentReason: 'Life-threatening emergency',
+      }),
+    );
+  });
+
+  it('QA r115: with the consent recorded, or on an act that needs none, no reason is asked nor sent', () => {
+    for (const act of [
+      { ...order, status: 'SCHEDULED', consentRequiredToStart: true, consentObtained: true },
+      { ...order, status: 'SCHEDULED', consentRequiredToStart: false },
+    ] as ProcedureOrderResponse[]) {
+      service.update.calls.reset();
+      component.viewedOrder.set(act);
+      component.openAction('start');
+      component.confirmStep();
+      expect(service.update.calls.mostRecent().args[1].startWithoutConsentReason).toBeUndefined();
+    }
+  });
+
   it("QA D857: the server's refusal reason is shown, not the generic error", () => {
     const toast = TestBed.inject(ToastService);
     spyOn(toast, 'error');
@@ -298,6 +361,31 @@ describe('ProcedureOrdersComponent — inline steps keep Escape (QA D1155)', () 
   });
 
   afterEach(() => host().remove());
+
+  it('marks the missing operative note before completion', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openOrder({ ...order, status: 'IN_PROGRESS' });
+    cmp.openAction('finish');
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="procedure-step-submit"]',
+      alsoMarked: ['proc-note'],
+    });
+    expect(cmp.detailAction()).toBe('finish');
+  });
+
+  it('QA r115: the start step warns that no consent is recorded, and marks the missing reason', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openOrder({ ...order, status: 'SCHEDULED', consentRequiredToStart: true });
+    cmp.openAction('start');
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="start-without-consent"]')).not.toBeNull();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="procedure-step-submit"]',
+      alsoMarked: ['proc-no-consent'],
+    });
+    expect(cmp.detailAction()).toBe('start');
+  });
 
   it('shows consent as not recorded before cancellation rather than pending', () => {
     fixture.componentInstance.openOrder({ ...order, status: 'CANCELLED', consentObtained: false });

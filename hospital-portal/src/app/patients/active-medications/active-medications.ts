@@ -1,6 +1,7 @@
 import { ChartReviewMedication } from '../../services/chart-review.service';
 import { serverInstant } from '../../shared/date-utils';
 import { displayTimeZone } from '../../shared/hospital-clock';
+import { courseDays } from '../../shared/treatment-duration';
 
 /**
  * Statuses of a prescription that is not in force: a proposal not yet signed, or one withdrawn or
@@ -33,22 +34,14 @@ export function hospitalDay(instant: Date, timeZone: string = displayTimeZone())
   return Date.UTC(part('year'), part('month') - 1, part('day')) / DAY_MS;
 }
 
-/** A duration the prescriber wrote as a count and a unit (« 5 jours », "2 weeks", « 1 mes »). */
-const DURATION = /^(\d{1,4})\s*([a-zñíéû]+)\.?$/i;
-
-const UNIT_DAYS: readonly [RegExp, number][] = [
-  [/^(j|jour|jours|day|days|d|dia|dias|día|días)$/i, 1],
-  [/^(sem|semaine|semaines|week|weeks|wk|wks|semana|semanas)$/i, 7],
-  [/^(mois|month|months|mes|meses)$/i, 30],
-  [/^(an|ans|year|years|año|años)$/i, 365],
-];
-
-/** The treatment's length in days, or null when the text is not a plain count and unit. */
+/**
+ * The treatment's length in days, or null when nothing in the text gives one. The reading is the shared one
+ * (QA R108-03, shared/treatment-duration.ts `courseDays`), the same as the server's.
+ */
 export function durationDays(duration: string | null | undefined): number | null {
-  const match = DURATION.exec((duration ?? '').trim());
-  if (!match) return null;
-  const unit = UNIT_DAYS.find(([words]) => words.test(match[2]));
-  return unit ? Number(match[1]) * unit[1] : null;
+  // The server's reading too (TreatmentDurations.courseDays): « every 8 hours for 7 days » ends after 7 days here
+  // as it does in the medication lists the server builds.
+  return courseDays(duration);
 }
 
 /**

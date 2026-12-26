@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError, takeUntil } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 
 describe('ControlledRegisterComponent (QA D967)', () => {
   let fixture: ComponentFixture<ControlledRegisterComponent>;
@@ -76,6 +77,24 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     fixture = TestBed.createComponent(ControlledRegisterComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('QA r117: pharmacies that could not be read are not « no pharmacy »; « Réessayer » reads them again', () => {
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const failed = TestBed.createComponent(ControlledRegisterComponent);
+    failed.detectChanges();
+    const el = failed.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('no-pharmacy-hint')).toBeNull();
+
+    svc.listStores.and.returnValue(
+      of({ content: [{ id: 'ph-1', name: 'Pharmacie centrale' }] }) as never,
+    );
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    failed.detectChanges();
+    expect(shown('pharmacies-load-failed')).toBeNull();
+    expect(failed.componentInstance.pharmacies().length).toBe(1);
   });
 
   it('loads the first pharmacy’s register for the month so far', () => {
@@ -159,6 +178,15 @@ describe('ControlledRegisterComponent (QA D967)', () => {
   });
 
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
+  it("review of #1729: another pharmacy cancels the previous one's export still on its way", () => {
+    const subjectChanged = spyOn(TestBed.inject(DocumentContextService), 'subjectChanged');
+    component.selectedPharmacyId = 'ph-2';
+
+    component.onPharmacyChange();
+
+    expect(subjectChanged).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the movement unit and lot without presenting a historical waste row as a full ledger', () => {
     const drug = register.drugs[0];
     const entry = {
@@ -318,6 +346,32 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     ]);
     expect(svc.exportControlledRegister.calls.argsFor(1)[0]).toBe('pdf');
     expect(anchorClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('review of #1729: an export cancelled by another pharmacy gives the buttons back, and the next export is sent', () => {
+    const pending = new Subject<Blob>();
+    // What session-document.interceptor does to every blob read.
+    svc.exportControlledRegister.and.returnValue(
+      pending.pipe(takeUntil(TestBed.inject(DocumentContextService).contextChanged$)) as never,
+    );
+    component.export('pdf');
+    expect(component.exporting()).toBeTrue();
+
+    component.onPharmacyChange();
+    fixture.detectChanges();
+
+    expect(component.exporting()).toBeFalse();
+    const pdf = fixture.nativeElement.querySelector(
+      '[data-testid="register-export-pdf"]',
+    ) as HTMLButtonElement;
+    expect(pdf.disabled).toBeFalse();
+    component.selectedPharmacyId = 'ph-1';
+    svc.exportControlledRegister.and.returnValue(of(new Blob(['x'])));
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    component.export('pdf');
+    expect(svc.exportControlledRegister).toHaveBeenCalledTimes(2);
+    expect(component.exporting()).toBeFalse();
   });
 
   it('says so when the export fails', () => {

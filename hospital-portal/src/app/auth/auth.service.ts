@@ -1,12 +1,17 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpContext, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
-import { EMPTY, Observable, Subject, catchError } from 'rxjs';
+import { EMPTY, Observable, catchError, tap } from 'rxjs';
 
 import { RoleContextService } from '../core/role-context.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 import { ApiTimeoutService } from '../core/api-timeout.service';
-import { SESSION_RESTORE_HEADER, SESSION_RESTORE_REQUEST } from './session-lifetime';
+import { SessionEndService } from '../core/session-end.service';
+import {
+  SESSION_RESTORE_HEADER,
+  SESSION_RESTORE_REQUEST,
+  SUPPORT_SESSION_DROPPED,
+} from './session-lifetime';
 import {
   bindTab,
   clearSessionScopedStorage,
@@ -41,14 +46,23 @@ export interface SessionBootstrapResponse {
   primaryHospitalId?: string;
   primaryHospitalName?: string;
   permittedHospitalIds?: string[];
+  /** The hospitals the session works at, by name: what a person at several of them chooses among. */
+  workHospitals?: { id: string; name: string }[];
   /** Null when the user has no staff record */
   staffId?: string;
+  staffRecords?: StaffRecordRef[];
   staffRoleCode?: string;
   departmentId?: string;
   departmentName?: string;
   /** Null when the user has no patient record */
   patientId?: string;
   lastOidcLoginAt?: string;
+}
+
+/** A staff record is per hospital: the one a person writes under changes with the hospital they act at. */
+export interface StaffRecordRef {
+  hospitalId: string;
+  staffId: string;
 }
 
 export interface LoginUserProfile {
@@ -63,6 +77,8 @@ export interface LoginUserProfile {
   profileType?: 'STAFF' | 'PATIENT';
   licenseNumber?: string;
   staffId?: string;
+  /** The person's staff record at each hospital the session works at; {@link staffId} is the primary one's. */
+  staffRecords?: StaffRecordRef[];
   roleName?: string;
   active: boolean;
   forcePasswordChange?: boolean;
@@ -73,6 +89,8 @@ export interface LoginUserProfile {
   primaryHospitalName?: string;
   /** All hospital IDs this user is permitted to access, as the session last reported them. */
   hospitalIds?: string[];
+  /** The hospitals the session works at, by name, as the session last reported them. */
+  workHospitals?: { id: string; name: string }[];
 }
 
 /** The answer of POST /auth/token/refresh. */
@@ -103,6 +121,22 @@ export interface JwtPayload {
   [claim: string]: unknown;
 }
 
+/**
+ * Whether a staff id is one of this person's records, at any hospital: a record can move to another hospital, and what
+ * they wrote under it stays theirs. For « is this mine » alone; the id a request names is `staffId`.
+ */
+export function isOwnStaffRecord(
+  profile: LoginUserProfile | null | undefined,
+  staffId: string | null | undefined,
+): boolean {
+  return (
+    !!profile &&
+    !!staffId &&
+    (profile.staffId === staffId ||
+      !!profile.staffRecords?.some((record) => record.staffId === staffId))
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private static readonly ROLE_HIERARCHY = [
@@ -131,8 +165,12 @@ export class AuthService {
   /** Reactive signal that updates whenever setUserProfile() is called. */
   readonly currentProfile = signal<LoginUserProfile | null>(null);
 
-  private readonly sessionEnd = new Subject<void>();
-  readonly sessionEnded$ = this.sessionEnd.asObservable();
+  // One stream with no dependency of its own (core/session-end.service.ts), so a
+  // root service can let its patient data go without building this service.
+  private readonly sessionEnd = inject(SessionEndService);
+  readonly sessionEnded$ = this.sessionEnd.sessionEnded$;
+  /** The session ended or a support session switched identity: patient data on screen goes. */
+  readonly identityEnded$ = this.sessionEnd.identityEnded$;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.endSession());
@@ -142,7 +180,7 @@ export class AuthService {
 
   private endSession(): void {
     this.timeouts.resetForSession();
-    this.sessionEnd.next();
+    this.sessionEnd.end();
   }
 
   // ---------- Storage ----------
@@ -161,6 +199,7 @@ export class AuthService {
 
   setToken(token: string): void {
     if (!this.isBrowser) return;
+    this.signOutSent = false;
     this.accessToken = token;
     // Bind the tab to this account for a reload (an opaque digest, no credential).
     // The idle lock is left alone: a refresh while the screen is locked, or the
@@ -281,17 +320,54 @@ export class AuthService {
     const legacyRefreshToken = this.getRefreshToken();
     const baseUrl = this.isBrowser ? `${globalThis.location.origin}/api` : '/api';
     const body = legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {};
-    return this.http.post<RefreshedTokens>(
-      `${baseUrl}/auth/token/refresh`,
-      body,
-      restore
-        ? {
-            withCredentials: true,
-            headers: { [SESSION_RESTORE_HEADER]: '1' },
-            context: new HttpContext().set(SESSION_RESTORE_REQUEST, true),
-          }
-        : { withCredentials: true },
-    );
+    if (restore) {
+      return this.http.post<RefreshedTokens>(`${baseUrl}/auth/token/refresh`, body, {
+        withCredentials: true,
+        headers: { [SESSION_RESTORE_HEADER]: '1' },
+        context: new HttpContext().set(SESSION_RESTORE_REQUEST, true),
+      });
+    }
+    // The tab dropped a support session it could no longer use: this refresh says so, the server ends that
+    // session (audited) and the super-admin's own session continues. Said until a refresh succeeds.
+    // It names that session by its token's id, so the server ends that one and no other: a support session
+    // the same super-admin opened since, in another browser, is not this tab's to end.
+    const droppedSupportSession = this.droppedSupportSession;
+    return this.http
+      .post<RefreshedTokens>(
+        `${baseUrl}/auth/token/refresh`,
+        body,
+        droppedSupportSession
+          ? {
+              withCredentials: true,
+              headers: {
+                [SESSION_RESTORE_HEADER]: `${SUPPORT_SESSION_DROPPED}:${droppedSupportSession}`,
+              },
+            }
+          : { withCredentials: true },
+      )
+      .pipe(
+        tap(() => {
+          if (this.droppedSupportSession === droppedSupportSession)
+            this.droppedSupportSession = null;
+        }),
+      );
+  }
+
+  /**
+   * The tab dropped a support session without the server's stop (its token was refused or had expired, or the
+   * stop failed). The tab is back on the super-admin's own session; the next refresh tells the server, which
+   * otherwise refuses it while it still holds the support session.
+   */
+  private droppedSupportSession: string | null = null;
+
+  /**
+   * @param supportToken the support session's own token, as the tab held it. Only its id is kept. A token
+   *   with no readable id names no session, and nothing is said to the server.
+   */
+  noteSupportSessionDropped(supportToken: string | null): void {
+    const id = supportToken ? this.decodePayload(supportToken)?.['jti'] : null;
+    this.droppedSupportSession =
+      typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) ? id : null;
   }
 
   // ---------- User Profile ----------
@@ -343,7 +419,10 @@ export class AuthService {
 
   getUserProfile(): LoginUserProfile | null {
     if (!this.isBrowser) return null;
-    return this.profileCache;
+    const profile = this.profileCache;
+    const here = this.roleContext.effectiveHospitalIdForRequest();
+    const staffId = profile?.staffRecords?.find((record) => record.hospitalId === here)?.staffId;
+    return profile && staffId && staffId !== profile.staffId ? { ...profile, staffId } : profile;
   }
 
   clearUserProfile(): void {
@@ -362,6 +441,8 @@ export class AuthService {
 
   holdOriginalSession(token: string | null, profile: LoginUserProfile | null): void {
     this.originalSession = { token, profile };
+    // A new support session: nothing is left to tell the server about an earlier one.
+    this.droppedSupportSession = null;
   }
 
   /** The super-admin's own profile while a support session is open, else null. */
@@ -543,6 +624,7 @@ export class AuthService {
 
   private clearLocalState(): void {
     this.releaseOriginalSession();
+    this.droppedSupportSession = null;
     this.clearToken();
     this.clearRefreshToken();
     this.clearUserProfile();
@@ -551,6 +633,9 @@ export class AuthService {
     this.roleContext.clearSession();
     if (this.isBrowser) clearSessionScopedStorage();
   }
+
+  /** The sign-out of this session is sent; a new token (a sign-in, a refresh) starts afresh. */
+  private signOutSent = false;
 
   /**
    * POST /api/auth/logout so the server revokes the session: the bearer it
@@ -565,7 +650,10 @@ export class AuthService {
    * refresh or a second logout on this call's 401.
    */
   private revokeServerSession(): void {
-    if (!this.isBrowser) return;
+    // One sign-out, one request (R116-P4-L2): the requests still on their way at the click answer 401
+    // once the session is revoked, and the error interceptor signs out on each of them.
+    if (!this.isBrowser || this.signOutSent) return;
+    this.signOutSent = true;
     const token = this.getToken();
     const headers = token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : undefined;
     this.http

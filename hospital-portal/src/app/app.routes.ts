@@ -1654,7 +1654,7 @@ export const routes: Routes = [
       },
       // Drug-interaction KB curation (P2 #14). Roles mirror the backend
       // READ_ROLES on /drug-interactions exactly; write controls are gated
-      // in-component to WRITE_ROLES (PHARMACIST/HOSPITAL_ADMIN/SUPER_ADMIN).
+      // in-component to WRITE_ROLES (SUPER_ADMIN: the list is shared by every hospital).
       {
         path: 'pharmacy/drug-interactions',
         canActivate: [RoleGuard],
@@ -1857,7 +1857,8 @@ export const routes: Routes = [
       },
       {
         // QA D2309: counter (OTC, walk-in) sale; mirrors POST /pharmacy-sales
-        // (ClinicalActor.holdsOwnRole PHARMACIST, HOSPITAL_ADMIN).
+        // (ClinicalActor.dispensesWithOwnRole PHARMACIST). R1754-03: a hospital administrator reads
+        // the day's sales here and is not offered the sale form.
         path: 'pharmacy/counter-sale',
         canActivate: [RoleGuard],
         data: {
@@ -2084,6 +2085,14 @@ export const routes: Routes = [
           import('./super-admin/integration-messages/integration-messages').then(
             (m) => m.IntegrationMessagesComponent,
           ),
+      },
+
+      // The watch agents: live state of pharmacy and billing, confirmed issues (docs/watch-agents.md)
+      {
+        path: 'super-admin/watch',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN'] },
+        loadComponent: () => import('./super-admin/watch/watch').then((m) => m.WatchComponent),
       },
 
       // Super-Admin Cross-Tenant Audit Search (MVP-8 — see docs/super-admin-gaps.md)

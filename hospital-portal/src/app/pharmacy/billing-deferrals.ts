@@ -13,6 +13,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -33,6 +34,7 @@ import {
   MedicineRefundReason,
 } from '../services/billing-deferral.service';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 type Step = 'approve' | 'reject' | 'cancel' | 'review';
 
@@ -46,6 +48,7 @@ type Step = 'approve' | 'reject' | 'cancel' | 'review';
   selector: 'app-billing-deferrals',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     RuleStatusComponent,
     CommonModule,
     FormsModule,
@@ -316,10 +319,24 @@ export class BillingDeferralsComponent implements OnInit {
   /** The amount above which only an administrator approves a refund: whole francs, 0 or more. */
   saveRefundThreshold(raw: string | number | null): void {
     const value = Number(raw);
-    if (raw === null || raw === '' || !Number.isInteger(value) || value < 0) {
-      const message = this.translate.instant('PHARMACY_MONEY.POLICY.REFUND_THRESHOLD_INVALID');
-      refuseFields(this.host.nativeElement, ['refundThreshold'], ['refundThreshold'], message);
-      this.toast.error(message);
+    const invalid = raw === null || raw === '' || !Number.isInteger(value) || value < 0;
+    // QA R110: "1e" reads as an empty threshold; it is refused as not a number, and only that.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      ['refundThreshold'],
+      invalid
+        ? [
+            {
+              id: 'refundThreshold',
+              message: this.translate.instant('PHARMACY_MONEY.POLICY.REFUND_THRESHOLD_INVALID'),
+            },
+          ]
+        : [],
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, ['refundThreshold']);
+      this.toast.error(refusals[0].message);
       return;
     }
     this.savePolicy({ refundAdminThreshold: value });

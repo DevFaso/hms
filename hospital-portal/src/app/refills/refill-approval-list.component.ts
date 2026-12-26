@@ -26,6 +26,14 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
+import { CdsCard } from '../shared/cds-card/cds-card.model';
+import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
+import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
+import { PluralPipe } from '../shared/i18n/plural';
+import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
+import { TreatmentDurationPipe } from '../shared/treatment-duration';
 
 const STATUS_FILTERS: { value: RefillStatus | 'ALL'; labelKey: string }[] = [
   { value: 'REQUESTED', labelKey: 'REFILLS.STATUS_REQUESTED' },
@@ -43,6 +51,37 @@ function notesFieldId(refillId: string): string {
   return `refill-notes-${refillId}`;
 }
 
+/** The id of the box where a critical finding's approval is justified. */
+function checksReasonFieldId(refillId: string): string {
+  return `refill-checks-reason-${refillId}`;
+}
+
+/** The prefix of the token the server puts on each finding of a refused approval. */
+const CHECKS_TOKEN_PREFIX = 'renewal:';
+/** The server's minimum for a clinical override reason: ten characters that are not spaces. */
+const CHECKS_REASON_MIN = 10;
+
+/**
+ * QA R117 RT-K: what the server found when « Approuver » was pressed (the checks a prescription runs:
+ * interactions, duplicates, dose, the allergies recorded since).
+ */
+interface RenewalChecks {
+  /** The findings, as the server worded them. */
+  cards: CdsCard[];
+  /** What the server said about them. */
+  message: string | null;
+  /**
+   * The token to send back to approve on these findings; null when nothing sent back can approve
+   * (an allergy conflict to review on the order first, a dose above an absolute maximum).
+   */
+  token: string | null;
+  /**
+   * The approval is justified in writing: a critical finding, or one the signature of a prescription
+   * holds whatever its colour (a reason at the signature, a dose under review). The server asks the same.
+   */
+  needsReason: boolean;
+}
+
 @Component({
   selector: 'app-refill-approval-list',
   standalone: true,
@@ -55,6 +94,13 @@ function notesFieldId(refillId: string): string {
     FormsModule,
     RouterLink,
     TranslateModule,
+    CdsCardListComponent,
+    PatientSafetyHeaderComponent,
+    CountUnitPipe,
+    MedicationRoutePipe,
+    PluralPipe,
+    TreatmentDurationPipe,
+    RevealOnShowDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './refill-approval-list.component.html',
@@ -68,6 +114,9 @@ export class RefillApprovalListComponent implements OnInit {
   protected readonly loadError = signal(false);
   protected readonly busyId = signal<string | null>(null);
   protected decisionNotes: Record<string, string> = {};
+  /** QA R117 RT-K: the findings shown for a request whose approval the server answered with them. */
+  protected readonly checks = signal<Record<string, RenewalChecks>>({});
+  protected checksReasons: Record<string, string> = {};
 
   private readonly service = inject(RefillApprovalService);
   private readonly confirm = inject(ConfirmService);
@@ -102,14 +151,87 @@ export class RefillApprovalListComponent implements OnInit {
     });
   }
 
+  /**
+   * QA R117 RT-K: the first press asks the server, which runs the prescribing checks on the order. With
+   * nothing found it approves at once. Otherwise it answers with the findings: they are shown on the
+   * card, and the second press (« Confirmer l'approbation ») sends their token back, with the written
+   * reason a critical finding needs. Findings that changed in between are shown again.
+   */
   protected approve(refill: RefillRequest): void {
     const providerNotes = this.notesFor(refill);
+    const shown = this.checks()[refill.id];
+    const checksReason = (this.checksReasons[refill.id] ?? '').trim();
+    if (
+      shown?.token &&
+      shown.needsReason &&
+      checksReason.replace(/\s/g, '').length < CHECKS_REASON_MIN
+    ) {
+      const message = this.translate.instant('REFILLS.CHECKS_REASON_REQUIRED');
+      const id = checksReasonFieldId(refill.id);
+      refuseFields(this.host.nativeElement, [id], [id], message);
+      this.toast.error(message);
+      return;
+    }
     this.dispatch(
       refill,
-      () => this.service.approve(refill.id, providerNotes ? { providerNotes } : {}),
+      () =>
+        this.service.approve(refill.id, {
+          ...(providerNotes ? { providerNotes } : {}),
+          ...(shown?.token ? { checksToken: shown.token } : {}),
+          ...(shown?.token && shown.needsReason ? { checksReason } : {}),
+        }),
       'REFILLS.TOAST_APPROVED',
       'REFILLS.TOAST_APPROVE_FAILED',
     );
+  }
+
+  /** The findings the server answered this approval with, or null when the refusal carries none. */
+  private checksFrom(err: unknown): RenewalChecks | null {
+    const body = (err as { error?: unknown } | null)?.error as
+      { cdsAdvisories?: unknown; field?: unknown } | null | undefined;
+    const cards = Array.isArray(body?.cdsAdvisories) ? (body.cdsAdvisories as CdsCard[]) : [];
+    if (cards.length === 0) return null;
+    const token =
+      cards.map((c) => c.exceptionKey).find((k) => !!k && k.startsWith(CHECKS_TOKEN_PREFIX)) ??
+      null;
+    return {
+      cards,
+      message: refusalReason(err),
+      token,
+      needsReason:
+        !!token &&
+        cards.some(
+          (c) =>
+            c.indicator === 'critical' || c.reasonAtSignature === true || c.reviewRequired === true,
+        ),
+    };
+  }
+
+  /** Closes the findings of a request without approving it. */
+  protected dismissChecks(refill: RefillRequest): void {
+    this.checks.update((all) => {
+      const rest = { ...all };
+      delete rest[refill.id];
+      return rest;
+    });
+    delete this.checksReasons[refill.id];
+  }
+
+  protected checksReasonFieldId(id: string): string {
+    return checksReasonFieldId(id);
+  }
+
+  /** Whether the original order states a dose, a route or a frequency at all. */
+  protected hasPosology(refill: RefillRequest): boolean {
+    const order = refill.order;
+    return !!(order?.dosage || order?.frequency || order?.route);
+  }
+
+  /** The dose as written; its unit follows only a dose written as a bare number (« 2 » + « cp »). */
+  protected doseOf(refill: RefillRequest): string {
+    const dose = (refill.order?.dosage ?? '').trim();
+    const unit = (refill.order?.doseUnit ?? '').trim();
+    return unit && /^[\d.,/\s]+$/.test(dose) ? `${dose} ${unit}` : dose;
   }
 
   protected async reject(refill: RefillRequest): Promise<void> {
@@ -239,11 +361,26 @@ export class RefillApprovalListComponent implements OnInit {
     call().subscribe({
       next: () => {
         this.busyId.set(null);
+        this.dismissChecks(refill);
         this.toast.success(this.translate.instant(successKey));
         this.loadRefills();
       },
       error: (err: unknown) => {
         this.busyId.set(null);
+        // QA R117 RT-K: an approval answered with findings shows them on the card; a reason the
+        // server finds too short is marked on its box.
+        const found = this.checksFrom(err);
+        if (found) {
+          this.checks.update((all) => ({ ...all, [refill.id]: found }));
+          const reasonId = checksReasonFieldId(refill.id);
+          const short = refusedFieldReasons(err, { checksReason: reasonId });
+          if (short.length > 0) {
+            // The box is rendered with the findings: marked once the card has redrawn.
+            setTimeout(() =>
+              refuseFields(this.host.nativeElement, [reasonId], [reasonId], short[0][1]),
+            );
+          }
+        }
         // QA D1315 (round 29): a deny or a hold the server refuses for its
         // notes (`fieldErrors.providerNotes`) marks the card's notes box with
         // the server's reason; any refusal shows the server's reason, never

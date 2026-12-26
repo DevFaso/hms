@@ -300,6 +300,7 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
             .frequency(prescription.getFrequency())
             .route(prescription.getRoute())
             .status(status)
+            .stoppedAfterAllergyReview(prescription.getAllergyReviewDecision() == com.example.hms.enums.AllergyReviewDecision.STOP)
             .startDate(startDate)
             .endDate(endDate)
             .prescribedBy(Optional.ofNullable(prescription.getStaff()).map(Staff::getFullName).orElse(null))

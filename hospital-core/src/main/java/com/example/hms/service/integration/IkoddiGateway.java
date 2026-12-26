@@ -14,7 +14,7 @@ import java.util.Locale;
  * <em>without</em> the leading {@code +} (e.g. {@code 22670707070}); the
  * implementation derives that from the E.164-style numbers HMS passes in.
  */
-public interface IkoddiGateway {
+public interface IkoddiGateway extends SimulatedSmsFailureCheck {
 
     /** Delivery channels IKODDI can route an OTP through. */
     enum OtpChannel {

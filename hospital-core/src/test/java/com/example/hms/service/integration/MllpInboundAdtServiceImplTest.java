@@ -190,6 +190,26 @@ class MllpInboundAdtServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA R117 RT-F-02: a visit step refused for its time still ACKs AA but leaves a dead letter naming MSH-10")
+    void aVisitRefusedForItsTimeLeavesADeadLetterButStillAccepts() {
+        knownRegisteredPatient();
+        when(visitProjection.projectVisit(any(), any(), any(), any(), any(), any()))
+            .thenReturn(MllpInboundAdtVisitProjectionService.VisitProjectionResult.SKIPPED_INVALID_TIME);
+
+        MllpInboundOutcome outcome = service.processAdt(
+            adt("MRN-1", "Doe", "Jane", LocalDate.of(1985, 1, 1)), hospital, "REG", "HOSP1", "CTRL-9");
+
+        assertThat(outcome).isEqualTo(MllpInboundOutcome.ACCEPTED);
+        verify(messageRecorder).recordMessage(
+            eq("MLLP:REG/HOSP1"), any(),
+            eq(IntegrationMessageDirection.INBOUND),
+            eq("ADT^A08"), isNull(),
+            eq(IntegrationMessageStatus.FAILED),
+            eq("visit sync skipped: admit time in the future, or discharge time before the admission (MSH-10 \"CTRL-9\")"),
+            any());
+    }
+
+    @Test
     @DisplayName("An ordinary skip (sync off, no PV1-19) records nothing")
     void anOrdinarySkipRecordsNothing() {
         knownRegisteredPatient();

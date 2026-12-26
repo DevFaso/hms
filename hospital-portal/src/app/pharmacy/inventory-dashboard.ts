@@ -1,11 +1,14 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
+import { map } from 'rxjs';
+import { needsSalePrice } from './sale-price';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import {
   Component,
+  computed,
   ElementRef,
   inject,
   OnInit,
@@ -36,6 +39,7 @@ import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.com
 import { serverDateOrInstant } from '../shared/date-utils';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
@@ -48,10 +52,12 @@ const CI_FIELD_IDS = ['ciMed'];
 
 import { CatalogFormPipe } from './catalog-label';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-inventory-dashboard',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -91,7 +97,14 @@ export class InventoryDashboardComponent implements OnInit {
   readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  searchTerm = '';
+  private readonly search = signal('');
+  get searchTerm(): string {
+    return this.search();
+  }
+  set searchTerm(value: string) {
+    this.search.set(value);
+    this.currentPage = 0;
+  }
   private scopeVersion = 0;
   private stockVersion = 0;
   private alertsVersion = 0;
@@ -100,13 +113,34 @@ export class InventoryDashboardComponent implements OnInit {
   stockFailed = signal(false);
   alertsFailed = signal(false);
   expiryFailed = signal(false);
-  visibleStock(): InventoryItemResponse[] {
+  readonly onlyUnpriced = signal(false);
+  readonly needsSalePrice = needsSalePrice;
+
+  readonly unpricedCount = computed(() => this.inventoryItems().filter(needsSalePrice).length);
+
+  private readonly matchingStock = computed(() => {
     const query = this.searchTerm.trim();
     return this.inventoryItems().filter(
       (item) =>
-        !query || [item.medicationName, item.medicationCode].some((v) => textMatches(v, query)),
+        (!this.onlyUnpriced() || needsSalePrice(item)) &&
+        (!query || [item.medicationName, item.medicationCode].some((v) => textMatches(v, query))),
     );
+  });
+
+  get totalPages(): number {
+    return Math.ceil(this.matchingStock().length / this.pageSize);
   }
+
+  visibleStock(): InventoryItemResponse[] {
+    const start = this.currentPage * this.pageSize;
+    return this.matchingStock().slice(start, start + this.pageSize);
+  }
+
+  toggleUnpriced(): void {
+    this.onlyUnpriced.update((value) => !value);
+    this.currentPage = 0;
+  }
+
   stockCount(status: string): number {
     return this.inventoryItems().filter((item) => this.getStockStatusClass(item) === status).length;
   }
@@ -170,7 +204,6 @@ export class InventoryDashboardComponent implements OnInit {
   stockLoading = signal(false);
   currentPage = 0;
   pageSize = 20;
-  totalPages = 0;
 
   // Reorder alerts
   alertItems = signal<InventoryItemResponse[]>([]);
@@ -216,7 +249,7 @@ export class InventoryDashboardComponent implements OnInit {
     this.expiringLots.set([]);
     this.editingPriceId.set(null);
     this.searchTerm = '';
-    this.totalPages = 0;
+    this.onlyUnpriced.set(false);
     this.currentPage = 0;
     this.loadTabData();
   }
@@ -241,22 +274,32 @@ export class InventoryDashboardComponent implements OnInit {
     const version = ++this.stockVersion;
     this.stockFailed.set(false);
     this.stockLoading.set(true);
-    this.svc
-      .listInventoryByPharmacy(this.selectedPharmacyId, this.currentPage, this.pageSize)
-      .subscribe({
-        next: (res) => {
-          if (scope !== this.scopeVersion || version !== this.stockVersion) return;
-          const page = res?.data;
-          this.inventoryItems.set(page?.content ?? []);
-          this.totalPages = page?.totalPages ?? 0;
-          this.stockLoading.set(false);
-        },
-        error: () => {
-          if (scope !== this.scopeVersion || version !== this.stockVersion) return;
-          this.stockFailed.set(true);
-          this.stockLoading.set(false);
-        },
-      });
+    const pharmacyId = this.selectedPharmacyId;
+    // Each request reads page zero of the remaining IDs. Keep allRows' own page limit
+    // independent of the server's shrinking total and repeated page number.
+    let afterId: string | undefined;
+    allRows<InventoryItemResponse>((_, size) =>
+      this.svc.listInventoryByPharmacy(pharmacyId, 0, size, afterId).pipe(
+        map(({ data }) => {
+          const nextId = data.content.at(-1)?.id;
+          if (afterId && nextId === afterId) throw new Error('Inventory cursor did not advance');
+          afterId = nextId;
+          return { content: data.content, last: data.totalPages <= 1 };
+        }),
+      ),
+    ).subscribe({
+      next: (items) => {
+        if (scope !== this.scopeVersion || version !== this.stockVersion) return;
+        this.inventoryItems.set(items);
+        this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
+        this.stockLoading.set(false);
+      },
+      error: () => {
+        if (scope !== this.scopeVersion || version !== this.stockVersion) return;
+        this.stockFailed.set(true);
+        this.stockLoading.set(false);
+      },
+    });
   }
 
   loadReorderAlerts(): void {
@@ -325,14 +368,12 @@ export class InventoryDashboardComponent implements OnInit {
   prevPage(): void {
     if (this.currentPage > 0) {
       this.currentPage--;
-      this.loadStockLevels();
     }
   }
 
   nextPage(): void {
     if (this.currentPage < this.totalPages - 1) {
       this.currentPage++;
-      this.loadStockLevels();
     }
   }
 
@@ -376,8 +417,12 @@ export class InventoryDashboardComponent implements OnInit {
     this.saving.set(true);
     // QA D3407: a price is sent only by those who may set it; an inventory clerk can still create an unpriced item.
     const request = this.canSetPrice()
-      ? this.createForm
-      : { ...this.createForm, unitPrice: undefined };
+      ? { ...this.createForm, unit: this.createForm.unit?.trim() || undefined }
+      : {
+          ...this.createForm,
+          unit: this.createForm.unit?.trim() || undefined,
+          unitPrice: undefined,
+        };
     this.svc.createInventoryItem(request).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.ITEM_CREATED'));
@@ -430,14 +475,23 @@ export class InventoryDashboardComponent implements OnInit {
     if (!this.packTargetUnit.trim()) missing.push('packTargetUnit');
     if (!this.packReason.trim()) missing.push('packReason');
     if (!this.packCountedIn) missing.push('packCountedInUnits');
-    if (missing.length) {
-      const message = this.translate.instant(
-        missing.length === 1 && missing[0] === 'packCountedInUnits'
-          ? 'PHARMACY_MONEY.PACK.COUNTED_IN_REQUIRED'
-          : 'PHARMACY_MONEY.PACK.INVALID',
-      );
-      refuseFields(this.host.nativeElement, missing, missing, message);
-      this.toast.error(message);
+    const message = this.translate.instant(
+      missing.length === 1 && missing[0] === 'packCountedInUnits'
+        ? 'PHARMACY_MONEY.PACK.COUNTED_IN_REQUIRED'
+        : 'PHARMACY_MONEY.PACK.INVALID',
+    );
+    // QA R110: "1e" units per pack is refused as not a number, in place of the pack's own reason.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      ['packUnitsPerPack'],
+      missing.map((id) => ({ id, message })),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, [
+        ...new Set([...missing, 'packUnitsPerPack']),
+      ]);
+      this.toast.error(joinMessages(refusals));
       return;
     }
     this.packSaving.set(true);
@@ -475,11 +529,18 @@ export class InventoryDashboardComponent implements OnInit {
     const price = Number(raw);
     const priceId = `price-input-${item.id}`;
     // Review of #1380 (F1): 0 is never a selling price; free is documented with a reason.
-    if (raw === '' || !Number.isInteger(price) || price < 1) {
-      // QA D1306 (round 28): the price box is marked, not only a toast.
-      const message = this.translate.instant('PHARMACY.PRICE_INVALID');
-      refuseFields(this.host.nativeElement, [priceId], [priceId], message);
-      this.toast.error(message);
+    // QA D1306 (round 28): the price box is marked, not only a toast. QA R110: "1e"
+    // reads as an empty price; it is refused as not a number, and only that.
+    const invalid = raw === '' || !Number.isInteger(price) || price < 1;
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      [priceId],
+      invalid ? [{ id: priceId, message: this.translate.instant('PHARMACY.PRICE_INVALID') }] : [],
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, [priceId]);
+      this.toast.error(refusals[0].message);
       return;
     }
     // Review of #1239: a changed price needs its reason (kept in the price history); the server
@@ -514,6 +575,7 @@ export class InventoryDashboardComponent implements OnInit {
               r.id === item.id ? { ...r, unitPrice: saved?.unitPrice ?? price } : r,
             ),
           );
+          this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
           this.editingPriceId.set(null);
           this.toast.success(this.translate.instant('PHARMACY.PRICE_SAVED'));
         },
@@ -559,6 +621,7 @@ export class InventoryDashboardComponent implements OnInit {
                 : r,
             ),
           );
+          this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
           this.freeOfChargeBusy.set(false);
           this.freeOfChargeFor.set(null);
           this.toast.success(
@@ -606,8 +669,14 @@ export class InventoryDashboardComponent implements OnInit {
       quantityOnHand: 0,
       reorderThreshold: 10,
       reorderQuantity: 50,
-      unit: 'UNIT',
+      // QA R117: left to the pharmacist; the raw word « UNIT » stood here, and was saved with the item.
+      unit: '',
       active: true,
     };
   }
+}
+
+/** The distinct messages of a refusal, in order, as one toast. */
+function joinMessages(refusals: readonly { message: string }[]): string {
+  return [...new Set(refusals.map((r) => r.message))].join(' ');
 }

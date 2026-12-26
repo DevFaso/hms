@@ -60,6 +60,7 @@ class PatientNotificationRoutingGuardTest {
         "ImagingCriticalNotificationService.java",
         "PasswordResetServiceImpl.java",
         "UserRoleHospitalAssignmentServiceImpl.java",
+        "StaffInvitationNotifier.java",
         "UsernameReminderServiceImpl.java",
         "PrescriptionSmsDispatchServiceImpl.java",
         "ProScreeningEscalationService.java",

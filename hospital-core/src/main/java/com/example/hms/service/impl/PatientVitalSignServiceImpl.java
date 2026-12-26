@@ -354,6 +354,32 @@ public class PatientVitalSignServiceImpl implements PatientVitalSignService {
         return latest.map(vitalSignMapper::toSnapshot);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> getLatestSnapshots(java.util.Collection<UUID> patientIds,
+                                                                                   UUID hospitalId) {
+        java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> latest = new java.util.HashMap<>();
+        if (hospitalId == null) {
+            // No hospital: the single read's own unscoped rule, patient by patient (no list reads this way).
+            for (UUID patientId : patientIds) {
+                getLatestSnapshot(patientId, null).ifPresent(snapshot -> latest.put(patientId, snapshot));
+            }
+            return latest;
+        }
+        List<UUID> distinct = patientIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        for (int from = 0; from < distinct.size(); from += LATEST_SNAPSHOT_CHUNK) {
+            List<UUID> chunk = distinct.subList(from, Math.min(from + LATEST_SNAPSHOT_CHUNK, distinct.size()));
+            // Rows at the latest instant; two at the same instant are the single read's tie, either one.
+            for (PatientVitalSign row : vitalSignRepository.findLatestAtHospital(hospitalId, chunk)) {
+                latest.putIfAbsent(row.getPatient().getId(), vitalSignMapper.toSnapshot(row));
+            }
+        }
+        return latest;
+    }
+
+    /** Patients per statement of {@link #getLatestSnapshots}. */
+    static final int LATEST_SNAPSHOT_CHUNK = 500;
+
     /**
      * The chart gate, then refuse a missing scope. {@code require} already
      * refuses a null scope for anyone but a super-admin; a super-admin in
@@ -421,7 +447,7 @@ public class PatientVitalSignServiceImpl implements PatientVitalSignService {
         if (hospital != null) {
             return staffRepository.findByUserIdAndHospitalId(recorderUserId, hospital.getId()).orElse(null);
         }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(recorderUserId).orElse(null);
+        return com.example.hms.service.support.StaffRecords.acting(staffRepository, recorderUserId).orElse(null);
     }
 
     private UserRoleHospitalAssignment resolveAssignment(UUID assignmentId, Staff staff) {

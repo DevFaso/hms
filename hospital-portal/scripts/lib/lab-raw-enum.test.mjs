@@ -41,6 +41,8 @@ const LAB_FREE_TEXT = {
     'an HL7 table-0085 code the screen does not name, shown as sent',
   'src/app/lab/lab-results/lab-results.html::r.qcOverrideReason':
     'r63 D2304: the reason the releaser typed to release despite a rejected QC run',
+  'src/app/lab/lab-results/lab-results.html::r.returnReason':
+    'R111-P2-03: the reviewer typed the reason for returning this result to its author',
   'src/app/lab/lab-results/lab-results.html::r.correctionReason':
     'QA D4143: the reason the scientist typed when correcting a released result',
   'src/app/lab/lab-results/lab-results.html::<option>choice':
@@ -53,6 +55,12 @@ const LAB_FREE_TEXT = {
     'LabTestDefinition.category is a label typed by the lab',
   'src/app/lab/lab-test-config/lab-test-config.html::def.expectedResult':
     'the expected answer typed on the test definition',
+  'src/app/lab/lab-results/lab-results.html::r.specimenCollectedBeforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
+  'src/app/lab/lab.html::step.beforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
+  'src/app/lab/lab.html::s.collectedBeforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
   'src/app/lab/lab.html::o.cancellationReason': 'a person typed the cancellation or void reason',
   'src/app/lab/lab.html::rs.rejectionReason':
     'the lab typed why it rejected the specimen (QA D962)',

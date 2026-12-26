@@ -23,6 +23,7 @@ data class MedicationDto(
      * discontinued prescription, a course that ended in June — was badged
      * "Active".
      */
+    @Json(name = "stoppedAfterAllergyReview") val stoppedAfterAllergyReview: Boolean = false,
     @Json(name = "status") val status: String? = null,
     /**
      * `PatientMedicationResponseDTO` is built one-to-one FROM prescriptions
@@ -147,6 +148,7 @@ data class PrescriptionDto(
     @Json(name = "frequency") val frequency: String? = null,
     @Json(name = "duration") val duration: String? = null,
     @Json(name = "route") val route: String? = null,
+    @Json(name = "stoppedAfterAllergyReview") val stoppedAfterAllergyReview: Boolean = false,
     @Json(name = "status") val status: String = "",
     @Json(name = "staffFullName") val staffFullName: String? = null,
     @Json(name = "createdAt") val createdAt: String? = null,

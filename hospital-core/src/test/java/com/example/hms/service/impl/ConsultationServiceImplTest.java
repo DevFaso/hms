@@ -88,10 +88,16 @@ class ConsultationServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            any(), any())).thenReturn(true);
         // Consultants in these fixtures hold an active assignment at the
         // consultation's hospital unless a test says otherwise.
         org.mockito.Mockito.lenient().when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+            any(), any()))
             .thenReturn(java.util.Optional.of(new com.example.hms.model.UserRoleHospitalAssignment()));
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
@@ -283,17 +289,17 @@ class ConsultationServiceImplTest {
     }
 
     @Test void getConsultationsRequestedBy() {
-        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(staffId)).thenReturn(List.of());
+        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(eq(staffId), any())).thenReturn(List.of());
         assertThat(service.getConsultationsRequestedBy(staffId)).isEmpty();
     }
 
     @Test void getConsultationsAssignedTo_withStatus() {
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED)).thenReturn(List.of());
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED))).thenReturn(List.of());
         assertThat(service.getConsultationsAssignedTo(staffId, ConsultationStatus.REQUESTED)).isEmpty();
     }
 
     @Test void getConsultationsAssignedTo_withoutStatus() {
-        when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(staffId)).thenReturn(List.of());
+        when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(eq(staffId), any())).thenReturn(List.of());
         assertThat(service.getConsultationsAssignedTo(staffId, null)).isEmpty();
     }
 
@@ -482,14 +488,14 @@ class ConsultationServiceImplTest {
         otherHospConsult.setId(UUID.randomUUID());
 
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
-        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(staffId)).thenReturn(List.of(ownHosp, otherHospConsult));
+        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(eq(staffId), any())).thenReturn(List.of(ownHosp, otherHospConsult));
 
         assertThat(service.getConsultationsRequestedBy(staffId)).hasSize(1);
     }
 
     @Test void getConsultationsRequestedBy_superAdmin_noFilter() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(null);
-        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(staffId)).thenReturn(List.of());
+        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(eq(staffId), any())).thenReturn(List.of());
         assertThat(service.getConsultationsRequestedBy(staffId)).isEmpty();
     }
 }

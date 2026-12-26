@@ -3,6 +3,7 @@ package com.example.hms.service.recordaccess;
 import com.example.hms.model.Encounter;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -51,6 +52,24 @@ public interface RecordAccessPolicy {
      * construction.
      */
     Set<UUID> readableHospitalIds(UUID actorUserId, UUID patientId, UUID actingHospitalId);
+
+    /**
+     * For a hospital's own registration list that names where else its patients are registered: which of
+     * each patient's hospitals may be named at the acting hospital. The number of queries does not grow
+     * with the list.
+     *
+     * <p>The list is the hospital's administrative record of its own patients, so who reads it is the
+     * endpoint's role check: no staff record of the actor is asked for, and the registration at the acting
+     * hospital is the relationship. What is named still follows the sharing rule: the acting hospital's
+     * posture, each other hospital's, the patient's opt-out and a restricted chart. A patient who opted
+     * out, whose chart is restricted, or whom the acting hospital does not register is decided alone,
+     * exactly as {@link #readableHospitalIds} decides for this actor.
+     *
+     * @param registeredAt for each patient, the hospitals that register them
+     * @return for each patient of {@code registeredAt}, the hospitals that may be named
+     */
+    Map<UUID, Set<UUID>> registrationHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
+                                                      UUID actingHospitalId);
 
     /**
      * QA D504 — true when the patient's sharing opt-out is active and nothing

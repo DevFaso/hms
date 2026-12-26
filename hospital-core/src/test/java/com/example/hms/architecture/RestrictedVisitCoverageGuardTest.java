@@ -169,15 +169,16 @@ class RestrictedVisitCoverageGuardTest {
         Map.entry("service/impl/ConsultationServiceImpl.java", "consultations, by their own category, else their"
             + " visit's (CrossHospitalRows)"),
         Map.entry("service/impl/NursingNoteServiceImpl.java", "nursing notes, by their own category (CrossHospitalRows)"),
-        Map.entry("service/impl/PatientStoryboardServiceImpl.java", "problems, by their own category, else their"
-            + " visit's (WithheldRows), and advance directives"),
         Map.entry("service/impl/AdvanceDirectiveServiceImpl.java", "advance directives: the patient's, no visit link"),
+        Map.entry("service/impl/FamilyHistoryServiceImpl.java", "family history: the patient's, no visit link"),
         Map.entry("service/impl/GeneralReferralServiceImpl.java", "referrals between hospitals: no visit link"),
         Map.entry("service/impl/LaborServiceImpl.java", "labour episodes and deliveries: no visit link"),
         Map.entry("service/impl/MaternalHistoryServiceImpl.java", "the pregnancy record: no visit link"),
         Map.entry("service/impl/NewbornAssessmentServiceImpl.java", "newborn assessments: no visit link"),
         Map.entry("service/impl/PostpartumCareServiceImpl.java", "postpartum observations: no visit link"),
         Map.entry("service/impl/UltrasoundServiceImpl.java", "ultrasound orders and reports: no visit link"),
+        Map.entry("service/support/RecordReadScope.java", "the hospital check of reads with no visit link: the pregnancy"
+            + " record, the social history, the registrations of a patient"),
         Map.entry("service/vitals/SevereHypertension.java", "whether the patient is pregnant or delivered recently:"
             + " labour, delivery and pregnancy records, no visit link"));
 
@@ -189,8 +190,6 @@ class RestrictedVisitCoverageGuardTest {
         Map.entry("service/impl/MicroCultureServiceImpl.java", "the laboratory's own orders and results, at one hospital"),
         Map.entry("service/impl/OrderReviewHoldServiceImpl.java", "the holds of one hospital, and the order each names"
             + " there"),
-        Map.entry("service/impl/PatientStoryboardServiceImpl.java", "the latest weight, at the acting hospital"
-            + " (findFirstByPatient_IdAndHospital_Id...)"),
         Map.entry("service/recordaccess/MinorResultReleaseServiceImpl.java", "a clinician's release of a result of"
             + " their own hospital"));
 

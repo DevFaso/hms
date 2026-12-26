@@ -415,6 +415,49 @@ class SmartPhraseServiceImplTest {
         }
 
         @Test
+        @DisplayName("get(id) answers as unknown for another hospital's phrase and another clinician's own")
+        void getKeepsToWhatTheCallerIsOffered() {
+            UUID elsewhereId = UUID.randomUUID();
+            Hospital elsewhere = Hospital.builder().name("Other Clinic").build();
+            elsewhere.setId(UUID.randomUUID());
+            SmartPhrase elsewhereRow = SmartPhrase.builder()
+                .trigger(".else").title("Elsewhere").expansion("body")
+                .scope(SmartPhraseScope.HOSPITAL).hospital(elsewhere).build();
+            elsewhereRow.setId(elsewhereId);
+            when(repository.findById(elsewhereId)).thenReturn(Optional.of(elsewhereRow));
+
+            UUID othersId = UUID.randomUUID();
+            User colleague = new User();
+            colleague.setId(UUID.randomUUID());
+            SmartPhrase othersRow = SmartPhrase.builder()
+                .trigger(".mine").title("Theirs").expansion("body")
+                .scope(SmartPhraseScope.USER).owner(colleague).build();
+            othersRow.setId(othersId);
+            when(repository.findById(othersId)).thenReturn(Optional.of(othersRow));
+
+            UUID hereId = UUID.randomUUID();
+            SmartPhrase hereRow = SmartPhrase.builder()
+                .trigger(".here").title("Here").expansion("body")
+                .scope(SmartPhraseScope.HOSPITAL).hospital(hospital).build();
+            hereRow.setId(hereId);
+            when(repository.findById(hereId)).thenReturn(Optional.of(hereRow));
+
+            // The caller works at both hospitals and acts at this one.
+            authenticateAs("dr.alice", "ROLE_DOCTOR");
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder().principalUserId(userId)
+                    .activeHospitalId(hospitalId)
+                    .permittedHospitalIds(java.util.Set.of(hospitalId, elsewhere.getId())).build());
+            try {
+                assertThat(service.get(hereId).getTrigger()).isEqualTo(".here");
+                assertThatThrownBy(() -> service.get(elsewhereId)).isInstanceOf(ResourceNotFoundException.class);
+                assertThatThrownBy(() -> service.get(othersId)).isInstanceOf(ResourceNotFoundException.class);
+            } finally {
+                com.example.hms.security.context.HospitalContextHolder.clear();
+            }
+        }
+
+        @Test
         @DisplayName("get(id) 404s when the row is gone")
         void getNotFound() {
             UUID id = UUID.randomUUID();

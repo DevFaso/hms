@@ -45,14 +45,16 @@ public interface ImagingOrderRepository extends JpaRepository<ImagingOrder, UUID
     /**
      * The duplicate-order check: this patient's orders AT this hospital (QA
      * D1920: another hospital's orders are never a duplicate the caller may
-     * see), same modality and region, not cancelled, placed since the cutoff.
+     * see), same modality and region, not cancelled, placed since the cutoff. QA R116 RT1-L1: an order with no
+     * region is a candidate too; the service then compares the exams (ImagingStudyIdentity).
      * {@code hospitalId} is required; the caller bounds the window.
      */
     @Query("SELECT o FROM ImagingOrder o " +
         "WHERE o.patient.id = :patientId " +
         "AND o.hospital.id = :hospitalId " +
         "AND o.modality = :modality " +
-        "AND (:bodyRegion IS NULL OR LOWER(o.bodyRegion) = LOWER(CAST(:bodyRegion AS string))) " +
+        "AND (:bodyRegion IS NULL OR o.bodyRegion IS NULL OR TRIM(o.bodyRegion) = '' " +
+        "     OR LOWER(o.bodyRegion) = LOWER(CAST(:bodyRegion AS string))) " +
         "AND o.status <> com.example.hms.enums.ImagingOrderStatus.CANCELLED " +
         "AND o.orderedAt >= :orderedAfter " +
         "ORDER BY o.orderedAt DESC")
@@ -89,4 +91,29 @@ public interface ImagingOrderRepository extends JpaRepository<ImagingOrder, UUID
     /** E9 #59b — the status-filtered sibling of the finder above. */
     List<ImagingOrder> findByPatient_IdAndHospital_IdInAndStatusOrderByOrderedAtDesc(
         UUID patientId, java.util.Collection<UUID> hospitalIds, ImagingOrderStatus status);
+
+    /**
+     * QA r115: the hospital's orders carried out that no checkout bills (no visit, a visit that ended unseen, or an
+     * order placed after its visit was closed or planned for that day or later), with no live invoice line naming them and not set aside by the cashier.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "patient")
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT o FROM ImagingOrder o
+             LEFT JOIN Encounter e ON e.id = o.encounterId
+            WHERE o.hospital.id = :hospitalId
+              AND o.status IN :served
+              AND (e.id IS NULL OR e.status IN (com.example.hms.enums.EncounterStatus.CANCELLED,
+                                  com.example.hms.enums.EncounterStatus.LEFT_WITHOUT_BEING_SEEN)
+                   OR (e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND (o.orderedAt > e.checkoutTimestamp
+                       OR o.scheduledDate >= CAST(e.checkoutTimestamp AS LocalDate))))
+              AND NOT EXISTS (SELECT 1 FROM InvoiceItem i WHERE i.sourceOrderType = :type AND i.sourceOrderId = o.id
+                                 AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED)
+              AND NOT EXISTS (SELECT 1 FROM OrderChargeSetAside s WHERE s.hospitalId = :hospitalId
+                                 AND s.orderType = :type AND s.orderId = o.id)
+            ORDER BY o.orderedAt DESC, o.id ASC
+           """)
+    org.springframework.data.domain.Page<ImagingOrder> findUnbilled(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("served") java.util.Collection<ImagingOrderStatus> served,
+        @org.springframework.data.repository.query.Param("type") String type,
+        org.springframework.data.domain.Pageable page);
 }

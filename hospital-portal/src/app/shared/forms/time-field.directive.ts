@@ -19,7 +19,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { parseTypedTime, showTime, timeFieldProblem } from './time-text';
-import { DATE_PAIR_CHANGE } from './date-time-pair';
+import { DATE_PAIR_CHANGE, tellPairOfWrite } from './date-time-pair';
 
 export { parseTypedTime, showTime, timeFieldProblem };
 
@@ -88,6 +88,7 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
       !this.seconds() && /^\d{2}:\d{2}:00$/.test(shown) ? shown.slice(0, 5) : shown;
     this.lastText = this.host.nativeElement.value;
     if (this.touched) this.render();
+    tellPairOfWrite(this.host.nativeElement);
   }
 
   registerOnChange(fn: (value: string) => void): void {

@@ -1,0 +1,88 @@
+<div class="sir-backdrop" tabindex="-1" (click)="close()" (keydown.escape)="close()"></div>
+<div
+  class="sir-dialog"
+  appModalDialog
+  aria-labelledby="shared-imaging-report-title"
+  data-testid="shared-imaging-report"
+  (escaped)="close()"
+>
+  <header class="sir-head">
+    <h2 id="shared-imaging-report-title">{{ 'CHART_REVIEW.SHARED_IMAGING.TITLE' | translate }}</h2>
+    <button
+      type="button"
+      class="sir-close"
+      (click)="close()"
+      [attr.aria-label]="'COMMON.CLOSE' | translate"
+      [attr.title]="'COMMON.CLOSE' | translate"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">close</span>
+    </button>
+  </header>
+  <dl class="sir-facts">
+    <div>
+      <dt>{{ 'CHART_REVIEW.SHARED_IMAGING.SOURCE' | translate }}</dt>
+      <dd data-testid="shared-imaging-source">{{ study().hospitalName || '—' }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'IMAGING.MODALITY' | translate }}</dt>
+      <dd>
+        {{ (study().modality | enumLabel: 'imagingModality') || '—' }}
+        @if (study().studyType) {
+          · {{ study().studyType }}
+        }
+      </dd>
+    </div>
+  </dl>
+  <p class="sir-note" role="note" data-testid="shared-imaging-read-only">
+    {{
+      'CHART_REVIEW.SHARED_IMAGING.READ_ONLY' | translate: { hospital: study().hospitalName || '' }
+    }}
+  </p>
+  @switch (state()) {
+    @case ('loading') {
+      <p role="status">{{ 'CHART_REVIEW.SHARED_IMAGING.LOADING' | translate }}</p>
+    }
+    @case ('failed') {
+      <p role="alert">{{ 'CHART_REVIEW.SHARED_IMAGING.FAILED' | translate }}</p>
+    }
+    @case ('none') {
+      <p data-testid="shared-imaging-no-report">
+        {{ 'CHART_REVIEW.SHARED_IMAGING.NO_REPORT' | translate }}
+      </p>
+    }
+    @case ('ready') {
+      @if (report(); as r) {
+        <article class="sir-report" data-testid="shared-imaging-report-body">
+          @if (r.reportTitle) {
+            <h3>{{ r.reportTitle }}</h3>
+          }
+          @if (r.technique) {
+            <h4>{{ 'IMAGING.TECHNIQUE' | translate }}</h4>
+            <p class="sir-text">{{ r.technique }}</p>
+          }
+          @if (r.findings) {
+            <h4>{{ 'IMAGING.FINDINGS' | translate }}</h4>
+            <p class="sir-text">{{ r.findings }}</p>
+          }
+          <h4>{{ 'IMAGING.IMPRESSION' | translate }}</h4>
+          <p class="sir-text">{{ r.impression || '—' }}</p>
+          @if (r.recommendations) {
+            <h4>{{ 'IMAGING.RECOMMENDATIONS' | translate }}</h4>
+            <p class="sir-text">{{ r.recommendations }}</p>
+          }
+          @if (r.signedByName && r.signedAt) {
+            <p class="sir-signed">
+              {{
+                'CHART_REVIEW.SHARED_IMAGING.SIGNED'
+                  | translate: { name: r.signedByName, date: (r.signedAt | serverTime | dateTime) }
+              }}
+            </p>
+          }
+        </article>
+      }
+    }
+  }
+  @if (study().imageCount) {
+    <app-imaging-images [orderId]="study().id" [compact]="true" [readOnly]="true" />
+  }
+</div>

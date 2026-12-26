@@ -14,6 +14,20 @@ export interface CdsSource {
   icon?: string | null;
 }
 
+/** One step of a suggestion: what to change, as the server names it. */
+export interface CdsSuggestionAction {
+  type?: string | null;
+  description?: string | null;
+  resource?: Record<string, string> | null;
+}
+
+/** A way out the card offers, in the reader's language; `uuid` names which one. */
+export interface CdsSuggestion {
+  label: string;
+  uuid?: string | null;
+  actions?: CdsSuggestionAction[] | null;
+}
+
 export interface CdsCard {
   summary: string;
   detail?: string | null;
@@ -35,4 +49,9 @@ export interface CdsCard {
    * this version of the order.
    */
   exceptionKey?: string | null;
+  /**
+   * The fix the card carries, one step each: on the strength alert (the name states one strength,
+   * the catalogue item another), the three ways to reconcile the order.
+   */
+  suggestions?: CdsSuggestion[] | null;
 }

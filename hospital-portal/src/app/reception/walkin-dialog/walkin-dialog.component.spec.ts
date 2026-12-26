@@ -515,6 +515,10 @@ describe('WalkInDialogComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const dismissed = spyOn(component.dismissed, 'emit');
     const input = el.querySelector('#staffSearch')!;
+    // QA R117-I-06: closed until the provider field is entered.
+    expect(component.staffListShown()).toBeFalse();
+    input.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
     expect(component.staffListShown()).toBeTrue();
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
@@ -524,5 +528,17 @@ describe('WalkInDialogComponent', () => {
     expect(dismissed).not.toHaveBeenCalled();
     component.onStaffQueryChange('Iss');
     expect(component.staffListShown()).toBeTrue();
+  });
+
+  it('QA R117-I-06: the provider list stays closed while the patient is searched', () => {
+    component.allStaff.set([{ id: 's1', name: 'Dr Issouf', departmentName: 'Cardio' } as never]);
+    fixture.detectChanges();
+    expect(component.staffListShown()).toBeFalse();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('#staffSearch')!
+      .dispatchEvent(new Event('focus'));
+    expect(component.staffListShown()).toBeTrue();
+    component.onPatientQueryChange('Aï');
+    expect(component.staffListShown()).withContext('not over the patient results').toBeFalse();
   });
 });

@@ -18,6 +18,7 @@ import java.util.UUID;
 @Repository
 public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
 
+
     /**
      * Rule CRITICAL_RESULT_ESCALATION: every critical result that was paged and that no clinician has
      * acknowledged. No cutoff and no round cap: each hospital's own minutes decide which step is due, and only an
@@ -177,7 +178,7 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      */
     @Query("""
         SELECT DISTINCT r.labOrder.id FROM LabResult r
-        WHERE r.labOrder.orderingStaff.id = :staffId
+        WHERE r.labOrder.orderingStaff.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)
           AND r.labOrder.hospital.id = :hospitalId
           AND r.labOrder.status IN :statuses
           AND r.acknowledged = false
@@ -274,12 +275,10 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
         "labOrder.orderingStaff",
         "labOrder.orderingStaff.user",
         "labOrder.encounter",
-        "labOrder.orderingStaff.user.staffProfile",
         "labOrder.orderingStaff.user.patientProfile",
         "labOrder.encounter.department",
         "assignment",
         "assignment.user",
-        "assignment.user.staffProfile",
         "assignment.user.patientProfile"
     })
     @Query("""
@@ -599,7 +598,7 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
         String sourceMessageControlId);
 
     /**
-     * Look up an existing result by the composite
+     * Load the complete observation panel by the composite
      * (MSH-3 sending application, MSH-4 sending facility, MSH-10 control id)
      * idempotency key. Used by {@code MllpInboundLabService} to
      * short-circuit analyzer retransmissions: a retransmit from the
@@ -610,7 +609,8 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      * emit the same control id and those must stay as separate rows.
      * Paired with the partial unique index from V98.
      */
-    Optional<LabResult> findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "labOrder")
+    List<LabResult> findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
         String sourceSendingApplication,
         String sourceSendingFacility,
         String sourceMessageControlId);
@@ -630,12 +630,13 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      * a row the laboratory has not released counted on the tile, for a result
      * the doctor cannot open, acknowledge or read back.
      */
-    @Query("SELECT COUNT(r) FROM LabResult r WHERE r.labOrder.orderingStaff.id = :staffId "
-        + "AND r.released = true "
+    @Query("SELECT COUNT(r) FROM LabResult r WHERE r.labOrder.orderingStaff.user.id" + StaffRepository.PERSON
+        + " AND r.labOrder.hospital.id = :hospitalId"
+        + " AND r.released = true "
         + "AND r.acknowledged = false AND r.createdAt > :floor "
         + "AND (r.criticalNotifiedAt IS NOT NULL "
         + "OR r.abnormalFlag = com.example.hms.enums.AbnormalFlag.CRITICAL)")
-    long countUnacknowledgedCriticalForOrderingStaff(@Param("staffId") UUID staffId,
+    long countUnacknowledgedCriticalForOrderingStaff(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
                                                      @Param("floor") java.time.LocalDateTime floor);
 
     /**
@@ -670,17 +671,18 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
     @EntityGraph(attributePaths = {
         "labOrder",
         "labOrder.patient",
+        "labOrder.hospital",
         "labOrder.labTestDefinition"
     })
     @Query(value = """
         SELECT r FROM LabResult r
-        WHERE r.released = false
+        WHERE r.released = false AND r.returnReason IS NULL
           AND COALESCE(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospitalId
         ORDER BY
           CASE r.labOrder.priority WHEN 'STAT' THEN 0 WHEN 'URGENT' THEN 1 ELSE 2 END
     """, countQuery = """
         SELECT COUNT(r) FROM LabResult r
-        WHERE r.released = false
+        WHERE r.released = false AND r.returnReason IS NULL
           AND COALESCE(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospitalId
     """)
     Page<LabResult> findPendingReleaseHandledBy(@Param("hospitalId") UUID hospitalId, Pageable pageable);
@@ -709,4 +711,13 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
                                                       @Param("hospitalId") UUID hospitalId,
                                                       @Param("loincCodes") Collection<String> loincCodes,
                                                       Pageable pageable);
+
+    @Query("""
+        select r from LabResult r
+        where r.released = false and r.returnReason is not null and r.assignment.user.id = :author
+          and coalesce(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospital
+        order by r.updatedAt desc, r.id
+        """)
+    List<LabResult> findMyCorrections(@Param("author") UUID author, @Param("hospital") UUID hospital);
+
 }

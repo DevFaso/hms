@@ -61,6 +61,16 @@ public class StaffResponseDTO {
      * else's new code). Set on the administrators' staff list only.
      */
     private java.util.Set<AssignmentAction> availableActions;
+
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_INACTIVE = "INACTIVE";
+    public static final String STATUS_PENDING_ACTIVATION = "PENDING_ACTIVATION";
+
+    /**
+     * QA r111 P3-04: ACTIVE, INACTIVE (deactivated) or PENDING_ACTIVATION (registered, the activation code never
+     * entered). Set on the administrators' staff list, with {@link #availableActions}.
+     */
+    private String status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -1,6 +1,7 @@
 package com.example.hms.security;
 
 import com.example.hms.config.SecurityConstants;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.security.context.ImpersonationContextHolder;
@@ -65,6 +66,27 @@ public final class ClinicalActor {
     /** Lane K-W12: {@link #actsWithOwnRole} refused a support session. */
     public static final String REFUSED_IMPERSONATION_ACT = "IMPERSONATION_ACT";
 
+    /** R1754-03: {@link #dispensesWithOwnRole} refused an administrator who holds no pharmacy role here. */
+    public static final String REFUSED_DISPENSING = "DISPENSING";
+
+    /**
+     * R1754-03: the roles a medicine leaves the pharmacy through. An administrator alone reads the queue and the
+     * fills; they do not see the patient's allergies while dispensing, so they never dispense.
+     */
+    public static final Set<String> DISPENSING_ROLES = Set.of(
+        SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_PHARMACY_VERIFIER);
+
+    /**
+     * R1754-03: the roles that book the return of a medicine a patient or a customer was given: the pharmacy and
+     * its stores. A hospital administrator alone keeps the movements that name no patient's fill.
+     */
+    public static final Set<String> PATIENT_RETURN_ROLES = Set.of(
+        SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_PHARMACY_VERIFIER,
+        SecurityConstants.ROLE_INVENTORY_CLERK, SecurityConstants.ROLE_STORE_MANAGER);
+
+    static final String DISPENSING_ROLE_REQUIRED_KEY = "error.access.dispensingRoleRequired";
+    static final String PATIENT_RETURN_ROLE_REQUIRED_KEY = "error.access.patientReturnRoleRequired";
+
     /**
      * Writes the audit row of a clinical act refused during a support session; set once at start-up
      * by {@code ClinicalActorAuditRegistrar}. Null in a test without a context: nothing is written.
@@ -125,6 +147,40 @@ public final class ClinicalActor {
             markRefused(REFUSED_OWN_ROLE);
         }
         return false;
+    }
+
+    /**
+     * R1754-03 (owner rule of 2026-11-14: a clinical act needs a clinical role, never an administrative one alone):
+     * the gate of every write that dispenses, prepares, hands over, cancels, routes or sells a medicine. The same
+     * answer as {@link #holdsOwnRole}; a refused administrator, hospital or platform, reads which role it takes.
+     */
+    public static boolean dispensesWithOwnRole(Authentication authentication, String... roles) {
+        if (ImpersonationContextHolder.isImpersonating()) {
+            return holdsOwnRole(authentication, roles);
+        }
+        if (holdsOwnRoleQuietly(authentication, roles)) {
+            return true;
+        }
+        if (authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains)) {
+            markRefused(REFUSED_DISPENSING);
+        }
+        return false;
+    }
+
+    /** The dispensing services' own check, behind the gate of their endpoints: 403 without a dispensing role. */
+    public static void requireDispensingRole() {
+        requireOwnRole(DISPENSING_ROLES, DISPENSING_ROLE_REQUIRED_KEY);
+    }
+
+    /** 403 when the caller may not book back a medicine a patient or a customer was given. */
+    public static void requirePatientReturnRole() {
+        requireOwnRole(PATIENT_RETURN_ROLES, PATIENT_RETURN_ROLE_REQUIRED_KEY);
+    }
+
+    private static void requireOwnRole(Set<String> roles, String messageKey) {
+        if (!holdsOwnRoleWhereTheRequestActs(SecurityContextHolder.getContext().getAuthentication(), roles)) {
+            throw new ClientSafeAccessDeniedException(messageKey);
+        }
     }
 
     /**
@@ -190,6 +246,20 @@ public final class ClinicalActor {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean admin = authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains);
         return admin && !holdsOwnRoleWhereTheRequestActs(authentication, LAB_VALUE_READER_ROLES);
+    }
+
+    /** QA D160: the laboratory roles, the only ones that see a result before its release. */
+    private static final Set<String> UNRELEASED_LAB_RESULT_READERS = Set.of(
+        SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_SCIENTIST, SecurityConstants.ROLE_LAB_MANAGER,
+        SecurityConstants.ROLE_LAB_DIRECTOR, SecurityConstants.ROLE_QUALITY_MANAGER);
+
+    /**
+     * Whether the caller sees lab results before their release. The laboratory role must be their own where the
+     * request acts (QA D5020 review, F1): one a super-admin inherits, or one the user holds but is not signed in
+     * with, never opens unreleased values. Reading and signing both ask this.
+     */
+    public static boolean readsUnreleasedLabResults(Authentication authentication) {
+        return authentication != null && holdsOwnRoleWhereTheRequestActs(authentication, UNRELEASED_LAB_RESULT_READERS);
     }
 
     /**

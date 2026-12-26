@@ -1,5 +1,6 @@
 @use '../../shared/styles/diagnostics-workspace' as diagnostics;
 @use '../../shared/styles/page-common';
+@use '../../shared/styles/desktop-fit';
 
 // ── Summary Cards ──
 .summary-cards {
@@ -185,7 +186,7 @@
     white-space: nowrap;
   }
 
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     td.date-cell {
       white-space: normal;
     }
@@ -1017,4 +1018,9 @@
 .muted {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+.return-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

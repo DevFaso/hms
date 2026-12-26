@@ -625,6 +625,40 @@ class PatientIndexSearchTest {
         assertThat(duplicateSources("Mariam Sanou", born, "70001002")).contains(awaKabore);
     }
 
+    @Test
+    @DisplayName("QA R109-01: a number whose national part starts with 00 finds its holder through the indexes too")
+    void subscriberStartingWithZeroZeroIsFound() {
+        // Fictional number: « +226 00 12 34 56 ».
+        UUID holder = fixture.patient(here, "Rasmata", null, "Fictive", "+226 00 12 34 56", null);
+        for (String typed : List.of("+226 00 12 34 56", "+22600123456", "0022600123456")) {
+            String pattern = "%" + PatientMatchKeys.phoneKey(typed);
+            PatientIndexReads.setCompleteForTesting(true);
+            List<UUID> throughTheIndexes = patients.findAllByPhoneSubscriber(pattern,
+                PageRequest.of(0, PatientRepository.PHONE_SUBSCRIBER_CAP)).stream().map(Patient::getId).toList();
+            List<UUID> atHospital = patients.findAllByPhoneSubscriberAtHospital(pattern, here.getId(),
+                PageRequest.of(0, PatientRepository.PHONE_SUBSCRIBER_CAP)).stream().map(Patient::getId).toList();
+            PatientIndexReads.setCompleteForTesting(false);
+            List<UUID> byTheColumns = patients.findAllByPhoneSubscriber(pattern,
+                PageRequest.of(0, PatientRepository.PHONE_SUBSCRIBER_CAP)).stream().map(Patient::getId).toList();
+            assertThat(throughTheIndexes).as(typed).containsExactly(holder).isEqualTo(byTheColumns);
+            assertThat(atHospital).as(typed).containsExactly(holder);
+        }
+    }
+
+    @Test
+    @DisplayName("review of #1720: a number stored as « 00 12 34 56 » is found by either local spelling, as by the columns")
+    void localSpellingsOfAStoredNumberStartingWithZeroZero() {
+        // Fictional number, written the way an older record kept it (national digits, spaced).
+        UUID holder = fixture.patient(here, "Rasmata", null, "Fictive", "00 12 34 56", null);
+        for (String typed : List.of("00 12 34 56", "00123456")) {
+            PatientIndexReads.setCompleteForTesting(true);
+            List<UUID> throughTheIndexes = idsByPhone(typed);
+            PatientIndexReads.setCompleteForTesting(false);
+            List<UUID> byTheColumns = idsByPhone(typed);
+            assertThat(throughTheIndexes).as(typed).contains(holder).containsExactlyInAnyOrderElementsOf(byTheColumns);
+        }
+    }
+
     // ── Keys ──────────────────────────────────────────────────────────────
 
     @Test

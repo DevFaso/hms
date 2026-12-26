@@ -588,7 +588,8 @@ class UserEndpointAuthorizationIT extends BaseIT {
         // Assigned at A and at B: one row, not two.
         User dualAB = account("dual", "ROLE_DOCTOR", hospitalA);
         assignAlso(dualAB, "ROLE_DOCTOR", hospitalB);
-        List<UUID> atA = List.of(adminA.getId(), receptionistA.getId(), nurseA.getId(), patientA.getId(),
+        // QA r112 R112-05: A's patient is assigned at A but is never listed to its administrator.
+        List<UUID> atA = List.of(adminA.getId(), receptionistA.getId(), nurseA.getId(),
             pendingA.getId(), dualAB.getId());
 
         // QA D790: a nurse no longer reads the directory at all (D430 kept her to colleagues).
@@ -598,7 +599,7 @@ class UserEndpointAuthorizationIT extends BaseIT {
 
         String admin = hms(adminA, "ROLE_HOSPITAL_ADMIN");
         var all = page(get("/users").param("size", "100"), admin);
-        assertThat(ids(all)).containsExactlyInAnyOrderElementsOf(atA);
+        assertThat(ids(all)).containsExactlyInAnyOrderElementsOf(atA).doesNotContain(patientA.getId());
         assertThat(total(all)).isEqualTo(atA.size());
 
         // Paging: one row per page, the total still counts the whole scope.

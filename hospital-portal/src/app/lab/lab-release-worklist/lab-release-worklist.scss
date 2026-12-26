@@ -452,11 +452,14 @@
 
 /* D3909: allow long clinical labels and timestamps to wrap instead of pushing the preceding header under Actions. */
 .release-table {
-  min-width: 60rem;
-
-  @media (max-width: 1023px) {
-    min-width: 0;
-  }
+  /* QA r117: no floor. The list kept 60rem (960 px) at every desktop width, more than the ~850 px
+     a 1280 px screen leaves it (and the ~935 px of a 1366 px one): it scrolled sideways, the
+     pinned « Actions » column sat over the result date and « Renvoyer pour correction » was cut.
+     The columns wrap instead (rules below), so the list fits its box from a 1280 px screen up
+     (it needs 812 px at its widest row; 841 are left at 1280). Not yet on a 1024-class laptop:
+     a 1024 px screen leaves the list ~656 px, so there, and until the screen leaves it 812 px,
+     it still scrolls under its pinned last column. Under 1024 px it is cards. */
+  min-width: 0;
 
   /* D4162 (e): a word is never broken inside a header or a chip; a long value breaks only when it
      would overflow its cell (break-word keeps the column's minimum at its longest word). */
@@ -479,10 +482,60 @@
     overflow-wrap: normal;
   }
 
+  /* QA r117 (review of #1824): one chip is a sentence (« STAT en attente depuis plus d'une heure
+     (seuil provisoire) », 328 px on one line). Kept on one line it set the width of « Analyse »,
+     and a list with one overdue STAT result scrolled under « Actions » again. It wraps at its
+     spaces, as a block of its own under the test's name; the short chips stay on one line. */
+  .priority-badge.priority-notice {
+    white-space: normal;
+    border-radius: 10px;
+  }
+
   th:last-child,
   td:last-child,
   .numeric {
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+
+  /* QA r117: the two actions of a row (« Valider », « Renvoyer pour correction ») go one under
+     the other when the column has no room for both, and the sentence shown in their place
+     (« Une autre personne doit valider ce résultat. ») wraps: neither sets the column's width. */
+  td.actions-cell {
+    white-space: normal;
+  }
+
+  /* Every row's last cell is pinned the same way. The portal-wide rule pins a last cell that
+     holds buttons; a row with a sentence or a dash in their place was left out, so when the list
+     did scroll that row no longer lined up with the others. */
+  @media (min-width: 1024px) {
+    td.actions-cell {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      background: var(--surface, #fff);
+    }
+
+    // A critical row is tinted: its pinned cell keeps the row's colour.
+    tr.is-critical > td.actions-cell {
+      background: inherit;
+    }
+  }
+
+  /* On a laptop (1280 to 1440 px wide screens, and 1536) the cells sit closer and a header of
+     two words takes two lines. No word is ever cut (D4162 e; QA r117: a name, a test and a
+     chip wrap at their spaces only). Measured in French at the width of the page's font, the
+     list needs 812 px of the 841 a 1280 px screen leaves. */
+  @media (min-width: 1024px) and (max-width: 1599px) {
+    th,
+    td {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+
+    th:not(:last-child) {
+      white-space: normal;
+      overflow-wrap: normal;
+    }
   }
 }

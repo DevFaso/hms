@@ -25,4 +25,9 @@ public class SlotGenerationResultDTO {
     private int templatesApplied;
     private int slotsCreated;
     private int skippedExisting;
+    /**
+     * R113S-N1: future, never-booked slots that a deactivation had closed, made bookable again because the
+     * practitioner is active again and a template covers them. Counted apart from {@code skippedExisting}.
+     */
+    private int slotsReopened;
 }

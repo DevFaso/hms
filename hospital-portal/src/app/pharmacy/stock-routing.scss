@@ -44,11 +44,15 @@
 
 .lookup-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 
+  /* QA R108-04: on a phone the full-width « Vérifier » button squeezed the search to a sliver and its
+     hint (« Nom du patient ou médicament… ») to nothing. The field keeps room for its hint; the
+     button wraps under it. */
   input {
-    flex: 1;
+    flex: 1 1 14rem;
     max-width: 420px;
   }
 }

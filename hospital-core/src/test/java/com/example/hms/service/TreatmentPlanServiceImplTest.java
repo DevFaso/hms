@@ -507,6 +507,154 @@ class TreatmentPlanServiceImplTest {
         assertThat(result.getContent()).hasSize(1);
     }
 
+    // ---- QA r111 P3-01 (review): follow-up assignees ----
+
+    private Staff leftStaff(Hospital at) {
+        Staff staff = new Staff();
+        staff.setId(UUID.randomUUID());
+        staff.setHospital(at);
+        staff.setActive(false);
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setFirstName("Parti");
+        user.setLastName("FICTIF");
+        user.setActive(true);
+        staff.setUser(user);
+        return staff;
+    }
+
+    @Test
+    void r111_aFollowUpAssigneeFromAnotherHospitalReadsAsUnknownAndIsNeverNamed() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        Staff foreign = leftStaff(other);
+        when(treatmentPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(staffRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+        TreatmentPlanFollowUpRequestDTO fuReq = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").assignedStaffId(foreign.getId()).build();
+
+        assertThatThrownBy(() -> service.addFollowUp(planId, fuReq))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("FICTIF"));
+        verify(treatmentPlanFollowUpRepository, org.mockito.Mockito.never()).save(any());
+
+        TreatmentPlanFollowUpRequestDTO inList = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").assignedStaffId(foreign.getId()).build();
+        when(staffRepository.findAllById(any())).thenReturn(List.of(foreign));
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(inList)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("FICTIF"));
+    }
+
+    @Test
+    void r111_aFollowUpKeptForALeftPractitionerStaysButAnotherOneIsRefused() {
+        Staff left = leftStaff(hospital);
+        plan.addFollowUp(TreatmentPlanFollowUp.builder().label("Revue").assignedStaff(left).build());
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left));
+        TreatmentPlanFollowUpRequestDTO kept = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").assignedStaffId(left.getId()).build();
+        TreatmentPlanFollowUpRequestDTO added = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Nouvelle revue").assignedStaffId(left.getId()).build();
+
+        // The follow-up already theirs survives an edit of the plan.
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "applyFollowUps", plan, List.of(kept));
+        assertThat(plan.getFollowUps()).extracting(TreatmentPlanFollowUp::getAssignedStaff).containsExactly(left);
+
+        // A second follow-up for them is new work.
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(kept, added)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
+    @Test
+    void r111_swappingAPractitionerWhoLeftOntoAnotherTaskIsNewWork() {
+        // Review of #1732: the left practitioner keeps no right to the other task by swapping names with a colleague.
+        Staff left = leftStaff(hospital);
+        Staff colleague = leftStaff(hospital);
+        colleague.setActive(true);
+        plan.addFollowUp(TreatmentPlanFollowUp.builder().label("Revue").assignedStaff(left).build());
+        plan.addFollowUp(TreatmentPlanFollowUp.builder().label("Pansement").assignedStaff(colleague).build());
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left, colleague));
+        TreatmentPlanFollowUpRequestDTO reviewToColleague = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").assignedStaffId(colleague.getId()).build();
+        TreatmentPlanFollowUpRequestDTO dressingToLeft = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Pansement").assignedStaffId(left.getId()).build();
+
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(reviewToColleague, dressingToLeft)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
+    @Test
+    void reviewOf1734_swappingTwoFollowUpsWithTheSameLabelButOtherDatesIsNewWork() {
+        // Two « Revue » tasks, a week apart: the one who left keeps their own, never the other by a swap of names.
+        Staff left = leftStaff(hospital);
+        Staff colleague = leftStaff(hospital);
+        colleague.setActive(true);
+        java.time.LocalDate firstWeek = java.time.LocalDate.of(2027, 1, 4);
+        java.time.LocalDate secondWeek = firstWeek.plusDays(7);
+        Runnable seed = () -> {
+            plan.clearFollowUps();
+            TreatmentPlanFollowUp first = TreatmentPlanFollowUp.builder()
+                    .label("Revue").dueOn(firstWeek).assignedStaff(left).build();
+            first.setId(UUID.randomUUID());
+            TreatmentPlanFollowUp second = TreatmentPlanFollowUp.builder()
+                    .label("Revue").dueOn(secondWeek).assignedStaff(colleague).build();
+            second.setId(UUID.randomUUID());
+            plan.addFollowUp(first);
+            plan.addFollowUp(second);
+        };
+        seed.run();
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left, colleague));
+
+        // Unchanged (case and spacing aside), both are kept: the one who left still has their own week.
+        TreatmentPlanFollowUpRequestDTO firstKept = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(firstWeek).assignedStaffId(left.getId()).build();
+        TreatmentPlanFollowUpRequestDTO secondKept = TreatmentPlanFollowUpRequestDTO.builder()
+                .label(" revue ").dueOn(secondWeek).assignedStaffId(colleague.getId()).build();
+        org.assertj.core.api.Assertions.assertThatCode(() -> org.springframework.test.util.ReflectionTestUtils
+                .invokeMethod(service, "applyFollowUps", plan, List.of(firstKept, secondKept)))
+                .doesNotThrowAnyException();
+        seed.run();
+
+        // Swapped, the second week is new work for the one who left.
+        TreatmentPlanFollowUpRequestDTO firstToColleague = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(firstWeek).assignedStaffId(colleague.getId()).build();
+        TreatmentPlanFollowUpRequestDTO secondToLeft = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(secondWeek).assignedStaffId(left.getId()).build();
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(firstToColleague, secondToLeft)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
+    @Test
+    void reviewOf1746_aLabelOrInstructionsTextCannotPoseAsAnotherTask() {
+        // Label « Review », instructions « x|2026-12-22|y », due on the 21st, against label « Review|2026-12-21|x »,
+        // instructions « y », due on the 22nd: one text key read both the same; they are two tasks.
+        Staff left = leftStaff(hospital);
+        java.time.LocalDate the21st = java.time.LocalDate.of(2026, 12, 21);
+        TreatmentPlanFollowUp kept = TreatmentPlanFollowUp.builder()
+                .label("Review").instructions("x|2026-12-22|y").dueOn(the21st).assignedStaff(left).build();
+        kept.setId(UUID.randomUUID());
+        plan.addFollowUp(kept);
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left));
+        TreatmentPlanFollowUpRequestDTO other = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Review|2026-12-21|x").instructions("y").dueOn(the21st.plusDays(1))
+                .assignedStaffId(left.getId()).build();
+
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(other)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
     // ---- addFollowUp ----
 
     @Test
@@ -548,6 +696,7 @@ class TreatmentPlanServiceImplTest {
         UUID staffId = UUID.randomUUID();
         Staff assignedStaff = new Staff();
         assignedStaff.setId(staffId);
+        assignedStaff.setHospital(hospital); // QA r111 review: a follow-up assignee is one of the plan hospital's staff
 
         TreatmentPlanFollowUpRequestDTO fuReq = TreatmentPlanFollowUpRequestDTO.builder()
                 .label("Check")
@@ -851,6 +1000,7 @@ class TreatmentPlanServiceImplTest {
         UUID fuStaffId = UUID.randomUUID();
         Staff fuStaff = new Staff();
         fuStaff.setId(fuStaffId);
+        fuStaff.setHospital(hospital); // QA r111 review: a follow-up assignee is one of the plan hospital's staff
 
         TreatmentPlanFollowUpRequestDTO fuReq = TreatmentPlanFollowUpRequestDTO.builder()
                 .label("Blood work")
@@ -977,6 +1127,7 @@ class TreatmentPlanServiceImplTest {
         UUID staffMemberId = UUID.randomUUID();
         Staff assignedStaff = new Staff();
         assignedStaff.setId(staffMemberId);
+        assignedStaff.setHospital(hospital); // QA r111 review: a follow-up assignee is one of the plan hospital's staff
 
         TreatmentPlanFollowUp followUp = TreatmentPlanFollowUp.builder()
                 .treatmentPlan(plan)

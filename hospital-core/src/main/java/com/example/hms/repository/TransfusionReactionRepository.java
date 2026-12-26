@@ -21,4 +21,9 @@ public interface TransfusionReactionRepository extends JpaRepository<Transfusion
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"hospital"})
     java.util.Optional<TransfusionReaction> findFirstByPatient_IdAndSeverityInOrderByOnsetAtDesc(
         UUID patientId, java.util.Collection<com.example.hms.enums.TransfusionReactionSeverity> severities);
+
+    /** QA R117: every one of them, the newest first. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"hospital"})
+    List<TransfusionReaction> findByPatient_IdAndSeverityInOrderByOnsetAtDesc(
+        UUID patientId, java.util.Collection<com.example.hms.enums.TransfusionReactionSeverity> severities);
 }

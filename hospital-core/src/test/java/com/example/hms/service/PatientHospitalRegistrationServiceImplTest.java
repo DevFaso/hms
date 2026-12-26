@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import com.example.hms.payload.dto.PatientMultiHospitalSummaryDTO;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,7 @@ class PatientHospitalRegistrationServiceImplTest {
     @Mock private com.example.hms.repository.PatientRecordSharingOptOutRepository optOutRepository;
     @Mock private com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
     @Mock private CrossOrganisationLinkNotifier linkNotifier;
+    @Mock private com.example.hms.service.support.RecordReadScope recordReadScope;
 
     @InjectMocks private PatientHospitalRegistrationServiceImpl service;
 
@@ -638,10 +640,47 @@ class PatientHospitalRegistrationServiceImplTest {
 
     // ---- getPatientsRegisteredInMultipleHospitals ----
 
+    /** A verified super-admin in global view reads the platform's list. */
     @Test
     void getPatientsRegisteredInMultipleHospitals_delegates() {
+        when(recordReadScope.actingHospitalIdOrNullForGlobal()).thenReturn(null);
         when(registrationRepository.findPatientsRegisteredInMultipleHospitals()).thenReturn(List.of());
         assertThat(service.getPatientsRegisteredInMultipleHospitals()).isEmpty();
+    }
+
+    /** At a hospital: its own patients, and of each patient's other hospitals only the readable ones. */
+    @Test
+    void getPatientsRegisteredInMultipleHospitals_atAHospitalNamesOnlyTheReadableHospitals() {
+        UUID shared = UUID.randomUUID();
+        UUID notShared = UUID.randomUUID();
+        UUID otherReadable = UUID.randomUUID();
+        UUID otherWithheld = UUID.randomUUID();
+        PatientMultiHospitalSummaryDTO sharedHere = summaryRow(shared, hospitalId);
+        PatientMultiHospitalSummaryDTO sharedThere = summaryRow(shared, otherReadable);
+        when(recordReadScope.actingHospitalIdOrNullForGlobal()).thenReturn(hospitalId);
+        when(registrationRepository.findPatientsRegisteredInMultipleHospitalsIncluding(hospitalId)).thenReturn(List.of(
+            sharedHere, sharedThere, summaryRow(shared, otherWithheld),
+            summaryRow(notShared, hospitalId), summaryRow(notShared, otherWithheld)));
+        // The whole list is one question to the sharing rule, whatever the number of patients.
+        when(recordReadScope.registrationHospitalIdsByPatient(java.util.Map.of(
+                shared, java.util.Set.of(hospitalId, otherReadable, otherWithheld),
+                notShared, java.util.Set.of(hospitalId, otherWithheld)), hospitalId))
+            .thenReturn(java.util.Map.of(shared, java.util.Set.of(hospitalId, otherReadable),
+                notShared, java.util.Set.of(hospitalId)));
+
+        assertThat(service.getPatientsRegisteredInMultipleHospitals()).containsExactly(sharedHere, sharedThere);
+        org.mockito.Mockito.verify(recordReadScope, org.mockito.Mockito.never()).readableHospitalIds(any(), any());
+        // What was named of another hospital is accounted: the patient who is not shown is not.
+        org.mockito.Mockito.verify(recordReadScope).recordReachOfMany(
+            org.mockito.ArgumentMatchers.eq(java.util.Map.of(shared, List.of(hospitalId, otherReadable))),
+            org.mockito.ArgumentMatchers.eq(hospitalId), any());
+        org.mockito.Mockito.verify(registrationRepository, org.mockito.Mockito.never())
+            .findPatientsRegisteredInMultipleHospitals();
+    }
+
+    private static PatientMultiHospitalSummaryDTO summaryRow(UUID patientId, UUID atHospitalId) {
+        return PatientMultiHospitalSummaryDTO.builder().patientId(patientId).patientName("Test Patient")
+            .hospitalId(atHospitalId).hospitalName("Hospital").build();
     }
 
     // ---- linking a patient of another organisation ----

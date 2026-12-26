@@ -377,3 +377,11 @@ td.actions-cell > .cell-box {
     box-sizing: border-box;
   }
 }
+
+.consent-warning {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--warning, #b45309);
+  background: var(--warning-bg, #fef3c7);
+  color: var(--warning-text, #78350f);
+}

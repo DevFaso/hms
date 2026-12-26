@@ -48,7 +48,7 @@ class NotificationPreferenceProvenanceGuardTest {
         assertThat(Files.readString(source.resolve("PatientNotificationLedger.java")))
             .contains("PatientNotificationErrorCode.OPTED_OUT, decision.consent()");
         assertThat(Files.readString(source.resolve("PatientNotificationRenderer.java")))
-            .contains("skip(row, refusal.code(), refusal.decision())");
+            .contains("skip(row, refusal.code(), refusal.decision(), claimedAt, attemptBeforeClaim)");
     }
 
     @Test

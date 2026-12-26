@@ -21,6 +21,14 @@ public interface PatientStoryboardService {
      */
     PatientStoryboardDTO getStoryboard(UUID patientId, UUID hospitalId);
 
+    /**
+     * R116-RT1-M1: the part of the summary the dispense form needs (age, sex, latest weight, current allergies),
+     * under the same access, sharing and cross-hospital rules as {@link #getStoryboard}.
+     *
+     * @param hospitalId the hospital filling the prescription; never {@code null}
+     */
+    com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO getDispenseStrip(UUID patientId, UUID hospitalId);
+
     /** Hospital-owned summary for disclosure, independent of the clicking user's treatment access. */
     PatientStoryboardDTO getHospitalReleaseStoryboard(UUID patientId, UUID hospitalId);
 }

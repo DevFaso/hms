@@ -81,6 +81,89 @@ public class LabOrderRoutingNotifier {
         TransactionCallbacks.afterCommit(() -> deliver(routing));
     }
 
+    static final String REFLEX_NO_LONGER_INDICATED_KEY = "lab.order.reflexNoLongerIndicated.notification";
+    /** R116 RT2-L4: its own type; it reused LAB_ORDER_RECEIVED, which says an order arrived. */
+    static final String REFLEX_NO_LONGER_INDICATED_TYPE = "LAB_REFLEX_NO_LONGER_INDICATED";
+    static final String REFLEX_ADDED_KEY = "lab.order.reflexAdded.labNotification";
+    static final String REFLEX_ADDED_TYPE = "LAB_REFLEX_ORDER_ADDED";
+    /**
+     * R116 RT2-L4: who is told about the laboratory's own work on a reflex order: the lab users of
+     * {@link #LAB_ROLES} and the laboratory director (the biologist who answers for the rule), as the
+     * critical-result notices reach them ({@link CriticalResultRecipients#BIOLOGIST_ROLE}).
+     */
+    static final List<String> LAB_WORK_ROLES = List.of(
+        "ROLE_LAB_SCIENTIST", "ROLE_LAB_TECHNICIAN", "ROLE_LAB_MANAGER", CriticalResultRecipients.BIOLOGIST_ROLE);
+
+    /**
+     * R116-P2-02: a reflex order's rule is no longer met by the validated parent result, but a specimen was
+     * already collected for it, so it is not cancelled automatically. The laboratory that performs it is told
+     * (its lab users and its director, in-app), naming the order and its parent by number, to decide whether
+     * to run it.
+     */
+    public void notifyReflexNoLongerIndicated(LabOrder reflexOrder) {
+        notifyLabWork(reflexOrder, false);
+    }
+
+    /**
+     * R116 RT2-L4: a reflex rule added a test on a validated result; the laboratory found it only on its
+     * worklist. The laboratory of the hospital that performs it (its lab users and its director) is told
+     * in-app which test was added, as which order, after which order. An order sent to another hospital's
+     * laboratory is announced there by {@link #notifyPerformingLab} already; it is not told twice.
+     * Call it inside the transaction that saved the order: the names are read here.
+     */
+    public void notifyReflexOrderAdded(LabOrder reflexOrder) {
+        if (reflexOrder == null || reflexOrder.isPerformedExternally()) {
+            return;
+        }
+        notifyLabWork(reflexOrder, true);
+    }
+
+    /**
+     * A notice about the reflex order {@code order} to the lab users and director of its laboratory: that it
+     * was {@code added}, or that it is no longer indicated.
+     */
+    private void notifyLabWork(LabOrder order, boolean added) {
+        if (order == null) {
+            return;
+        }
+        UUID orderId = order.getId();
+        UUID laboratoryId = order.resolvePerformingHospitalId();
+        if (laboratoryId == null) {
+            return;
+        }
+        Object[] args = {
+            LabResultReleaseNotifier.testNameOf(order),
+            com.example.hms.mapper.LabOrderMapper.orderCodeOf(order),
+            LabResultReleaseNotifier.parentOrderCodeOf(order)};
+        TransactionCallbacks.afterCommit(() -> {
+            TransactionTemplate ownTransaction = new TransactionTemplate(transactionManager);
+            ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            Set<String> recipients;
+            try {
+                recipients = ownTransaction.execute(status -> resolveRecipients(laboratoryId, LAB_WORK_ROLES));
+            } catch (RuntimeException ex) {
+                log.warn("Could not resolve the lab users of hospital {} for reflex order {}: {}",
+                    laboratoryId, orderId, ex.getClass().getSimpleName());
+                return;
+            }
+            for (String username : recipients == null ? Set.<String>of() : recipients) {
+                try {
+                    ownTransaction.executeWithoutResult(status -> {
+                        if (added) {
+                            notificationService.createNotification(REFLEX_ADDED_KEY, args, username, REFLEX_ADDED_TYPE);
+                        } else {
+                            notificationService.createNotification(REFLEX_NO_LONGER_INDICATED_KEY, args, username,
+                                REFLEX_NO_LONGER_INDICATED_TYPE);
+                        }
+                    });
+                } catch (RuntimeException ex) {
+                    log.warn("Reflex-order lab notification for lab order {} failed for one recipient: {}",
+                        orderId, ex.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
     /** What the notification needs, as plain values detached from the session. */
     private record Routing(UUID orderId, UUID performingHospitalId, String orderingHospitalName, String testName) { }
 
@@ -90,7 +173,7 @@ public class LabOrderRoutingNotifier {
 
         Set<String> recipients;
         try {
-            recipients = ownTransaction.execute(status -> resolveRecipients(routing.performingHospitalId()));
+            recipients = ownTransaction.execute(status -> resolveRecipients(routing.performingHospitalId(), LAB_ROLES));
         } catch (RuntimeException ex) {
             log.warn("Could not resolve the lab users of hospital {} for lab order {}: {}",
                 routing.performingHospitalId(), routing.orderId(), ex.getMessage());
@@ -115,9 +198,9 @@ public class LabOrderRoutingNotifier {
         }
     }
 
-    private Set<String> resolveRecipients(UUID performingHospitalId) {
+    private Set<String> resolveRecipients(UUID performingHospitalId, List<String> roles) {
         Set<String> recipients = new LinkedHashSet<>();
-        for (String role : LAB_ROLES) {
+        for (String role : roles) {
             recipients.addAll(staffRepository.findActiveUsernamesByHospitalAndRole(performingHospitalId, role));
         }
         return recipients;

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { typeKeys } from '../shared/forms/number-entry.testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { BillingDeferralsComponent } from './billing-deferrals';
@@ -355,6 +356,24 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
       medicineRefundReasons: ['DISPENSING_ERROR', 'RECALLED_BATCH', 'OVERCHARGE'],
       policyVersion: 4,
     });
+  });
+
+  it('QA R110: a refund threshold that is not a number is refused as such, once, and not sent', () => {
+    const host = render([], policy({ refundAdminThreshold: 50000 }));
+    document.body.appendChild(host);
+    try {
+      const input = host.querySelector<HTMLInputElement>('#refundThreshold')!;
+      typeKeys(input, ['5', 'e'], () => fixture.detectChanges());
+      expect(input.validity.badInput).toBeTrue();
+      fixture.componentInstance.saveRefundThreshold(input.value);
+      expect(api.updatePolicy).not.toHaveBeenCalled();
+      expect(host.querySelector('#refundThreshold-invalid-msg')?.textContent).toBe(
+        'COMMON.NUMBER_INVALID',
+      );
+      expect(toast.error).toHaveBeenCalledOnceWith('COMMON.NUMBER_INVALID');
+    } finally {
+      host.remove();
+    }
   });
 
   it('the refund threshold: a whole amount is saved, anything else is refused before it is sent', () => {

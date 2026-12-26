@@ -53,6 +53,8 @@ class PharmacyPageEndpointRolesTest {
      * Calls a page offers only to the roles its endpoint admits:
      * {@code page#serviceMethod} to the role check that gates it in the page.
      */
+    private static final String QUEUE_ACTIONS = "@if (canAct) { <td class=\"queue-actions\">";
+
     static final Map<String, String> GATED = Map.ofEntries(
             Map.entry("inventory-dashboard#triggerReorderAlerts", "actionRoles('inventoryReorderTrigger')"),
             Map.entry("medication-catalog#createMedication", "canManage()"),
@@ -67,18 +69,18 @@ class PharmacyPageEndpointRolesTest {
             Map.entry("stock-adjustment#receiveStock", "@if (!readsOnly()) {"),
             Map.entry("stock-adjustment#recordTransaction", "@if (!readsOnly()) {"),
             Map.entry("pharmacy-claims#submitClaim", "@if (!readsOnly && c.claimStatus === 'DRAFT')"),
-            Map.entry("dispensing#cancelDispense", "@if (canAct && d.status"),
-            Map.entry("dispensing#cancelReady", "@if (!canAct)"),
-            Map.entry("dispensing#claimQueueRow", "@if (!canAct)"),
-            Map.entry("dispensing#createDispense", "@if (!canAct)"),
-            Map.entry("dispensing#handOver", "@if (!canAct)"),
-            Map.entry("dispensing#markReady", "@if (!canAct)"),
-            Map.entry("dispensing#releaseQueueRow", "@if (!canAct)"),
-            Map.entry("dispensing#takeOverQueueRow", "@if (!canAct)"),
+            Map.entry("dispensing#cancelDispense", "@if (canAct) { <td> <!-- G15: a PENDING row"),
+            Map.entry("dispensing#cancelReady", QUEUE_ACTIONS),
+            Map.entry("dispensing#claimQueueRow", QUEUE_ACTIONS),
+            Map.entry("dispensing#createDispense", QUEUE_ACTIONS),
+            Map.entry("dispensing#handOver", QUEUE_ACTIONS),
+            Map.entry("dispensing#markReady", QUEUE_ACTIONS),
+            Map.entry("dispensing#releaseQueueRow", QUEUE_ACTIONS),
+            Map.entry("dispensing#takeOverQueueRow", QUEUE_ACTIONS),
             Map.entry("stock-routing#backOrder", "@if (canAct && !stockResult()!.sufficient"),
             Map.entry("stock-routing#printForPatient", "@if (canAct && "),
-            Map.entry("stock-routing#partnerRespond", "@if (canAct && d.status === 'PENDING'"),
-            Map.entry("stock-routing#confirmPartnerDispense", "@if (canAct && d.status === 'ACCEPTED'"),
+            Map.entry("stock-routing#partnerRespond", "@if (canAct) { <td> @if (d.status === 'PENDING'"),
+            Map.entry("stock-routing#confirmPartnerDispense", "@if (canAct) { <td> @if (d.status === 'PENDING'"),
             // Round 18 (QA D935): the paediatric dose limits are the pharmacy's
             // (and the hospital admin's); a doctor or store manager reads them.
             Map.entry("medication-catalog#updatePediatricDosing", "canEditDosing()"),
@@ -156,7 +158,9 @@ class PharmacyPageEndpointRolesTest {
                 }
                 String gate = GATED.get(name + "#" + method);
                 if (gate != null) {
-                    assertThat(source + template).as("%s#%s is listed as gated by %s", name, method, gate)
+                    // Whitespace aside: a gate may sit on the element that holds the action.
+                    assertThat((source + template).replaceAll("\\s+", " "))
+                            .as("%s#%s is listed as gated by %s", name, method, gate)
                             .contains(gate);
                     continue;
                 }
@@ -309,7 +313,7 @@ class PharmacyPageEndpointRolesTest {
         assertThat(expression)
                 .as("%s#%s: a role list the guard can read", method.getDeclaringClass().getSimpleName(), method.getName())
                 .matches("^(hasAnyAuthority|hasAuthority|hasAnyRole|hasRole"
-                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole))\\(.*\\)$");
+                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole|dispensesWithOwnRole))\\(.*\\)$");
         return ActionPermissionsMirrorTest.rolesOf(expression);
     }
 }

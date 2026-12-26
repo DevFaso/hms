@@ -7,6 +7,7 @@ import { Subject, of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
 import {
+  BloodStockLevel,
   BloodUnitResponse,
   CrossmatchResponse,
   PatientBloodGroupResponse,
@@ -61,6 +62,27 @@ function mockUnit(overrides: Partial<BloodUnitResponse> = {}): BloodUnitResponse
   } as BloodUnitResponse;
 }
 
+/** One line of the blood stock, with the stock alert's defaults (low at 2 units or fewer, expiry within 7 days). */
+function stockLevel(overrides: Partial<BloodStockLevel> = {}): BloodStockLevel {
+  const level: BloodStockLevel = {
+    product: 'PACKED_RED_CELLS',
+    abo: 'O',
+    rh: 'NEGATIVE',
+    available: 5,
+    expiring: 0,
+    lowStock: false,
+    nearExpiry: false,
+    minimumUnits: 2,
+    expiryWarningDays: 7,
+    ...overrides,
+  };
+  return {
+    ...level,
+    lowStock: overrides.lowStock ?? level.available <= level.minimumUnits,
+    nearExpiry: overrides.nearExpiry ?? level.expiring > 0,
+  };
+}
+
 describe('TransfusionComponent', () => {
   let component: TransfusionComponent;
   let txSpy: jasmine.SpyObj<TransfusionService>;
@@ -104,7 +126,7 @@ describe('TransfusionComponent', () => {
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
     txSpy.stockLevels.and.returnValue(
-      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+      of([stockLevel({ abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 })]),
     );
     txSpy.listUnits.and.returnValue(of([mockUnit()]));
     txSpy.listAssignableUnits.and.returnValue(of([mockUnit()]));
@@ -129,6 +151,118 @@ describe('TransfusionComponent', () => {
     }).compileComponents();
 
     component = TestBed.createComponent(TransfusionComponent).componentInstance;
+  });
+
+  describe('review of #1822: another filter, and late answers', () => {
+    const refused = () => throwError(() => ({ status: 504 }));
+
+    it('requests: a failed read of another status drops the rows; the same status keeps them', () => {
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      expect(component.requestsLoadFailed()).toBeTrue();
+
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeTrue();
+    });
+
+    it('units: a failed read of another status drops the rows', () => {
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(refused());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeTrue();
+    });
+
+    it('a filter change does not show the rows a failed refresh kept, while the new read is on its way', () => {
+      component.loadRequests();
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValue(pending);
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.loading()).toBeTrue();
+
+      component.loadUnits();
+      txSpy.listUnits.and.returnValue(refused());
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(new Subject<never>());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeFalse();
+    });
+
+    it('requests: an older answer landing late changes nothing', () => {
+      const older = new Subject<never>();
+      const newer = new Subject<never>();
+      txSpy.listRequests.and.returnValues(older, newer);
+      component.loadRequests();
+      component.loadRequests();
+      newer.error({ status: 504 });
+      older.next([mockRequest()] as never);
+      older.complete();
+      expect(component.requestsLoadFailed()).toBeTrue();
+      expect(component.requests()).toEqual([]);
+      expect(component.loading()).toBeFalse();
+
+      // An older failure does not mark the newer rows as out of date, nor stop their spinner.
+      const failing = new Subject<never>();
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValues(failing, pending);
+      component.loadRequests();
+      component.loadRequests();
+      failing.error({ status: 504 });
+      expect(component.loading()).toBeTrue();
+      pending.next([mockRequest()] as never);
+      pending.complete();
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.requests().length).toBe(1);
+    });
+  });
+
+  it('QA r117: requests and units that could not be read are not « none »; « Réessayer » reads them again', () => {
+    txSpy.listRequests.and.returnValue(throwError(() => ({ status: 504 })));
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    const fixture = TestBed.createComponent(TransfusionComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('requests-load-failed')).not.toBeNull();
+    expect(shown('requests-empty')).toBeNull();
+
+    txSpy.listRequests.and.returnValue(of([]));
+    shown('requests-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('requests-load-failed')).toBeNull();
+    expect(shown('requests-empty')).not.toBeNull();
+
+    c.tab.set('units');
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.unitsLoadFailed()).toBeTrue();
+    expect(shown('units-load-failed')).not.toBeNull();
+    expect(shown('units-empty')).toBeNull();
+
+    // A failed refresh keeps the units on screen, said to be possibly out of date.
+    txSpy.listUnits.and.returnValue(of([mockUnit()]));
+    shown('units-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('units-load-failed')).toBeNull();
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.units().length).toBe(1);
+    expect(shown('units-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
   });
 
   it('should create', () => {
@@ -174,10 +308,49 @@ describe('TransfusionComponent', () => {
     expect(component.units()[0].id).toBe('latest');
   });
 
+  it('shows the blood stock by product and group with the low-stock and expiry state of the stock alert', () => {
+    txSpy.stockLevels.and.returnValue(
+      of([
+        stockLevel({ abo: 'O', rh: 'NEGATIVE', available: 0 }),
+        stockLevel({ abo: 'A', rh: 'POSITIVE', available: 2, expiring: 1 }),
+        stockLevel({ product: 'PLATELETS', abo: 'B', rh: 'POSITIVE', available: 4, expiring: 1 }),
+        stockLevel({ product: 'FRESH_FROZEN_PLASMA', abo: 'AB', rh: 'NEGATIVE', available: 6 }),
+      ]),
+    );
+    const fixture = TestBed.createComponent(TransfusionComponent);
+    fixture.componentInstance.setTab('units');
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const section = host.querySelector('[data-testid="blood-stock"]') as HTMLElement;
+    expect(section).withContext('the stock is on the screen').not.toBeNull();
+    expect(host.querySelector('[data-testid="blood-stock-hint"]')?.textContent).toContain(
+      'TRANSFUSION.STOCK_HINT',
+    );
+    const row = (id: string) =>
+      host.querySelector(`[data-testid="blood-stock-${id}"]`) as HTMLElement;
+    const depleted = row('PACKED_RED_CELLS-O-NEGATIVE');
+    expect(depleted.textContent).toContain('O−');
+    expect(depleted.querySelector('.stock-available')?.textContent?.trim()).toBe('0');
+    expect(depleted.querySelector('[data-testid="stock-low"]')).not.toBeNull();
+    expect(depleted.classList).toContain('stock-row-low');
+    const both = row('PACKED_RED_CELLS-A-POSITIVE');
+    expect(both.textContent).toContain('A+');
+    expect(both.querySelector('[data-testid="stock-low"]')).not.toBeNull();
+    expect(both.querySelector('[data-testid="stock-expiring"]')).not.toBeNull();
+    const expiring = row('PLATELETS-B-POSITIVE');
+    expect(expiring.querySelector('[data-testid="stock-low"]')).toBeNull();
+    expect(expiring.querySelector('[data-testid="stock-expiring"]')).not.toBeNull();
+    const enough = row('FRESH_FROZEN_PLASMA-AB-NEGATIVE');
+    expect(enough.querySelector('[data-testid="stock-ok"]')).not.toBeNull();
+    expect(enough.querySelector('[data-testid="stock-low"]')).toBeNull();
+    expect(enough.classList).not.toContain('stock-row-low');
+  });
+
   it('lazily loads units when the tab is first opened', () => {
     component.setTab('units');
     expect(txSpy.listUnits).toHaveBeenCalled();
     expect(component.levels()[0].available).toBe(2);
+    expect(component.levels()[0].lowStock).toBeTrue();
 
     txSpy.listUnits.calls.reset();
     component.setTab('requests');
@@ -282,6 +455,7 @@ describe('TransfusionComponent', () => {
     component.selectedRequest.set(mockRequest());
     component.openCrossmatch();
     component.crossmatchForm.bloodUnitId = 'u1';
+    component.crossmatchForm.compatible = true;
     component.submitCrossmatch();
 
     expect(toastSpy.error).toHaveBeenCalled();
@@ -294,6 +468,7 @@ describe('TransfusionComponent', () => {
     component.selectedRequest.set(mockRequest());
     component.openCrossmatch();
     component.crossmatchForm.bloodUnitId = 'u1';
+    component.crossmatchForm.compatible = true;
     component.submitCrossmatch();
 
     expect(txSpy.recordCrossmatch).toHaveBeenCalled();
@@ -327,6 +502,8 @@ describe('TransfusionComponent', () => {
     txSpy.getRequest.and.returnValue(of(mockRequest()));
     component.selectedRequest.set(mockRequest());
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2026-08-25T10:00';
     component.reactionForm.signsSymptoms = 'Fever and rigors';
     component.submitReaction();
@@ -345,6 +522,8 @@ describe('TransfusionComponent', () => {
       })),
     );
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2099-01-01T10:00';
     component.reactionForm.signsSymptoms = 'Fièvre 38,6 °C';
     component.submitReaction();
@@ -398,6 +577,8 @@ describe('TransfusionComponent', () => {
 
   it('does not record a reaction with no signs described', () => {
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2026-08-25T10:00';
     component.reactionForm.signsSymptoms = '';
     component.submitReaction();
@@ -508,7 +689,7 @@ describe('TransfusionComponent — platelet pairing pending confirmation', () =>
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
     txSpy.stockLevels.and.returnValue(
-      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+      of([stockLevel({ abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 })]),
     );
     txSpy.listUnits.and.returnValue(of([]));
     txSpy.listAssignableUnits.and.returnValue(of([]));
@@ -885,6 +1066,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
 
     component.hangForm.verifiedByUserId = 'user-2';
     // QA D4141: the colleague named confirms with their own factor (transfusion-r81.spec.ts).
+    component.hangForm.verificationMethod = 'WRISTBAND_READ';
+    component.hangForm.identityConfirmed = true;
     component.hangForm.verifierSecret = 'Her-Own-Password-1';
     component.submitHang();
     expect(txSpy.startAdministration).toHaveBeenCalledWith(
@@ -1512,13 +1695,14 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
           buttonOf('TRANSFUSION.RECORD_CROSSMATCH').click();
           await settle();
           await pick('#xm-unit', 'bag');
-          const compatible = '.modal-body input[type="checkbox"]';
-          expect(box(compatible).checked).toBeTrue();
+          const result = root().querySelector<HTMLSelectElement>('#xm-result')!;
+          expect(result.selectedOptions[0].textContent).toContain('COMMON.SELECT');
           expect(root().querySelector('#xm-reason')).toBeNull();
 
-          box(compatible).click();
-          await settle();
-          expect(box(compatible).checked).toBeFalse();
+          const incompatible = [...result.options].find((o) =>
+            o.textContent!.includes('TRANSFUSION.INCOMPATIBLE'),
+          )!;
+          await pick('#xm-result', incompatible.value);
           await type('#xm-reason', 'Anti-K');
           root().querySelector<HTMLButtonElement>('.modal-actions .btn-primary')!.click();
           expect(txSpy.recordCrossmatch).toHaveBeenCalledWith('req-1', {
@@ -1976,6 +2160,13 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     const fetches = txSpy.getRequest.calls.count();
     component.openGroupModalForRequest(issuedRequest);
     component.submitGroup();
+    expect(txSpy.recordBloodGroup).withContext('no group typed').not.toHaveBeenCalled();
+    Object.assign(component.groupForm, {
+      aboGroup: 'A',
+      rhFactor: 'NEGATIVE',
+      antibodyScreen: 'NEGATIVE',
+    });
+    component.submitGroup();
     expect(txSpy.getRequest.calls.count()).toBe(fetches + 1);
   });
 
@@ -1985,9 +2176,54 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     fixture.detectChanges();
     component.openGroupModalForAnyPatient();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-group"]' });
-    expect(marked).toEqual(['grp-patient']);
+    expect(marked).toEqual(['grp-patient', 'grp-abo', 'grp-rh', 'grp-screen']);
     expect(txSpy.recordBloodGroup).not.toHaveBeenCalled();
+  });
+
+  it('QA R117-I-12: a crossmatch, a bag and a reaction open with no finding chosen, and are refused so', async () => {
+    await start(['ROLE_LAB_TECHNICIAN']);
+    txSpy.listAssignableUnits.and.returnValue(of([]));
+    txSpy.recordCrossmatch = jasmine.createSpy();
+    txSpy.receiveUnit = jasmine.createSpy();
+    component.selectedRequest.set(issuedRequest);
+    const settled = async (): Promise<void> => {
+      // Twice: the date and time field hands its value on to its own two controls.
+      for (let pass = 0; pass < 2; pass++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+      fixture.detectChanges();
+    };
+
+    component.openCrossmatch();
+    await settled();
+    expect(
+      expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-crossmatch"]' }),
+    ).toEqual(['xm-unit', 'xm-result']);
+    component.crossmatchForm.bloodUnitId = 'bag';
+    component.submitCrossmatch();
+    expect(txSpy.recordCrossmatch).not.toHaveBeenCalled();
+    component.closeCrossmatch();
+
+    component.openUnitModal();
+    await settled();
+    const unit = expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-unit"]' });
+    expect(unit).toEqual(jasmine.arrayContaining(['u-product', 'u-abo', 'u-rh']));
+    component.submitUnit();
+    expect(txSpy.receiveUnit).not.toHaveBeenCalled();
+    component.closeUnitModal();
+
+    component.openReaction('adm-1');
+    await settled();
+    expect(
+      expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-reaction"]' }),
+    ).toEqual(['rx-type', 'rx-severity', 'rx-signs']);
+    component.reactionForm.signsSymptoms = 'Frissons';
+    component.submitReaction();
+    expect(txSpy.recordReaction).not.toHaveBeenCalled();
   });
 
   it('a clinician who cannot do lab work is not offered the screen', async () => {

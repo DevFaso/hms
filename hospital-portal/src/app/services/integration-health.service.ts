@@ -9,18 +9,28 @@ import {
   IntegrationProbeResult,
 } from './integration-health.model';
 
+const BASE = '/super-admin/integrations';
+
+/**
+ * QA R117-P-07: the id goes in the query, never in the path. A partner connector's id holds a slash
+ * (« MLLP:application/établissement »), and the server refuses an encoded slash in a path.
+ */
+function byId(integrationId: string): HttpParams {
+  return new HttpParams().set('integrationId', integrationId);
+}
+
 @Injectable({ providedIn: 'root' })
 export class IntegrationHealthService {
   private readonly http = inject(HttpClient);
 
   getInventory(): Observable<IntegrationHealthSummary> {
-    return this.http.get<IntegrationHealthSummary>('/super-admin/integrations');
+    return this.http.get<IntegrationHealthSummary>(BASE);
   }
 
   getIntegration(integrationId: string): Observable<IntegrationHealthRow> {
-    return this.http.get<IntegrationHealthRow>(
-      `/super-admin/integrations/${encodeURIComponent(integrationId)}`,
-    );
+    return this.http.get<IntegrationHealthRow>(`${BASE}/detail`, {
+      params: byId(integrationId),
+    });
   }
 
   /**
@@ -30,8 +40,9 @@ export class IntegrationHealthService {
    */
   probe(integrationId: string): Observable<IntegrationProbeResult> {
     return this.http.post<IntegrationProbeResult>(
-      `/super-admin/integrations/${encodeURIComponent(integrationId)}/probe`,
+      `${BASE}/probe`,
       {},
+      { params: byId(integrationId) },
     );
   }
 
@@ -41,10 +52,7 @@ export class IntegrationHealthService {
    * that empty body for a failure).
    */
   resync(integrationId: string): Observable<void> {
-    return this.http.post<void>(
-      `/super-admin/integrations/${encodeURIComponent(integrationId)}/resync`,
-      {},
-    );
+    return this.http.post<void>(`${BASE}/resync`, {}, { params: byId(integrationId) });
   }
 
   /**
@@ -52,10 +60,8 @@ export class IntegrationHealthService {
    * is 24 hours.
    */
   getHistory(integrationId: string, windowHours = 24): Observable<IntegrationHistoryBucket[]> {
-    const params = new HttpParams().set('windowHours', String(windowHours));
-    return this.http.get<IntegrationHistoryBucket[]>(
-      `/super-admin/integrations/${encodeURIComponent(integrationId)}/history`,
-      { params },
-    );
+    return this.http.get<IntegrationHistoryBucket[]>(`${BASE}/history`, {
+      params: byId(integrationId).set('windowHours', String(windowHours)),
+    });
   }
 }

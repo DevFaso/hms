@@ -126,8 +126,10 @@ export class TreatmentPlansComponent implements OnInit {
     this.loadAssignedHospitals();
     this.staffService.list().subscribe({
       next: (s) => {
+        // Everyone, to name the authors of existing plans; only active providers to pick from
+        // (QA r111 P3-01: a deactivated one is refused by the server).
         this.allStaff.set(s ?? []);
-        this.staffList.set((s ?? []).filter(isClinicalProvider));
+        this.staffList.set((s ?? []).filter(isClinicalProvider).filter((m) => m.active !== false));
         this.staffLoaded.set(true);
       },
       // QA D5004 (r82): a refused list said nothing; the form now says the author is missing.

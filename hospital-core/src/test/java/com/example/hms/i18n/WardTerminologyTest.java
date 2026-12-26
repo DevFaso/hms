@@ -33,7 +33,7 @@ class WardTerminologyTest {
      * for a department), never the ward itself. Each must say so unambiguously.
      */
     private static final java.util.Map<String, String> PARENT_DEPARTMENT_MENTIONS = java.util.Map.of(
-        "SEARCH_WARDS", "Rechercher une unité par nom, code ou service de rattachement");
+        "SEARCH_WARDS", "Unité, code ou service de rattachement");
 
     @Test
     void frenchBackendMessagesAboutAWardSayUnite() throws Exception {

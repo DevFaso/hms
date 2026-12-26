@@ -5,6 +5,14 @@
     "A site not listed fails the build; call refuseFields()/focusFirstInvalid(), then delete its pin."
   ],
   "pinned": {
+    "src/app/pharmacy/dispensing.ts::toast-only-refusal::sayRefusalForOrder::PHARMACY.HOLD_FOR_ORDER": {
+      "count": 1,
+      "why": "review of #1747: not a field: the allergy hold answered for an order whose form is no longer open (another order's form is on screen); the message names that order, and its form shows the hold when reopened"
+    },
+    "src/app/patients/patient-demographics-edit/patient-demographics-edit.component.ts::toast-only-refusal::submit::if(Object.keys(body).length === 0)": {
+      "count": 1,
+      "why": "QA R109-02: not a form refusal: « Enregistrer » with nothing changed says that nothing was saved (on another organisation's record, also why); no field is wrong, so none is marked"
+    },
     "src/app/reception/newborns-panel/newborns-panel.component.ts::toast-only-refusal::submit::RECEPTION.NEWBORNS_NONE_REGISTERED": {
       "count": 1,
       "why": "Not a form refusal: the server registered no baby because the delivery changed while the form was open (#1703 review); there is no field to mark, the list is reread"
@@ -165,10 +173,6 @@
       "count": 1,
       "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only (key re-pinned by D1358: the toast now names the blank fields; the fallback key is what the scan reads)"
     },
-    "src/app/patients/patient-detail.ts::toast-only-refusal::reportDownloadFailure::if(!(err.error instanceof Blob))": {
-      "count": 1,
-      "why": "not a field: a server download error for the record PDF"
-    },
     "src/app/patients/patient-form.ts::toast-only-refusal::onSubmit::PATIENTS.MATCH_DECIDE": {
       "count": 1,
       "why": "not a field: a decision between the match card buttons (Link / Dismiss), which the card itself presents"
@@ -194,10 +198,6 @@
       "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
     },
     "src/app/roles/role-list.ts::unmarked-refusal::submitCreate::ROLES.TOAST.NAME_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/staff/staff-list.ts::unmarked-refusal::submitForm::STAFF.USER_AND_HOSPITAL_REQUIRED": {
       "count": 1,
       "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
     },

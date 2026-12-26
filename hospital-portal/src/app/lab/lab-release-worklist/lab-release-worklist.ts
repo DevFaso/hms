@@ -132,8 +132,6 @@ export class LabReleaseWorklistComponent implements OnInit {
   releasingId = signal<string | null>(null);
   /** Why the last release attempt failed — shown in the dialog, which stays open. */
   releaseError = signal<string | null>(null);
-  /** Id of the row the API answered 409 for: its release must be confirmed as a self-release. */
-  selfReleaseRequiredId = signal<string | null>(null);
   /** What the last successful release was, so the screen says what happened. */
   justReleased = signal<{ patient: string; test: string } | null>(null);
 
@@ -240,8 +238,55 @@ export class LabReleaseWorklistComponent implements OnInit {
    * person it was shown to teaches them to distrust the screen, and the queue
    * predicate is not this component's to guarantee.
    */
+  returnTarget = signal<LabResultResponse | null>(null);
+  returnReason = '';
+
+  askReturn(row: LabResultResponse): void {
+    if (!this.canReleaseResult(row) || !row.enteredByUserId || this.releasingId()) return;
+    this.returnReason = '';
+    this.releaseError.set(null);
+    this.returnTarget.set(row);
+  }
+
+  cancelReturn(): void {
+    if (!this.releasingId()) this.returnTarget.set(null);
+  }
+
+  confirmReturn(): void {
+    const target = this.returnTarget();
+    const reason = this.returnReason.trim();
+    if (
+      !target ||
+      !this.canReleaseResult(target) ||
+      !reason ||
+      reason.length > 500 ||
+      this.releasingId()
+    )
+      return;
+    if (target.workflowVersion == null) {
+      this.releaseError.set(this.translate.instant('LAB_RELEASE.LOAD_ERROR'));
+      this.load();
+      return;
+    }
+    this.releasingId.set(target.id);
+    this.labService.returnForCorrection(target.id, reason, target.workflowVersion).subscribe({
+      next: () => {
+        this.releasingId.set(null);
+        this.returnTarget.set(null);
+        this.toast.success(this.translate.instant('LAB_RELEASE.RETURNED'));
+        this.load();
+      },
+      error: (error: unknown) => {
+        this.releasingId.set(null);
+        this.releaseError.set(
+          refusalReason(error) ?? this.translate.instant('LAB_RELEASE.RETURN_ERROR'),
+        );
+      },
+    });
+  }
+
   canReleaseResult(r: LabResultResponse): boolean {
-    if (r.released) {
+    if (r.released || r.returnReason || this.isSelfRelease(r)) {
       return false;
     }
     return this.hasReleaseAuthority() && !this.releaseBelongsElsewhere(r);
@@ -359,20 +404,10 @@ export class LabReleaseWorklistComponent implements OnInit {
     }
     this.releaseTarget.set(null);
     this.releaseError.set(null);
-    this.selfReleaseRequiredId.set(null);
     this.qcOverrideNotice.set(null);
   }
 
-  /**
-   * D58: the target was entered by the reader. Many laboratories here are one
-   * technician, so a self-release is allowed — but it is said out loud in the
-   * dialog, sent as such, and recorded as one. Also true once the API refused
-   * the release as an unconfirmed self-release (409), whatever the token says.
-   */
   isSelfRelease(r: LabResultResponse): boolean {
-    if (this.selfReleaseRequiredId() === r.id) {
-      return true;
-    }
     const me = this.auth.getUserId();
     return !!me && !!r.enteredByUserId && r.enteredByUserId === me;
   }
@@ -388,14 +423,20 @@ export class LabReleaseWorklistComponent implements OnInit {
     ) {
       return;
     }
+    if (target.workflowVersion == null) {
+      this.releaseError.set(this.translate.instant('LAB_RELEASE.LOAD_ERROR'));
+      this.load();
+      return;
+    }
     // The in-flight guard is set BEFORE the call is dispatched; a guard read
     // after the dispatch guards nothing (the #443 lesson).
     this.releasingId.set(target.id);
     this.releaseError.set(null);
-    const selfRelease = this.isSelfRelease(target);
+
     // QA D1092: the dialog shows the "not graded" warning for such a result,
     // so confirming it is the reviewed release the API asks for.
     const release = {
+      workflowVersion: target.workflowVersion,
       ...(this.isCritical(target)
         ? {
             criticalCommunicatedTo: this.criticalTo().trim(),
@@ -408,12 +449,11 @@ export class LabReleaseWorklistComponent implements OnInit {
         : {}),
     };
     this.labService
-      .releaseResult(target.id, selfRelease, labReleaseNeedsReview(target), release)
+      .releaseResult(target.id, false, labReleaseNeedsReview(target), release)
       .subscribe({
         next: () => {
           this.releasingId.set(null);
           this.releaseTarget.set(null);
-          this.selfReleaseRequiredId.set(null);
           this.qcOverrideNotice.set(null);
           this.justReleased.set({ patient: target.patientFullName, test: target.labTestName });
           this.toast.success(this.translate.instant('LAB_RELEASE.RELEASED'));
@@ -452,12 +492,6 @@ export class LabReleaseWorklistComponent implements OnInit {
             this.releaseError.set(
               refusalReason(err) ?? this.translate.instant('LAB_RELEASE.RELEASE_ERROR'),
             );
-            return;
-          }
-          if (!selfRelease && (err as { status?: number } | null)?.status === 409) {
-            // The reader entered this result: keep the dialog open and ask
-            // again, this time as an explicit self-release.
-            this.selfReleaseRequiredId.set(target.id);
             return;
           }
           const message = this.translate.instant('LAB_RELEASE.RELEASE_ERROR');

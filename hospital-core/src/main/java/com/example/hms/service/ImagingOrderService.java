@@ -64,4 +64,19 @@ public interface ImagingOrderService {
      * otherwise), inside a window the server caps (QA D1920).
      */
     List<ImagingOrderDuplicateMatchDTO> previewDuplicates(UUID patientId, UUID hospitalId, ImagingModality modality, String bodyRegion, Integer lookbackDays);
+
+    /**
+     * QA R116 RT1-L1: the preview with the exam being ordered, so an order with no body region is compared by
+     * its exam (catalogue item, else name) rather than by its modality alone.
+     */
+    List<ImagingOrderDuplicateMatchDTO> previewDuplicatesOfExam(UUID patientId, UUID hospitalId, ImagingModality modality,
+                                                                String bodyRegion, String studyType, UUID catalogueItemId,
+                                                                Integer lookbackDays);
+
+    /**
+     * Rex #1776: the catalogue exam an edit of this order keeps when it names none and leaves the study's name
+     * as it was (an exam withdrawn since included), so the preview compares what the edit will store. Null when
+     * no order is named, when it is not at the caller's hospital, or when the study was renamed.
+     */
+    UUID examKeptByEdit(UUID editedOrderId, String studyType);
 }

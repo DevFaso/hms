@@ -115,6 +115,10 @@ class ServiceWriteTenantLoadCoverageTest {
         // itself; the sweep only decides whether to send and never returns the rows to a caller.
         entry("ScheduledReportService.hospitalZone#findHospitalTimeZoneById", "QA D4703 (r82): the time zone of the"
             + " report definition's own hospital, by the id of a definition already held (scoped load or the sweep)"),
+        entry("StaffInvitationNotifier.claim#findById", "V755 sweep: the invitation it claimed, with its hospital, role"
+            + " and invited account; nothing is returned to a caller"),
+        entry("StaffInvitationService.ensureStaffRecordHere#findById", "V755: the assignment this same acceptance has"
+            + " just created at the inviting hospital, by the invited person acting from elsewhere"),
         entry("PatientNotificationDispatchService.recordOutcome#findById", "V312 sweep: the ledger row it claimed"),
         entry("FiveRightsVerificationService.catalogItemOf#findById", "QA D3302: the id is the order's own"
             + " medicationCatalogItemId, never a request value; the MAR row was tenant-checked by its caller, and the"
@@ -138,7 +142,7 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("MinorPortalWriteGate.requireOwnRecordWrite#findByIdUnscoped", "QA D6502: the caller's OWN rows "
             + "(ids from findIdsByUserId), read for their date of birth; it refuses, never writes"),
         entry("AppointmentServiceImpl.resolveStaff#findById", ACTOR),
-        entry("AppointmentServiceImpl.bookingTimeRefusal#findById", ACTOR + "; hasHospitalAccess answers another hospital's as unknown"),
+        entry("AppointmentServiceImpl.timeCheckStaff#findById", ACTOR + "; hasHospitalAccess answers another hospital's as unknown"),
         entry("AuditEventLogServiceImpl.resolveAssignment#findById", "the caller's own assignment, checked against the caller"),
         entry("BillingInvoiceServiceImpl.creditCheckInCopays#findById", CALLER_CHECKS + " (invoice writes load through loadInScope)"),
         entry("BillingInvoiceServiceImpl.recomputeAndPersistTotals#findById", CALLER_CHECKS + " (invoice item writes check writableInvoice first)"),
@@ -162,13 +166,14 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("DispenseServiceImpl.resolveCatalogItem#findById", SHARED),
         entry("EncounterServiceImpl.resolveAuthorStaff#findById", ACTOR),
         entry("HighRiskPregnancyCarePlanServiceImpl.findPlanOrThrow#findById", CALLER_CHECKS + " (findPlanInActingHospital, or ownership for a patient)"),
-        entry("InBasketServiceImpl.findItemOwnedBy#findById", OWN_ROW + " (the in-basket item's recipient)"),
         entry("InBasketServiceImpl.resolveEncounter#findById", UNSWEPT),
         entry("InventoryServiceImpl.resolveMedication#findById", SHARED),
         entry("InventoryServiceImpl.resolvePharmacy#findById", SHARED),
         entry("LabOrderServiceImpl.namedAssignment#findById", ACTOR),
-        entry("LabReflexRuleServiceImpl.loadTestDef#findById", SHARED),
+        entry("LabReflexRuleServiceImpl.loadTestDef#findById", CALLER_CHECKS + " (assertMayMaintain on the trigger, assertOrderedTestWithinScope on the ordered test)"),
         entry("LegacyAllergyTextBackfillWorker.backfillOne#findByIdUnscoped", SYSTEM),
+        entry("AllergySummaryReconcileWorker.reconcileOne#findByIdUnscoped", SYSTEM
+            + " (QA r117: the startup repair rewrites a patient's own allergy summary from that patient's rows)"),
         entry("FetalDeathEventService.backfillHistorical#findById", SYSTEM + " (QA D1714: the startup backfill re-reads a delivery its own query selected; the event is created at that delivery's hospital)"),
         entry("MllpAllowedSenderServiceImpl.deactivate#findById", SUPER_ADMIN),
         entry("MllpAllowedSenderServiceImpl.update#findById", SUPER_ADMIN),
@@ -187,6 +192,9 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("UrgentIncidentOrigins.of#findById", "QA D4901: a read, not a write: the report or response behind a register line of the caller's hospital, kept only when its own hospital is that hospital; the patient is shown to the médecin-chef only"),
         entry("ObstetricAlertEscalationWorker.alertOf#findByIdUnscoped", SYSTEM + " (V386: the patient the escalation row was raised for, to name her in a first notice the sweep delivers; it goes only to that row's hospital staff)"),
         entry("ProScreeningEscalationService.closeAnsweredIncidents#findById", SYSTEM + " (V386: the response an open incident names, re-read in the sweep to see whether it was acknowledged; nothing of it is returned)"),
+        entry("PatientChannelPreferenceService.accountAt#findByIdUnscoped", "review of #1729: 404 unless the patient"
+            + " holds an ACTIVE registration at the desk's hospital (findByPatientIdAndHospitalIdAndActiveTrue on the"
+            + " same condition; RegistrationActiveCheckGuardTest)"),
         entry("PatientChartAccess.requireOwnRecord#findByIdUnscoped", OWN_ROW + " (the patient's own chart)"),
         entry("UserServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient rows linked to "
             + "the account being switched on, by its own user id; read for the date of birth only, nothing returned"),

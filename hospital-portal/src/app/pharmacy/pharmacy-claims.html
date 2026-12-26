@@ -22,7 +22,9 @@
   </header>
   <div class="workspace-strip">
     <p>
-      <strong>{{ loading() ? '—' : claims().length }}</strong>{{ ' '
+      <strong>{{
+        loading() || (loadFailed() && claims().length === 0) ? '—' : claims().length
+      }}</strong>{{ ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_CLAIMS' | pluralKey: claims().length | translate
       }}</span>
@@ -55,11 +57,20 @@
     </div>
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <p class="hint">{{ 'COMMON.LOADING' | translate }}</p>
   }
-  @if (!loading() && filtered().length === 0) {
-    <div class="claims-empty" role="status">
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not « no claim ». -->
+    <app-list-load-failed
+      data-testid="claims-load-failed"
+      [stale]="claims().length > 0"
+      [retrying]="loading()"
+      (retry)="load()"
+    />
+  }
+  @if (!loading() && !(loadFailed() && claims().length === 0) && filtered().length === 0) {
+    <div class="claims-empty" role="status" data-testid="claims-empty">
       <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
       <h2>{{ 'PHARMACY_CLAIMS.EMPTY' | translate }}</h2>
       <p>
@@ -149,7 +160,9 @@
               </td>
               <td class="actions">
                 @if (!readsOnly && c.claimStatus === 'DRAFT') {
-                  <button (click)="submit(c)">{{ 'PHARMACY_CLAIMS.SUBMIT' | translate }}</button>
+                  <button [attr.data-testid]="'claim-submit-' + c.id" (click)="submitting.set(c)">
+                    {{ 'PHARMACY_CLAIMS.SUBMIT' | translate }}
+                  </button>
                 }
                 <!-- QA D2925 (r66): the payer's answer is recorded by billing, the claims reviewers,
                      accounting or a hospital admin. The pharmacy creates and sends; it is told who
@@ -203,6 +216,23 @@
     </div>
   }
 </section>
+
+<!-- R116-P1-02: a claim sent to the insurer is not taken back, so sending it asks first. -->
+@if (submitting(); as c) {
+  <app-confirm-dialog
+    titleKey="PHARMACY_CLAIMS.SUBMIT_TITLE"
+    messageKey="PHARMACY_CLAIMS.SUBMIT_MESSAGE"
+    confirmKey="PHARMACY_CLAIMS.SUBMIT"
+    tone="primary"
+    [params]="{
+      patient: c.patientName || ('PHARMACY_CLAIMS.PATIENT_UNNAMED' | translate),
+      amount: (c.netAmount ?? c.amount | cfa: c.currency),
+    }"
+    [busy]="submitBusy()"
+    (confirmed)="submit(c)"
+    (cancelled)="submitting.set(null)"
+  />
+}
 
 <!-- QA D1201 (round 22): the reason is asked in the shared dialog, never a browser prompt. -->
 @if (rejecting(); as c) {

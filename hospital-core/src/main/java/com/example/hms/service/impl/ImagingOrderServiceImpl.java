@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.imaging.ImagingStudyIdentity;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.enums.ImagingModality;
 import com.example.hms.enums.ImagingOrderStatus;
@@ -127,8 +128,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // QA D3903: the server finds the duplicate itself, over at least the default window (a
         // client cannot narrow it away), and a duplicate is placed only with its reason, flag or no flag.
         List<ImagingOrder> duplicateMatches = loadDuplicateMatches(patient.getId(), hospital.getId(),
-            imagingOrder.getModality(), imagingOrder.getBodyRegion(),
-            enforcedLookback(request.getDuplicateLookbackDays()));
+            imagingOrder.getModality(), imagingOrder.getBodyRegion(), imagingOrder.getStudyType(),
+            imagingOrder.getCatalogueItemId(), enforcedLookback(request.getDuplicateLookbackDays()));
         com.example.hms.service.imaging.ImagingDuplicateOverride.requireReasonForDuplicate(request, duplicateMatches);
         if (!duplicateMatches.isEmpty()) {
             imagingOrder.setDuplicateOfRecentOrder(true);
@@ -142,6 +143,17 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingPreAuthorisationPolicy.FollowUp preAuth = ImagingPreAuthorisationPolicy.reconcile(imagingOrder, LocalDateTime.now());
 
         ImagingOrder saved = imagingOrderRepository.save(imagingOrder);
+        com.example.hms.service.CommittedActivityAudit.record(auditEventLogService,
+            com.example.hms.payload.dto.AuditEventRequestDTO.builder()
+                .eventType(com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED)
+                .entityType("IMAGING_ORDER")
+                .resourceId(saved.getId() == null ? null : saved.getId().toString())
+                .userId(orderingUserId)
+                .patientId(patient.getId())
+                .hospitalId(hospital.getId())
+                .hospitalName(hospital.getName())
+                .eventDescription("Imaging order placed")
+                .build());
         followUp(saved, preAuth);
         // QA D4140 review: the physicians are told a request waits for them (urgent for a STAT one).
         if (awaitingFollowUp != null && Boolean.TRUE.equals(saved.getPhysicianAuthorisationRequired())) {
@@ -385,6 +397,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             : null;
 
         requireNotInThePast(request.getScheduledDate(), order.getScheduledDate());
+        // Review of #1751: the audit row names the step from what changed, not from what was asked.
+        boolean rescheduled = (request.getScheduledDate() != null
+                && !request.getScheduledDate().equals(order.getScheduledDate()))
+            || (request.getScheduledTime() != null && !request.getScheduledTime().equals(order.getScheduledTime()));
         order.setStatus(request.getStatus());
         // QA D1822 (r51): a status write carries the status and its reason. A
         // field it leaves out is kept: "start", "complete" and "cancel" erased
@@ -420,7 +436,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         followUp(saved, preAuth);
         if (saved.getStatus() == ImagingOrderStatus.CANCELLED) {
             settleAwaiting(saved);
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
         }
+        com.example.hms.security.audit.ImagingWriteAudit.wroteStatus(saved.getId(),
+            saved.getPatient() != null ? saved.getPatient().getId() : null, from, saved.getStatus(), rescheduled);
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -455,6 +474,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
         settleAwaiting(saved);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -612,6 +632,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // resolved in the caller's scope above, so the refusal leaks nothing.
         if (order.getProviderSignedAt() != null) {
             if (signer.getId().equals(order.getOrderingProviderUserId())) {
+                // Review of #1751: nothing is signed a second time, so no second "order signed" row.
+                com.example.hms.security.audit.ImagingWriteAudit.unchanged();
                 return imagingOrderMapper.toResponseDTO(order);
             }
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
@@ -665,10 +687,28 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         // Insurer claims PR 1 (D-15): the number reaches invoice lines and the paper; never a payment-card number.
         com.example.hms.utility.CardNumbers.requireNone(number, "authorizationNumber");
+        boolean alreadyRecorded = carries(order, number);
         ImagingOrder saved = applyAuthorization(order, number);
         // Insurer claims plan PR 1 (QA D3984): the number reaches the invoice lines the order was billed on.
-        copyToInvoiceLines(saved, number, com.example.hms.security.CallerIdentity.currentUserId());
+        int lines = copyToInvoiceLines(saved, number, com.example.hms.security.CallerIdentity.currentUserId());
+        noRowForARepeat(alreadyRecorded, lines);
         return imagingOrderMapper.toResponseDTO(saved);
+    }
+
+    /** The order already carries this very number, with nothing left pending on it. */
+    private static boolean carries(ImagingOrder order, String number) {
+        return Boolean.TRUE.equals(order.getRequiresAuthorization()) && number.equals(order.getAuthorizationNumber())
+            && order.getAuthorizationPendingSince() == null;
+    }
+
+    /**
+     * Review of #1751: the same number sent again, with no invoice line to take it, records nothing; its
+     * request leaves no "authorisation recorded" row.
+     */
+    private static void noRowForARepeat(boolean alreadyRecorded, int linesWritten) {
+        if (alreadyRecorded && linesWritten == 0) {
+            com.example.hms.security.audit.ImagingWriteAudit.unchanged();
+        }
     }
 
     /** The order takes the number: pre-authorisation required and numbered, its pending flag and task reconciled. */
@@ -727,8 +767,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         String number = com.example.hms.service.billing.InvoiceLinePreAuthorisations.normalise(rawNumber,
             com.example.hms.service.billing.InvoiceLinePreAuthorisations.FIELD);
+        boolean alreadyRecorded = carries(order, number);
         ImagingOrder saved = applyAuthorization(order, number);
         int lines = copyToInvoiceLines(saved, number, userId);
+        noRowForARepeat(alreadyRecorded, lines);
         return new com.example.hms.payload.dto.imaging.ImagingPreAuthorisationDeskDTO(saved.getId(),
             saved.getAuthorizationNumber(), ImagingPreAuthorisationPolicy.isPending(saved), lines);
     }
@@ -773,6 +815,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // Whoever holds no exam role at the order's hospital is refused here; the answer itself changes nothing.
         roles().actsAsTechnician(order);
         if (order.getCheckedInAt() != null) {
+            // Review of #1751: the arrival keeps who recorded it; a repeat leaves no check-in row of its own.
+            com.example.hms.security.audit.ImagingWriteAudit.unchanged();
             return imagingOrderMapper.toResponseDTO(order);
         }
         UUID actorId = com.example.hms.security.CallerIdentity.currentUserId();
@@ -848,7 +892,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
             try {
                 auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-                    .eventType(com.example.hms.enums.AuditEventType.DATA_UPDATE)
+                    .eventType(com.example.hms.enums.AuditEventType.IMAGING_EXAM_RECORD_UPDATED)
                     .status(com.example.hms.enums.AuditStatus.SUCCESS)
                     .userId(actorId)
                     .hospitalId(hospitalId)
@@ -905,21 +949,13 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (roles().readerAt(activeHospitalId) != Reader.CLINICAL) {
             throw new ResourceNotFoundException("imaging.order.notFound", orderId);
         }
-        UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
-        UUID requesterUserId = roleValidator.getCurrentUserId();
-        // QA D652: another hospital's never-sent DRAFT is its work in progress (NeverSentRule).
-        if (patientId == null
-                || !NeverSentRule.readableHere(orderHospitalId, activeHospitalId, wasSent(order))
-                || !recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, activeHospitalId)
-                    .contains(orderHospitalId)
-                // An imaging order follows the restriction of the visit it was placed in, as in the list.
-                || !RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, activeHospitalId))
-                    .admits(order)) {
+        // QA R116-P5-01: the one cross-hospital imaging read rule, shared with the report and the images.
+        com.example.hms.service.imaging.ImagingSharedReach shared =
+            new com.example.hms.service.imaging.ImagingSharedReach(roleValidator, recordAccessPolicy, reachRecorder);
+        if (!shared.admits(order, activeHospitalId)) {
             throw new ResourceNotFoundException("imaging.order.notFound", orderId);
         }
-        reachRecorder.recordReach(patientId, activeHospitalId, requesterUserId, null,
-            CrossHospitalReachRecorder.reachOf(List.of(orderHospitalId), activeHospitalId),
-            "Cross-hospital imaging order read on the treatment relationship");
+        shared.record(order, activeHospitalId, "Cross-hospital imaging order read on the treatment relationship");
         return order;
     }
 
@@ -998,14 +1034,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
                 "Imaging orders can only be listed for your active hospital.");
         }
         // QA D2915: the worklist is read by the care team, a technician or an administrator of THIS hospital.
-        roles().readerAt(hospitalId);
+        com.example.hms.service.imaging.ImagingRoleScope.Reader reader = roles().readerAt(hospitalId);
         List<ImagingOrder> orders;
         if (status != null) {
             orders = imagingOrderRepository.findByHospital_IdAndStatusInOrderByOrderedAtDesc(hospitalId, List.of(status));
         } else {
             orders = imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId);
         }
-        return worklistResponses(orders);
+        return worklistResponses(orders, reader);
     }
 
     @Override
@@ -1028,13 +1064,46 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         return orders.stream().map(imagingOrderMapper::toResponseDTO).toList();
     }
 
+    /** QA R117: the critical findings of the worklist; null in a hand-built unit test. */
+    private com.example.hms.repository.ImagingReportRepository criticalReports;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCriticalReports(com.example.hms.repository.ImagingReportRepository criticalReports) {
+        this.criticalReports = criticalReports;
+    }
+
+    /**
+     * Per order with a critical finding, whether a clinician has acknowledged it (its newest critical version). Read
+     * for those who read the report itself: a technician does not, an administrator reads the released ones only.
+     */
+    private java.util.Map<UUID, Boolean> criticalFindings(List<ImagingOrder> orders,
+                                                          com.example.hms.service.imaging.ImagingRoleScope.Reader reader) {
+        if (criticalReports == null || reader == com.example.hms.service.imaging.ImagingRoleScope.Reader.TECHNICIAN) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, Boolean> acknowledged = new java.util.HashMap<>();
+        criticalReports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(
+                orders.stream().map(ImagingOrder::getId).toList()).stream()
+            .filter(report -> !reader.administrator() || report.isReleasedToPatient())
+            .sorted(java.util.Comparator.comparing(com.example.hms.model.ImagingReport::getReportVersion,
+                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+            .forEach(report -> acknowledged.put(report.getImagingOrder().getId(), report.isCriticalAcknowledged()));
+        return acknowledged;
+    }
+
     /** The hospital worklist: every order it returns is rendered, so each gets its visible-image count. */
-    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders) {
+    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders,
+                                                            com.example.hms.service.imaging.ImagingRoleScope.Reader reader) {
         if (orders.isEmpty()) return List.of();
         var counts = imagingStudyImageService.visibleImageCounts(orders);
+        var critical = criticalFindings(orders, reader);
         return orders.stream().map(order -> {
             ImagingOrderResponseDTO response = imagingOrderMapper.toResponseDTO(order);
             response.setVisibleImageCount(counts.getOrDefault(order.getId(), 0L));
+            if (critical.containsKey(order.getId())) {
+                response.setCriticalFinding(true);
+                response.setCriticalAcknowledged(critical.get(order.getId()));
+            }
             return response;
         }).toList();
     }
@@ -1042,6 +1111,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     @Override
     @Transactional(readOnly = true)
     public List<ImagingOrderDuplicateMatchDTO> previewDuplicates(UUID patientId, UUID hospitalId, ImagingModality modality, String bodyRegion, Integer lookbackDays) {
+        return previewDuplicatesOfExam(patientId, hospitalId, modality, bodyRegion, null, null, lookbackDays);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ImagingOrderDuplicateMatchDTO> previewDuplicatesOfExam(UUID patientId, UUID hospitalId, ImagingModality modality,
+                                                                 String bodyRegion, String studyType, UUID catalogueItemId,
+                                                                 Integer lookbackDays) {
         if (patientId == null || modality == null) {
             return Collections.emptyList();
         }
@@ -1066,10 +1143,33 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (!registrationRepository.existsByPatientIdAndHospitalId(patientId, targetHospitalId)) {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
-        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, modality, bodyRegion, lookbackDays);
+        // Review of #1776: a typed exam is resolved to its catalogue item as submission resolves it (label or
+        // code), so the preview warns about what the order will be compared on.
+        // ...and a picked exam takes the catalogue's modality, and its region when the form's is empty, as at
+        // submission: the preview compares the study the server will.
+        com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview exam = imagingCatalogueService == null
+            ? new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(modality, bodyRegion, studyType,
+                catalogueItemId)
+            : imagingCatalogueService.previewOf(modality, bodyRegion, studyType, catalogueItemId, targetHospitalId);
+        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, exam.modality(),
+            exam.bodyRegion(), exam.studyType(), exam.catalogueItemId(), lookbackDays);
         return matches.stream()
             .map(imagingOrderMapper::toDuplicateMatchDTO)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UUID examKeptByEdit(UUID editedOrderId, String studyType) {
+        if (editedOrderId == null) {
+            return null;
+        }
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        return imagingOrderRepository.findById(editedOrderId)
+            .filter(order -> activeHospitalId == null
+                || (order.getHospital() != null && activeHospitalId.equals(order.getHospital().getId())))
+            .map(order -> keptCatalogueItem(order.getCatalogueItemId(), order.getStudyType(), studyType))
+            .orElse(null);
     }
 
     private ImagingOrder getOrderEntity(UUID orderId) {
@@ -1127,15 +1227,26 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     /**
      * This patient's possible duplicates at {@code hospitalId} only (QA D1920),
      * inside the requested window clamped to {@link #MAX_DUPLICATE_LOOKBACK_DAYS}.
-     * No hospital, no matches: an order without one duplicates nothing.
+     * No hospital, no matches: an order without one duplicates nothing. QA R116 RT1-L1: without a region,
+     * the modality alone no longer decides; the exam ordered does ({@link ImagingStudyIdentity}).
      */
-    private List<ImagingOrder> loadDuplicateMatches(UUID patientId, UUID hospitalId, ImagingModality modality, String bodyRegion, Integer lookbackDays) {
+    private List<ImagingOrder> loadDuplicateMatches(UUID patientId, UUID hospitalId, ImagingModality modality,
+                                                    String bodyRegion, String studyType, UUID catalogueItemId,
+                                                    Integer lookbackDays) {
         if (patientId == null || hospitalId == null || modality == null) {
             return Collections.emptyList();
         }
         LocalDateTime orderedAfter = LocalDateTime.now().minusDays(duplicateWindowDays(lookbackDays));
         String normalizedBodyRegion = normalizeBodyRegion(bodyRegion);
-        return imagingOrderRepository.findPotentialDuplicates(patientId, hospitalId, modality, normalizedBodyRegion, orderedAfter);
+        List<ImagingOrder> sameModality = imagingOrderRepository.findPotentialDuplicates(patientId, hospitalId,
+            modality, normalizedBodyRegion, orderedAfter);
+        if (sameModality == null) {
+            return Collections.emptyList();
+        }
+        return sameModality.stream()
+            .filter(candidate -> ImagingStudyIdentity.sameStudy(candidate, normalizedBodyRegion, studyType,
+                catalogueItemId))
+            .toList();
     }
 
     /**
@@ -1152,6 +1263,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             order.getHospital() != null ? order.getHospital().getId() : null,
             order.getModality(),
             order.getBodyRegion(),
+            order.getStudyType(),
+            order.getCatalogueItemId(),
             enforcedLookback(request.getDuplicateLookbackDays())
         ).stream().filter(match -> order.getId() == null || !order.getId().equals(match.getId())).toList();
         boolean studyChanged = !java.util.Objects.equals(studyKeyBefore, duplicateKeyOf(order));
@@ -1182,7 +1295,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         return (order.getPatient() != null ? order.getPatient().getId() : null) + "|"
             + (order.getHospital() != null ? order.getHospital().getId() : null) + "|"
             + order.getModality() + "|" + java.util.Optional.ofNullable(normalizeBodyRegion(order.getBodyRegion()))
-                .map(region -> region.toLowerCase(java.util.Locale.ROOT)).orElse(null);
+                .map(region -> region.toLowerCase(java.util.Locale.ROOT)).orElse(null)
+            // QA R116 RT1-L1: without a region the exam names the study, so changing it is a new decision.
+            + "|" + order.getCatalogueItemId() + "|" + java.util.Optional.ofNullable(order.getStudyType())
+                .map(study -> study.trim().toLowerCase(java.util.Locale.ROOT)).orElse(null);
     }
 
     /** The window in days: the default when none or a non-positive one is asked, never above the cap. */
@@ -1199,5 +1315,21 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         String trimmed = bodyRegion.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId,
+                hospital.getId());
+        }
     }
 }

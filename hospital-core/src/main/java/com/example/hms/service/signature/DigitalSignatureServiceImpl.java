@@ -316,7 +316,8 @@ public class DigitalSignatureServiceImpl implements DigitalSignatureService {
         log.debug("Fetching signatures for provider: {}", providerId);
 
         List<DigitalSignature> signatures = inActingHospital(signatureRepository
-            .findBySignedBy_IdOrderBySignatureDateTimeDesc(providerId));
+            .findBySignedBy_IdOrderBySignatureDateTimeDesc(providerId, com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository,
+                com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal(), providerId)));
 
         return signatures.stream()
             .map(signatureMapper::toResponseDTO)

@@ -24,12 +24,14 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ReceptionQueueItem, ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-methods';
 import { BillingService, PaymentRow } from '../../services/billing.service';
 import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { amountStillDue, pendingDeclared } from '../../shared/payment-prefill';
 import { formatCfa } from '../../shared/i18n/app-locale';
 
@@ -48,6 +50,8 @@ import {
   containsCardNumber,
   isMobileMoney,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 
 interface OpenInvoice {
   id: string;
@@ -63,6 +67,8 @@ interface OpenInvoice {
   selector: 'app-payment-pending-panel',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
     DashPipe,
     CommonModule,
     FormsModule,
@@ -104,6 +110,10 @@ export class PaymentPendingPanelComponent {
   @Output() paymentCollected = new EventEmitter<void>();
 
   private readonly receptionService = inject(ReceptionService);
+  /** Review of #1729: another patient's payment lets the previous patient's receipt go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The patient whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   /** r96: a platform administrator holding no role at the hospital reads what is owed; a payment is taken by a role held there. */
@@ -133,6 +143,12 @@ export class PaymentPendingPanelComponent {
   /** Billing plan PR 11 (QA D2430): one key per opening of the collect dialog, sent with every press. */
   payKey: string | undefined;
   loadingInvoices = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly invoicesLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private invoicesRequest = 0;
+  /** The patient whose invoices were last asked for; « Réessayer » asks again for the same one. */
+  private invoicesPatientId = '';
   /**
    * QA D1321 (round 29): what the patient declared on the selected invoice and
    * staff have not confirmed yet. The dialog says it, prefills only what is
@@ -142,6 +158,10 @@ export class PaymentPendingPanelComponent {
 
   openPayDialog(item: ReceptionQueueItem): void {
     if (!this.capabilities.canWrite('moneyWrite')) return;
+    // Review of #1729: another patient's payment on the same panel: the previous patient's
+    // receipt still on its way is cancelled.
+    if (this.documentSubjectId !== item.patientId) this.documentContext.subjectChanged();
+    this.documentSubjectId = item.patientId;
     this.payKey = newPaymentRequestKey();
     this.payingItem.set(item);
     this.payAmount.set(null);
@@ -181,7 +201,16 @@ export class PaymentPendingPanelComponent {
     return inv ? Math.max(this.balanceOf(inv) - this.pending(), 0) : null;
   }
 
+  /** QA r117: « Réessayer » after the patient's invoices could not be read. */
+  retryInvoices(): void {
+    if (this.invoicesPatientId) this.loadInvoices(this.invoicesPatientId);
+  }
+
   private loadInvoices(patientId: string): void {
+    // Another patient's failure is not this one's.
+    if (patientId !== this.invoicesPatientId) this.invoicesLoadFailed.set(false);
+    this.invoicesPatientId = patientId;
+    const request = ++this.invoicesRequest;
     this.loadingInvoices.set(true);
     // QA D1347: every invoice of the patient (all pages), not the 20 newest —
     // an older open invoice was never offered for payment.
@@ -195,6 +224,7 @@ export class PaymentPendingPanelComponent {
       }),
     ).subscribe({
       next: (invoices) => {
+        if (request !== this.invoicesRequest) return;
         const open = invoices.filter(
           (inv) =>
             inv.status !== 'PAID' &&
@@ -204,9 +234,15 @@ export class PaymentPendingPanelComponent {
         );
         this.openInvoices.set(open);
         if (open.length === 1) this.selectInvoice(open[0].id);
+        this.invoicesLoadFailed.set(false);
         this.loadingInvoices.set(false);
       },
       error: () => {
+        if (request !== this.invoicesRequest) return;
+        // QA r117: nothing is offered that could not be read, and the desk is told the read
+        // failed: « aucune facture ouverte » would send away a patient who owes.
+        this.openInvoices.set([]);
+        this.invoicesLoadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_INVOICES_FAILED'));
         this.loadingInvoices.set(false);
       },
@@ -273,8 +309,16 @@ export class PaymentPendingPanelComponent {
         message: this.translate.instant('MOBILE_MONEY.CARD_NUMBER_REFUSED'),
       });
     }
-    if (refusals.length > 0 || !invoiceId || !amount) {
-      refuseFields(this.host.nativeElement, refusals, PAY_FIELDS);
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const checked = withUnreadableNumbers(
+      this.host.nativeElement,
+      PAY_FIELDS,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (checked.length > 0 || !invoiceId || !amount) {
+      refuseFields(this.host.nativeElement, checked, PAY_FIELDS);
       return;
     }
     refuseFields(this.host.nativeElement, [], PAY_FIELDS);

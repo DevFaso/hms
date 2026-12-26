@@ -52,6 +52,7 @@ class MedicationHistoryServiceImplTest {
     @Mock private PharmacyFillRepository pharmacyFillRepository;
     @Mock private PrescriptionRepository prescriptionRepository;
     @Mock private DrugInteractionRepository drugInteractionRepository;
+    @Mock private com.example.hms.repository.MedicationCatalogItemRepository medicationCatalogItemRepository;
     @Mock private PatientRepository patientRepository;
     @Mock private PatientChartAccess patientChartAccess;
     @Mock private HospitalRepository hospitalRepository;
@@ -94,7 +95,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -116,7 +117,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -139,7 +140,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -160,7 +161,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInAndFillDateBetweenOrderByFillDateDesc(patientId, Set.of(hospitalId), start, end)).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, start, end, Locale.ENGLISH);
         assertThat(result).isNotNull();
@@ -262,7 +263,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of(fill));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -289,7 +290,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of(fill));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -315,7 +316,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx1, rx2));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -359,7 +360,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx1, rx2));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of(interaction));
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of(interaction));
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -385,7 +386,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(rxList);
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -415,7 +416,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -450,7 +451,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -472,12 +473,46 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
         assertThat(result.getTimeline()).hasSize(1);
         assertThat(result.getTimeline().get(0).getEndDate()).isNotNull();
+    }
+
+    /**
+     * Review of #1711: a dated course ends on the calendar. Before #1711 the history read « N months » with
+     * plusMonths; #1711 counted 30 days a month, so a one-month course started on 31 January moved from
+     * 28 February to 2 March without any edit of the prescription.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{1} from {0} ends {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "2025-01-31, 1 month, 2025-02-28",
+        "2024-01-31, 1 month, 2024-02-29",
+        "2025-12-31, pendant 2 mois, 2026-02-28",
+        "2024-02-29, 1 year, 2025-02-28",
+        "2025-01-31, 10 days, 2025-02-10",
+        "2025-01-31, 2 weeks, 2025-02-14"
+    })
+    void getMedicationTimeline_endsOnTheCalendar(LocalDate start, String duration, LocalDate end) {
+        Prescription rx = new Prescription();
+        rx.setId(UUID.randomUUID());
+        rx.setMedicationName("Fictional Med");
+        rx.setCreatedAt(start.atTime(9, 0));
+        rx.setDuration(duration);
+
+        when(patientChartAccess.require(patientId, hospitalId)).thenReturn(patient);
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
+        when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
+
+        MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
+
+        assertThat(result.getTimeline()).hasSize(1);
+        assertThat(result.getTimeline().get(0).getStartDate()).isEqualTo(start);
+        assertThat(result.getTimeline().get(0).getEndDate()).isEqualTo(end);
     }
 
     @Test void getMedicationTimeline_durationWeeks() {
@@ -491,7 +526,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -510,7 +545,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -535,7 +570,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx1, rx2));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -548,7 +583,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, start, null, Locale.ENGLISH);
         assertThat(result).isNotNull();
@@ -569,7 +604,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx1, rx2));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
         assertThat(result.getTimeline()).hasSize(2);
@@ -637,7 +672,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx1, rx2));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -661,7 +696,7 @@ class MedicationHistoryServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of());
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of(fill));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -687,7 +722,7 @@ class MedicationHistoryServiceImplTest {
             .thenReturn(Set.of(hospitalId, otherHospitalId));
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId, otherHospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId, otherHospitalId))).thenReturn(List.of(fill));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
 
         MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
 
@@ -724,7 +759,7 @@ class MedicationHistoryServiceImplTest {
         when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
         when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId)))
             .thenReturn(List.of(generated, authored));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of());
         var previousLocaleContext = org.springframework.context.i18n.LocaleContextHolder.getLocaleContext();
         try {
             // The explicit API locale wins over another request/thread locale.
@@ -774,5 +809,30 @@ class MedicationHistoryServiceImplTest {
         MedicationTimelineEntryDTO two = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,
             "fillToTimelineEntry", fill, Locale.forLanguageTag(language));
         assertThat(two.getDuration()).isEqualTo(plural);
+    }
+
+    /** QA R117-D-01: the timeline marks two medicines with no code by their names. */
+    @Test void getMedicationTimeline_medicinesWithNoCodeInteractByTheirNames() {
+        Prescription warfarin = new Prescription();
+        warfarin.setId(UUID.randomUUID());
+        warfarin.setMedicationName("Warfarine 5 mg");
+        warfarin.setCreatedAt(LocalDateTime.now().minusDays(3));
+        PharmacyFill ibuprofen = new PharmacyFill();
+        ibuprofen.setId(UUID.randomUUID());
+        ibuprofen.setMedicationName("Ibuprofène 400 mg");
+        ibuprofen.setFillDate(LocalDate.now().minusDays(1));
+        when(patientChartAccess.require(patientId, hospitalId)).thenReturn(patient);
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(warfarin));
+        when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of(ibuprofen));
+        when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of(DrugInteraction.builder()
+            .drug1Code("11289").drug1Name("warfarin").drug2Code("5640").drug2Name("ibuprofen")
+            .severity(com.example.hms.enums.InteractionSeverity.MAJOR).active(true).build()));
+
+        MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
+
+        assertThat(result.getDetectedInteractions()).hasSize(1);
+        assertThat(result.getMedicationsWithInteractions()).isEqualTo(2);
+        assertThat(result.getTimeline().get(0).getInteractingWith()).containsExactly("Ibuprofène 400 mg");
     }
 }

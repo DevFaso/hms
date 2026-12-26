@@ -1,4 +1,5 @@
 import { hospitalDateTimeInput, hospitalDateTimeToServer } from '../shared/hospital-wall-time';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { usableHospitalTimeZone } from '../shared/hospital-time-zone.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
@@ -27,6 +28,7 @@ import {
   AdmissionType,
   AdmissionStatus,
   AcuityLevel,
+  StayLeftInLabour,
 } from '../services/admission.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { StaffService, StaffResponse, isPhysician } from '../services/staff.service';
@@ -50,12 +52,13 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
+import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
-import { refusalReason } from '../shared/refusal-reason';
+import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import {
@@ -84,6 +87,19 @@ interface OrderSetPickerCtx {
 /** QA D603: the stay statuses that may still be cancelled (mirrors AdmissionServiceImpl). */
 const CANCELLABLE_STATUSES = new Set<string>(['PENDING', 'ACTIVE', 'ON_LEAVE']);
 
+/** QA R117 RT-F-02: the admission form's fields a validation refusal names, each with its label. */
+const ADMISSION_FIELD_LABELS: Readonly<Record<string, string>> = {
+  admissionDateTime: 'ADMISSIONS.ADMIT_DATE',
+  chiefComplaint: 'ADMISSIONS.CHIEF_COMPLAINT',
+  roomBed: 'ADMISSIONS.ROOM_BED',
+};
+
+/**
+ * QA R117 RT-F-02: how far ahead of the server's clock an admission time may be, as the server allows
+ * (NotInClinicalFutureValidator.CLOCK_SKEW, 10 minutes).
+ */
+const ADMISSION_CLOCK_TOLERANCE_MS = 10 * 60_000;
+
 /** QA D1428: a stay still open (AdmissionStatus.OPEN on the server). */
 const OPEN_STATUSES: ReadonlySet<string> = new Set([
   'PENDING',
@@ -96,6 +112,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   selector: 'app-admissions',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     DateTimePipe,
@@ -111,6 +128,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     FormsModule,
     TranslateModule,
     OrderSetPickerComponent,
+    DischargeOpenAlertsComponent,
     HospitalScopeChipComponent,
     EnumLabelPipe,
   ],
@@ -212,6 +230,21 @@ export class AdmissionsComponent implements OnInit {
     this.pagedAdmissions().some((a) => this.hasRowActions(a)),
   );
 
+  /** The seven columns every list has, the hospital column of the global view and the actions column. */
+  private static readonly FIXED_LIST_COLUMNS = 7;
+
+  /**
+   * QA R117 RT-F-01: how many columns the list shows, so a note about a stay spans all of them
+   * (admissions-inpatient.spec.ts holds it equal to the header's cells).
+   */
+  protected listColumnCount(): number {
+    return (
+      AdmissionsComponent.FIXED_LIST_COLUMNS +
+      (this.isSuperAdmin() && this.globalView() ? 1 : 0) +
+      (this.showActionsColumn() ? 1 : 0)
+    );
+  }
+
   private bedIsHersToFree(a: AdmissionResponse): boolean {
     if (!this.midwifeBedsOnly() || !a.bedId) return true;
     return (
@@ -231,6 +264,8 @@ export class AdmissionsComponent implements OnInit {
   loading = signal(true);
   searchTerm = '';
   activeTab = signal<'all' | 'admitted' | 'discharged'>('all');
+  /** QA R109-05: the tab a link named (`?tab=`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<'admitted' | 'discharged' | null>(null);
   readonly statusFilter = signal<AdmissionStatus | ''>('');
   readonly typeFilter = signal<AdmissionType | ''>('');
   readonly acuityFilter = signal<AcuityLevel | ''>('');
@@ -384,7 +419,7 @@ export class AdmissionsComponent implements OnInit {
    * discharge form offers the caller alone. It listed every physician and a
    * pick other than oneself was refused with a 403.
    */
-  readonly dischargeProviders = computed<Pick<StaffResponse, 'id' | 'name' | 'email'>[]>(() => {
+  readonly dischargeProviders = computed<Pick<StaffResponse, 'id' | 'name' | 'username'>[]>(() => {
     if (this.isSuperAdmin() && this.globalView()) {
       return this.staffMembers();
     }
@@ -398,7 +433,8 @@ export class AdmissionsComponent implements OnInit {
       return [mine];
     }
     const name = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim();
-    return [{ id: myStaffId, name, email: profile?.email ?? '' }];
+    // QA r111 P3-05: a picker names people, never by their e-mail address.
+    return [{ id: myStaffId, name, username: profile?.username ?? '' }];
   });
   private allStaff: StaffResponse[] = [];
   /**
@@ -503,6 +539,10 @@ export class AdmissionsComponent implements OnInit {
    */
   takeHomeUnsigned = signal<PrescriptionResponse[]>([]);
   takeHomeLoading = signal(false);
+  /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
+  readonly confirmedOpenAlerts = signal<readonly string[]>([]);
+  /** Moves with each refused discharge: the open alerts are read again. */
+  readonly dischargeRefusals = signal(0);
   /** The earliest follow-up date the dialog offers. */
   private readonly clock = inject(LocalDayService);
   get today(): string {
@@ -598,7 +638,10 @@ export class AdmissionsComponent implements OnInit {
     this.scopeUrl.applyUrlScopeSync(this.route);
 
     const tab = this.route.snapshot.queryParamMap.get('tab');
-    if (tab === 'admitted' || tab === 'discharged') this.activeTab.set(tab);
+    if (tab === 'admitted' || tab === 'discharged') {
+      this.activeTab.set(tab);
+      this.arrivalTab.set(tab);
+    }
     this.load();
     this.loadAssignedHospitals();
     // ── TENANT ISOLATION: scope staff list to the stay's hospital ──
@@ -648,7 +691,29 @@ export class AdmissionsComponent implements OnInit {
     );
   }
 
+  /**
+   * QA R117 RT-F-02: a stay opens when the patient is admitted, never ahead of time (the server refuses
+   * a future admission time). The latest time the field takes is the latest the server takes: now plus
+   * its clock tolerance ({@link ADMISSION_CLOCK_TOLERANCE_MS}), at the hospital. A bound of « now » on
+   * this device refused times the server accepts (a ward clock a few minutes ahead of this device's).
+   * Read again each time the field is entered, so a dialog left
+   * open does not refuse the present.
+   */
+  protected readonly admissionTimeMax = signal<string | null>(null);
+
+  protected refreshAdmissionTimeMax(): void {
+    this.admissionTimeMax.set(
+      this.form.hospitalId
+        ? hospitalDateTimeInput(
+            new Date(Date.now() + ADMISSION_CLOCK_TOLERANCE_MS),
+            this.selectedHospitalTimeZone(),
+          )
+        : null,
+    );
+  }
+
   private defaultAdmissionTime(): void {
+    this.refreshAdmissionTimeMax();
     if (this.form.hospitalId && !this.admissionTimeEdited) {
       this.form.admissionDateTime = hospitalDateTimeInput(
         new Date(),
@@ -966,8 +1031,13 @@ export class AdmissionsComponent implements OnInit {
       },
       // The server says why (a nurse as admitting provider, QA D176) in the
       // caller's language; the generic text is the fallback only.
+      // QA R117 RT-F-02: a field refusal (an admission time in the future) is said with the field's name.
       error: (err: HttpErrorResponse) => {
-        this.toast.error(err?.error?.message ?? this.translate.instant('ADMISSIONS.SAVE_FAILED'));
+        this.toast.error(
+          labelledRefusalReason(err, this.translate, ADMISSION_FIELD_LABELS) ??
+            err?.error?.message ??
+            this.translate.instant('ADMISSIONS.SAVE_FAILED'),
+        );
         this.saving.set(false);
       },
     });
@@ -1059,6 +1129,8 @@ export class AdmissionsComponent implements OnInit {
 
   /* ── Discharge ── */
   confirmDischarge(a: AdmissionResponse): void {
+    this.confirmedOpenAlerts.set([]);
+    this.dischargeRefusals.set(0);
     this.dischargingAdm.set(a);
     this.loadStaffFor(a.hospitalId);
     this.dischargeForm = {
@@ -1140,6 +1212,9 @@ export class AdmissionsComponent implements OnInit {
             : this.dischargeForm.dischargeInstructions,
         dischargingProviderId: this.dischargeForm.dischargingProviderId,
         ...this.dischargeFollowUp(),
+        ...(this.confirmedOpenAlerts().length
+          ? { confirmedOpenAlerts: this.confirmedOpenAlerts() }
+          : {}),
       })
       .subscribe({
         next: () => {
@@ -1152,6 +1227,7 @@ export class AdmissionsComponent implements OnInit {
           this.toast.error(
             err?.error?.message ?? this.translate.instant('ADMISSIONS.DISCHARGE_ERROR'),
           );
+          this.dischargeRefusals.update((n) => n + 1);
           this.discharging.set(false);
         },
       });
@@ -1281,6 +1357,7 @@ export class AdmissionsComponent implements OnInit {
         this.admissions.set(list ?? []);
         this.applyFilter();
         this.loading.set(false);
+        this.loadLeftInLabour(request);
       },
       error: () => {
         if (request !== this.listRequest) return;
@@ -1291,6 +1368,30 @@ export class AdmissionsComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * Re-test of QA R117-I-01: the open stays whose patient has left in labour for another hospital. Nothing told
+   * the ward that such a stay, and its bed, stay open until a physician here discharges her. Read after the list;
+   * a failure leaves the list as it is, without the flag.
+   */
+  readonly leftInLabour = signal<ReadonlyMap<string, StayLeftInLabour>>(new Map());
+
+  private loadLeftInLabour(request: number): void {
+    this.admissionService.leftInLabour().subscribe({
+      next: (rows) => {
+        if (request !== this.listRequest) return;
+        this.leftInLabour.set(new Map((rows ?? []).map((row) => [row.admissionId, row])));
+      },
+      error: () => {
+        if (request === this.listRequest) this.leftInLabour.set(new Map());
+      },
+    });
+  }
+
+  /** The departure of an OPEN stay's patient in labour, if any (a closed stay has nothing left to close). */
+  leftInLabourOf(a: AdmissionResponse): StayLeftInLabour | null {
+    return OPEN_STATUSES.has(a.status) ? (this.leftInLabour().get(a.id) ?? null) : null;
   }
 
   setTab(tab: 'all' | 'admitted' | 'discharged'): void {

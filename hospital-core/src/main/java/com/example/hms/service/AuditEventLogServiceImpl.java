@@ -246,7 +246,8 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
         ActorContext actor = resolveActorContext(requestDTO, user);
         String hospitalName = resolveHospitalName(requestDTO, assignment);
         String roleName = resolveRoleName(requestDTO, assignment, user, hospitalName);
-        String detailsStr = convertDetailsToString(requestDTO.getDetails());
+        String detailsStr = com.example.hms.security.audit.LabAuditDetails.safe(
+            requestDTO.getEventType(), convertDetailsToString(requestDTO.getDetails()));
 
         String resourceId = requestDTO.getResourceId();
         String resourceName = requestDTO.getResourceName();
@@ -361,7 +362,8 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
      * <p>QA D786: a SYSTEM row (no actor user, so no assignment) that the
      * server wrote for one hospital's data belongs to that hospital's audit
      * log. A user's row is anchored on the user's own assignment there (QA
-     * D521/D533), never on a hospital it merely names, with one exception.
+     * D521/D533), never on a hospital it merely names. A self-booking is anchored by the
+     * committed appointment matching the patient, actor and hospital.
      *
      * <p>Review of #1246 (platform admin rules, rule 1c): an organisation
      * admin acts at hospitals of its organisation where it holds no
@@ -383,7 +385,19 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
         if (user == null) {
             return named;
         }
-        return named != null && (reachesAsOrganisationAdmin(user, named) || superAdminActsAt(named)) ? named : null;
+        if (named == null) return null;
+        if (isCommittedSelfBooking(requestDTO, user, named)) return named;
+        return reachesAsOrganisationAdmin(user, named) || superAdminActsAt(named) ? named : null;
+    }
+
+    private boolean isCommittedSelfBooking(AuditEventRequestDTO event, User actor, UUID hospital) {
+        if (event.getEventType() != AuditEventType.APPOINTMENT_CREATED
+                || !"APPOINTMENT".equals(event.getEntityType()) || event.getPatientId() == null) {
+            return false;
+        }
+        UUID booking = parseUuidOrNull(event.getResourceId());
+        return booking != null && auditRepository.matchesSelfBooking(
+            booking, hospital, event.getPatientId(), actor.getId());
     }
 
     /**

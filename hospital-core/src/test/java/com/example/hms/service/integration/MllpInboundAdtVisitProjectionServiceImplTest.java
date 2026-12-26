@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.when;
 class MllpInboundAdtVisitProjectionServiceImplTest {
 
     @Mock private AdmissionRepository admissionRepository;
+    @Mock private com.example.hms.repository.PatientRepository patientRepository;
     @Mock private EncounterRepository encounterRepository;
     @Mock private AdtIntakeProviderConfigRepository intakeConfigRepository;
     @Mock private PatientHospitalRegistrationRepository registrationRepository;
@@ -519,6 +521,130 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA R117 RT-F-02: an A01 whose admit time is in the future opens no stay and is reported as refused for its time")
+    void autoCreateRefusedWhenTheAdmitTimeIsInTheFuture() {
+        properties.getAutoCreate().setEnabled(true);
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A01", "V-RTF02", "WARD-A", LocalDateTime.now().plusDays(1), null),
+            patient, hospital, "REG", "HOSP1", "MSG-RTF02");
+
+        // Refused on its time before any visit is looked up: nothing is read, nothing written.
+        assertThat(result).isEqualTo(VisitProjectionResult.SKIPPED_INVALID_TIME);
+        verifyNoInteractions(admissionRepository, intakeConfigRepository);
+        verifyNoInteractions(auditEventLogService);
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-F-02: an A03 dated before the stay's admission closes nothing and is reported as refused for its time")
+    void a03BeforeTheAdmissionTimeLeavesTheStayOpen() {
+        Admission row = new Admission();
+        row.setId(UUID.randomUUID());
+        row.setStatus(AdmissionStatus.ACTIVE);
+        row.setAdmissionDateTime(LocalDateTime.of(2026, 5, 17, 14, 30));
+        // The trace of the last update that was applied to the stay.
+        row.setExternalMessageControlId("MSG-ACCEPTED");
+        when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                any(), any(), any(), any()))
+            .thenReturn(Optional.of(row));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A03", "V-RTF02B", "WARD-A", null, LocalDateTime.of(2026, 5, 16, 9, 0)),
+            patient, hospital, "REG", "HOSP1", "MSG-RTF02B");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.SKIPPED_INVALID_TIME);
+        assertThat(row.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        assertThat(row.getActualDischargeDateTime()).isNull();
+        // Review of #1802: the row is a managed entity; a refused message leaves no trace on it and is not saved.
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-ACCEPTED");
+        verify(admissionRepository, never()).save(any());
+        verifyNoInteractions(bedAssignmentService, auditEventLogService);
+
+        // The same stay, a discharge time after its admission: closed at the time the sender gave.
+        VisitProjectionResult closed = service.projectVisit(
+            adt("A03", "V-RTF02B", "WARD-A", null, LocalDateTime.of(2026, 5, 18, 9, 0)),
+            patient, hospital, "REG", "HOSP1", "MSG-RTF02C");
+        assertThat(closed).isEqualTo(VisitProjectionResult.ADMISSION_DISCHARGED);
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-RTF02C");
+        assertThat(row.getActualDischargeDateTime()).isEqualTo(LocalDateTime.of(2026, 5, 18, 9, 0));
+    }
+
+    @Test
+    @DisplayName("Review of #1802: an A03 stating a discharge five minutes before the admission is refused, never moved to the admission time")
+    void a03FiveMinutesBeforeTheAdmissionIsRefusedNotClamped() {
+        Admission row = new Admission();
+        row.setId(UUID.randomUUID());
+        row.setStatus(AdmissionStatus.ACTIVE);
+        row.setAdmissionDateTime(LocalDateTime.of(2026, 5, 17, 14, 30));
+        row.setExternalMessageControlId("MSG-ACCEPTED");
+        when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                any(), any(), any(), any()))
+            .thenReturn(Optional.of(row));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A03", "V-CLAMP", "WARD-A", null, LocalDateTime.of(2026, 5, 17, 14, 25)),
+            patient, hospital, "REG", "HOSP1", "MSG-CLAMP");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.SKIPPED_INVALID_TIME);
+        assertThat(row.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        assertThat(row.getActualDischargeDateTime()).isNull();
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-ACCEPTED");
+        verify(admissionRepository, never()).save(any());
+        verifyNoInteractions(bedAssignmentService, auditEventLogService);
+    }
+
+    @Test
+    @DisplayName("Review of #1802: an A03 with no discharge time ends a stay admitted from a clock a few minutes ahead at its admission time")
+    void a03WithoutATimeKeepsTheClockTolerance() {
+        Admission row = new Admission();
+        row.setId(UUID.randomUUID());
+        row.setStatus(AdmissionStatus.ACTIVE);
+        LocalDateTime admittedAt = LocalDateTime.now().plusMinutes(5);
+        row.setAdmissionDateTime(admittedAt);
+        when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                any(), any(), any(), any()))
+            .thenReturn(Optional.of(row));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A03", "V-NOW", "WARD-A", null, null), patient, hospital, "REG", "HOSP1", "MSG-NOW");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.ADMISSION_DISCHARGED);
+        assertThat(row.getActualDischargeDateTime()).isEqualTo(admittedAt);
+    }
+
+    @Test
+    @DisplayName("Review of #1802: a future-dated A01 whose visit is already known is refused before it is reconciled")
+    void aFutureA01ForAKnownVisitIsRefusedBeforeReconciliation() {
+        Admission row = new Admission();
+        row.setId(UUID.randomUUID());
+        row.setStatus(AdmissionStatus.ACTIVE);
+        row.setExternalMessageControlId("MSG-ACCEPTED");
+        lenient().when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                any(), any(), any(), any()))
+            .thenReturn(Optional.of(row));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A01", "V-KNOWN", "WARD-A", LocalDateTime.now().plusDays(1), null),
+            patient, hospital, "REG", "HOSP1", "MSG-FUTURE");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.SKIPPED_INVALID_TIME);
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-ACCEPTED");
+        verify(admissionRepository, never()).save(any());
+        verifyNoInteractions(encounterRepository, auditEventLogService);
+
+        // The same visit, an admit time that is not in the future: reconciled, and its control id kept.
+        VisitProjectionResult known = service.projectVisit(
+            adt("A01", "V-KNOWN", "WARD-A", LocalDateTime.now().minusHours(1), null),
+            patient, hospital, "REG", "HOSP1", "MSG-PAST");
+        assertThat(known).isEqualTo(VisitProjectionResult.ADMISSION_RECONCILED);
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-PAST");
+    }
+
+    @Test
     @DisplayName("QA D304: an A01 for a patient already in an open stay does not open a second one")
     void autoCreateSkippedWhenPatientAlreadyAdmitted() {
         properties.getAutoCreate().setEnabled(true);
@@ -532,7 +658,9 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             .thenReturn(Optional.of(staff(config.getAdmittingProviderId())));
         when(departmentRepository.findById(config.getDepartmentId()))
             .thenReturn(Optional.of(department(config.getDepartmentId())));
-        when(admissionRepository.existsOpenAdmissionForPatient(patient.getId())).thenReturn(true);
+        when(admissionRepository.findOpenStayRowsOfPatient(patient.getId())).thenReturn(java.util.List.of(
+            new com.example.hms.payload.dto.OpenStayRow(UUID.randomUUID(), patient.getId(), hospital.getId(),
+                java.time.LocalDateTime.now().minusDays(1), false)));
 
         VisitProjectionResult result = service.projectVisit(
             adt("A01", "V-AC-9"), patient, hospital, "REG", "HOSP1", "MSG-AC-9");
@@ -540,6 +668,10 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
         assertThat(result).isNotEqualTo(VisitProjectionResult.ADMISSION_AUTOCREATED);
         verify(admissionRepository, never()).save(any());
         verifyNoInteractions(auditEventLogService);
+        // QA R117-I-01: the check runs under the patient row lock on this path too.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(patientRepository, admissionRepository);
+        order.verify(patientRepository).lockByIdUnscoped(patient.getId());
+        order.verify(admissionRepository).findOpenStayRowsOfPatient(patient.getId());
     }
 
     @Test
@@ -876,6 +1008,46 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             patient, hospital, "REG", "HOSP1", "MSG-D515B");
 
         verifyNoInteractions(bedAssignmentService);
+    }
+
+    @Test
+    @DisplayName("Review of #1753: an A03 arriving during an on-screen discharge reads the stay after it committed, and writes no second discharge row")
+    void a03TakesTheDischargeLockBeforeReadingTheStay() {
+        UUID stayId = UUID.randomUUID();
+        Admission stillOpen = new Admission();
+        stillOpen.setId(stayId);
+        stillOpen.setStatus(AdmissionStatus.ACTIVE);
+        Admission closedOnScreen = new Admission();
+        closedOnScreen.setId(stayId);
+        closedOnScreen.setStatus(AdmissionStatus.DISCHARGED);
+        // The on-screen discharge holds the stay's lock and commits when it lets go: a read made
+        // before the lock is granted sees the stay open, a read made after it sees it closed.
+        java.util.concurrent.atomic.AtomicBoolean lockGranted = new java.util.concurrent.atomic.AtomicBoolean();
+        when(admissionRepository.findIdsByExternalVisit("REG", "HOSP1", "V-RACE", hospital.getId()))
+            .thenReturn(java.util.List.of(stayId));
+        when(admissionRepository.lockStatusById(stayId)).thenAnswer(call -> {
+            lockGranted.set(true);
+            return Optional.of("DISCHARGED");
+        });
+        when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                "REG", "HOSP1", "V-RACE", hospital.getId()))
+            .thenAnswer(call -> Optional.of(lockGranted.get() ? closedOnScreen : stillOpen));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A03", "V-RACE", "WARD-A", null, LocalDateTime.of(2026, 5, 17, 14, 30)),
+            patient, hospital, "REG", "HOSP1", "MSG-RACE");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.ADMISSION_DISCHARGED);
+        org.mockito.InOrder order = inOrder(admissionRepository);
+        order.verify(admissionRepository).lockStatusById(stayId);
+        order.verify(admissionRepository)
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                "REG", "HOSP1", "V-RACE", hospital.getId());
+        // The stay was closed on screen, with its own discharge row: none here, and no bed released twice.
+        verify(auditEventLogService, never()).logEvent(any());
+        verifyNoInteractions(bedAssignmentService);
+        verify(admissionRepository, never()).save(stillOpen);
     }
 
     @Test

@@ -163,10 +163,19 @@
             }}
           </p>
         }
-        @if (b.warningCount) {
+        @if (warningPoints().length) {
           <p class="claims-warning" data-testid="claim-batch-warnings">
-            {{ 'INSURER_CLAIMS.BATCH.WARNINGS' | translate: { count: b.warningCount } }}
+            {{ 'INSURER_CLAIMS.BATCH.WARNINGS' | translate: { count: warningPoints().length } }}
           </p>
+          <!-- QA r117 M-07: which points, and on which invoices. -->
+          <ul class="claims-warning-list" data-testid="claim-batch-warning-list">
+            @for (point of warningPoints(); track point.code) {
+              <li>
+                {{ point.code | keyLabel: 'INSURER_CLAIMS.WARNING.' }}
+                <span class="muted">{{ point.invoices.join(', ') }}</span>
+              </li>
+            }
+          </ul>
         }
         <form class="claims-form" (ngSubmit)="submit()">
           <div>

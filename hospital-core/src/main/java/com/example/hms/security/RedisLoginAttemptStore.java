@@ -53,6 +53,17 @@ public class RedisLoginAttemptStore implements LoginAttemptStore {
             + "return n",
         Long.class);
 
+    /**
+     * KEYS[1] the counter, KEYS[2] the lock; ARGV max attempts. DECR keeps the
+     * counter's expiry. Returns the count.
+     */
+    private static final RedisScript<Long> RELEASE_FAILURE = new DefaultRedisScript<>(
+        "local n = tonumber(redis.call('GET', KEYS[1]) or '0') "
+            + "if n > 0 then n = redis.call('DECR', KEYS[1]) end "
+            + "if n < tonumber(ARGV[1]) then redis.call('DEL', KEYS[2]) end "
+            + "return n",
+        Long.class);
+
     private final StringRedisTemplate redis;
     private final InMemoryLoginAttemptStore fallback = new InMemoryLoginAttemptStore();
     private final AtomicLong lastOutageLogMs = new AtomicLong(0L);
@@ -82,6 +93,17 @@ public class RedisLoginAttemptStore implements LoginAttemptStore {
         } catch (DataAccessException ex) {
             outage("remainingLockMs", ex);
             return fallback.remainingLockMs(key);
+        }
+    }
+
+    @Override
+    public void releaseFailure(String key, int maxAttempts) {
+        fallback.releaseFailure(key, maxAttempts);
+        try {
+            redis.execute(RELEASE_FAILURE, List.of(FAIL_PREFIX + key, LOCK_PREFIX + key),
+                Integer.toString(maxAttempts));
+        } catch (DataAccessException ex) {
+            outage("releaseFailure", ex);
         }
     }
 

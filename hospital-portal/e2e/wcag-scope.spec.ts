@@ -5,6 +5,7 @@ import { blockingAxeViolations } from './helpers/axe-blocking';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { WCAG_JOURNEY_PAGES, WCAG_WIDTHS } from './helpers/wcag-journey-pages';
+import { suiteWidths } from './helpers/suite-widths';
 
 /**
  * Go-live scorecard P5: the agreed WCAG 2.1 AA scope (docs/qa/wcag-scope.md).
@@ -146,7 +147,7 @@ test.describe('WCAG scope', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   for (const screen of WCAG_JOURNEY_PAGES) {
-    for (const width of WCAG_WIDTHS) {
+    for (const width of suiteWidths(WCAG_WIDTHS)) {
       test(`${screen.journey} ${screen.route} at ${width}px`, async ({ page, baseURL }, info) => {
         await page.setViewportSize({ width, height: 900 });
         if (screen.role) await signInAs(page, screen.role, baseURL!);
@@ -226,7 +227,7 @@ test.describe('WCAG scope', () => {
   // inside, Tab kept inside, Escape closes it and gives focus back (SC 2.1.2,
   // 2.4.3, 4.1.2), and its content passes at phone and desktop widths.
   for (const screen of WCAG_JOURNEY_PAGES.filter((entry) => entry.opener && entry.role)) {
-    for (const width of [390, 1440]) {
+    for (const width of suiteWidths([390, 1440])) {
       test(`${screen.journey} ${screen.route} entry dialog at ${width}px`, async ({
         page,
         baseURL,

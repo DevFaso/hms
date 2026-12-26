@@ -1,4 +1,12 @@
-import { afterNextRender, Directive, ElementRef, inject } from '@angular/core';
+import {
+  afterNextRender,
+  Directive,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+} from '@angular/core';
 
 /**
  * QA R105-04: a block that a submit puts on screen instead of saving (the lab and imaging
@@ -10,6 +18,11 @@ import { afterNextRender, Directive, ElementRef, inject } from '@angular/core';
  *
  * Usage: `@if (warning()) { <div role="alert" appRevealOnShow>…</div> }`: it runs each time the
  * block is created.
+ *
+ * QA R117-D-02: a block that can be answered twice while it stays on screen (the clinical checks of a
+ * prescription, refused again on the next save) is bound to what it shows,
+ * `[appRevealOnShow]="cards()"`: it runs again each time that value changes. `null` means "not the
+ * answer to anything yet": the block is left where it is and focus is not taken.
  */
 @Directive({
   selector: '[appRevealOnShow]',
@@ -21,15 +34,24 @@ export class RevealOnShowDirective {
 
   protected readonly tabIndex = this.host.nativeElement.getAttribute('tabindex') ?? '-1';
 
+  /** What the block shows: a new value reveals it again; null leaves it alone. */
+  readonly appRevealOnShow = input<unknown>('');
+
   constructor() {
-    afterNextRender(() => {
-      const el = this.host.nativeElement;
-      if (!el.isConnected) return;
-      const reducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-      el.focus({ preventScroll: true });
-      el.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+    const injector = inject(Injector);
+    effect(() => {
+      if (this.appRevealOnShow() === null) return;
+      afterNextRender(() => this.reveal(), { injector });
     });
+  }
+
+  private reveal(): void {
+    const el = this.host.nativeElement;
+    if (!el.isConnected) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
   }
 }

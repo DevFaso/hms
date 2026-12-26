@@ -73,7 +73,8 @@ public final class ForeignPatientWrite {
     /**
      * The fields another organisation reads as nothing, or that no answer carries to it: the street, the postal
      * code, the emergency contact, the account, the national identifier and the home organisation. Left out or
-     * blank, they are unchanged; any value is refused, without reading the stored one.
+     * blank, they are unchanged; any value is refused, without reading the stored one. The organisation the answer
+     * does carry is the reader's own hospital's, and sent back unchanged it passes (QA R109-04).
      */
     public static final Set<String> NOT_READ = Set.of("address", "addressLine1", "addressLine2", "zipCode",
         "postalCode", "emergencyContactName", "emergencyContactPhone", "emergencyContactRelationship", "userId",
@@ -88,8 +89,16 @@ public final class ForeignPatientWrite {
      * Refuses, with every field named, a full replace that changes any field but {@link #MAY_CHANGE} and
      * {@link #SCOPE}. A full replace sends every field this writer reads in clear: one left out is a change to
      * nothing. A field it reads masked or not at all may be left out.
+     *
+     * <p>QA R109-04: the answer this writer reads names an organisation, its own hospital's
+     * ({@code PatientMapper.organizationIdShownAt}), never the record's home. A record sent back exactly as read
+     * carries that value, which passes, as leaving it out does; any other value is refused, the home organisation's
+     * too, with the same answer.
+     *
+     * @param organizationIdShown the organisation the answer at the acting hospital names; {@code null} when no answer
+     *                            there names one (then only leaving it out passes)
      */
-    public static void refuseProtectedChanges(PatientRequestDTO sent, Patient stored) {
+    public static void refuseProtectedChanges(PatientRequestDTO sent, Patient stored, UUID organizationIdShown) {
         RequiredFields refused = RequiredFields.check();
         refused.require(sent.getId() == null || sent.getId().equals(stored.getId()), "id", HOME_ONLY);
         clear(refused, "firstName", sent.getFirstName(), stored.getFirstName());
@@ -116,7 +125,9 @@ public final class ForeignPatientWrite {
         notRead(refused, "emergencyContactPhone", sent.getEmergencyContactPhone());
         notRead(refused, "emergencyContactRelationship", sent.getEmergencyContactRelationship());
         refused.require(unset(sent.getUserId()), "userId", HOME_ONLY);
-        refused.require(unset(sent.getOrganizationId()), "organizationId", HOME_ONLY);
+        refused.require(unset(sent.getOrganizationId())
+            || (organizationIdShown != null && sent.getOrganizationId().equals(organizationIdShown)),
+            "organizationId", HOME_ONLY);
         nationalId(refused, sent.getNationalUniqueId(), sent.isAllowNationalUniqueIdDuplicate(),
             sent.getNationalUniqueIdDuplicateReason());
         // duplicateReviewReason, phoneVerificationId and insurance: read at creation only, by no update.

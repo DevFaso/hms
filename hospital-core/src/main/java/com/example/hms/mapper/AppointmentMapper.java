@@ -9,6 +9,7 @@ import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AppointmentRequestDTO;
 import com.example.hms.payload.dto.AppointmentResponseDTO;
+import com.example.hms.payload.dto.AppointmentToReassignDTO;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
@@ -31,6 +32,13 @@ public class AppointmentMapper {
         dto.setNotes(appointment.getNotes());
         dto.setStatusReason(appointment.getStatusReason());
         dto.setOverbookReason(appointment.getOverbookReason());
+        // R112-11: « À réaffecter » holds only while the practitioner cannot take the visit at its hospital; once they
+        // serve there again (reactivated, by whichever route) or another practitioner took it, the flag reads clear.
+        boolean stillToReassign = appointment.isNeedsReassignment()
+            && !com.example.hms.service.support.ActivePractitionerGuard.servesAt(
+                appointment.getStaff(), appointment.getHospital());
+        dto.setNeedsReassignment(stillToReassign);
+        dto.setReassignmentFlaggedAt(stillToReassign ? appointment.getReassignmentFlaggedAt() : null);
         dto.setCheckedInAt(appointment.getCheckedInAt());
         dto.setPreCheckedIn(appointment.getPreCheckedIn());
         dto.setPreCheckinTimestamp(appointment.getPreCheckinTimestamp());
@@ -94,6 +102,35 @@ public class AppointmentMapper {
         }
 
         return dto;
+    }
+
+    /**
+     * R111-P3-01, review of #1732 (privacy): the « à réaffecter » row carries only what reception needs, never the
+     * visit's notes, reasons or anyone's contact details.
+     */
+    public AppointmentToReassignDTO toReassignRow(Appointment appointment) {
+        if (appointment == null) return null;
+        AppointmentToReassignDTO row = new AppointmentToReassignDTO();
+        row.setId(appointment.getId());
+        row.setAppointmentDate(appointment.getAppointmentDate());
+        row.setStartTime(appointment.getStartTime());
+        row.setEndTime(appointment.getEndTime());
+        row.setStatus(appointment.getStatus());
+        row.setNeedsReassignment(appointment.isNeedsReassignment());
+        if (appointment.getPatient() != null) {
+            row.setPatientName(appointment.getPatient().getFullName());
+        }
+        Staff staff = appointment.getStaff();
+        if (staff != null) {
+            row.setStaffId(staff.getId());
+            if (staff.getUser() != null) {
+                row.setStaffName(getFullName(staff.getUser().getFirstName(), staff.getUser().getLastName()));
+            }
+        }
+        if (appointment.getDepartment() != null) {
+            row.setDepartmentName(appointment.getDepartment().getName());
+        }
+        return row;
     }
 
     public Appointment toAppointment(

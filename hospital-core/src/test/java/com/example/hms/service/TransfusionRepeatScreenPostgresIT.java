@@ -71,7 +71,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
+@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.BloodStockThresholds.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
     com.example.hms.service.transfusion.PositiveAntibodyScreenService.class, TransfusionMapper.class, TransfusionRepeatScreenPostgresIT.Config.class})
 @DisplayName("CX-011: a repeat type and screen supersedes the current one, on PostgreSQL")
 class TransfusionRepeatScreenPostgresIT {
@@ -113,6 +113,8 @@ class TransfusionRepeatScreenPostgresIT {
     @MockitoBean private AuditEventLogService auditEventLogService;
     /** QA D4141: the second checker's own confirmation; its rules are BedsideVerifierConfirmationTest's. */
     @MockitoBean private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+    /** QA r117: the baseline vital signs of a bedside start are charted; its rules are MaternityVitalChartingTest's. */
+    @MockitoBean private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
 
     private final UUID hospital = UUID.randomUUID();
     private final UUID patient = UUID.randomUUID();
@@ -300,6 +302,84 @@ class TransfusionRepeatScreenPostgresIT {
             .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> crossmatch(request.getId(), otherBagForA.getId()))
             .isInstanceOf(BusinessException.class);
+    }
+
+    private Object invalidatedAt(UUID requestId) {
+        return entityManager.createNativeQuery(
+                "SELECT invalidated_at FROM clinical.transfusion_crossmatches WHERE request_id = :r")
+            .setParameter("r", requestId).getSingleResult();
+    }
+
+    @Test
+    @DisplayName("QA r117: a corrected group marks the open request's crossmatch here, not a closed request's nor another hospital's")
+    void correctedGroupMarksOnlyTheStandingCrossmatchesOfThisHospital() {
+        UUID elsewhere = UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
+            String tag = UUID.randomUUID().toString().substring(0, 8);
+            entityManager.createNativeQuery("""
+                INSERT INTO hospital.hospitals (id, code, name, active, created_at, updated_at)
+                VALUES (:id, :code, :name, true, now(), now())
+                """).setParameter("id", elsewhere).setParameter("code", "CX11B-" + tag)
+                .setParameter("name", "Hopital CX11 B " + tag).executeUpdate();
+        });
+        when(roleValidator.requireActiveHospitalId()).thenReturn(elsewhere);
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO atOtherHospital = request();
+        crossmatch(atOtherHospital.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospital);
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO open = request();
+        crossmatch(open.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+        TransfusionRequestResponseDTO closed = request();
+        crossmatch(closed.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+        service.cancelRequest(closed.getId(), "CX-011 no longer needed");
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.POSITIVE, "CX-011 sample mislabelled"));
+
+        assertThat(invalidatedAt(open.getId())).as("the open request's crossmatch is marked").isNotNull();
+        assertThat(invalidatedAt(closed.getId())).as("a closed request is history").isNull();
+        assertThat(invalidatedAt(atOtherHospital.getId())).as("another hospital's crossmatch is its own").isNull();
+        assertThat(service.listCrossmatches(open.getId())).singleElement()
+            .satisfies(row -> assertThat(row.getInvalidationReason()).isEqualTo("PATIENT_GROUP_CHANGED"));
+    }
+
+    private LocalDateTime markOfUnit(UUID unitId) {
+        entityManager.clear();
+        return (LocalDateTime) entityManager.createNativeQuery(
+                "SELECT invalidated_at FROM clinical.transfusion_crossmatches WHERE blood_unit_id = :u")
+            .setParameter("u", unitId).getSingleResult();
+    }
+
+    @Test
+    @DisplayName("QA r117: a bag back in stock with its result on file is marked too, and a second correction refreshes the mark")
+    void correctedGroupMarksBagsBackInStockAndASecondCorrectionRefreshesTheMark() {
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO open = request();
+        UUID reserved = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        UUID returned = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        UUID available = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        crossmatch(open.getId(), reserved);
+        crossmatch(open.getId(), returned);
+        crossmatch(open.getId(), available);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("UPDATE clinical.blood_units SET status = 'RETURNED' WHERE id = :u")
+                .setParameter("u", returned).executeUpdate();
+            entityManager.createNativeQuery("UPDATE clinical.blood_units SET status = 'AVAILABLE' WHERE id = :u")
+                .setParameter("u", available).executeUpdate();
+        });
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.POSITIVE, "CX-011 sample mislabelled"));
+
+        LocalDateTime first = markOfUnit(reserved);
+        assertThat(first).isNotNull();
+        assertThat(markOfUnit(returned)).as("RETURNED fit for stock").isNotNull();
+        assertThat(markOfUnit(available)).as("AVAILABLE again").isNotNull();
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.NEGATIVE, "CX-011 second sample disagrees"));
+
+        assertThat(markOfUnit(reserved)).as("the second correction moves the mark").isAfter(first);
     }
 
     @Test

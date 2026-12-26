@@ -46,7 +46,9 @@ class SchedulerLockCoverageTest {
         "DowntimeStateService.refresh", "polls the DB flag into this instance's cache",
         "GlobalSessionRevocationService.refresh", "polls the global min-iat into this instance's cache",
         "AsyncLogDropMonitor.report", "reports the log events this instance's async appender dropped",
-        "IdentifierIndexRebuildService.recheck", "re-checks what this instance holds about the identifier indexes"
+        "IdentifierIndexRebuildService.recheck", "re-checks what this instance holds about the identifier indexes",
+        "RedisTokenBlacklistService.writeHeldRevocations", "writes this instance's held revocations to the store",
+        "WatchAgentScheduler.saveMemory", "saves the failures and successes this instance noted in memory"
     );
 
     /**

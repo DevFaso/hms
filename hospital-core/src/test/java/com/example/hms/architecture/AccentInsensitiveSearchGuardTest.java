@@ -47,7 +47,7 @@ class AccentInsensitiveSearchGuardTest {
             "a fixed pattern over test names and codes ('%atinin%', 'crea%'), not a typed search")),
         Map.entry("PatientIndexCandidatesImpl.java", new Allowed(1,
             "record numbers carry no accent; names go through the blind index")),
-        Map.entry("PatientRepository.java", new Allowed(3,
+        Map.entry("PatientRepository.java", new Allowed(2,
             "record numbers and e-mail addresses carry no accent; names go through the fold")),
         Map.entry("PrescriptionRepository.java", new Allowed(2,
             "record numbers carry no accent; names go through the fold")),

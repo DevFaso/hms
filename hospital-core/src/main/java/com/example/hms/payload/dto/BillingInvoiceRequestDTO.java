@@ -28,6 +28,13 @@ public class BillingInvoiceRequestDTO {
     private String id;
 
     /**
+     * RT-H: the state the reads answered ({@code InvoiceState}), as the cashier had it on screen. The write is refused
+     * (409) when it no longer matches. Required to change an invoice; not read when one is created.
+     */
+    @jakarta.validation.constraints.Size(max = 64)
+    private String seenState;
+
+    /**
      * The patient, as picked in the portal (QA D92): a patient with no e-mail
      * (a phone-only registration) can be invoiced. Must be registered at the
      * caller's hospital. Either this or {@link #patientEmail} is required.

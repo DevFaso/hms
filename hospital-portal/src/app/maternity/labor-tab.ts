@@ -27,6 +27,7 @@ import {
   LaborTransferRequest,
   BabyOutcome,
 } from '../services/labor.service';
+import { AdmissionService, StayLeftInLabour } from '../services/admission.service';
 import { HospitalService, HospitalDirectoryEntry } from '../services/hospital.service';
 import { actionRoles } from '../core/action-permissions';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
@@ -68,6 +69,9 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { alertChips, alertSeverityClass, alertsToRead } from './alert-display';
+import { NEW_TARGET, StillCurrent, hasUrgentAlert, injectLateAnswers } from './late-answers';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -213,6 +217,7 @@ const DELIVERY_IDS = [
   selector: 'app-labor-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     RuleStatusComponent,
     DateTimePipe,
@@ -266,7 +271,9 @@ export class LaborTabComponent {
     );
   }
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly laborService = inject(LaborService);
+  private readonly admissionService = inject(AdmissionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
@@ -290,6 +297,51 @@ export class LaborTabComponent {
   /** The woman whose record is being opened from the list. */
   readonly openingWardPatientId = signal<string | null>(null);
 
+  /**
+   * Review of #1802: an answer that comes after another record was opened, or after the tab was left,
+   * writes and names nothing here (see {@link LateAnswers}).
+   */
+  private readonly late = injectLateAnswers({
+    // Review of #1809: a save of this labour that ended in a tab since left is read here again.
+    key: () => (this.patient() ? `labor:${this.patient()!.id}` : null),
+    // Second review of #1809: with no record open the tab shows the ward list, which every labour
+    // saved changes (a labour started joins it, a birth or a transfer leaves it).
+    concerns: (key) => !this.patient() && key.startsWith('labor:'),
+    reread: () => {
+      const patient = this.patient();
+      if (patient) this.rereadIfShown(patient.id);
+      else this.loadWard();
+    },
+  });
+  /**
+   * One per form: what it is open on, and what its fields hold (fourth review of #1809). All are of
+   * the patient on screen, and all but one create something and are emptied when they open.
+   */
+  private readonly startScope = this.late.form(
+    () => (this.startFormOpen() ? NEW_TARGET : null),
+    () => this.startForm,
+  );
+  /**
+   * The entry form keeps what was typed when it closes: opened again while its save is on its way it
+   * holds the entry being saved. Like every creation its save always empties and closes it.
+   */
+  private readonly entryScope = this.late.form(
+    () => (this.entryFormOpen() ? `${NEW_TARGET}:entry:${this.activeEpisode()?.id ?? ''}` : null),
+    () => this.entryForm,
+  );
+  private readonly deliveryScope = this.late.form(
+    () => (this.deliveryFormOpen() ? NEW_TARGET : null),
+    () => [this.deliveryForm, this.babyOutcomes],
+  );
+  private readonly transferScope = this.late.form(
+    () => (this.transferOpen() ? NEW_TARGET : null),
+    () => this.transferForm,
+  );
+  private readonly arrivalScope = this.late.form(
+    () => (this.arrivalOpen() ? NEW_TARGET : null),
+    () => this.arrivalReason,
+  );
+
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
@@ -303,25 +355,38 @@ export class LaborTabComponent {
       return;
     }
     this.wardState.set('loading');
+    const current = this.late.beginSharedRead('ward');
     this.laborService.activeEpisodes().subscribe({
       next: (rows) => {
+        if (!current()) return;
         this.ward.set(rows);
         this.wardState.set('loaded');
       },
-      error: () => this.wardState.set('failed'),
+      error: () => {
+        if (current()) this.wardState.set('failed');
+      },
     });
   }
 
-  /** Opens a woman of the list as if she had been picked: her record first, for the safety header. */
+  /**
+   * Opens a woman of the list as if she had been picked: her record first, for the safety header.
+   *
+   * Review of #1802: the lookup belongs to the moment it was asked. When another patient is picked before
+   * it answers, its answer is dropped: it used to switch the screen back to the woman of the list and
+   * empty what had been typed for the patient picked since.
+   */
   openFromWard(row: LaborEpisodeResponse): void {
     if (this.openingWardPatientId()) return;
     this.openingWardPatientId.set(row.patientId);
+    const current = this.late.beginRead('open');
     this.patientService.getById(row.patientId).subscribe({
       next: (patient) => {
+        if (!current()) return;
         this.openingWardPatientId.set(null);
         this.onPatientChange(patient);
       },
       error: (err) => {
+        if (!current()) return;
         this.openingWardPatientId.set(null);
         this.toast.error(refusalReason(err) ?? this.translate.instant('LABOR.WARD_OPEN_FAILED'));
       },
@@ -402,6 +467,87 @@ export class LaborTabComponent {
       : null;
   });
 
+  /**
+   * Re-test of QA R117-I-01 (F2): this hospital's stay is still open although she left in labour for another
+   * hospital. The sentence that said so stood under {@link closedByTransfer}, which is empty while ANY episode is
+   * active, the receiving hospital's included: so for as long as the labour went on there, nothing here said that
+   * the stay and its bed were still to be closed. Read from the server, which knows whether a stay is open:
+   * `undefined` while it is not known (not read yet, or the read failed), `null` when there is none.
+   */
+  readonly stayLeftOpen = signal<StayLeftInLabour | null | undefined>(undefined);
+
+  /**
+   * Review of #1800: true while `patientId` is the patient on screen. A save or a read that ends after the
+   * clinician opened another patient writes nothing here: not that patient's episodes or partograph under this
+   * one's name, and no form of this one's closed or emptied.
+   */
+  private isShown(patientId: string): boolean {
+    return this.patient()?.id === patientId;
+  }
+
+  /**
+   * After the sentence of a save answered late: the same patient opened again while her save was on its
+   * way is read again, since what was read at her opening may predate the save.
+   */
+  private rereadIfShown(patientId: string): void {
+    // Second review of #1809: back on the ward list before the answer came. The list was read as it
+    // was before the save (a labour just started was missing from it): it is read again.
+    if (!this.patient()) {
+      this.loadWard();
+      return;
+    }
+    if (!this.isShown(patientId)) return;
+    this.loadEpisodes(patientId);
+    this.loadStayLeftOpen(patientId);
+  }
+
+  /**
+   * Review of #1802: what a record leaves behind when another is opened. A draft typed for one patient is
+   * never offered, or sent, for the next: every form is closed and emptied, and a save still on its way no
+   * longer holds the buttons.
+   */
+  private resetDrafts(): void {
+    this.late.recordChanged();
+    this.startFormOpen.set(false);
+    this.startForm = {};
+    this.entryFormOpen.set(false);
+    this.entryForm = {};
+    this.deliveryFormOpen.set(false);
+    this.deliveryForm = { numberOfInfants: 1 };
+    this.babyOutcomes = ['LIVE'];
+    this.transferOpen.set(false);
+    this.transferForm = {};
+    this.arrivalOpen.set(false);
+    this.arrivalReason = '';
+  }
+
+  /**
+   * Read when the patient opens and after every write that moves her labour between hospitals or opens one here
+   * (a transfer, an arrival without handover, a labour started): she may have left, or come back.
+   */
+  private loadStayLeftOpen(patientId: string, afterTransfer = false): void {
+    // Review of #1800: a save that finishes after the clinician moved to another patient asks nothing. Asking
+    // would take the counter from the read made for the patient now on screen, whose answer would then be
+    // dropped as an old one: her notice would be missing.
+    if (!this.isShown(patientId)) return;
+    const current = this.late.beginRead('stayLeft');
+    this.admissionService.leftInLabour(patientId).subscribe({
+      next: (rows) => {
+        if (!current()) return;
+        const left = rows?.[0] ?? null;
+        this.stayLeftOpen.set(left);
+        // The transfer's own answer: the stay she leaves behind is said at once, not found later.
+        if (left && afterTransfer) {
+          this.toast.info(this.translate.instant('LABOR.TRANSFER.STAY_OPEN_TOAST'));
+        }
+      },
+      error: () => {
+        if (!current()) return;
+        this.stayLeftOpen.set(undefined);
+      },
+    });
+  }
+
   transferOpen = signal(false);
   transferForm: Partial<LaborTransferRequest> = {};
   destinations = signal<HospitalDirectoryEntry[]>([]);
@@ -456,45 +602,73 @@ export class LaborTabComponent {
     this.episodes.set([]);
     this.entries.set([]);
     this.previousEntries.set([]);
-    this.transferOpen.set(false);
-    this.arrivalOpen.set(false);
     this.delivery.set(null);
-    this.startFormOpen.set(false);
-    this.deliveryFormOpen.set(false);
+    this.resetDrafts();
+    this.stayLeftOpen.set(undefined);
+    // Another patient, or none: an answer still on its way is for nobody (resetDrafts said so), the
+    // lookup of a woman of the list included.
+    this.openingWardPatientId.set(null);
+    this.recordReadFailed.set(false);
+    this.episodesLoading.set(false);
     if (patient) {
       this.loadEpisodes(patient.id);
+      this.loadStayLeftOpen(patient.id);
     } else {
       // Back to the list: it may have changed while a record was open.
       this.loadWard();
     }
   }
 
+  /**
+   * Debt of #1802: a read of the record that failed. What is on screen is then what an EARLIER read
+   * showed (a partograph without the entry just saved, a delivery not yet shown): it is said, with a way
+   * to read again, instead of being left to pass for the current record.
+   */
+  readonly recordReadFailed = signal(false);
+
+  /** Reads the open record again, after a read of it failed. */
+  rereadRecord(): void {
+    const patient = this.patient();
+    if (patient) this.loadEpisodes(patient.id);
+  }
+
   private loadEpisodes(patientId: string): void {
+    const current = this.late.beginRead('record');
+    this.recordReadFailed.set(false);
     this.episodesLoading.set(true);
     this.laborService.episodes(patientId).subscribe({
       next: (episodes) => {
+        if (!current()) return;
         this.episodes.set(episodes);
         this.episodesLoading.set(false);
-        const current = episodes.find((episode) => episode.status === 'ACTIVE') ?? episodes[0];
-        if (current) {
-          this.loadEntries(patientId, current.id);
-          if (current.deliveryRecorded) {
-            this.loadDelivery(patientId, current.id);
+        const latest = episodes.find((episode) => episode.status === 'ACTIVE') ?? episodes[0];
+        if (latest) {
+          this.loadEntries(current, patientId, latest.id);
+          if (latest.deliveryRecorded) {
+            this.loadDelivery(current, patientId, latest.id);
           }
         }
-        this.loadPreviousEntries(patientId, current?.transferredFromEpisodeId ?? null);
+        this.loadPreviousEntries(current, patientId, latest?.transferredFromEpisodeId ?? null);
       },
       error: () => {
+        if (!current()) return;
+        this.recordReadFailed.set(true);
         this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
         this.episodesLoading.set(false);
       },
     });
   }
 
-  private loadEntries(patientId: string, episodeId: string): void {
+  private loadEntries(current: StillCurrent, patientId: string, episodeId: string): void {
     this.laborService.entries(patientId, episodeId).subscribe({
-      next: (entries) => this.entries.set(entries),
-      error: () => this.toast.error(this.translate.instant('LABOR.LOAD_ERROR')),
+      next: (entries) => {
+        if (current()) this.entries.set(entries);
+      },
+      error: () => {
+        if (!current()) return;
+        this.recordReadFailed.set(true);
+        this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
+      },
     });
   }
 
@@ -502,19 +676,33 @@ export class LaborTabComponent {
    * Labour transfer: the partograph charted before the transfer, at the other
    * hospital, read only. Not readable here (the sharing rule) leaves it empty.
    */
-  private loadPreviousEntries(patientId: string, episodeId: string | null): void {
+  private loadPreviousEntries(
+    current: StillCurrent,
+    patientId: string,
+    episodeId: string | null,
+  ): void {
     this.previousEntries.set([]);
     if (!episodeId) return;
     this.laborService.entries(patientId, episodeId).subscribe({
-      next: (entries) => this.previousEntries.set(entries),
-      error: () => this.previousEntries.set([]),
+      next: (entries) => {
+        if (current()) this.previousEntries.set(entries);
+      },
+      error: () => {
+        if (current()) this.previousEntries.set([]);
+      },
     });
   }
 
-  private loadDelivery(patientId: string, episodeId: string): void {
+  private loadDelivery(current: StillCurrent, patientId: string, episodeId: string): void {
     this.laborService.delivery(patientId, episodeId).subscribe({
-      next: (delivery) => this.delivery.set(delivery),
-      error: () => this.delivery.set(null),
+      next: (delivery) => {
+        if (current()) this.delivery.set(delivery);
+      },
+      error: () => {
+        if (!current()) return;
+        this.delivery.set(null);
+        this.recordReadFailed.set(true);
+      },
     });
   }
 
@@ -524,6 +712,7 @@ export class LaborTabComponent {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.startForm = {};
     this.startFormOpen.set(true);
+    this.startScope.opened();
   }
 
   cancelStart(): void {
@@ -563,31 +752,35 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], EPISODE_IDS, '');
-    this.saving.set(true);
+    const settle = this.late.beginSave(this.saving, this.startScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .startEpisode(
         patient.id,
         withServerDateTimes(this.startForm, ['laborOnsetAt', 'admittedAt', 'membraneRuptureAt']),
       )
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('LABOR.EPISODE_STARTED'));
-          this.saving.set(false);
-          this.startFormOpen.set(false);
-          this.loadEpisodes(patient.id);
-        },
-        error: (err: unknown) => {
-          // QA D1339: the fields the refusal names are marked, each with its reason.
-          this.markServerRefusals(err, EPISODE_FIELD_IDS, EPISODE_IDS);
-          // QA D214: the server's reason (e.g. a recent delivery needs an
-          // override) is shown, not hidden behind a generic failure; QA D746:
-          // a field reason (an admission in the future) included.
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, EPISODE_LABELS) ??
-              this.translate.instant('LABOR.EPISODE_START_ERROR'),
-          );
-          this.saving.set(false);
-        },
+        next: () =>
+          settle('saved', () => {
+            this.toast.success(this.translate.instant('LABOR.EPISODE_STARTED'));
+            this.cancelStart();
+            this.loadEpisodes(patient.id);
+            // Review of #1800: a labour started here means she is here; an earlier departure no longer stands.
+            this.loadStayLeftOpen(patient.id);
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            // QA D1339: the fields the refusal names are marked, each with its reason.
+            this.markServerRefusals(err, EPISODE_FIELD_IDS, EPISODE_IDS);
+            // QA D214: the server's reason (e.g. a recent delivery needs an
+            // override) is shown, not hidden behind a generic failure; QA D746:
+            // a field reason (an admission in the future) included.
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, EPISODE_LABELS) ??
+                this.translate.instant('LABOR.EPISODE_START_ERROR'),
+            );
+          }),
       });
   }
 
@@ -597,6 +790,12 @@ export class LaborTabComponent {
   openEntryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.entryFormOpen.set(true);
+    this.entryScope.opened();
+  }
+
+  /** Closes the entry form and keeps what was typed, as Escape always did. */
+  closeEntryForm(): void {
+    this.entryFormOpen.set(false);
   }
 
   submitEntry(): void {
@@ -604,6 +803,12 @@ export class LaborTabComponent {
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
+    // An unreadable number (« 1e », « 140 bpm ») reads as missing: refused here, never
+    // sent as an entry without that observation (number-entry.ts).
+    const entryNumbers = Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLInputElement>('input[type="number"][id^="pe-"]'),
+    ).map((el) => el.id);
+    if (this.refuseUnreadableNumbers(entryNumbers)) return;
     const form = this.entryForm;
     const hasObservation = [
       form.fetalHeartRateBpm,
@@ -657,33 +862,37 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], PARTOGRAPH_IDS, '');
-    this.saving.set(true);
+    const settle = this.late.beginSave(this.saving, this.entryScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .addEntry(patient.id, episode.id, withServerDateTimes(form, ['observationTime']))
       .subscribe({
-        next: (entry) => {
-          this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
-          for (const alert of entry.alerts ?? []) {
-            if (alert.severity === 'URGENT') {
-              this.toast.error(alert.message);
-            } else if (alert.severity === 'CAUTION') {
-              this.toast.info(alert.message);
+        next: (entry) =>
+          settle(hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved', () => {
+            this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
+            for (const alert of entry.alerts ?? []) {
+              if (alert.severity === 'URGENT') {
+                this.toast.error(alert.message);
+              } else if (alert.severity === 'CAUTION') {
+                this.toast.info(alert.message);
+              }
             }
-          }
-          this.saving.set(false);
-          this.entryForm = {};
-          this.entryFormOpen.set(false);
-          this.loadEpisodes(patient.id);
-        },
-        error: (err: unknown) => {
-          // QA D1446: the fields the refusal names are marked, as on the delivery form.
-          this.markServerRefusals(err, PARTOGRAPH_SERVER_FIELD_IDS, PARTOGRAPH_IDS);
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, PARTOGRAPH_LABELS) ??
-              this.translate.instant('LABOR.ENTRY_SAVE_ERROR'),
-          );
-          this.saving.set(false);
-        },
+            // Fourth review of #1809: as it always was, the form dismissed meanwhile or not: left in
+            // the form, « Nouvelle entrée » offered the saved values again, to be saved a second time.
+            this.entryForm = {};
+            this.closeEntryForm();
+            this.loadEpisodes(patient.id);
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            // QA D1446: the fields the refusal names are marked, as on the delivery form.
+            this.markServerRefusals(err, PARTOGRAPH_SERVER_FIELD_IDS, PARTOGRAPH_IDS);
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, PARTOGRAPH_LABELS) ??
+                this.translate.instant('LABOR.ENTRY_SAVE_ERROR'),
+            );
+          }),
       });
   }
 
@@ -747,6 +956,7 @@ export class LaborTabComponent {
     this.deliveryForm = { numberOfInfants: 1 };
     this.babyOutcomes = ['LIVE'];
     this.deliveryFormOpen.set(true);
+    this.deliveryScope.opened();
   }
 
   /** QA D1714: the birth orders the form asks an outcome for (1 to the number of infants, at most 5). */
@@ -806,7 +1016,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], DELIVERY_IDS, '');
-    this.saving.set(true);
+    const settle = this.late.beginSave(this.saving, this.deliveryScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .recordDelivery(
         patient.id,
@@ -822,39 +1034,46 @@ export class LaborTabComponent {
         ),
       )
       .subscribe({
-        next: (delivery) => {
-          this.toast.success(this.translate.instant('LABOR.DELIVERY_SAVED'));
-          // QA D1592: the babies the birth registered are named with their MRN.
-          if (delivery.newbornRegistrationPending) {
-            this.toast.error(this.translate.instant('LABOR.NEWBORN_REGISTRATION_PENDING'));
-          }
-          const babies = delivery.newborns ?? [];
-          if (babies.length > 0) {
-            this.toast.success(
-              this.translate.instant('LABOR.NEWBORNS_REGISTERED', {
-                count: babies.length,
-                names: babies.map((b) => `${b.displayName ?? '—'} (${b.mrn ?? '—'})`).join(', '),
-              }),
+        next: (delivery) =>
+          settle(
+            delivery.newbornRegistrationPending || hasUrgentAlert(delivery.alerts)
+              ? 'action-needed'
+              : 'saved',
+            () => {
+              this.toast.success(this.translate.instant('LABOR.DELIVERY_SAVED'));
+              // QA D1592: the babies the birth registered are named with their MRN.
+              if (delivery.newbornRegistrationPending) {
+                this.toast.error(this.translate.instant('LABOR.NEWBORN_REGISTRATION_PENDING'));
+              }
+              const babies = delivery.newborns ?? [];
+              if (babies.length > 0) {
+                this.toast.success(
+                  this.translate.instant('LABOR.NEWBORNS_REGISTERED', {
+                    count: babies.length,
+                    names: babies
+                      .map((b) => `${b.displayName ?? '—'} (${b.mrn ?? '—'})`)
+                      .join(', '),
+                  }),
+                );
+              }
+              for (const alert of delivery.alerts ?? []) {
+                if (alert.severity === 'URGENT') {
+                  this.toast.error(alert.message);
+                }
+              }
+              this.cancelDelivery();
+              this.loadEpisodes(patient.id);
+            },
+          ),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            // QA D1339: the fields the refusal names are marked, each with its reason.
+            this.markServerRefusals(err, DELIVERY_SERVER_FIELD_IDS, DELIVERY_IDS);
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, DELIVERY_LABELS) ??
+                this.translate.instant('LABOR.DELIVERY_SAVE_ERROR'),
             );
-          }
-          for (const alert of delivery.alerts ?? []) {
-            if (alert.severity === 'URGENT') {
-              this.toast.error(alert.message);
-            }
-          }
-          this.saving.set(false);
-          this.deliveryFormOpen.set(false);
-          this.loadEpisodes(patient.id);
-        },
-        error: (err: unknown) => {
-          // QA D1339: the fields the refusal names are marked, each with its reason.
-          this.markServerRefusals(err, DELIVERY_SERVER_FIELD_IDS, DELIVERY_IDS);
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, DELIVERY_LABELS) ??
-              this.translate.instant('LABOR.DELIVERY_SAVE_ERROR'),
-          );
-          this.saving.set(false);
-        },
+          }),
       });
   }
 
@@ -928,13 +1147,18 @@ export class LaborTabComponent {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transferForm = {};
     this.transferOpen.set(true);
+    this.transferScope.opened();
     if (this.destinations().length === 0) {
+      const current = this.late.beginSharedRead('destinations');
       this.hospitalService.directory().subscribe({
         next: (hospitals) => {
+          if (!current()) return;
           const here = this.roleContext.effectiveHospitalIdForRequest();
           this.destinations.set((hospitals ?? []).filter((hospital) => hospital.id !== here));
         },
-        error: () => this.destinations.set([]),
+        error: () => {
+          if (current()) this.destinations.set([]);
+        },
       });
     }
   }
@@ -960,27 +1184,30 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], TRANSFER_IDS, '');
-    this.saving.set(true);
+    const settle = this.late.beginSave(this.saving, this.transferScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .transfer(patient.id, episode.id, {
         destinationHospitalId: this.transferForm.destinationHospitalId,
         reason,
       })
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('LABOR.TRANSFER.DONE'));
-          this.saving.set(false);
-          this.transferOpen.set(false);
-          this.loadEpisodes(patient.id);
-        },
-        error: (err: unknown) => {
-          this.markServerRefusals(err, TRANSFER_FIELD_IDS, TRANSFER_IDS);
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, TRANSFER_LABELS) ??
-              this.translate.instant('LABOR.TRANSFER.ERROR'),
-          );
-          this.saving.set(false);
-        },
+        next: () =>
+          settle('saved', () => {
+            this.toast.success(this.translate.instant('LABOR.TRANSFER.DONE'));
+            this.cancelTransfer();
+            this.loadEpisodes(patient.id);
+            this.loadStayLeftOpen(patient.id, true);
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.markServerRefusals(err, TRANSFER_FIELD_IDS, TRANSFER_IDS);
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, TRANSFER_LABELS) ??
+                this.translate.instant('LABOR.TRANSFER.ERROR'),
+            );
+          }),
       });
   }
 
@@ -988,6 +1215,7 @@ export class LaborTabComponent {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.arrivalReason = '';
     this.arrivalOpen.set(true);
+    this.arrivalScope.opened();
   }
 
   cancelArrival(): void {
@@ -1007,24 +1235,28 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], ARRIVAL_IDS, '');
-    this.saving.set(true);
+    const settle = this.late.beginSave(this.saving, this.arrivalScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService.arrivalWithoutHandover(patient.id, episode.id, { reason }).subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant('LABOR.ARRIVAL.DONE', { hospital: episode.hospitalName || '—' }),
-        );
-        this.saving.set(false);
-        this.arrivalOpen.set(false);
-        this.loadEpisodes(patient.id);
-      },
-      error: (err: unknown) => {
-        this.markServerRefusals(err, ARRIVAL_FIELD_IDS, ARRIVAL_IDS);
-        this.toast.error(
-          labelledRefusalReason(err, this.translate, ARRIVAL_LABELS) ??
-            this.translate.instant('LABOR.ARRIVAL.ERROR'),
-        );
-        this.saving.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(
+            this.translate.instant('LABOR.ARRIVAL.DONE', { hospital: episode.hospitalName || '—' }),
+          );
+          this.cancelArrival();
+          this.loadEpisodes(patient.id);
+          // Review of #1800: she has come back (A → B → A): the notice of her earlier departure goes.
+          this.loadStayLeftOpen(patient.id);
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.markServerRefusals(err, ARRIVAL_FIELD_IDS, ARRIVAL_IDS);
+          this.toast.error(
+            labelledRefusalReason(err, this.translate, ARRIVAL_LABELS) ??
+              this.translate.instant('LABOR.ARRIVAL.ERROR'),
+          );
+        }),
     });
   }
 

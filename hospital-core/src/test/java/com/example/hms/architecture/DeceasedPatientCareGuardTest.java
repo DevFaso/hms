@@ -138,6 +138,7 @@ class DeceasedPatientCareGuardTest {
         AdmissionOrderSet#apply | a stay the death closed refuses it (requireOpen)
         AdvanceDirective#update,revoke | an existing document, late documentation
         Appointment#deleteAppointment | removes a visit
+        StaffInvitation#invite,accept,decline,withdraw | a staff role at a hospital, no patient
         Appointment#runReminderSweep | the sweep already skips the deceased
         PatientNotificationDelivery#retry | requeues a notice about care given before; the sweep skips a deceased patient (PATIENT_DECEASED)
         Appointment#searchAppointments | a read over POST
@@ -175,9 +176,11 @@ class DeceasedPatientCareGuardTest {
         Appointment#getAppointmentsByPatientUsername | a read over POST: the username travels in the body
         Encounter#byDoctor | a read over POST: the doctor's identifier travels in the body
         Lookup#getAppointmentsByPatientEmail,getAppointmentsByPatientPhone,getAppointmentsByPatientMri,getAppointmentsByStaffEmail | reads over POST: the identifier travels in the body
+        Reception#checkInQuote | financial preview only, no encounter or care is created
         Reception#getDuplicateCandidates | a read over POST: what the desk typed travels in the body
         Appointment#termSearchAppointments | a read over POST: the typed term travels in the body (QA D3750)
         AuditEventLog#termSearchAuditLogs | a read over POST: the typed term travels in the body (QA D3750)
+        Patient#bloodGroupPicker | a scoped identity lookup for transfusion, no care is given
         Patient#termSearchPatients | a read over POST: the typed term travels in the body (QA D3750)
         PatientPortal#termSearchMyNotifications | a read over POST: the typed term travels in the body (QA D3750)
         Prescription#markSmsSensitive | restricts sharing and recalls open offers, never initiates care
@@ -236,7 +239,7 @@ class DeceasedPatientCareGuardTest {
 
     /** Controller -> why none of its writes is new care. */
     private static final Map<String, String> WHOLE_CONTROLLER = Map.ofEntries(
-        Map.entry("BillingInvoice", BILLING), Map.entry("Eligibility", BILLING), Map.entry("InvoiceEmail", BILLING),
+        Map.entry("UnbilledOrder", BILLING), Map.entry("BillingInvoice", BILLING), Map.entry("Eligibility", BILLING), Map.entry("InvoiceEmail", BILLING),
         Map.entry("InvoiceItem", BILLING), Map.entry("InvoiceRefund", BILLING), Map.entry("InvoicePayerShare", BILLING), Map.entry("InsurerClaim", BILLING), Map.entry("PriceList", BILLING), Map.entry("Payer", BILLING), Map.entry("PatientGuarantor", BILLING), Map.entry("PatientInsurance", BILLING),
         Map.entry("PharmacyClaim", BILLING), Map.entry("PharmacyPayment", BILLING), Map.entry("PharmacyRefund", BILLING),
         Map.entry("DispenseBillingDeferral", BILLING), Map.entry("HospitalBillingPolicy", BILLING),
@@ -295,7 +298,8 @@ class DeceasedPatientCareGuardTest {
         Map.entry("SuperAdminPlatformRegistry", NOT_CARE), Map.entry("SuperAdminProvider", NOT_CARE),
         Map.entry("SuperAdminRegionPolicy", NOT_CARE), Map.entry("SuperAdminSecurityPolicy", NOT_CARE),
         Map.entry("SuperAdminSecurityRule", NOT_CARE), Map.entry("SuperAdminSubscription", NOT_CARE),
-        Map.entry("SuperAdminUserGovernance", NOT_CARE), Map.entry("TenantProvisioning", NOT_CARE),
+        Map.entry("SuperAdminUserGovernance", NOT_CARE), Map.entry("SuperAdminWatch", NOT_CARE),
+        Map.entry("TenantProvisioning", NOT_CARE),
         Map.entry("TenantSchemaCache", NOT_CARE), Map.entry("Treatment", NOT_CARE), Map.entry("User", NOT_CARE),
         Map.entry("UserRoleHospitalAssignment", NOT_CARE), Map.entry("UsernameReminder", NOT_CARE),
         Map.entry("VisitType", NOT_CARE), Map.entry("WebhookEndpoint", NOT_CARE),

@@ -246,6 +246,70 @@ class IkoddiGatewayImplTest {
     }
 
     @Test
+    @DisplayName("simulated failure (dev QA): no request to IKODDI, the send fails as provider-unreachable")
+    void simulatedFailureSendsNothing() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer noCalls = MockRestServiceServer.bindTo(builder).build();
+        SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000001,+22600000002", "IKODDI");
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+        List<String> recipients = List.of("+226 00 00 00 01");
+
+        assertThatThrownBy(() -> simulating.sendSms(recipients, "Bonjour", null))
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage(SmsFailureKeys.UNREACHABLE);
+        assertThatThrownBy(() -> simulating.sendOtp("+22600000001", IkoddiGateway.OtpChannel.SMS))
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage(SmsFailureKeys.UNREACHABLE);
+        noCalls.verify();
+    }
+
+    @Test
+    @DisplayName("simulated failure (dev QA): the allowlist is checked first, and an allowlisted number is unaffected")
+    void simulatedFailureKeepsTheAllowlistFirst() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer one = MockRestServiceServer.bindTo(builder).build();
+        one.expect(requestTo("https://ikoddi.test/api/v1/groups/org-1/sms"))
+            .andExpect(jsonPath("$.sentTo[0]").value("22600000002"))
+            .andRespond(withSuccess("{\"status\":0}", MediaType.APPLICATION_JSON));
+        SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000002", "IKODDI");
+        // +22600000001 is simulated but NOT allowlisted: the allowlist refuses it, nothing fails as unreachable.
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+        List<String> refused = List.of("+22600000001");
+
+        assertThatThrownBy(() -> simulating.sendSms(refused, "a", null))
+            .isInstanceOf(SmsRecipientNotAllowedException.class);
+        assertThat(simulating.sendSms(List.of("+22600000002"), "a", null).delivered()).isTrue();
+        one.verify();
+    }
+
+    @Test
+    @DisplayName("simulated failure (dev QA): simulatesFailure answers true exactly for a number the send would fail")
+    void simulatesFailureMatchesTheSend() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000001,+22600000002", "IKODDI");
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+
+        assertThat(simulating.simulatesFailure("+22600000001")).isTrue();
+        assertThat(simulating.simulatesFailure("+226 00 00 00 01")).as("same normalisation as the send").isTrue();
+        assertThat(simulating.simulatesFailure("+22600000002")).as("allowlisted, not simulated").isFalse();
+        assertThat(simulating.simulatesFailure("")).isFalse();
+        assertThat(simulating.simulatesFailure(null)).isFalse();
+        // Simulated but not allowlisted: the allowlist refuses the send, it is not a simulated failure.
+        IkoddiGatewayImpl notAllowlisted = simulatingGateway(builder,
+            SmsRecipientAllowlist.parse("+22600000002", "IKODDI"));
+        assertThat(notAllowlisted.simulatesFailure("+22600000001")).isFalse();
+        // The switch off: nothing is simulated.
+        assertThat(new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1", "HMS", "BF", "226",
+            allowlist, SmsSimulatedFailures.none()).simulatesFailure("+22600000001")).isFalse();
+    }
+
+    /** A gateway on {@code builder} where +22600000001 is simulated as failing. */
+    private static IkoddiGatewayImpl simulatingGateway(RestClient.Builder builder, SmsRecipientAllowlist allowlist) {
+        return new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1", "HMS", "BF", "226",
+            allowlist, SmsSimulatedFailures.parse("+22600000001", allowlist, new String[] {"dev"}, "IKODDI"));
+    }
+
+    @Test
     @DisplayName("D5800: IKODDI only receives normalised text, never an ô or a guillemet")
     void providerReceivesNormalisedText() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");

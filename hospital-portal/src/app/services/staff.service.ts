@@ -1,9 +1,52 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { allRows, PageSlice } from '../shared/all-pages';
 import { ServerRowAction } from '../shared/server-actions';
+
+/** QA r111 P3-05: one account the staff form may link to (no contact details). */
+export interface StaffEligibleUser {
+  id: string;
+  name: string;
+  /** Absent when the login is an e-mail address: the picker never shows one. */
+  username: string | null;
+}
+
+/** QA r111 P3-01: a deactivation's effect on the staff member's future work. */
+export interface StaffDeactivationImpact {
+  futureAppointments: number;
+  activeTemplates: number;
+  openSlots: number;
+  appointments: {
+    id: string;
+    date: string;
+    startTime: string;
+    status: string;
+    departmentName?: string | null;
+  }[];
+  templates: {
+    id: string;
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    visitTypeName?: string | null;
+    effectiveFrom?: string | null;
+    effectiveTo?: string | null;
+  }[];
+  firstOpenSlot?: string | null;
+  lastOpenSlot?: string | null;
+  /** QA r112 R112-03: scheduled shifts still to come, cancelled by the deactivation. */
+  futureShifts?: number;
+  shifts?: {
+    id: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    departmentName?: string | null;
+  }[];
+  appliedAt?: string | null;
+}
 
 export interface StaffResponse {
   id: string;
@@ -39,12 +82,17 @@ export interface StaffResponse {
    * caller may take). Set on the administrators' list only.
    */
   availableActions?: ServerRowAction[];
+  /** QA r111 P3-04: ACTIVE, INACTIVE or PENDING_ACTIVATION (administrators' list). */
+  status?: 'ACTIVE' | 'INACTIVE' | 'PENDING_ACTIVATION';
   createdAt: string;
   updatedAt?: string;
 }
 
 export interface StaffUpsertRequest {
-  userEmail: string;
+  /** Review of #1734 (privacy): the account, named by its id; no login or address travels. */
+  userId: string;
+  /** Legacy: an account named by e-mail or username, for callers without the id. */
+  userEmail?: string;
   hospitalName: string;
   departmentName?: string;
   specialization?: string;
@@ -53,6 +101,11 @@ export interface StaffUpsertRequest {
   employmentType?: string;
   startDate?: string;
   roleName?: string;
+  /**
+   * QA r117: an update that names another hospital moves the person out of the one they leave;
+   * the server refuses it without this explicit confirmation.
+   */
+  confirmHospitalMove?: boolean;
 }
 
 export interface LabStaffRoleUpdateRequest {
@@ -104,6 +157,16 @@ export function isClinicalProvider(staff: Pick<StaffResponse, 'roleCode'>): bool
 export class StaffService {
   private readonly http = inject(HttpClient);
 
+  /**
+   * QA r111 P3-01/P3-02: the staff a picker may assign work to: active ones only. The server
+   * refuses a deactivated practitioner on every assigning write (ActivePractitionerGuard); a picker
+   * built on {@link list} with no hospital would still offer them. Only the staff page itself
+   * lists everyone.
+   */
+  assignable(hospitalId?: string): Observable<StaffResponse[]> {
+    return this.list(hospitalId).pipe(map((rows) => rows.filter((s) => s.active !== false)));
+  }
+
   list(hospitalId?: string): Observable<StaffResponse[]> {
     if (hospitalId) {
       // Use the hospital-scoped active endpoint which filters correctly.
@@ -133,6 +196,19 @@ export class StaffService {
 
   deactivate(id: string): Observable<void> {
     return this.http.delete<void>(`/staff/${id}`);
+  }
+
+  /**
+   * QA r111 P3-05 (privacy): the accounts a staff record at this hospital may be linked to: name and
+   * username only, never a patient account, never another hospital's.
+   */
+  eligibleUsers(hospitalId: string): Observable<StaffEligibleUser[]> {
+    return this.http.get<StaffEligibleUser[]>('/staff/eligible-users', { params: { hospitalId } });
+  }
+
+  /** QA r111 P3-01: what deactivating this staff member does to their future work. */
+  deactivationImpact(id: string): Observable<StaffDeactivationImpact> {
+    return this.http.get<StaffDeactivationImpact>(`/staff/${id}/deactivation-impact`);
   }
 
   // ── MVP 3: Lab Staff Management ─────────────────────────────

@@ -1,10 +1,11 @@
 import { textMatches } from '../shared/person-search';
 import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
-import { allRows } from '../shared/all-pages';
+import { refuseFields } from '../shared/forms/invalid-fields';
 import {
   Component,
   computed,
+  ElementRef,
   inject,
   OnInit,
   signal,
@@ -14,13 +15,21 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NavAccessService } from '../core/nav-access.service';
-import { StaffService, StaffResponse, StaffUpsertRequest } from '../services/staff.service';
+import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import {
+  StaffDeactivationImpact,
+  StaffEligibleUser,
+  StaffService,
+  StaffResponse,
+  StaffUpsertRequest,
+} from '../services/staff.service';
 import {
   HospitalService,
   HospitalResponse,
   isOpenForAssignment,
 } from '../services/hospital.service';
-import { UserService, UserSummary } from '../services/user.service';
 import { ToastService } from '../core/toast.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -52,10 +61,12 @@ export function joinReasons(reasons: unknown[]): string {
   return parts.length ? `${parts.join('. ')}.` : '';
 }
 
-/** A user whose only role is ROLE_PATIENT (a patient portal account). */
-function isPatientOnlyUser(u: Pick<UserSummary, 'roleName'>): boolean {
-  return (u.roleName ?? '').toUpperCase().replace(/^ROLE_/, '') === 'PATIENT';
-}
+/** QA r117: the id of the « I confirm the move » box, the field a move refused for lack of it marks. */
+const MOVE_CONFIRM_ID = 'sMoveConfirm';
+const USER_FIELD_ID = 'sUser';
+const HOSPITAL_FIELD_ID = 'sHospital';
+/** Every field « save » may refuse, so a fixed one loses its mark. */
+const SUBMIT_FIELD_IDS = [USER_FIELD_ID, HOSPITAL_FIELD_ID, MOVE_CONFIRM_ID];
 
 /** QA D541 — the legacy HOSPITAL_ADMINISTRATOR rows still match the one "hospital admin" filter. */
 function canonicalJobTitle(title: string | null | undefined): string {
@@ -77,16 +88,20 @@ function canonicalJobTitle(title: string | null | undefined): string {
     RoleLabelPipe,
     ModalDialogDirective,
     CardSortComponent,
+    ClockTimePipe,
+    DateTimePipe,
+    ServerTimePipe,
   ],
   templateUrl: './staff-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-list.scss',
 })
 export class StaffListComponent implements OnInit {
+  /** Optional: specs that build the class in an injection context have no host element. */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly staffService = inject(StaffService);
   private readonly departmentLookup = inject(DepartmentLookupService);
   private readonly hospitalService = inject(HospitalService);
-  private readonly userService = inject(UserService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly permissions = inject(PermissionService);
@@ -191,7 +206,7 @@ export class StaffListComponent implements OnInit {
   showFilters = signal(false);
 
   hospitals = signal<HospitalResponse[]>([]);
-  users = signal<UserSummary[]>([]);
+  users = signal<StaffEligibleUser[]>([]);
 
   // Create / Edit
   showModal = signal(false);
@@ -333,15 +348,8 @@ export class StaffListComponent implements OnInit {
   ngOnInit(): void {
     this.loadStaff();
     this.loadAssignedHospitals();
-    // QA D790: the account picker of the create form reads the administrators'
-    // directory; the staff page's readers (reception, lab managers) never open it.
-    if (this.canManageStaff) {
-      // QA D1347: every user (all pages), not the first 500.
-      allRows((page, size) => this.userService.list(page, size)).subscribe({
-        // QA D122: a patient account is never offered as a new staff member.
-        next: (list) => this.users.set(list.filter((u) => !isPatientOnlyUser(u))),
-      });
-    }
+    // QA r111 P3-05: the account picker is filled per hospital, when the form opens
+    // (loadDepartmentsFor), from GET /staff/eligible-users: never the user directory.
   }
 
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
@@ -473,12 +481,32 @@ export class StaffListComponent implements OnInit {
     return current && !names.includes(current) ? [current, ...names] : names;
   });
 
+  /**
+   * Review of #1732, round 13: the admin picked another hospital. The account and department chosen
+   * for the previous one no longer apply: the account goes back to the record's own (or none) and the
+   * department is cleared, then both lists load for the new hospital.
+   */
+  onHospitalChange(hospitalName: string | null | undefined): void {
+    // QA r117: a confirmation given for one destination never carries over to another.
+    this.moveConfirmed.set(false);
+    this.form.userId = this.currentUserOption()[0]?.id ?? '';
+    this.form.departmentName = '';
+    this.loadDepartmentsFor(hospitalName);
+  }
+
+  /** In-flight list requests: a new hospital cancels the previous one's, so its answer never lands late. */
+  private departmentsRequest: { unsubscribe(): void } | null = null;
+  private eligibleUsersRequest: { unsubscribe(): void } | null = null;
+
   loadDepartmentsFor(hospitalName: string | null | undefined): void {
+    this.departmentsRequest?.unsubscribe();
+    this.departmentsRequest = null;
     this.departmentNames.set([]);
     this.departmentsFailed.set(false);
     const hospital = this.hospitals().find((h) => h.name === hospitalName);
+    this.loadEligibleUsers(hospital?.id);
     if (!hospital) return;
-    this.departmentLookup.getActiveDepartments(hospital.id).subscribe({
+    this.departmentsRequest = this.departmentLookup.getActiveDepartments(hospital.id).subscribe({
       next: (list) =>
         this.departmentNames.set(
           list
@@ -489,10 +517,58 @@ export class StaffListComponent implements OnInit {
     });
   }
 
+  /**
+   * QA r111 P3-05 (privacy): the accounts the form may link at this hospital, as the server
+   * decides them: name and username, no patient account, no e-mail address. The account of the
+   * record being edited stays listed even when it no longer qualifies (it is the current value).
+   */
+  private loadEligibleUsers(hospitalId: string | undefined): void {
+    this.eligibleUsersRequest?.unsubscribe();
+    this.eligibleUsersRequest = null;
+    this.users.set(this.currentUserOption());
+    if (!hospitalId || !this.canManageStaff) return;
+    this.eligibleUsersRequest = this.staffService.eligibleUsers(hospitalId).subscribe({
+      next: (list) => {
+        const current = this.currentUserOption();
+        const merged = [...current, ...list.filter((u) => !current.some((c) => c.id === u.id))];
+        this.users.set(merged);
+      },
+      error: () => this.users.set(this.currentUserOption()),
+    });
+  }
+
+  private currentUserOption(): StaffEligibleUser[] {
+    const member = this.editing();
+    if (!member?.userId) return [];
+    // Review of #1732 (privacy): a login that is an e-mail address is never shown.
+    const username = member.username && !member.username.includes('@') ? member.username : null;
+    return [{ id: member.userId, name: member.name || username || '—', username }];
+  }
+
+  /**
+   * QA r117 (RT-J): the edit names another hospital than the record's. Saving MOVES the person: they
+   * stop working at the hospital they leave. The dialog says so and asks for an explicit confirmation
+   * (the server refuses the move without it); a second hospital is a role assignment, not a move.
+   */
+  readonly moveConfirmed = signal(false);
+
+  /** The hospital the edited record would leave, when the form names another one; null otherwise. */
+  get hospitalLeft(): string | null {
+    const current = this.editing()?.hospitalName;
+    const chosen = this.form.hospitalName;
+    return current && chosen && chosen !== current ? current : null;
+  }
+
+  onMoveConfirm(event: Event): void {
+    this.moveConfirmed.set((event.target as HTMLInputElement).checked);
+    if (this.moveConfirmed()) refuseFields(this.host?.nativeElement, [], [MOVE_CONFIRM_ID]);
+  }
+
   // ---------- Create ----------
   openCreate(): void {
     this.form = this.emptyForm();
     this.editing.set(null);
+    this.moveConfirmed.set(false);
     // Re-apply locked hospital after emptyForm() reset
     if (this.hospitalLocked) {
       const h = this.hospitals();
@@ -505,11 +581,13 @@ export class StaffListComponent implements OnInit {
   // ---------- Edit ----------
   openEdit(member: StaffResponse): void {
     this.editing.set(member);
+    this.moveConfirmed.set(false);
     // Sanitize specialization: clear any old free-text value that isn't a valid enum member
     const rawSpec = member.specialization ?? '';
     const validSpec = this.specializations.includes(rawSpec) ? rawSpec : '';
     this.form = {
-      userEmail: member.email,
+      // Review of #1732 (privacy): the account is named by its id; no login or address travels.
+      userId: member.userId ?? '',
       hospitalName: member.hospitalName ?? '',
       departmentName: member.departmentName ?? '',
       specialization: validSpec,
@@ -526,15 +604,34 @@ export class StaffListComponent implements OnInit {
   closeModal(): void {
     this.showModal.set(false);
     this.editing.set(null);
+    this.moveConfirmed.set(false);
   }
 
   submitForm(): void {
-    if (!this.form.userEmail || !this.form.hospitalName) {
-      this.toast.error(this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED'));
+    const root = this.host?.nativeElement;
+    if (!this.form.userId || !this.form.hospitalName) {
+      const required = this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED');
+      const blank = [
+        ...(this.form.userId ? [] : [USER_FIELD_ID]),
+        ...(this.form.hospitalName ? [] : [HOSPITAL_FIELD_ID]),
+      ];
+      refuseFields(root, blank, SUBMIT_FIELD_IDS, required);
+      this.toast.error(required);
       return;
     }
+    const moving = this.hospitalLeft !== null;
+    if (moving && !this.moveConfirmed()) {
+      const message = this.translate.instant('STAFF.MOVE_CONFIRM_REQUIRED');
+      refuseFields(root, [MOVE_CONFIRM_ID], SUBMIT_FIELD_IDS, message);
+      this.toast.error(message);
+      return;
+    }
+    refuseFields(root, [], SUBMIT_FIELD_IDS);
     this.saving.set(true);
     const payload: StaffUpsertRequest = { ...this.form };
+    // Only a real move carries the confirmation: an edit that keeps the hospital never does.
+    if (moving) payload.confirmHospitalMove = true;
+    delete payload.userEmail;
     if (!payload.departmentName) delete payload.departmentName;
     if (!payload.specialization) delete payload.specialization;
     if (!payload.licenseNumber) delete payload.licenseNumber;
@@ -591,26 +688,80 @@ export class StaffListComponent implements OnInit {
   /** QA R107-07: whether the server takes this row action from the caller (`availableActions`). */
   readonly can = serverAllows;
 
+  /** QA r111 P3-04: Actif, Inactif, or En attente d'activation (the server's status, when it sends one). */
+  statusKey(member: StaffResponse): string {
+    if (member.status === 'PENDING_ACTIVATION') return 'STAFF.STATUS_PENDING_ACTIVATION';
+    return member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE';
+  }
+
+  /** R112-06: inactive, and not an account still waiting for its first activation. */
+  wasDeactivated(member: StaffResponse): boolean {
+    return !member.active && member.status !== 'PENDING_ACTIVATION';
+  }
+
   reactivationHref(member: StaffResponse): string | null {
     return assignmentReactivationHref(member.assignmentId);
   }
 
+  /** QA r111 P3-04: the assignment's activation-code tools; shown only behind REGENERATE_CODE. */
+  activationCodeHref(member: StaffResponse): string | null {
+    return assignmentReactivationHref(member.assignmentId);
+  }
+
+  /** QA r111 P3-01: what the deactivation does to the member's future work, shown before confirming. */
+  readonly deactivationImpact = signal<StaffDeactivationImpact | null>(null);
+  readonly impactLoading = signal(false);
+  readonly impactFailed = signal(false);
+  /** The preview request in flight: dropped when the dialog closes or another member's opens. */
+  private impactRequest: { unsubscribe(): void } | null = null;
+
   confirmDelete(member: StaffResponse): void {
+    this.impactRequest?.unsubscribe();
     this.deletingStaff.set(member);
     this.showDeleteConfirm.set(true);
+    this.deactivationImpact.set(null);
+    this.impactFailed.set(false);
+    this.impactLoading.set(true);
+    // Review of #1732: a late answer about someone else never fills this member's preview.
+    const isCurrent = () => this.deletingStaff()?.id === member.id;
+    this.impactRequest = this.staffService.deactivationImpact(member.id).subscribe({
+      next: (impact) => {
+        if (!isCurrent()) return;
+        this.deactivationImpact.set(impact);
+        this.impactLoading.set(false);
+      },
+      error: () => {
+        if (!isCurrent()) return;
+        this.impactFailed.set(true);
+        this.impactLoading.set(false);
+      },
+    });
   }
 
   cancelDelete(): void {
+    this.impactRequest?.unsubscribe();
+    this.impactRequest = null;
     this.showDeleteConfirm.set(false);
     this.deletingStaff.set(null);
+    this.deactivationImpact.set(null);
+    this.impactLoading.set(false);
+    this.impactFailed.set(false);
+  }
+
+  /** « Lundi », « Monday »: the day of a weekly template (1 = Monday, as the server sends it). */
+  weekdayLabel(day: number): string {
+    return this.translate.instant('SLOT_ADMIN.DAY_' + day);
   }
 
   executeDelete(): void {
     const member = this.deletingStaff();
-    if (!member) return;
+    // Review of #1732: never confirm on a preview that has not arrived; the admin decides on what they saw.
+    if (!member || this.impactLoading() || this.deleting()) return;
     this.deleting.set(true);
     this.staffService.deactivate(member.id).subscribe({
       next: () => {
+        // Review of #1732: the preview's counts may be stale by now (a booking in between), so the toast
+        // states only what is certain; reception's « à réaffecter » list holds the visits.
         this.toast.success(this.translate.instant('STAFF.DEACTIVATED'));
         this.cancelDelete();
         this.deleting.set(false);
@@ -633,7 +784,7 @@ export class StaffListComponent implements OnInit {
 
   private emptyForm(): StaffUpsertRequest {
     return {
-      userEmail: '',
+      userId: '',
       hospitalName: '',
       departmentName: '',
       specialization: '',

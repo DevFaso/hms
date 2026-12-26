@@ -44,7 +44,7 @@
         <tbody>
           @for (org of filtered(); track org.id) {
             <tr>
-              <td class="name-cell">
+              <td>
                 @if (isSuperAdmin()) {
                   <a class="org-name-wrap" [routerLink]="['/organizations', org.id]">
                     <div class="org-icon">

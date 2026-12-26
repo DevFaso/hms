@@ -111,6 +111,8 @@ class WriteAuditEntityLabelCoverageTest {
             named.addAll(arguments(src, "recordCrossTenantRead", 3, 0, ""));
             // PharmacyServiceSupport.logAudit(event, description, resourceId, entityType).
             named.addAll(arguments(src, "logAudit", 4, 3, ""));
+            // PharmacyServiceSupport.logPaymentPostedAfterCommit(description, paymentId, entityType, hospitalId).
+            named.addAll(arguments(src, "logPaymentPostedAfterCommit", 4, 2, ""));
             // SensitivityTaggingServiceImpl.audit(event, entityType, resourceId, ...).
             named.addAll(arguments(src, "audit", 0, 1, "AuditEventType."));
             for (String argument : named) {

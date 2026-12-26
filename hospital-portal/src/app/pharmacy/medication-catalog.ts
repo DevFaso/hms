@@ -24,6 +24,8 @@ import {
   MedicationCatalogItemResponse,
   MedicationCatalogOwnerFilter,
   MedicationCatalogScope,
+  MedicationDispensingClass,
+  MEDICATION_DISPENSING_CLASSES,
   MedicationCatalogSimilarEntry,
   PediatricDosingRequest,
   PediatricWeightBand,
@@ -45,6 +47,7 @@ import {
   SensitivityCategory,
   sensitivityLabelKey,
 } from '../shared/sensitivity/sensitivity-category';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** The required fields of the medication form (QA D1306). */
 const MED_REQUIRED_IDS = ['nameFr', 'genericName'];
@@ -69,6 +72,7 @@ const APPROVED_FIELDS = [
   selector: 'app-medication-catalog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     MedicationCatalogApprovalsComponent,
     ReasonDialogComponent,
@@ -183,7 +187,34 @@ export class MedicationCatalogComponent implements OnInit {
   ownerFilter = '';
   readonly hospitals = signal<HospitalResponse[]>([]);
 
+  /** QA r117: only the entries nobody classified yet, so a pharmacist works through them. */
+  unclassifiedOnly = false;
+
+  onUnclassifiedFilter(): void {
+    this.currentPage = 0;
+    this.loadItems();
+  }
+
+  readonly dispensingClasses = MEDICATION_DISPENSING_CLASSES;
+
+  /** The class of an entry; one that predates the field is unclassified. */
+  dispensingClassOf(item: {
+    dispensingClass?: MedicationDispensingClass | null;
+  }): MedicationDispensingClass {
+    return item.dispensingClass ?? 'UNCLASSIFIED';
+  }
+
   private ownerFilterParams(): MedicationCatalogOwnerFilter | undefined {
+    // « Unclassified only » narrows within the owner filter and the search box, never instead of them.
+    const byClass: MedicationCatalogOwnerFilter = this.unclassifiedOnly
+      ? { dispensingClass: 'UNCLASSIFIED' }
+      : {};
+    const owner = this.ownerParams();
+    if (!owner && !this.unclassifiedOnly) return undefined;
+    return { ...owner, ...byClass };
+  }
+
+  private ownerParams(): MedicationCatalogOwnerFilter | undefined {
     if (!this.inGlobalView() || !this.ownerFilter) return undefined;
     if (this.ownerFilter === 'NATIONAL' || this.ownerFilter === 'HOSPITAL') {
       return { owner: this.ownerFilter };
@@ -481,6 +512,7 @@ export class MedicationCatalogComponent implements OnInit {
       category: item.category ?? '',
       essentialList: item.essentialList ?? false,
       controlled: item.controlled ?? false,
+      dispensingClass: this.dispensingClassOf(item),
       description: item.description ?? '',
       changeReason: '',
     };
@@ -490,7 +522,7 @@ export class MedicationCatalogComponent implements OnInit {
   /**
    * Go-live D2 (V385): whether the editor changes what prescribing and dispensing read. A new
    * entry always does; an edit does when a name, the ATC or RxNorm code, the form, the strength,
-   * the route or the controlled flag differs from the entry in force.
+   * the route, the controlled flag or the dispensing class (QA r117) differs from the entry in force.
    */
   needsApproval(): boolean {
     const existing = this.editing();
@@ -498,7 +530,8 @@ export class MedicationCatalogComponent implements OnInit {
     const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
     return (
       APPROVED_FIELDS.some((field) => text(this.form[field]) !== text(existing[field])) ||
-      (this.form.controlled ?? false) !== (existing.controlled ?? false)
+      (this.form.controlled ?? false) !== (existing.controlled ?? false) ||
+      this.dispensingClassOf(this.form) !== this.dispensingClassOf(existing)
     );
   }
 
@@ -797,6 +830,7 @@ export class MedicationCatalogComponent implements OnInit {
       category: '',
       essentialList: false,
       controlled: false,
+      dispensingClass: 'UNCLASSIFIED',
       description: '',
       changeReason: '',
     };

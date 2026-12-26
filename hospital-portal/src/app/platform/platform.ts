@@ -45,6 +45,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { PluralPipe } from '../shared/i18n/plural';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { saveBlob } from '../shared/download-file';
 
 /* ── View state types ── */
 
@@ -390,12 +391,7 @@ export class PlatformComponent implements OnInit {
     this.platformSvc.getSnapshot().subscribe({
       next: (snap) => {
         const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `platform-snapshot-${localDateString()}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, `platform-snapshot-${localDateString()}.json`);
         this.toast.success(this.translate.instant('PLATFORM.TOAST.SNAPSHOT_EXPORTED'));
         this.saving.set(false);
       },

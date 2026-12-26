@@ -1,6 +1,7 @@
 import { focusFell } from '../shared/a11y/focus-rescue';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
+import { StaffInvitationsBannerComponent } from '../staff-invitations/staff-invitations-banner';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
 import { EMPI_MATCHER_ROLES, EmpiStatusService } from '../reception/empi-status.service';
 import {
@@ -20,6 +21,8 @@ import {
   afterNextRender,
 } from '@angular/core';
 import { NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { featureKeyTitleKey } from '../shared/feature-key-labels';
+import { HospitalPlan, hasPlanOverage } from './hospital-plan';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
@@ -60,6 +63,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { DrawerDialogDirective } from '../shared/a11y/drawer-dialog.directive';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { HospitalScopeGateService } from '../core/hospital-scope-gate.service';
+import { HospitalSwitchService } from '../core/hospital-switch.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { HospitalScopeHintComponent } from '../shared/hospital-scope-chip/hospital-scope-hint.component';
 import { clearReportedSilent403s } from '../interceptors/error.interceptor';
@@ -85,10 +89,12 @@ function isMobileViewport(): boolean {
   return globalThis.matchMedia?.(MOBILE_SIDEBAR_QUERY).matches ?? false;
 }
 
+import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
 @Component({
   selector: 'app-shell',
   standalone: true,
   imports: [
+    UnbrokenIdsPipe,
     DateTimePipe,
     ServerTimePipe,
     CommonModule,
@@ -111,6 +117,7 @@ function isMobileViewport(): boolean {
     ModalDialogDirective,
     DrawerDialogDirective,
     MinorReadOnlyBannerComponent,
+    StaffInvitationsBannerComponent,
   ],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -147,6 +154,29 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   });
   /** Route-level hospital scope gate: see HospitalScopeGateService. */
   protected readonly scopeGate = inject(HospitalScopeGateService);
+  /**
+   * QA r118 (Y-1): somebody holding one role at several hospitals chooses the one they act at:
+   * in place of the page until they have (no page of a hospital they did not choose is built),
+   * and from the profile menu afterwards.
+   */
+  private readonly hospitalSwitch = inject(HospitalSwitchService);
+  protected readonly hospitalChoices = this.roleContext.hospitalChoices;
+  protected readonly hospitalChoicePending = this.roleContext.hospitalChoicePending;
+  protected readonly activeHospitalName = this.roleContext.activeHospitalName;
+  /** The hospital named in the top bar: only for somebody with several, and only once chosen. */
+  protected readonly topbarHospitalName = computed(() =>
+    this.hospitalChoices().length > 0 && !this.hospitalChoicePending()
+      ? this.activeHospitalName()
+      : null,
+  );
+  protected readonly otherHospitals = computed(() =>
+    this.hospitalChoices().filter((h) => h.id !== this.roleContext.activeHospitalIdSignal()),
+  );
+
+  protected chooseHospital(hospitalId: string): void {
+    this.closeOverlays();
+    this.hospitalSwitch.switchTo(hospitalId);
+  }
   /** QA r65 D2761: the sidebar's routes, published for the pages that link to other modules. */
   private readonly navAccess = inject(NavAccessService);
   private readonly router = inject(Router);
@@ -1536,7 +1566,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         route: '/pharmacy/checkout',
       });
     }
-    // QA D2309: the counter (OTC) sale; mirrors the /pharmacy/counter-sale RoleGuard (POST /pharmacy-sales).
+    // QA D2309: the counter (OTC) sale; mirrors the /pharmacy/counter-sale RoleGuard (a hospital admin reads the sales).
     if (this.hasAnyRole(['ROLE_PHARMACIST', 'ROLE_HOSPITAL_ADMIN'])) {
       items.push({
         icon: 'storefront',
@@ -1914,6 +1944,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       translationKey: 'NAV.INTEGRATION_MESSAGES',
       route: '/super-admin/integration-messages',
     });
+    // Says so on the page where the agents are off (every environment but dev).
+    items.push({
+      icon: 'monitoring',
+      label: 'Live watch',
+      translationKey: 'NAV.LIVE_WATCH',
+      route: '/super-admin/watch',
+    });
     // QA D876: the ADT auto-create defaults had a route and no menu entry
     // (SUPER_ADMIN only, as AdtIntakeProviderConfigController).
     items.push({
@@ -1964,6 +2001,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    * Rebuilt whenever the permission-filtered base list changes (e.g. when the
    * backend permission set arrives), with any saved order re-applied on top.
    */
+  readonly hasPlanOverage = hasPlanOverage;
+  readonly hospitalPlan = signal<HospitalPlan | null>(null);
+
+  moduleNames(keys: string[]): string {
+    return keys.map((key) => this.translate.instant(featureKeyTitleKey(key) ?? key)).join(', ');
+  }
+
   navItems = signal<NavItem[]>([]);
   protected readonly networkModuleTitleKey = computed(() => {
     const explicit = this.scopeGate.moduleTitleKey();
@@ -2012,6 +2056,17 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       }
     });
 
+    effect((cleanup) => {
+      const hospital = this.roleContext.effectiveHospitalIdForRequest();
+      const admin = this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
+      this.hospitalPlan.set(null);
+      if (!admin || !hospital || !this.roleContext.sessionResolved()) return;
+      const details = this.http.get<HospitalPlan>('/me/hospital-plan').subscribe({
+        next: (plan) => this.hospitalPlan.set(plan?.name ? plan : null),
+        error: () => this.hospitalPlan.set(null),
+      });
+      cleanup(() => details.unsubscribe());
+    });
     effect(() => {
       const base = this.baseNavItems();
       const saved = this.navOrder.load();
@@ -2469,17 +2524,21 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     this.tearDownAndRedirect(undefined, true);
   }
 
-  private endingSupportSession = false;
+  /** Review of #1742: the support session being ended at the lock, so a later one is still ended at its lock. */
+  private endingSupportSession: number | null = null;
 
   private endSupportSessionAtLock(): void {
-    if (this.endingSupportSession) return;
-    this.endingSupportSession = true;
+    const session = this.impersonation.currentSupportSession();
+    if (session === null || this.endingSupportSession === session) return;
+    this.endingSupportSession = session;
     this.impersonation.stop().subscribe({
       next: () => this.tearDownAndRedirect(),
       error: () => {
-        this.impersonation.forceStop();
+        this.impersonation.forceStop(session);
         this.tearDownAndRedirect();
       },
+      // No answer: a sign-out ended it (the sign-out already tore down; it can fire inside logout() itself), or a
+      // newer support session started. Nothing more runs here.
     });
   }
 

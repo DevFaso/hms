@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin, from, of } from 'rxjs';
@@ -35,15 +36,21 @@ import {
   EncounterResponse,
   isClosedEncounterStatus,
 } from '../services/encounter.service';
-import { ProfileService } from '../services/profile.service';
+import { ActingAssignmentService } from '../shared/acting-assignment/acting-assignment.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { shortOrderCode } from '../shared/lab/order-code';
+import {
+  BEFORE_ORDER_REASON_MAX,
+  beforeOrderReasonGiven,
+  collectedBeforeOrder,
+} from '../shared/lab/before-order';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
@@ -58,10 +65,11 @@ import {
 } from './shared/lab-order-state';
 import { labSeverityFlag, labSeverityTone, LabSeverityFlag } from './shared/lab-severity';
 import { formatLabReferenceRange } from './shared/reference-range-text';
+import { reflexOrigin } from './shared/reflex-origin';
 import { LabValuePipe } from './shared/lab-value.pipe';
 import { ResultRangeComponent } from './shared/result-range.component';
 import { LabCorrectionBadgeComponent } from './shared/lab-correction-badge.component';
-import { serverDateOrInstant, serverInstant } from '../shared/date-utils';
+import { serverDateOrInstant, serverInstant, toServerDateTime } from '../shared/date-utils';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -71,11 +79,25 @@ import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** One recorded step of a lab order's timeline in the drawer. */
 export interface LabTimelineStep {
   key: string;
   at: string;
   by?: string | null;
+  /** Why the sample was collected before its order was entered. */
+  beforeOrderReason?: string | null;
+}
+
+/** A blank specimen form for a sample of `specimenType`. */
+function emptySpecimenForm(specimenType: string) {
+  return {
+    specimenType,
+    currentLocation: '',
+    collectedAt: '',
+    collectedBeforeOrderReason: '',
+    notes: '',
+  };
 }
 
 /**
@@ -105,7 +127,9 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
   selector: 'app-lab',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     RevealOnShowDirective,
+    DateTimeFieldComponent,
     RangePagerComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
@@ -146,8 +170,22 @@ export class LabComponent implements OnInit {
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
   private readonly capabilities = inject(ActingCapabilitiesService);
-  private readonly profileService = inject(ProfileService);
+  /**
+   * R118 M-1: the assignment an order is sent with. Read again after a failure, and given to a
+   * form that was opened before it arrived (the visit's « Demander des analyses » opens the form
+   * while the page is still loading).
+   */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.roleContext.effectiveHospitalIdForRequest(),
+    (id) => {
+      if (this.form && !this.form.assignmentId) this.form.assignmentId = id;
+    },
+  );
   private readonly printService = inject(PrintLabelService);
+  /** Review of #1729: the specimens of another order let the previous order's label go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The order whose documents this page last asked for: a close and reopen of it is no change. */
+  private specimensSubjectId: string | null = null;
   private readonly translate = inject(TranslateService);
 
   /**
@@ -189,6 +227,8 @@ export class LabComponent implements OnInit {
   });
   searchTerm = '';
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   selectedOrder = signal<LabOrderResponse | null>(null);
 
   activeTab = signal<'all' | 'pending' | 'completed'>('all');
@@ -199,7 +239,21 @@ export class LabComponent implements OnInit {
   labTestDefs = signal<LabTestDefinition[]>([]);
   /** Laboratories an order can be sent to (B1); empty until a provider opens the page. */
   performingLabs = signal<PerformingLab[]>([]);
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
+
+  /**
+   * R118 M-1: an order is never sent without its assignment (the server refuses it, and the form
+   * used to stay refused until the page was reloaded). Not known yet: it is read again now, the
+   * form stays as typed, and the user is told to submit again.
+   */
+  private hasAssignment(): boolean {
+    if (!this.form.assignmentId) this.form.assignmentId = this.assignment.require();
+    if (this.form.assignmentId) return true;
+    this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+    return false;
+  }
 
   // Patient picker
   patientQuery = signal('');
@@ -277,7 +331,8 @@ export class LabComponent implements OnInit {
   specimensOrder = signal<LabOrderResponse | null>(null);
   specimens = signal<LabSpecimen[]>([]);
   specimensLoading = signal(false);
-  specimenForm = { specimenType: '', currentLocation: '', notes: '' };
+  specimenForm = emptySpecimenForm('');
+  readonly beforeOrderReasonMax = BEFORE_ORDER_REASON_MAX;
   specimenSaving = signal(false);
   receivingSpecimenId = signal<string | null>(null);
   printingSpecimenId = signal<string | null>(null);
@@ -339,6 +394,7 @@ export class LabComponent implements OnInit {
         key: 'LAB.TIMELINE.COLLECTED',
         at: specimen.collectedAt,
         by: specimen.collectedByName,
+        beforeOrderReason: specimen.collectedBeforeOrderReason,
       });
     }
     if (specimen?.receivedAt) {
@@ -399,6 +455,8 @@ export class LabComponent implements OnInit {
    * (LabOrderServiceImpl.LAB_PRIORITIES). ASAP was offered and refused with a 400.
    * Labelled through the labOrderPriority enum domain, never shown raw.
    */
+  /** QA R116 RT2-L1: which order a reflex order follows, « validé » only when it followed a validated result. */
+  readonly reflexOrigin = reflexOrigin;
   readonly priorities = ['ROUTINE', 'URGENT', 'STAT'];
 
   /** QA D963: LabOrderChannel, labelled through the labOrderChannel enum domain. */
@@ -535,12 +593,7 @@ export class LabComponent implements OnInit {
         error: () => this.performingLabs.set([]),
       });
     }
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   /** `/lab?order=<id>`: the order to open once the list has loaded (read once). */
@@ -905,6 +958,7 @@ export class LabComponent implements OnInit {
    */
   submitForm(): void {
     if (this.writeInFlight || this.batchRunning()) return;
+    if (!this.hasAssignment()) return;
     if (!this.editing() && this.additionalTestIds().length) {
       this.prepareMultipleOrders();
       return;
@@ -1338,10 +1392,13 @@ export class LabComponent implements OnInit {
         this.computeStats(list);
         // A reload after an action keeps the page the user is on (clamped to the new list).
         this.applyFilter(false);
+        this.loadFailed.set(false);
         this.loading.set(false);
         this.openLinkedOrder(list);
       },
       error: () => {
+        // QA r117: the orders on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('LAB.TOAST.LOAD_FAILED'));
         this.loading.set(false);
       },
@@ -1561,15 +1618,15 @@ export class LabComponent implements OnInit {
   // ── Specimen tracking ────────────────────────────────────────────────
 
   openSpecimens(order: LabOrderResponse): void {
+    // Review of #1729: another order's specimens, on the same page: the label of the previous
+    // order's specimen still on its way is cancelled (no tab, no offer), and its offer let go.
+    if (this.specimensSubjectId !== order.id) this.documentContext.subjectChanged();
+    this.specimensSubjectId = order.id;
     this.specimensSession.renew();
     this.specimensOrder.set(order);
     // QA D177: the test's own sample type, so the collector confirms it
     // rather than retyping it (still editable for an unusual specimen).
-    this.specimenForm = {
-      specimenType: this.sampleTypeOf(order),
-      currentLocation: '',
-      notes: '',
-    };
+    this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
     this.showSpecimensModal.set(true);
     this.loadSpecimens(order.id);
   }
@@ -1600,16 +1657,46 @@ export class LabComponent implements OnInit {
     });
   }
 
+  /** The collection time typed precedes the order: the reason is asked. */
+  specimenBeforeOrder(): boolean {
+    return collectedBeforeOrder(
+      this.specimenForm.collectedAt,
+      this.specimensOrder()?.orderDatetime,
+    );
+  }
+
+  specimenReasonMissing(): boolean {
+    return (
+      this.specimenBeforeOrder() &&
+      !beforeOrderReasonGiven(this.specimenForm.collectedBeforeOrderReason)
+    );
+  }
+
+  /** Why Collect is refused: the reason itself when one is typed and too short, else the blank fields. */
+  specimenRefusal(): boolean | string {
+    if (this.specimenReasonMissing() && this.specimenForm.collectedBeforeOrderReason.trim())
+      return this.translate.instant('LAB.BEFORE_ORDER.REQUIRED');
+    return !this.specimenForm.specimenType.trim() || this.specimenReasonMissing();
+  }
+
   collectSpecimen(): void {
     const order = this.specimensOrder();
     if (!order || !this.specimensOrderAcceptsSpecimens() || !this.specimenForm.specimenType.trim())
       return;
+    if (this.specimenReasonMissing()) return;
     this.specimenSaving.set(true);
     const session = this.specimensSession.capture();
     this.labService
       .createSpecimen(order.id, {
         specimenType: this.specimenForm.specimenType.trim(),
         currentLocation: this.specimenForm.currentLocation.trim() || undefined,
+        // Left blank, the server stamps the collection now.
+        collectedAt: this.specimenForm.collectedAt
+          ? toServerDateTime(this.specimenForm.collectedAt)
+          : undefined,
+        collectedBeforeOrderReason: this.specimenBeforeOrder()
+          ? this.specimenForm.collectedBeforeOrderReason.trim()
+          : undefined,
         notes: this.specimenForm.notes.trim() || undefined,
       })
       .subscribe({
@@ -1617,11 +1704,7 @@ export class LabComponent implements OnInit {
           this.specimenSaving.set(false);
           if (!this.specimensSession.isCurrent(session)) return;
           this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_COLLECTED'));
-          this.specimenForm = {
-            specimenType: this.sampleTypeOf(order),
-            currentLocation: '',
-            notes: '',
-          };
+          this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
           this.loadSpecimens(order.id);
         },
         error: (err: { error?: { errors?: Record<string, string>; message?: string } }) => {
@@ -1641,16 +1724,28 @@ export class LabComponent implements OnInit {
   printSpecimenLabel(specimen: LabSpecimen): void {
     if (this.printingSpecimenId()) return;
     this.printingSpecimenId.set(specimen.id);
-    this.printService.getSpecimenLabelPdf(specimen.id).subscribe({
-      next: (blob) => {
-        this.printingSpecimenId.set(null);
-        this.printService.openForPrint(blob);
-      },
-      error: (err) => {
-        this.printingSpecimenId.set(null);
-        this.toast.error(err?.error?.message ?? this.translate.instant('LAB.PRINT_LABEL_FAILED'));
-      },
-    });
+    // Review of #1729: keyed to this specimen. Asking lets the previous specimen's offer go, and
+    // the offer names the label it saves.
+    this.printService
+      .printPdf(
+        this.printService.getSpecimenLabelPdf(specimen.id),
+        // The tube's accession number where it has one (it is printed on the label), else its id.
+        printFileName('etiquette-prelevement', specimen.accessionNumber || specimen.id),
+      )
+      .subscribe({
+        next: () => {
+          this.printingSpecimenId.set(null);
+        },
+        error: (err) => {
+          this.printingSpecimenId.set(null);
+          this.toast.error(err?.error?.message ?? this.translate.instant('LAB.PRINT_LABEL_FAILED'));
+        },
+        // A read cancelled by a change of subject (session-document.interceptor.ts) completes
+        // without a value: the print button is free again.
+        complete: () => {
+          if (this.printingSpecimenId() === specimen.id) this.printingSpecimenId.set(null);
+        },
+      });
   }
 
   receiveSpecimen(specimen: LabSpecimen): void {

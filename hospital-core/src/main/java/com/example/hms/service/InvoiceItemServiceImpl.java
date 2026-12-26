@@ -69,6 +69,14 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         this.coverageService = coverageService;
     }
 
+    /** Review of #1775: the consultation fee of an episode is never lost with its invoice. Optional like the above. */
+    private com.example.hms.service.billing.EpisodeFeeGuard episodeFee;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEpisodeFee(com.example.hms.service.billing.EpisodeFeeGuard episodeFee) {
+        this.episodeFee = episodeFee;
+    }
+
     /** PR 10 review (V309, QA D2703): the lines taken off drafts, kept for the day report. Optional like the above. */
     private com.example.hms.repository.InvoiceLineRemovalRepository lineRemovalRepository;
 
@@ -96,13 +104,17 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         requireWholePrice(dto.getUnitPrice());
         requireLineTotalInRange(dto.getUnitPrice(), dto.getQuantity());
-        BillingInvoice invoice = writableInvoice(dto.getBillingInvoiceId());
+        BillingInvoice invoice = invoiceToWrite(dto.getBillingInvoiceId(), BILLING_INVOICE_NOT_FOUND_KEY,
+            dto.getBillingInvoiceId());
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(),
+            () -> com.example.hms.service.billing.InvoiceState.ofDraft(invoice, coverageService));
         UserRoleHospitalAssignment assignment = resolveAssignment(dto.getAssignmentId(), invoice);
         Treatment related = resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
         InvoiceItem item = invoiceItemMapper.toInvoiceItem(dto, invoice, assignment, related);
         String reason = handAddedLineReason(invoice, dto.getOverrideReason());
         item.setOverrideReason(reason);
+        item.setAddedByHand(true);
         // QA D3980 (r77): a line typed at the till bills the price-list act the cashier picked, or no act at all
         // (never claimed from an insurer: InvoiceCoverageService reads a line with no category as not covered).
         PriceChange linked = dto.getPriceListItemId() == null ? PriceChange.NONE
@@ -233,13 +245,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     @Transactional(readOnly = true)
     public InvoiceItemResponseDTO getInvoiceItemById(UUID id, Locale locale) {
         InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null && item.getBillingInvoice() != null
                 && item.getBillingInvoice().getHospital() != null
                 && !activeHospitalId.equals(item.getBillingInvoice().getHospital().getId())) {
-            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
+            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY);
         }
         return invoiceItemMapper.toInvoiceItemResponseDTO(item);
     }
@@ -255,8 +267,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND_KEY, invoiceId);
         }
+        boolean warns = episodeFee != null && invoice.getStatus() == InvoiceStatus.DRAFT;
         List<InvoiceItemResponseDTO> lines = invoiceItemRepository.findByBillingInvoice_Id(invoiceId).stream()
-            .map(invoiceItemMapper::toInvoiceItemResponseDTO)
+            .map(item -> {
+                InvoiceItemResponseDTO line = invoiceItemMapper.toInvoiceItemResponseDTO(item);
+                line.setLastConsultationOfEpisode(warns && episodeFee.isLastOfTheEpisode(item, invoice));
+                return line;
+            })
             .toList();
         // QA D2437: a draft shows what the patient's coverage would pay if it were issued now, marked an estimate.
         if (coverageService != null) {
@@ -274,14 +291,14 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     public InvoiceItemResponseDTO updateInvoiceItem(UUID id, InvoiceItemRequestDTO dto, Locale locale) {
         requireWholePrice(dto.getUnitPrice());
         requireLineTotalInRange(dto.getUnitPrice(), dto.getQuantity());
-        InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
         // A line stays on its invoice: moving it would leave the old total stale.
-        UUID invoiceId = item.getBillingInvoice().getId();
+        UUID invoiceId = invoiceOf(id);
         if (dto.getBillingInvoiceId() != null && !dto.getBillingInvoiceId().equals(invoiceId)) {
-            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
+            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY);
         }
-        BillingInvoice invoice = writableInvoice(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY);
+        InvoiceItem item = lineOnceLocked(id);
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), item);
         UserRoleHospitalAssignment assignment = dto.getAssignmentId() == null && item.getAssignment() != null
             ? item.getAssignment()
             : resolveAssignment(dto.getAssignmentId(), invoice);
@@ -291,6 +308,8 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         Treatment related = dto.getRelatedServiceId() == null && item.getRelatedService() != null
             ? item.getRelatedService()
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
+
+        boolean wasConsultation = episodeFee != null && episodeFee.isConsultation(item, invoice);
 
         // QA D4857 (r82): an unpriced line given its price-list item is linked as a line typed with one is: at the
         // grid price it is a TARIFF line of that act (no reason), at another price an override.
@@ -314,6 +333,15 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             }
         } else {
             priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
+        }
+
+        // RT-H: the quantity of a line the server posted is what was done; like its price, it changes with a reason.
+        Integer quantityBefore = item.getQuantity();
+        String quantityReason = item.isAddedByHand() || dto.getQuantity().equals(quantityBefore) ? null
+            : requireReason(dto.getOverrideReason(), "billing.item.quantityReasonRequired");
+        // Beside the line's own reason (why it was added, or its price), never in its place: the day report reads that one.
+        if (quantityReason != null) {
+            item.setQuantityReason(quantityReason);
         }
 
         // apply updates
@@ -342,13 +370,22 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         item.setAssignment(assignment);
         item.setRelatedService(related);
+        if (wasConsultation && !episodeFee.isConsultation(item, invoice)) {
+            episodeFee.requireLineNotReliedOn(item, invoice);
+        }
         // totalPrice recalculated by @PreUpdate
 
         InvoiceItem saved = invoiceItemRepository.save(item);
+        if (quantityReason != null) {
+            auditLineWithDetails(AuditEventType.INVOICE_LINE_PRICED_MANUALLY, "Draft line " + saved.getId()
+                    + " of invoice " + invoice.getId() + " quantity changed by hand",
+                saved.getId(), invoice, java.util.Map.of("reason", quantityReason,
+                    "quantityBefore", String.valueOf(quantityBefore), "quantityAfter", String.valueOf(dto.getQuantity())));
+        }
         if (priceChange == PriceChange.OVERRIDDEN) {
             auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICE_OVERRIDDEN, "Tariff price version "
                 + saved.getPriceListPriceId() + " overridden on draft line " + saved.getId() + " of invoice "
-                + invoice.getId(), saved.getId(), invoice, null);
+                + invoice.getId(), saved.getId(), invoice, saved.getOverrideReason());
         } else if (priceChange == PriceChange.PRICED_BY_HAND) {
             // QA D2703: an unpriced line priced (or a line set to 0 F) by hand: ids in the description, reason in details.
             auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICED_MANUALLY,
@@ -374,7 +411,8 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      *       {@code overrideReason}, and only by a billing specialist or a hospital admin of the invoice's hospital
      *       (never the super-admin alone). It becomes MANUAL, keeps the tariff's price in {@code tariffUnitPrice}
      *       and the reason, and an audit row is written (returns true).</li>
-     *   <li>Set back to the tariff's price, it is a TARIFF line again, with no reason.</li>
+     *   <li>Set back to the tariff's price, it is a TARIFF line again, with no reason. One added by hand at that price
+     *       and never overridden keeps the reason it was added for.</li>
      *   <li>Any other line priced by hand is MANUAL. QA D2703: pricing a line that stood at 0 F (an unpriced line),
      *       or setting one to 0 F, needs {@code overrideReason}; the reason is kept on the line, an audit row is
      *       written and the day report lists it. Any other change of a hand-priced line needs no reason.</li>
@@ -406,7 +444,10 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             item.setUnitPrice(newPrice);
             item.setPriceSource(InvoiceLinePriceSource.TARIFF);
             item.setTariffUnitPrice(null);
-            item.setOverrideReason(null);
+            if (wasOverridden) {
+                // Otherwise it is why the cashier added the line (handAddedLineReason), whatever its quantity.
+                item.setOverrideReason(null);
+            }
             return wasOverridden ? PriceChange.RESTORED : PriceChange.NONE;
         }
         if (!changed) {
@@ -427,9 +468,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
 
     /** The reason a price is set by hand: required, at most 500 characters, never a card number. */
     private static String requireOverrideReason(String rawReason) {
+        return requireReason(rawReason, "billing.item.overrideReasonRequired");
+    }
+
+    private static String requireReason(String rawReason, String missingKey) {
         String reason = rawReason == null ? "" : rawReason.trim();
         if (reason.isEmpty()) {
-            throw new FieldBusinessException(FIELD_OVERRIDE_REASON, "billing.item.overrideReasonRequired");
+            throw new FieldBusinessException(FIELD_OVERRIDE_REASON, missingKey);
         }
         if (reason.length() > OVERRIDE_REASON_MAX) {
             throw new FieldBusinessException(FIELD_OVERRIDE_REASON, "billing.item.overrideReasonTooLong",
@@ -462,8 +507,16 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      */
     private void auditLineAfterCommit(AuditEventType type, String description, UUID line, BillingInvoice invoice,
                                       String reason) {
+        auditLineWithDetails(type, description, line, invoice,
+            reason == null ? null : java.util.Map.of("reason", reason));
+    }
+
+    /** The audit detail of a removal that left an episode with no consultation billed (review of #1775). */
+    private static final String LAST_CONSULTATION_DETAIL = "lastConsultationOfEpisode";
+
+    private void auditLineWithDetails(AuditEventType type, String description, UUID line, BillingInvoice invoice,
+                                      java.util.Map<String, String> details) {
         String lineId = String.valueOf(line);
-        java.util.Map<String, String> details = reason == null ? null : java.util.Map.of("reason", reason);
         UUID userId = roleValidator.getCurrentUserId();
         UUID hospitalId = invoice.getHospital().getId();
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
@@ -488,7 +541,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     @Override
     @Transactional
     public void deleteInvoiceItem(UUID id, Locale locale) {
-        deleteInvoiceItem(id, null, locale);
+        deleteInvoiceItem(id, null, null, locale);
     }
 
     /**
@@ -503,11 +556,11 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      */
     @Override
     @Transactional
-    public void deleteInvoiceItem(UUID id, String rawReason, Locale locale) {
-        InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
-        UUID invoiceId = item.getBillingInvoice().getId();
-        BillingInvoice invoice = writableInvoice(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+    public void deleteInvoiceItem(UUID id, String rawReason, String seenState, Locale locale) {
+        UUID invoiceId = invoiceOf(id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY);
+        InvoiceItem item = lineOnceLocked(id);
+        com.example.hms.service.billing.InvoiceState.requireSeen(seenState, item);
         boolean tariffLine = com.example.hms.mapper.InvoiceItemMapper.tariffUnitPriceOf(item) != null;
         String reason = rawReason == null ? "" : rawReason.trim();
         if (reason.isEmpty()) {
@@ -524,13 +577,19 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
                 OVERRIDE_REASON_MAX);
         }
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_DELETE_REASON);
+        boolean lastOfTheEpisode = false;
+        if (episodeFee != null && episodeFee.isConsultation(item, invoice)) {
+            episodeFee.requireLineNotReliedOn(item, invoice);
+            lastOfTheEpisode = episodeFee.isLastOfTheEpisode(item, invoice);
+        }
         UUID priceVersion = item.getPriceListPriceId();
         recordRemoval(item, invoice, reason);
         invoice.getInvoiceItems().remove(item);
         invoiceItemRepository.delete(item);
-        auditLineAfterCommit(AuditEventType.INVOICE_LINE_DELETED, "Draft line " + id + " of invoice " + invoiceId
+        auditLineWithDetails(AuditEventType.INVOICE_LINE_DELETED, "Draft line " + id + " of invoice " + invoiceId
             + " deleted" + (priceVersion != null ? " (tariff price version " + priceVersion + ")" : ""),
-            id, invoice, reason);
+            id, invoice, lastOfTheEpisode ? java.util.Map.of("reason", reason, LAST_CONSULTATION_DETAIL, "true")
+                : java.util.Map.of("reason", reason));
 
         // recompute after deletion
         billingInvoiceService.recomputeAndPersistTotals(invoiceId);
@@ -558,22 +617,48 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             .build());
     }
 
+    /** The draft a price is asked for: read, not written, so nothing is locked. */
     private BillingInvoice writableInvoice(UUID invoiceId) {
-        return writableInvoice(invoiceId, BILLING_INVOICE_NOT_FOUND_KEY, invoiceId);
+        UUID hospitalId = actingScopeResolver.requirePinned();
+        return requireTakesLines(billingInvoiceRepository.findById(invoiceId)
+            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
+            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND_KEY, invoiceId)));
     }
 
     /**
-     * The invoice a line write targets, at the caller's acting hospital: an
-     * invoice of another hospital is answered as not found (no probe), and a
-     * cancelled or fully paid invoice takes no line changes.
+     * The draft whose lines are about to change. Review of #1783: locked before it is read (its visit first, the
+     * order a checkout uses), so a cancellation, an issue, a payment or a move made at the same moment is seen
+     * here, and saving the totals never writes back what the invoice was before it. An invoice of another hospital is
+     * answered as not found (no probe), and is not locked.
      */
-    private BillingInvoice writableInvoice(UUID invoiceId, String missKey, Object missArg) {
+    private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object... missArgs) {
         UUID hospitalId = actingScopeResolver.requirePinned();
-        BillingInvoice invoice = billingInvoiceRepository.findById(invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg));
-        if (invoice.getHospital() == null || !hospitalId.equals(invoice.getHospital().getId())) {
-            throw new ResourceNotFoundException(missKey, missArg);
+        java.util.Optional<UUID> visit = episodeFee == null ? java.util.Optional.empty()
+            : episodeFee.lockVisitOf(invoiceId, hospitalId);
+        BillingInvoice invoice = billingInvoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArgs));
+        if (episodeFee != null) {
+            episodeFee.requireSameVisit(visit, invoice);
         }
+        return requireTakesLines(invoice);
+    }
+
+    private UUID invoiceOf(UUID lineId) {
+        return invoiceItemRepository.findInvoiceIdOf(lineId)
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
+    }
+
+    /**
+     * The line, read after its invoice is locked: a price-list link or a price another cashier just gave it decides
+     * who may remove it and what the removal records. One removed meanwhile is not found.
+     */
+    private InvoiceItem lineOnceLocked(UUID lineId) {
+        return invoiceItemRepository.findById(lineId)
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
+    }
+
+    /** A cancelled, issued or fully paid invoice takes no line changes. */
+    private static BillingInvoice requireTakesLines(BillingInvoice invoice) {
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_BILLING_INVOICE_ID, "billing.invoice.cancelledLocked");
         }

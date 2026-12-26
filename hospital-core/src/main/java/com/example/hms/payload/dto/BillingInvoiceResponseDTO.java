@@ -74,10 +74,21 @@ public class BillingInvoiceResponseDTO {
     /** Billing-money plan PR 7: the patient's share of the bill before payments ("Part patient"). */
     private BigDecimal patientResponsibilityAmount;
     /**
-     * QA D2437: on a draft's detail, what the patient's coverage would pay if it were issued now (an estimate, fixed
-     * at issue); null on an issued invoice, on lists, and when no coverage applies.
+     * QA D2437: on a draft, in its detail and in the invoice search, what the patient's coverage would pay if it were
+     * issued now (an estimate, fixed at issue); null on an issued invoice, and when no coverage applies.
      */
     private BigDecimal estimatedInsuranceCoverageAmount;
+
+    /** RT-H: on the detail, what it shows, to send back with the write made from it ({@code InvoiceState}). */
+    private String state;
+
+    /** RT-H: whose bill it is, as a short value: the invoice on screen and its lines are read apart, and compared. */
+    private String billedTo;
+    /**
+     * QA r117 M-09: on the detail of an invoice still due, the patient's insurer when its coverage has no plan, so
+     * nothing is asked of it and the patient pays everything; null otherwise and on lists.
+     */
+    private String insurerWithoutPlan;
     /**
      * Billing-money plan PR 7: the payers' shares, oldest first, with their status and, for a rejected one, the
      * payer's reason. Filled on the invoice detail (staff and patient); null on lists.

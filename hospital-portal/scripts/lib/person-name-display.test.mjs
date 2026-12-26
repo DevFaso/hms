@@ -19,7 +19,6 @@ import { componentSources } from './component-sources.mjs';
 /** Templates that show a USER account (no middle name on User), not a patient. */
 const STAFF_ACCOUNT_SCREENS = new Map([
   ['src/app/admin-governance/users-tab.html', 'a user account (no middle name on User)'],
-  ['src/app/staff/staff-list.html', 'a user account (no middle name on User)'],
   ['src/app/super-admin/emergency/emergency.html', 'a user account (no middle name on User)'],
   ['src/app/users/user-list.html', 'a user account (no middle name on User)'],
 ]);

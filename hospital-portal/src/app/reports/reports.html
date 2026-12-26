@@ -62,7 +62,7 @@
         <tbody>
           @for (def of definitions(); track def.id) {
             <tr>
-              <td class="name-cell">{{ def.name }}</td>
+              <td class="report-name">{{ def.name }}</td>
               <td>{{ 'REPORTS.TYPE_' + def.reportType | translate }}</td>
               <td>{{ 'REPORTS.PERIOD_' + def.period | translate }}</td>
               <td class="recipients-cell">{{ def.recipients }}</td>

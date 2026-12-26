@@ -71,7 +71,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
+@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.BloodStockThresholds.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class,
     com.example.hms.service.transfusion.PositiveAntibodyScreenService.class, TransfusionMapper.class, TransfusionRunningBagPostgresIT.Config.class})
 @DisplayName("a crossmatch result on a bag already running, on PostgreSQL")
 class TransfusionRunningBagPostgresIT {
@@ -113,6 +113,8 @@ class TransfusionRunningBagPostgresIT {
     @MockitoBean private AuditEventLogService auditEventLogService;
     /** QA D4141: the second checker's own confirmation; its rules are BedsideVerifierConfirmationTest's. */
     @MockitoBean private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+    /** QA r117: the baseline vital signs of a bedside start are charted; its rules are MaternityVitalChartingTest's. */
+    @MockitoBean private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
 
     private final UUID hospital = UUID.randomUUID();
     private final UUID patient = UUID.randomUUID();
@@ -196,7 +198,7 @@ class TransfusionRunningBagPostgresIT {
             .build());
         service.issueUnit(request.getId(), bag.getId());
         actingAs(nurseUser);
-        TransfusionAdministrationResponseDTO running = service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationResponseDTO running = service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId())
             .bloodUnitId(bag.getId())
             .verifiedByUserId(verifierUser)

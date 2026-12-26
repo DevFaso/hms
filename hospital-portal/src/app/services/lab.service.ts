@@ -47,6 +47,20 @@ export interface LabOrderResponse {
   orderDatetime: string;
   status: string;
   clinicalIndication: string;
+  /**
+   * R116-P2-02: a reflex rule added this order on another order's validated result. The prescriber stays
+   * the responsible clinician; the order is labelled « Ajout automatique (règle réflexe) ».
+   */
+  reflexOrder?: boolean;
+  /** The order whose validated result fired the rule, and its number (LAB-000037), never shown as an id. */
+  reflexParentOrderId?: string | null;
+  reflexParentOrderCode?: string | null;
+  reflexRuleId?: string | null;
+  /**
+   * QA R116 RT2-L1: true when the reflex order followed a VALIDATED result of its parent; false for one added
+   * before that fix (it fired on a result only typed), which is named without « validé ».
+   */
+  reflexAfterValidatedResult?: boolean;
   medicalNecessityNote: string;
   notes: string;
   primaryDiagnosisCode: string;
@@ -143,8 +157,10 @@ export interface LabResultResponse {
   supersededResultValue?: string | null;
   supersededResultUnit?: string | null;
   supersededReleasedAt?: string | null;
-  /** The user who entered the result, so a self-release can be confirmed up front. */
+  /** The user who entered the result, so only a colleague can validate it. */
   enteredByUserId?: string | null;
+  returnReason?: string | null;
+  workflowVersion?: number;
   signedAt: string | null;
   signedBy: string | null;
   signatureValue: string | null;
@@ -166,6 +182,8 @@ export interface LabResultResponse {
   /** r44, single-result read only: the collected specimen's type and collection time. */
   specimenType?: string | null;
   specimenCollectedAt?: string | null;
+  /** Why it was collected before the order was entered; absent when it was not. */
+  specimenCollectedBeforeOrderReason?: string | null;
   /** r44, single-result read only: the laboratory an outsourced order was sent to. */
   performingLabName?: string | null;
   /** r63 (NFS panels): the result carries one value per panel component. */
@@ -212,6 +230,7 @@ export interface LabResultComponent {
 
 /** r63: what a release documents (POST /lab-results/{id}/release body). */
 export interface LabResultReleaseRequest {
+  workflowVersion: number;
   /** D2305: for a CRITICAL result, who was told, when (ISO local date-time) and the read-back. */
   criticalCommunicatedTo?: string;
   criticalCommunicatedAt?: string;
@@ -394,6 +413,14 @@ export interface LabQcEvent {
    */
   westgardRule?: '1_3S' | '2_2S' | 'R_4S' | '4_1S' | '1_2S' | null;
   rejectedByRule?: boolean;
+  /**
+   * QA r117: false when no target was set for the test and level: the run could not be judged. It is neither
+   * accepted nor rejected, and it is not a conforming control for result release.
+   */
+  evaluable?: boolean;
+  /** QA r117: the lot the target was set for, and whether the control's lot differs from it (a warning). */
+  targetLotNumber?: string | null;
+  lotMismatch?: boolean;
 }
 
 /** r63 D2304: a QC run as the technician records it (POST /lab-qc-events). */
@@ -438,6 +465,8 @@ export interface LabQcSummary {
   totalEvents: number;
   passedEvents: number;
   failedEvents: number;
+  /** QA r117: controls recorded with no target: neither passed nor failed. */
+  notEvaluableEvents?: number;
   passRate: number;
   lastEventDate: string | null;
 }
@@ -508,6 +537,7 @@ export interface PerformingLab {
 }
 
 export interface LabResultRequest {
+  workflowVersion?: number;
   labOrderId: string;
   assignmentId: string;
   patientId: string;
@@ -561,6 +591,8 @@ export interface LabSpecimen {
   barcodeValue: string | null;
   specimenType: string | null;
   collectedAt: string | null;
+  /** Why it was collected before the order was entered; absent when it was not. */
+  collectedBeforeOrderReason?: string | null;
   /** Lab requests drawer timeline: who collected it. */
   collectedByName?: string | null;
   receivedAt: string | null;
@@ -580,6 +612,8 @@ export interface LabSpecimenRequest {
   specimenType?: string;
   currentLocation?: string;
   collectedAt?: string;
+  /** Sent only with a collection time before the order's. */
+  collectedBeforeOrderReason?: string;
   notes?: string;
 }
 
@@ -621,6 +655,8 @@ export interface LabReflexRule {
   id: string;
   triggerTestDefinitionId: string;
   triggerTestDefinitionName: string;
+  /** The hospital that defines the trigger test and maintains the rule; null for a shared test (super-admin only). */
+  triggerHospitalId?: string | null;
   condition: string;
   reflexTestDefinitionId: string;
   reflexTestDefinitionName: string;
@@ -730,6 +766,10 @@ export class LabService {
    * server closes any order with the id too; the sort is sent so the order
    * does not hang on the endpoint's default.)
    */
+  myCorrections(): Observable<LabResultResponse[]> {
+    return this.http.get<LabResultResponse[]>('/lab-results/my-corrections');
+  }
+
   listAllResults(): Observable<AllRows<LabResultResponse>> {
     return allPages((page, size) =>
       this.http
@@ -776,6 +816,17 @@ export class LabService {
    * content: the worklist counts what is waiting and pages through it, and a
    * total that has been thrown away cannot be shown.
    */
+  returnForCorrection(
+    id: string,
+    reason: string,
+    workflowVersion: number,
+  ): Observable<LabResultResponse> {
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/return`, {
+      workflowVersion,
+      reason: reason.trim(),
+    });
+  }
+
   listPendingRelease(page: number, size: number): Observable<LabResultPage> {
     const params = new HttpParams().set('page', String(page)).set('size', String(size));
     return this.http
@@ -891,18 +942,16 @@ export class LabService {
   }
 
   /**
-   * D58: `selfRelease` confirms that the caller, who entered the result,
-   * releases it without a second reviewer. Without it the API answers 409 for
-   * a self-release.
+   * A different reviewer is mandatory, even for older clients.
    */
   releaseResult(
     id: string,
-    selfRelease = false,
+    _selfRelease = false,
     ungradedConfirmed = false,
-    release: LabResultReleaseRequest = {},
+    release: LabResultReleaseRequest,
   ): Observable<LabResultResponse> {
     let params = new HttpParams();
-    if (selfRelease) params = params.set('selfRelease', 'true');
+    // The legacy positional argument is retained for callers, never transmitted.
     // QA D1092: the releaser confirms they reviewed a value no range could grade.
     if (ungradedConfirmed) params = params.set('ungradedConfirmed', 'true');
     // r63: the body documents a critical result's communication and a QC override.
@@ -1087,9 +1136,9 @@ export class LabService {
 
   signResult(
     id: string,
-    req?: { signature?: string; notes?: string },
+    req: { workflowVersion: number; signature?: string; notes?: string },
   ): Observable<LabResultResponse> {
-    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req ?? {});
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req);
   }
 
   acknowledgeResult(id: string): Observable<void> {

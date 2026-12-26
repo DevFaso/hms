@@ -57,6 +57,8 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     private final com.example.hms.service.EndedStayOrderGuard endedStayOrders;
     /** Policy rule 1: when a request was decided or reviewed. */
     private final java.time.Clock clock;
+    /** QA R117 RT-K: what the prescriber reads before deciding, and the checks an approval runs. */
+    private final com.example.hms.service.pharmacy.RenewalSafetyChecks renewalChecks;
 
     @Override
     @Transactional(readOnly = true)
@@ -66,7 +68,9 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         Page<RefillRequest> page = isDispensingRole()
                 ? listForPharmacy(status, pageable)
                 : listForPrescriber(auth, status, pageable);
-        return page.map(this::toResponseDTO);
+        // One memo for the page: a patient's orders are read once, however many of their requests it holds.
+        java.util.Map<String, List<Prescription>> patientOrders = new java.util.HashMap<>();
+        return page.map(r -> toResponseDTO(r, patientOrders));
     }
 
     /**
@@ -95,21 +99,21 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     }
 
     private Page<RefillRequest> listForPrescriber(Authentication auth, RefillStatus status, Pageable pageable) {
-        UUID staffId = resolveStaffId(auth);
-        java.util.Set<UUID> answered = answeredPrescribers(auth, staffId);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
+        java.util.Set<UUID> answered = answeredPrescribers(auth, work.staffId());
         if (answered.size() > 1) {
             // QA D3301: the designated cover of a prescriber who no longer answers lists their requests too.
-            return refillRequestRepository.findAnsweredBy(answered,
+            return refillRequestRepository.findAnsweredBy(answered, roleValidator.getCurrentHospitalId(),
                 status == null ? java.util.EnumSet.allOf(RefillStatus.class) : java.util.EnumSet.of(status), pageable);
         }
         return (status == null)
-                ? refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable)
-                : refillRequestRepository.findByPrescription_Staff_IdAndStatus(staffId, status, pageable);
+                ? refillRequestRepository.findByPrescription_Staff_Id(work.staffId(), work.hospitalId(), pageable)
+                : refillRequestRepository.findByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), status, pageable);
     }
 
     /** QA D3301: who is told of a renewal request and answers it, over this service's role reader. */
     private com.example.hms.service.pharmacy.RenewalAlertRouting routing() {
-        return new com.example.hms.service.pharmacy.RenewalAlertRouting(roleValidator);
+        return new com.example.hms.service.pharmacy.RenewalAlertRouting(roleValidator, staffRepository);
     }
 
     /**
@@ -151,16 +155,19 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                     : refillRequestRepository.countByPrescription_Hospital_IdAndStatus(
                             hospitalId, RefillStatus.REQUESTED);
         }
-        UUID staffId = resolveStaffId(auth);
-        java.util.Set<UUID> answered = answeredPrescribers(auth, staffId);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
+        java.util.Set<UUID> answered = answeredPrescribers(auth, work.staffId());
         if (answered.size() > 1) {
-            return refillRequestRepository.countAnsweredBy(answered, java.util.EnumSet.of(RefillStatus.REQUESTED));
+            return refillRequestRepository.countAnsweredBy(answered, roleValidator.getCurrentHospitalId(), java.util.EnumSet.of(RefillStatus.REQUESTED));
         }
-        return refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED);
+        return refillRequestRepository.countByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), RefillStatus.REQUESTED);
     }
 
     @Override
-    @Transactional
+    // Not rolled back for the dose-review refusal: the requirement it writes on the order must survive it,
+    // so the reviewer is offered the review (see RenewalDoseReviewRequiredException). Nothing else is written
+    // before the checks.
+    @Transactional(noRollbackFor = com.example.hms.exception.RenewalDoseReviewRequiredException.class)
     public MedicationRefillResponseDTO approve(Authentication auth, UUID refillId, RefillDecisionRequestDTO decision) {
         return decide(auth, refillId, decision, RefillStatus.APPROVED);
     }
@@ -197,7 +204,8 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         if (isDispensingRole()) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(MSG_PRESCRIBER_ONLY);
         }
-        UUID staffId = resolveStaffId(auth);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
+        UUID callerId = authUtils.resolveUserId(auth).orElse(null);
 
         RefillRequest refill = refillHere(refillId);
 
@@ -205,7 +213,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         Staff prescriber = prescription != null ? prescription.getStaff() : null;
         // QA D3301: the prescriber, or the designated cover of a prescriber who no longer answers. The cover is
         // the caller's staff record at the hospital they act at, never another hospital's.
-        boolean answers = prescriber != null && (staffId.equals(prescriber.getId())
+        boolean answers = prescriber != null && (work.staffId().equals(prescriber.getId()) || writtenBy(prescriber, callerId)
             || coverRecordHere(auth).map(cover -> routing().isCoverOf(cover.getId(), prescription)).orElse(false));
         if (!answers) {
             // QA D4904 (r82): the reason is shown (who may decide), never a bare « Accès refusé ».
@@ -225,6 +233,14 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         if (newStatus == RefillStatus.APPROVED) {
             com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(prescription.getPatient());
             com.example.hms.service.support.OrderReviewHoldGuard.refusePrescriptionIfHeld(prescription.getId(), "prescriptionId");
+            // First whether it can be refilled at all: no alert is shown, and no reason asked, for an order
+            // that is refused whatever the answer (withdrawn, controlled, ended with its stay).
+            requireRefillable(prescription);
+            // QA R117 RT-K: the order is read as its signature would read it now (interactions, duplicates, dose,
+            // the allergies recorded since): whatever is found is shown first, and approved only once acknowledged.
+            renewalChecks.requirePassed(refill.getId(), prescription, deciderId,
+                decision == null ? null : decision.getChecksToken(),
+                decision == null ? null : decision.getChecksReason());
             releaseRefillToPharmacy(prescription);
         }
 
@@ -238,7 +254,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         refill = refillRequestRepository.save(refill);
 
         notifyPatient(refill, newStatus);
-        log.info("Staff {} marked refill {} as {}", staffId, refillId, newStatus);
+        log.info("Staff {} marked refill {} as {}", work.staffId(), refillId, newStatus);
         return toResponseDTO(refill);
     }
 
@@ -450,18 +466,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
      * allowance, and {@code refillsUsed} records that it happened.
      */
     private void releaseRefillToPharmacy(Prescription prescription) {
-        PrescriptionStatus status = prescription.getStatus();
-        // QA D719: a controlled substance is never refilled, whatever its status.
-        if (!prescription.allowsRefill() || controlledResolver.isControlled(prescription)) {
-            throw new BusinessException("patient.refill.approveNotRefillable", String.valueOf(status));
-        }
-        // QA D792 (#953 review, round 3): a ward order that ended with its
-        // stay, released back to SIGNED, sat in the pharmacy work queue with
-        // every action refused (stayEnded) and nothing to end it. Medication
-        // for home is a new (take-home) prescription, not a refill of it.
-        if (endedStayOrders.endedWithAStay(prescription)) {
-            throw new BusinessException("patient.refill.approveEndedStayOrder");
-        }
+        requireRefillable(prescription);
 
         Integer remaining = prescription.getRefillsRemaining();
         if (remaining != null && remaining > 0) {
@@ -476,6 +481,22 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                 prescription.getRefillsUsed(), prescription.getId());
     }
 
+    /** Whether the order can be refilled at all, asked before anything else an approval asks. */
+    private void requireRefillable(Prescription prescription) {
+        PrescriptionStatus status = prescription.getStatus();
+        // QA D719: a controlled substance is never refilled, whatever its status.
+        if (!prescription.allowsRefill() || controlledResolver.isControlled(prescription)) {
+            throw new BusinessException("patient.refill.approveNotRefillable", String.valueOf(status));
+        }
+        // QA D792 (#953 review, round 3): a ward order that ended with its
+        // stay, released back to SIGNED, sat in the pharmacy work queue with
+        // every action refused (stayEnded) and nothing to end it. Medication
+        // for home is a new (take-home) prescription, not a refill of it.
+        if (endedStayOrders.endedWithAStay(prescription)) {
+            throw new BusinessException("patient.refill.approveEndedStayOrder");
+        }
+    }
+
     /**
      * A request awaiting review can go anywhere. A paused one can still be
      * approved or denied — but it cannot be paused a second time, which would
@@ -488,15 +509,17 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         return current == RefillStatus.PAUSED && target != RefillStatus.PAUSED;
     }
 
-    private UUID resolveStaffId(Authentication auth) {
+    /** The person who prescribed, whichever of their staff records did (review of #1788); the hospital is checked. */
+    private static boolean writtenBy(Staff prescriber, UUID callerId) {
+        return callerId != null && prescriber.getUser() != null && callerId.equals(prescriber.getUser().getId());
+    }
+
+    private com.example.hms.service.support.StaffRecords.Work resolveWork(Authentication auth) {
         authUtils.requireAuth(auth);
         UUID userId = authUtils.resolveUserId(auth)
                 .orElseThrow(() -> new BusinessException(MSG_USER_UNRESOLVED));
-        List<Staff> staffList = staffRepository.findByUserId(userId);
-        if (staffList.isEmpty()) {
-            throw new BusinessException("patient.refill.decision.noStaffRecord");
-        }
-        return staffList.get(0).getId();
+        return com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+            .orElseThrow(() -> new BusinessException("patient.refill.decision.noStaffRecord"));
     }
 
     private void notifyPatient(RefillRequest refill, RefillStatus status) {
@@ -548,7 +571,24 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         return r.getPatient().getMrnForHospital(prescription.getHospital().getId());
     }
 
+    /**
+     * QA R117 RT-K: the original order beside an open request, for the prescriber who decides it (the card showed
+     * the medicine, the patient and the date only). Never in the pharmacy's view of the queue, whose reader decides
+     * nothing here, and not on a request already decided.
+     */
+    private com.example.hms.payload.dto.prescription.RenewalOrderContextDTO orderContextFor(
+            RefillRequest r, java.util.Map<String, List<Prescription>> patientOrders) {
+        if (r.getPrescription() == null || !isOpen(r.getStatus()) || isDispensingRole()) {
+            return null;
+        }
+        return renewalChecks.contextOf(r.getPrescription(), patientOrders);
+    }
+
     private MedicationRefillResponseDTO toResponseDTO(RefillRequest r) {
+        return toResponseDTO(r, new java.util.HashMap<>());
+    }
+
+    private MedicationRefillResponseDTO toResponseDTO(RefillRequest r, java.util.Map<String, List<Prescription>> patientOrders) {
         String medName = null;
         if (r.getPrescription() != null && r.getPrescription().getMedicationName() != null) {
             medName = r.getPrescription().getMedicationName();
@@ -574,6 +614,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                         // QA D2926 (r66): never offered for a controlled drug, which the release refuses.
                         && !controlledResolver.isControlled(r.getPrescription()))
                 .pharmacyView(isDispensingRole())
+                .order(orderContextFor(r, patientOrders))
                 .build();
     }
 }

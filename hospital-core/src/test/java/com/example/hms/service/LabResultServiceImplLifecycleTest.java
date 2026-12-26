@@ -59,6 +59,7 @@ class LabResultServiceImplLifecycleTest {
 
     @Mock private com.example.hms.repository.LabSpecimenRepository labSpecimenRepository;
 
+    @Mock private AuditEventLogService auditEventLogService;
     @Mock private LabResultRepository labResultRepository;
     @Mock private LabResultEntryGuard labResultEntryGuard;
     @Mock private LabOrderRepository labOrderRepository;
@@ -78,6 +79,8 @@ class LabResultServiceImplLifecycleTest {
     @Mock private com.example.hms.service.lab.LabResultReleaseNotifier releaseNotifier;
 
     @Mock private com.example.hms.service.lab.LabOrderDuplicateCheck labOrderDuplicateCheck;
+    /** R116-P2-02: a reflex order no longer indicated is cancelled through the order's cancel. */
+    @Mock private LabOrderService labOrderService;
 
     /** r63 D2304: the QC release gate; a mock answers "not blocked". */
     @Mock private com.example.hms.service.LabQcReleaseGate qcReleaseGate;
@@ -147,6 +150,7 @@ class LabResultServiceImplLifecycleTest {
 
     private LabResultRequestDTO entryRequest() {
         return LabResultRequestDTO.builder()
+            .workflowVersion(0L)
             .labOrderId(order.getId())
             .assignmentId(assignment.getId())
             .patientId(order.getPatient().getId())
@@ -160,7 +164,13 @@ class LabResultServiceImplLifecycleTest {
         LabResult result = new LabResult();
         result.setId(UUID.randomUUID());
         result.setLabOrder(labOrder);
-        result.setAssignment(assignment);
+        // Lifecycle releases are performed by a colleague of the original author.
+        UserRoleHospitalAssignment original = new UserRoleHospitalAssignment();
+        original.setHospital(hospital);
+        com.example.hms.model.User author = new com.example.hms.model.User();
+        author.setId(UUID.randomUUID());
+        original.setUser(author);
+        result.setAssignment(original);
         result.setResultValue("4.1");
         result.setResultDate(LocalDateTime.now());
         result.setReleased(released);
@@ -179,6 +189,71 @@ class LabResultServiceImplLifecycleTest {
     }
 
     /** Everything createLabResult needs from its collaborators, for a lab scientist at the order's hospital. */
+    @Test
+    void returnedResultMustBeCorrectedByItsAuthorBeforeASecondPersonReleasesIt() {
+        stubEntryPath();
+        allowCorrection();
+        UUID reviewer = UUID.randomUUID();
+        LabResult result = resultOn(order, false);
+        result.setAssignment(assignment);
+        when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
+        when(roleValidator.isLabScientist(reviewer, hospitalId)).thenReturn(true);
+        LabResultRequestDTO request = entryRequest();
+        request.setResultValue("4.8");
+        assertThatThrownBy(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
+        assertThatThrownBy(() -> service.returnForCorrection(result.getId(), "Verify units", 0L))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        for (String reason : new String[] {null, "   ", "x".repeat(501)}) {
+            assertThatThrownBy(() -> service.returnForCorrection(result.getId(), reason, 0L))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        }
+        service.returnForCorrection(result.getId(), "  Verify units  ", 0L);
+        assertThat(result.getReturnReason()).isEqualTo("Verify units");
+        assertThatThrownBy(() -> service.deleteLabResult(result.getId(), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("lab.result.correctionPending");
+        verify(labResultRepository, never()).deleteById(any());
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        assertThatThrownBy(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        service.updateLabResult(result.getId(), request, Locale.ENGLISH);
+        assertThat(result.getResultValue()).isEqualTo("4.8");
+        assertThat(result.getReturnReason()).isNull();
+        assertThat(result.isReleased()).isFalse();
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        // The two committed writes advance Hibernate's optimistic version twice.
+        result.setWorkflowVersion(2L);
+        var review = com.example.hms.payload.dto.LabResultReleaseRequestDTO.builder().workflowVersion(0L).build();
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, review, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        assertThat(result.isReleased()).isFalse();
+        review.setWorkflowVersion(2L);
+        service.releaseLabResult(result.getId(), false, false, review, Locale.ENGLISH);
+        assertThat(result.isReleased()).isTrue();
+        var events = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, times(2)).logEvent(events.capture());
+        assertThat(events.getAllValues()).extracting(e -> e.getEventType().name())
+            .containsExactly("LAB_RETURN_REASON", "LAB_RESULT_CORRECTED");
+        assertThat(events.getAllValues().get(0).getDetails().toString()).contains("Verify units");
+        assertThat(events.getValue().getDetails().toString()).contains("changedFields", "resultValue")
+            .doesNotContain("oldValue", "newValue", "4.1", "4.8");
+    }
+
+    @Test
+    void anotherHospitalCannotReturnAResult() {
+        LabResult result = resultOn(order, false);
+        when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+        assertThatThrownBy(() -> service.returnForCorrection(result.getId(), "Verify units", 0L))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThat(result.getReturnReason()).isNull();
+    }
+
     private void stubEntryPath() {
         // Entry reads the order unlocked and takes the write lock only for the
         // status decision (follow-up 2), so both finders are exercised.
@@ -410,6 +485,11 @@ class LabResultServiceImplLifecycleTest {
 
         assertThat(released.getSupersededByResultId()).isEqualTo(correction.getId());
         assertThat(released.getResultValue()).isEqualTo("4.1");
+        var event = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_AMENDMENT_APPLIED);
+        assertThat(event.getValue().getResourceId()).isEqualTo(released.getId().toString());
+        assertThat(event.getValue().getDetails()).isEqualTo(java.util.Map.of("resultId", correction.getId()));
         verify(labOrderRepository, atLeastOnce()).findWithLockById(order.getId());
     }
 
@@ -942,6 +1022,7 @@ class LabResultServiceImplLifecycleTest {
     @Test
     @DisplayName("QA D288 — a numeric test refuses text on entry and on amendment")
     void aNumericTestRefusesTextOnEntryAndAmendment() {
+        when(authService.getCurrentUserId()).thenReturn(actorId);
         // the refusal comes before the author, assignment and save steps
         when(labOrderRepository.findById(order.getId())).thenReturn(Optional.of(order));
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
@@ -955,6 +1036,9 @@ class LabResultServiceImplLifecycleTest {
             .hasFieldOrPropertyWithValue("messageKey", "lab.result.value.notNumeric");
 
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
+        allowCorrection();
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         assertThatThrownBy(() -> service.updateLabResult(existing.getId(), request, Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
@@ -967,6 +1051,9 @@ class LabResultServiceImplLifecycleTest {
     void amendingToAPositiveAnswerFlagsItAbnormal() {
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
+        allowCorrection();
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         LabResultRequestDTO request = entryRequest();
         request.setResultValue("Positif");
@@ -1000,6 +1087,9 @@ class LabResultServiceImplLifecycleTest {
     void aDecimalCommaIsSavedAsAPointOnAmendment() {
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
+        allowCorrection();
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         LabResultRequestDTO request = entryRequest();
         request.setResultValue("7,9");
@@ -1053,6 +1143,38 @@ class LabResultServiceImplLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         // QA D938: an auto-verified release tells the patient like any other.
         verify(releaseNotifier).patientResultReleased(any(LabResult.class));
+        // S1753-6: and leaves one release row, at the laboratory's hospital, naming no releaser and no value.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED);
+        assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(event.getValue().getUserId()).isNull();
+        assertThat(event.getValue().getUserName()).as("a name would be looked up among the accounts").isNull();
+        assertThat(event.getValue().getPatientId()).isEqualTo(order.getPatient().getId());
+        assertThat(event.getValue().getEventDescription()).doesNotContain("4.1");
+    }
+
+    @Test
+    @DisplayName("S1753-6: the auto-verified release row waits for the commit; rolled back, it is never written")
+    void autoVerifiedReleaseIsAuditedAfterCommitOnly() {
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        stubEntryPath();
+        when(labResultMapper.toResponseDTO(any(LabResult.class)))
+            .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.createLabResult(entryRequest(), Locale.ENGLISH);
+            verify(auditEventLogService, never()).logEvent(any());
+
+            List.copyOf(org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
+                .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(
+                e -> e.getEventType() == com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -1182,7 +1304,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         org.mockito.Mockito.lenient().when(labResultMapper.toResponseDTO(any(LabResult.class)))
             .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of());
 
         service.createLabResult(entryRequest(), Locale.ENGLISH);
@@ -1216,8 +1338,18 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(alreadyReleased));
         when(labResultMapper.toResponseDTO(alreadyReleased)).thenReturn(LabResultResponseDTO.builder().build());
 
+        // Review of #1758: the audit writer failing after the commit is not the reader's error.
+        when(auditEventLogService.logEvent(any())).thenThrow(new IllegalStateException("audit down"));
+
         service.releaseLabResult(alreadyReleased.getId(), true, Locale.ENGLISH);
 
+        // S1753-6: the repair is recorded as the order's completion, never as a second release.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_ORDER_UPDATED);
+        assertThat(event.getValue().getEntityType()).isEqualTo("LAB_ORDER");
+        assertThat(event.getValue().getResourceId()).isEqualTo(order.getId().toString());
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         verify(labOrderRepository).updateStatusFrom(
             order.getId(), LabOrderStatus.RESULTED, LabOrderStatus.COMPLETED);
@@ -1370,7 +1502,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         org.mockito.Mockito.lenient().when(labResultMapper.toResponseDTO(any(LabResult.class)))
             .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of());
 
         stubIngestAuthorAt(hospitalId);
@@ -1568,7 +1700,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         org.mockito.Mockito.lenient().when(labResultMapper.toResponseDTO(any(LabResult.class)))
             .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of());
 
         stubIngestAuthorAt(performingHospitalId);
@@ -1875,7 +2007,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         org.mockito.Mockito.lenient().when(labResultMapper.toResponseDTO(any(LabResult.class)))
             .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of());
 
         stubIngestAuthorAt(hospitalId);
@@ -1887,7 +2019,7 @@ class LabResultServiceImplLifecycleTest {
             .findFirstByLabOrder_IdAndSourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 order.getId(), "SOMEONE-ELSES-ANALYZER", "HOSPITAL-B", "MSG-B-1");
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 any(), any(), any());
     }
 
@@ -1991,7 +2123,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
         org.mockito.Mockito.lenient().when(labResultMapper.toResponseDTO(any(LabResult.class)))
             .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of());
 
         stubIngestAuthorAt(hospitalId);
@@ -2063,11 +2195,107 @@ class LabResultServiceImplLifecycleTest {
         LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID()); rule.setReflexTestDefinition(draft);
         rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
         stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
         when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
         when(labTestDefinitionRepository.findById(draft.getId())).thenReturn(Optional.of(draft));
         service.createLabResult(entryRequest(), Locale.ENGLISH);
         verify(labOrderRepository, never()).save(any(LabOrder.class));
-        verify(labResultRepository).save(any(LabResult.class));
+        verify(labResultRepository, atLeastOnce()).save(any(LabResult.class));
+    }
+
+    @Test
+    @DisplayName("a reflex rule never orders a test defined at a hospital other than its trigger test's")
+    void aReflexRuleNeverOrdersAnotherHospitalsTest() {
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        LabTestDefinition elsewhereTest = new LabTestDefinition();
+        elsewhereTest.setId(UUID.randomUUID()); elsewhereTest.setTestCode("MG");
+        elsewhereTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        elsewhereTest.setHospital(elsewhere);
+        // A row written before the ordered test was checked: the trigger is shared (no hospital).
+        LabTestDefinition sharedTrigger = new LabTestDefinition();
+        sharedTrigger.setId(testDefinition.getId());
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(sharedTrigger); rule.setReflexTestDefinition(elsewhereTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(elsewhereTest.getId())).thenReturn(Optional.of(elsewhereTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+        verify(labResultRepository, atLeastOnce()).save(any(LabResult.class));
+    }
+
+    @Test
+    @DisplayName("an order whose test is another hospital's trigger never orders that hospital's test here")
+    void aLegacyOrderOnAnotherHospitalsTriggerNeverOrdersItsTest() {
+        // The order is at this hospital; its test (placed before ownership was checked) is B's,
+        // and B's rule on it orders B's own test: consistent with each other, foreign to the order.
+        com.example.hms.model.Hospital hospitalB = new com.example.hms.model.Hospital();
+        hospitalB.setId(UUID.randomUUID());
+        testDefinition.setHospital(hospitalB);
+        LabTestDefinition bTest = new LabTestDefinition();
+        bTest.setId(UUID.randomUUID()); bTest.setTestCode("MG");
+        bTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        bTest.setHospital(hospitalB);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(bTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(bTest.getId())).thenReturn(Optional.of(bTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+        verify(labResultRepository, atLeastOnce()).save(any(LabResult.class));
+    }
+
+    @Test
+    @DisplayName("an order whose test is another hospital's trigger never orders even a shared test from that hospital's rule")
+    void aLegacyOrderOnAnotherHospitalsTriggerRunsNoneOfItsRules() {
+        com.example.hms.model.Hospital hospitalB = new com.example.hms.model.Hospital();
+        hospitalB.setId(UUID.randomUUID());
+        testDefinition.setHospital(hospitalB);
+        LabTestDefinition sharedTest = new LabTestDefinition();
+        sharedTest.setId(UUID.randomUUID()); sharedTest.setTestCode("MG");
+        sharedTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(sharedTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(sharedTest.getId())).thenReturn(Optional.of(sharedTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+    }
+
+    @Test
+    @DisplayName("an order on this hospital's own trigger still orders this hospital's test")
+    void anOrderOnItsOwnHospitalsTriggerOrdersItsOwnTest() {
+        testDefinition.setHospital(hospital);
+        LabTestDefinition ownTest = new LabTestDefinition();
+        ownTest.setId(UUID.randomUUID()); ownTest.setTestCode("MG");
+        ownTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        ownTest.setHospital(hospital);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(ownTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(ownTest.getId())).thenReturn(Optional.of(ownTest));
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        ArgumentCaptor<LabOrder> saved = ArgumentCaptor.forClass(LabOrder.class);
+        verify(labOrderRepository, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        assertThat(saved.getAllValues()).anyMatch(o -> o != order && o.getLabTestDefinition() == ownTest);
     }
 
     // ── B12: reflex children carry the parent's provenance ─────────────────
@@ -2095,6 +2323,8 @@ class LabResultServiceImplLifecycleTest {
         rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
 
         stubEntryPath();
+        // R116-P2-02: a rule fires on a validated result; this one is auto-verified on entry.
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
         when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
             .thenReturn(List.of(rule));
         when(labTestDefinitionRepository.findById(reflexDef.getId())).thenReturn(Optional.of(reflexDef));
@@ -2123,6 +2353,307 @@ class LabResultServiceImplLifecycleTest {
         assertThat(child.getOrderChannel()).isEqualTo(LabOrderChannel.ELECTRONIC);
     }
 
+    // ── R116-P2-02: reflex tests follow a validated result ────────────────
+
+    private static final String ABOVE_1_2 = "{\"thresholdValue\":1.2,\"thresholdOperator\":\"GT\"}";
+    private static final java.util.regex.Pattern UUID_TEXT =
+        java.util.regex.Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    private LabTestDefinition nfs;
+    private LabReflexRule nfsRule;
+
+    /** A creatinine-style rule: a validated value above 1,2 adds an NFS. */
+    private void stubNfsRule() {
+        nfs = new LabTestDefinition();
+        nfs.setId(UUID.randomUUID());
+        nfs.setName("NFS");
+        nfs.setTestCode("NFS");
+        nfs.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        nfsRule = new LabReflexRule();
+        nfsRule.setId(UUID.randomUUID());
+        nfsRule.setTriggerTestDefinition(testDefinition);
+        nfsRule.setReflexTestDefinition(nfs);
+        nfsRule.setCondition(ABOVE_1_2);
+        org.mockito.Mockito.lenient()
+            .when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId()))
+            .thenReturn(List.of(nfsRule));
+        org.mockito.Mockito.lenient().when(labTestDefinitionRepository.findById(nfs.getId())).thenReturn(Optional.of(nfs));
+        org.mockito.Mockito.lenient().when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    /** The author enters {@code value}; nothing auto-verifies it. Returns the saved row. */
+    private LabResult enterValue(String value) {
+        org.mockito.Mockito.lenient().when(labResultMapper.toEntity(any(), any(), any())).thenAnswer(inv -> {
+            LabResult entered = resultOn(inv.getArgument(1), false);
+            entered.setAssignment(assignment);
+            entered.setResultValue(value);
+            return entered;
+        });
+        LabResultRequestDTO request = entryRequest();
+        request.setResultValue(value);
+        service.createLabResult(request, Locale.ENGLISH);
+        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
+        verify(labResultRepository, atLeastOnce()).save(saved.capture());
+        LabResult row = saved.getValue();
+        when(labResultRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        return row;
+    }
+
+    /** A colleague of the author validates (releases) the row. */
+    private void validateAs(UUID reviewer, LabResult row) {
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        org.mockito.Mockito.lenient().when(roleValidator.isLabScientist(reviewer, hospitalId)).thenReturn(true);
+        service.releaseLabResult(row.getId(), Locale.ENGLISH);
+        assertThat(row.isReleased()).isTrue();
+    }
+
+    private List<LabOrder> reflexOrdersSaved() {
+        ArgumentCaptor<LabOrder> saved = ArgumentCaptor.forClass(LabOrder.class);
+        verify(labOrderRepository, org.mockito.Mockito.atLeast(0)).save(saved.capture());
+        return saved.getAllValues().stream().filter(o -> o != order).toList();
+    }
+
+    private LabOrder standingReflexOrder(LabOrderStatus status, UUID ruleId) {
+        LabOrder child = new LabOrder();
+        child.setId(UUID.randomUUID());
+        child.setHospital(hospital);
+        child.setPatient(order.getPatient());
+        child.setLabTestDefinition(nfs);
+        child.setStatus(status);
+        child.setReflexParentOrderId(order.getId());
+        child.setReflexParentOrderNumber("LAB-000037");
+        child.setReflexRuleId(ruleId);
+        when(labOrderRepository.findByReflexParentOrderId(order.getId())).thenReturn(List.of(child));
+        return child;
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a reflex rule fires on the validated result, never on the value as entered")
+    void aReflexRuleFiresOnValidationNotOnEntry() {
+        stubEntryPath();
+        stubNfsRule();
+        order.setOrderNumber("LAB-000037");
+        order.setClinicalIndication("Insuffisance rénale suivie");
+        order.setMedicalNecessityNote("Suivi de la fonction rénale");
+
+        LabResult row = enterValue("1.42");
+        assertThat(reflexOrdersSaved()).as("nothing is added on entry").isEmpty();
+
+        validateAs(UUID.randomUUID(), row);
+
+        List<LabOrder> added = reflexOrdersSaved();
+        assertThat(added).hasSize(1);
+        LabOrder reflex = added.get(0);
+        assertThat(reflex.getLabTestDefinition()).isSameAs(nfs);
+        // Labelled automatic as data: the parent, its number and the rule; the clinician stays responsible.
+        assertThat(reflex.getReflexParentOrderId()).isEqualTo(order.getId());
+        assertThat(reflex.getReflexParentOrderNumber()).isEqualTo("LAB-000037");
+        assertThat(reflex.getReflexRuleId()).isEqualTo(nfsRule.getId());
+        // QA R116 RT2-L1: the order says it followed a validated result (V725's legacy rows do not).
+        assertThat(reflex.getReflexAfterValidation()).isTrue();
+        assertThat(reflex.getOrderingStaff()).isSameAs(order.getOrderingStaff());
+        // The clinician's own words, no English sentence and no raw id.
+        assertThat(reflex.getClinicalIndication()).isEqualTo("Insuffisance rénale suivie");
+        assertThat(reflex.getMedicalNecessityNote()).isEqualTo("Suivi de la fonction rénale");
+        assertThat(UUID_TEXT.matcher(reflex.getClinicalIndication()).find()).isFalse();
+        // The prescriber is told a test was added in their name.
+        verify(releaseNotifier).prescriberReflexOrderAdded(reflex);
+        // QA R116 RT2-L4: and its laboratory is told the test was added.
+        verify(routingNotifier).notifyReflexOrderAdded(reflex);
+    }
+
+    @Test
+    @DisplayName("a reflex order is announced with the number the database gave it, never its id")
+    void aReflexOrderIsAnnouncedWithItsNumber() {
+        stubEntryPath();
+        stubNfsRule();
+        // The number is the database's, on insert: nobody has it before the flush.
+        List<LabOrder> inserted = new java.util.ArrayList<>();
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> {
+            inserted.add(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+        org.mockito.Mockito.doAnswer(inv -> {
+            inserted.forEach(saved -> saved.setOrderNumber("LAB-000099"));
+            return null;
+        }).when(labOrderRepository).flush();
+        List<String> announced = new java.util.ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> announced.add(inv.getArgument(0, LabOrder.class).getOrderNumber()))
+            .when(routingNotifier).notifyReflexOrderAdded(any());
+        org.mockito.Mockito.doAnswer(inv -> announced.add(inv.getArgument(0, LabOrder.class).getOrderNumber()))
+            .when(releaseNotifier).prescriberReflexOrderAdded(any());
+
+        validateAs(UUID.randomUUID(), enterValue("1.42"));
+
+        assertThat(announced).containsExactly("LAB-000099", "LAB-000099");
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — entered 1,42, returned, corrected to 0,58 and validated: no reflex order")
+    void aReturnedValueCorrectedBelowTheThresholdAddsNothing() {
+        stubEntryPath();
+        allowCorrection();
+        stubNfsRule();
+        UUID reviewer = UUID.randomUUID();
+        LabResult row = enterValue("1.42");
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        when(roleValidator.isLabScientist(reviewer, hospitalId)).thenReturn(true);
+        service.returnForCorrection(row.getId(), "Vérifier la valeur", 0L);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        LabResultRequestDTO correction = entryRequest();
+        correction.setResultValue("0.58");
+        service.updateLabResult(row.getId(), correction, Locale.ENGLISH);
+
+        validateAs(reviewer, row);
+
+        assertThat(row.getResultValue()).isEqualTo("0.58");
+        assertThat(reflexOrdersSaved()).isEmpty();
+        verify(releaseNotifier, never()).prescriberReflexOrderAdded(any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a reflex order added before validation is cancelled when the validated value no longer meets its rule")
+    void aLegacyReflexOrderIsCancelledWhenTheValidatedValueNoLongerMeetsItsRule() {
+        stubEntryPath();
+        stubNfsRule();
+        // Added on entry before this fix, and V725 could not name its rule: matched by the test it orders.
+        LabOrder legacy = standingReflexOrder(LabOrderStatus.ORDERED, null);
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(legacy.getId()), any())).thenReturn(true);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService).cancelReflexOrderNoLongerIndicated(eq(legacy.getId()), any());
+        assertThat(reflexOrdersSaved()).isEmpty();
+        verify(routingNotifier, never()).notifyReflexNoLongerIndicated(any());
+        // The cancellation is audited on the reflex order, with no detail outside the reviewed allow-list.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, atLeastOnce()).logEvent(events.capture());
+        assertThat(events.getAllValues())
+            .filteredOn(e -> e.getEventType() == com.example.hms.enums.AuditEventType.LAB_ORDER_CANCELLED)
+            .singleElement()
+            .satisfies(e -> {
+                assertThat(e.getResourceId()).isEqualTo(legacy.getId().toString());
+                assertThat(e.getHospitalId()).isEqualTo(hospitalId);
+                assertThat(e.getDetails()).isNull();
+            });
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — once a specimen was collected the reflex order is not cancelled; its laboratory is told")
+    void aReflexOrderWithASpecimenIsFlaggedForTheLaboratory() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder collected = standingReflexOrder(LabOrderStatus.COLLECTED, nfsRule.getId());
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(collected.getId()), any())).thenReturn(false);
+        when(labOrderRepository.findStatusById(collected.getId())).thenReturn(LabOrderStatus.COLLECTED);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(routingNotifier).notifyReflexNoLongerIndicated(collected);
+        assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a reflex order already reported is neither cancelled nor flagged")
+    void aReportedReflexOrderIsLeftAlone() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder reported = standingReflexOrder(LabOrderStatus.RESULTED, nfsRule.getId());
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(reported.getId()), any())).thenReturn(false);
+        when(labOrderRepository.findStatusById(reported.getId())).thenReturn(LabOrderStatus.RESULTED);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(routingNotifier, never()).notifyReflexNoLongerIndicated(any());
+        assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a value a released correction replaced no longer keeps its reflex order")
+    void aSupersededValueNoLongerKeepsItsReflexOrder() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder added = standingReflexOrder(LabOrderStatus.ORDERED, nfsRule.getId());
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(added.getId()), any())).thenReturn(true);
+        LabResult row = enterValue("0.58");
+        LabResult replaced = resultOn(order, true);
+        replaced.setResultValue("1.42");
+        replaced.setSupersededByResultId(row.getId());
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(replaced, row));
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService).cancelReflexOrderNoLongerIndicated(eq(added.getId()), any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — another current validated value on the order still meeting the rule keeps the reflex order")
+    void anotherCurrentValueStillMeetingTheRuleKeepsTheReflexOrder() {
+        stubEntryPath();
+        stubNfsRule();
+        standingReflexOrder(LabOrderStatus.ORDERED, nfsRule.getId());
+        LabResult row = enterValue("0.58");
+        LabResult stillCurrent = resultOn(order, true);
+        stillCurrent.setResultValue("1.42");
+        LabResult unreleased = resultOn(order, false);
+        unreleased.setResultValue("9.9");
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(stillCurrent, unreleased, row));
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+        assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a legacy reflex order of another test is not the rule's, and is left alone")
+    void aLegacyReflexOrderOfAnotherTestIsNotTheRules() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder other = standingReflexOrder(LabOrderStatus.ORDERED, null);
+        LabTestDefinition otherTest = new LabTestDefinition();
+        otherTest.setId(UUID.randomUUID());
+        other.setLabTestDefinition(otherTest);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — cancelled or voided reflex orders do not count as standing: a rule met adds a new one")
+    void aWithdrawnReflexOrderDoesNotStand() {
+        stubEntryPath();
+        stubNfsRule();
+        standingReflexOrder(LabOrderStatus.CANCELLED, nfsRule.getId());
+        LabResult row = enterValue("1.42");
+
+        validateAs(UUID.randomUUID(), row);
+
+        assertThat(reflexOrdersSaved()).hasSize(1);
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a rule still met keeps the reflex order it added and never adds a second")
+    void aRuleStillMetAddsNoSecondReflexOrder() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder standing = standingReflexOrder(LabOrderStatus.ORDERED, nfsRule.getId());
+        LabResult row = enterValue("1.42");
+
+        validateAs(UUID.randomUUID(), row);
+
+        assertThat(reflexOrdersSaved()).isEmpty();
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+        assertThat(standing.getStatus()).isEqualTo(LabOrderStatus.ORDERED);
+    }
+
     @Test
     @DisplayName("QA D1392 class — a result is not typed onto a cancelled order, nothing saved")
     void aCancelledOrderTakesNoTypedResult() {
@@ -2149,6 +2680,9 @@ class LabResultServiceImplLifecycleTest {
         org.mockito.Mockito.lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
+        allowCorrection();
         existing.setSignedAt(java.time.LocalDateTime.now());
         existing.setSignedByDisplay("Dr A");
         existing.setAcknowledged(true);
@@ -2167,6 +2701,7 @@ class LabResultServiceImplLifecycleTest {
     void qaD1428_aSignedResultIsNotDeleted() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
         existing.setSignedAt(java.time.LocalDateTime.now());
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
 
@@ -2209,6 +2744,7 @@ class LabResultServiceImplLifecycleTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         order.setStatus(LabOrderStatus.RESULTED);
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of());
         when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);
@@ -2248,5 +2784,105 @@ class LabResultServiceImplLifecycleTest {
             LabOrderStatus.COMPLETED);
         verify(labOrderRepository, never()).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
             LabOrderStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void bedsideAuthorSeesOnlyOwnCorrectionsInScopeWhileChartAccessContinues() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        LabResult own = resultOn(order, false);
+        own.setAssignment(assignment);
+        own.setReturnReason("Check");
+        LabResult other = resultOn(order, false);
+        other.setAssignment(null);
+        other.setReturnReason("Check");
+        LabOrder foreign = new LabOrder();
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        foreign.setHospital(elsewhere);
+        LabResult away = resultOn(foreign, false);
+        away.setAssignment(assignment);
+        away.setReturnReason("Check");
+        when(labResultRepository.findMyCorrections(actorId, hospitalId)).thenReturn(java.util.List.of(own, other, away));
+        UUID patient = order.getPatient().getId();
+        when(recordAccessPolicy.decide(actorId, patient, hospitalId)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient, hospitalId, actorId, null, null))
+            .thenReturn(null);
+        var dto = com.example.hms.payload.dto.LabResultResponseDTO.builder().returnReason("Check").build();
+        when(labResultMapper.toResponseDTO(own)).thenReturn(dto);
+        assertThat(service.myCorrections()).containsExactly(dto);
+        assertThat(service.myCorrections()).isEmpty();
+    }
+
+
+    private void allowCorrection() {
+        UUID patient = order.getPatient().getId();
+        when(recordAccessPolicy.decide(actorId, patient, hospitalId)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient, hospitalId, actorId, null, null));
+    }
+
+    @Test
+    void losingChartAccessPreventsResubmissionBeforeAnyChange() {
+        LabResult row = returnedDraft();
+        var request = entryRequest();
+        request.setWorkflowVersion(row.getWorkflowVersion());
+        request.setResultValue("8");
+        UUID patient = order.getPatient().getId();
+        when(recordAccessPolicy.decide(actorId, patient, hospitalId)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.refused(patient, hospitalId, actorId,
+                com.example.hms.enums.RecordAccessDenialReason.NOT_STAFF_AT_HOSPITAL, null));
+        String before = row.getResultValue();
+        assertThatThrownBy(() -> service.updateLabResult(row.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThat(row.getResultValue()).isEqualTo(before);
+        assertThat(row.getReturnReason()).isEqualTo("Review");
+        assertThat(row.getSignedAt()).isNotNull();
+        verify(labResultRepository, never()).save(any());
+    }
+
+    @Test
+    void anOldAuthorTabCannotReplaceTheNewerReturnedDraft() {
+        LabResult row = returnedDraft();
+        allowCorrection();
+        var request = entryRequest();
+        request.setWorkflowVersion(1L);
+        assertThatThrownBy(() -> service.updateLabResult(row.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        request.setWorkflowVersion(null);
+        assertThatThrownBy(() -> service.updateLabResult(row.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        assertThat(row.getReturnReason()).isEqualTo("Review");
+        assertThat(row.getSignedAt()).isNotNull();
+        verify(labResultRepository, never()).save(any());
+    }
+
+    private LabResult returnedDraft() {
+        LabResult row = resultOn(order, false);
+        row.setAssignment(assignment);
+        row.setReturnReason("Review");
+        row.setSignedAt(LocalDateTime.now());
+        row.setWorkflowVersion(3L);
+        when(labResultRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        return row;
+    }
+
+    @Test
+    void aVisitRestrictedSinceTheAuthorOpenedTheDraftCannotBeResubmitted() {
+        LabResult row = returnedDraft();
+        allowCorrection();
+        var visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        order.setEncounter(visit);
+        when(recordAccessPolicy.withheldVisits(actorId, order.getPatient().getId(), hospitalId))
+            .thenReturn(java.util.List.of(visit));
+        var request = entryRequest();
+        request.setWorkflowVersion(row.getWorkflowVersion());
+        assertThatThrownBy(() -> service.updateLabResult(row.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThat(row.getReturnReason()).isEqualTo("Review");
+        assertThat(row.getSignedAt()).isNotNull();
+        verify(labResultRepository, never()).save(any());
     }
 }

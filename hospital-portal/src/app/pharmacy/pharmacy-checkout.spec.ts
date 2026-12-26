@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { typeKeys } from '../shared/forms/number-entry.testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
@@ -74,6 +75,49 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     return c;
   }
 
+  it('review of #1822: a pharmacy directory that could not be read is not « nothing to collect »; « Réessayer » reads it again', () => {
+    create(3600);
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    svc.listDispensesByPharmacy.calls.reset();
+    const failing = TestBed.createComponent(PharmacyCheckoutComponent);
+    failing.detectChanges();
+    const el = failing.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(svc.listDispensesByPharmacy).not.toHaveBeenCalled();
+    expect(shown('checkout-pharmacies-load-failed')).not.toBeNull();
+    expect(shown('dispenses-empty')).toBeNull();
+
+    svc.listStores.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] }) as never);
+    svc.listDispensesByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('checkout-pharmacies-load-failed')!.querySelector('button')!.click();
+    failing.detectChanges();
+    expect(shown('checkout-pharmacies-load-failed')).toBeNull();
+    expect(svc.listDispensesByPharmacy).toHaveBeenCalled();
+    // Now the lookup answered, and with nothing: the till may say so.
+    expect(shown('dispenses-empty')).not.toBeNull();
+  });
+
+  it('QA r117: fills that could not be read are not « nothing to collect »; « Réessayer » reads them again', () => {
+    const c = create(3600);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('dispenses-load-failed')).toBeNull();
+
+    svc.listDispensesByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    c.loadDispenses();
+    fixture.detectChanges();
+    expect(c.dispenses()).toEqual([]);
+    expect(shown('dispenses-load-failed')).not.toBeNull();
+    expect(shown('dispenses-empty')).toBeNull();
+
+    svc.listDispensesByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('dispenses-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('dispenses-load-failed')).toBeNull();
+    expect(shown('dispenses-empty')).not.toBeNull();
+  });
+
   it('refuses payment when the hospital denies money writes', () => {
     const c = create(3600, false);
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
@@ -109,6 +153,82 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(svc.createPayment.calls.mostRecent().args[0].clientRequestId).toBe(first);
   });
 
+  it('QA R110-02: a priced fill shows its amount as text; nothing can be typed over the amount due', () => {
+    const c = create(3600, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const amount = host.querySelector('#amount') as HTMLElement;
+    expect(amount.tagName).toBe('OUTPUT');
+    expect(amount.getAttribute('aria-labelledby')).toBe('amount-label');
+    expect(host.querySelector('#amount-label')?.textContent?.trim()).toBe(
+      'PHARMACY_CHECKOUT.AMOUNT_XOF',
+    );
+    expect(host.querySelector('input[type="number"]')).toBeNull();
+    expect(c.hasCharge()).toBeTrue();
+  });
+
+  it('QA R110-02: an unpriced fill\'s amount typed "1" then "e" stays refused; nothing is recorded', async () => {
+    const c = create(null, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      const amount = host.querySelector<HTMLInputElement>('#amount')!;
+      typeKeys(amount, ['1', 'e'], () => fixture.detectChanges());
+      expect(amount.validity.badInput).toBeTrue();
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-1' } }) as never);
+      c.submit();
+      fixture.detectChanges();
+      expect(svc.createPayment).not.toHaveBeenCalled();
+      expect(amount.validity.badInput).toBeTrue();
+      expect(c.amount).toBeNull();
+      expect(host.querySelector('#amount-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('#1728 review: a refused unpriced amount leaves no "not a number" message beside a priced fill', async () => {
+    const c = create(null, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      const amount = host.querySelector<HTMLInputElement>('#amount')!;
+      typeKeys(amount, ['1', 'e'], () => fixture.detectChanges());
+      amount.dispatchEvent(new FocusEvent('focusout'));
+      c.submit();
+      fixture.detectChanges();
+      const row = amount.closest('.form-row')!;
+      expect(row.querySelector('#amount-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+
+      // The same fill loaded again, priced now: the payment row stays, the typed field goes.
+      svc.getDispense.and.returnValue(
+        of({
+          data: { id: 'd-1', patientId: 'p-1', quantityDispensed: 9, chargeAmount: 3600 },
+        } as unknown as DispenseResult),
+      );
+      c.loadDispense();
+      fixture.detectChanges();
+
+      expect(host.contains(row)).toBeTrue();
+      expect(host.querySelector('#amount')?.tagName).toBe('OUTPUT');
+      expect(host.querySelector('#amount-invalid-msg')).toBeNull();
+      expect(host.querySelector('[data-refusal="number-invalid"]')).toBeNull();
+      expect(host.textContent).not.toContain('COMMON.NUMBER_INVALID');
+    } finally {
+      host.remove();
+    }
+  });
+
   it('takes the amount from the dispense charge and fixes it', () => {
     const c = create(2250);
     expect(c.amount).toBe(2250);
@@ -138,6 +258,23 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(c.isPaid()).toBeTrue();
     c.submit();
     expect(svc.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('QA r121 S-1: a fill that failed to load is not « not found »; only the 404 is', () => {
+    const c = create(3600, false);
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    for (const status of [0, 500, 504]) {
+      toast.error.calls.reset();
+      svc.getDispense.and.returnValue(throwError(() => ({ status })) as never);
+      c.pickDispense('d-1');
+      expect(toast.error)
+        .withContext(`${status}`)
+        .toHaveBeenCalledOnceWith('COMMON.RECORD_LOAD_FAILED');
+    }
+    toast.error.calls.reset();
+    svc.getDispense.and.returnValue(throwError(() => ({ status: 404 })) as never);
+    c.pickDispense('d-1');
+    expect(toast.error).toHaveBeenCalledOnceWith('PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND');
   });
 
   it('QA D843: an unpaid priced fill is still paid normally', () => {
@@ -245,6 +382,14 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
       '';
 
     expect(text('receipt-quantity')).toContain('15');
+    // R117-D-12: not a substitution: no « given in place of » line; a substituted fill names the product replaced.
+    expect(host.querySelector('[data-testid="receipt-substituted-for"]')).toBeNull();
+    view.receipt.update((r) => ({
+      ...r!,
+      receipt: { ...r!.receipt, substitutedFor: 'Paracétamol 500 mg gélule' },
+    }));
+    fixture.detectChanges();
+    expect(text('receipt-substituted-for')).toContain('Paracétamol 500 mg gélule');
     expect(text('receipt-unit-price')).toContain('25');
     expect(text('receipt-line-total')).toContain('375');
     expect(text('receipt-insurer-share')).toContain('300');
@@ -419,7 +564,9 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
       expect(view.isTopUp()).toBeTrue();
       expect(view.isPaid()).toBeFalse();
       expect(view.amount).toBe(225);
-      expect((el.querySelector('#amount') as HTMLInputElement).readOnly).toBeTrue();
+      // QA R110-02: the fixed amount is text, not a box that ignores what is typed into it.
+      expect(el.querySelector('#amount')?.tagName).toBe('OUTPUT');
+      expect(el.querySelector('input[type="number"]')).toBeNull();
       expect(el.querySelector('[data-testid="checkout-top-up"]')?.textContent).toContain(
         'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE',
       );

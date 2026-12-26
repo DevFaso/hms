@@ -195,7 +195,7 @@ public class MedicationAllergyCdsService implements CdsHookService {
     /** An active allergy recorded by code (3+ characters) that the drug's text carries. */
     private static java.util.Optional<String> allergyCodeIn(String drugText, List<PatientAllergy> allergies) {
         for (PatientAllergy a : allergies) {
-            if (a == null || !a.isActive() || a.getAllergenCode() == null) continue;
+            if (a == null || !a.countsAsCurrent() || a.getAllergenCode() == null) continue;
             String code = com.example.hms.service.allergy.DrugClassAllergy.normalize(a.getAllergenCode());
             if (code.length() >= 3 && drugText.contains(code)) {
                 return java.util.Optional.of(a.getAllergenCode());
@@ -330,6 +330,8 @@ public class MedicationAllergyCdsService implements CdsHookService {
         );
         if (context == null) return List.of();
         List<CdsCard> cards = drugDrugInteractionRule.evaluate(context);
-        return cards == null ? List.of() : cards;
+        if (cards == null) return List.of();
+        ruleEngine.recordOtherHospitalOrdersNamed(drugDrugInteractionRule, context, cards);
+        return cards;
     }
 }

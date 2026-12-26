@@ -412,6 +412,35 @@ class MedicationCatalogItemServiceImplTest {
         assertThat(result.getTotalElements()).isEqualTo(1);
     }
 
+    // ── listByDispensingClass (QA r117) ──
+
+    @Test
+    void listByDispensingClass_narrowsWithinTheOwnerAndTheSearch() {
+        Pageable pageable = PageRequest.of(0, 10);
+        var unclassified = com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED;
+        when(catalogRepository.searchActiveByDispensingClass(hospitalId, unclassified, "NATIONAL", "Para", pageable))
+            .thenReturn(new PageImpl<>(List.of(item)));
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+
+        Page<MedicationCatalogItemResponseDTO> result = service.listByDispensingClass(hospitalId, unclassified,
+            com.example.hms.enums.MedicationCatalogScope.NATIONAL, "Para", pageable);
+
+        assertThat(result.getContent()).containsExactly(responseDTO);
+    }
+
+    @Test
+    void listByDispensingClass_withNoOwnerAndNoSearchListsTheWholeScope() {
+        Pageable pageable = PageRequest.of(0, 10);
+        var unclassified = com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED;
+        // No owner is passed on as none (the repository reads it as « any »), never as a made-up one.
+        when(catalogRepository.searchActiveByDispensingClass(hospitalId, unclassified, null, null, pageable))
+            .thenReturn(new PageImpl<>(List.of(item)));
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+
+        assertThat(service.listByDispensingClass(hospitalId, unclassified, null, null, pageable).getContent())
+            .containsExactly(responseDTO);
+    }
+
     // ── listByCategory ──
 
     @Test
@@ -472,6 +501,38 @@ class MedicationCatalogItemServiceImplTest {
         // The row prescribing and dispensing read is untouched until the approval.
         assertThat(item.getStrength()).isEqualTo("500");
         assertThat(item.isControlled()).isFalse();
+    }
+
+    @Test
+    void update_aChangeOfDispensingClass_isProposed_andTheRowStaysUnclassified_untilApproved() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        requestDTO.setChangeReason("Liste I");
+
+        service.update(itemId, requestDTO);
+
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        verify(versionService).proposeFormulary(same(item), proposed.capture(), eq("Liste I"));
+        assertThat(proposed.getValue().dispensingClass())
+            .isEqualTo(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        assertThat(item.getDispensingClass()).isEqualTo(com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
+    }
+
+    @Test
+    void update_thatLeavesTheDispensingClassOut_keepsTheClassInForce_withNoVersion() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        requestDTO.setDispensingClass(null);
+
+        service.update(itemId, requestDTO);
+
+        verify(versionService, never()).proposeFormulary(any(), any(), any());
+        assertThat(item.getDispensingClass())
+            .isEqualTo(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
     }
 
     @Test

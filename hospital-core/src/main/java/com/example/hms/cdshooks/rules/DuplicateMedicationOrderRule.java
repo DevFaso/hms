@@ -59,6 +59,16 @@ public class DuplicateMedicationOrderRule implements CdsRule {
 
     @Override
     public List<CdsCard> evaluate(CdsRuleContext context) {
+        return repeated(context).stream().map(existing -> buildCard(existing, context)).toList();
+    }
+
+    @Override
+    public List<Prescription> ordersNamed(CdsRuleContext context) {
+        return repeated(context);
+    }
+
+    /** The first order the proposed one repeats, this hospital's before another's; empty when none. */
+    private static List<Prescription> repeated(CdsRuleContext context) {
         String proposedRx = context.proposedRxnormCode();
         String proposedName = context.proposedMedicationNameLower();
         if (proposedRx == null && proposedName.isEmpty()) return List.of();
@@ -74,7 +84,7 @@ public class DuplicateMedicationOrderRule implements CdsRule {
                 : null;
             if (matches(proposedRx, existingRx, proposedName, existing.getMedicationName())
                     || sameDrug(context, existing)) {
-                return List.of(buildCard(existing, context.hospitalId()));
+                return List.of(existing);
             }
         }
         return List.of();
@@ -112,18 +122,22 @@ public class DuplicateMedicationOrderRule implements CdsRule {
                     .anyMatch(other -> existing.getId().equals(other.order().getId()))));
     }
 
-    private CdsCard buildCard(Prescription existing, UUID hospitalId) {
+    private CdsCard buildCard(Prescription existing, CdsRuleContext context) {
         String summary = text.get("cds.duplicate.summary",
             "Possible duplicate order: {0} was prescribed on {1}",
             existing.getMedicationName(),
             // QA D1114: the hospital's day the order was written, not the server's UTC day.
-            // QA D1121: the request's hospital id (the active orders are loaded for it),
-            // never the order's LAZY hospital, which a rule outside a session cannot read.
-            text.date(existing.getCreatedAt(), text.zoneOf(hospitalId)));
+            // QA D1121: the request's hospital id, never the order's hospital, LAZY on an order
+            // written here, which a rule outside a session cannot read.
+            text.date(existing.getCreatedAt(), text.zoneOf(context.hospitalId())));
         String detail = text.get("cds.duplicate.detail",
             "An active prescription for the same medication exists within the past "
                 + "{0} days (status: {1}). Verify the new order is intended.",
             String.valueOf(LOOKBACK.toDays()), text.enumWord(existing.getStatus()));
+        String elsewhere = context.otherHospitalOf(existing);
+        if (elsewhere != null) {
+            detail += " " + text.get("cds.otherHospital", "The other order was written at another hospital: {0}.", elsewhere);
+        }
         return new CdsCard(
             summary, detail, CdsCard.Indicator.WARNING,
             new Source(text.get("cds.source.duplicateOrder", SOURCE_LABEL), null, null),

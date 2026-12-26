@@ -12,9 +12,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The hospital-scope picker's query. An empty query must list active
- * hospitals by name so the picker has something to show on open; a prefix
- * narrows on the start of the name (the V683 index on the folded name serves
- * that, and nothing indexes the code); archived tenants are never offered.
+ * hospitals by name so the picker has something to show on open; what is typed
+ * narrows on any part of the name or the code (QA R108-02: it was a prefix of the
+ * name alone); archived tenants are never offered.
  */
 @TenantScopedDataJpaTest
 class HospitalRepositorySearchIT {
@@ -49,9 +49,13 @@ class HospitalRepositorySearchIT {
     }
 
     @Test
-    void matchIsAPrefixNotASubstringSoTheNameIndexStaysUsable() {
+    void aWordInsideTheNameOrTheCodeNarrowsToo() {
         assertThat(hospitalRepository.searchHospitals("clinic", null, null, Boolean.TRUE, PageRequest.of(0, 20)).getContent())
-            .isEmpty();
+            .extracting(Hospital::getName).containsExactly("Central Clinic");
+        assertThat(hospitalRepository.searchHospitals("hcx", null, null, Boolean.TRUE, PageRequest.of(0, 20)).getContent())
+            .extracting(Hospital::getName).containsExactly("Central Clinic");
+        assertThat(hospitalRepository.searchHospitals("arc", null, null, Boolean.TRUE, PageRequest.of(0, 20)).getContent())
+            .as("an archived tenant is never offered, by name or code").isEmpty();
     }
 
     private static Hospital hospital(String name, String code, boolean active, Organization organization) {

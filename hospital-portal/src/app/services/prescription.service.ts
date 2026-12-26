@@ -66,6 +66,12 @@ export interface PrescriptionResponse {
   medicationForm?: string | null;
   /** QA R101-02: the route is not one this form can be given by (an injectable ordered by mouth). */
   routeFormMismatch?: boolean;
+  /**
+   * Set with `strengthOfCatalogItem` on an order whose name states another strength than its
+   * catalogue item (saved before such an order was refused): the strength was not confirmed.
+   */
+  strengthInName?: string | null;
+  strengthOfCatalogItem?: string | null;
   duration: string;
   notes: string;
   /**
@@ -113,8 +119,12 @@ export interface PrescriptionResponse {
   signatureAlgorithm?: string | null;
   signedAt?: string | null;
   signedByStaffId?: string | null;
+  /** The signed-in user prescribed it, or signed it, under any of their staff records. */
+  writtenByCaller?: boolean | null;
+  signedByCaller?: boolean | null;
   /** Reason recorded when an issued prescription was withdrawn; older rows may not have one. */
   withdrawalReason?: string | null;
+  stoppedAfterAllergyReview?: boolean;
   /**
    * Pharmacist verification (Tier 2 item 33). In scope only for controlled
    * substances and prescriptions flagged requiresCosign; everything else
@@ -233,6 +243,9 @@ export type PrescriptionStatusType =
   | 'CANCELLED'
   | 'DISCONTINUED';
 
+export type StrengthConflictResolution =
+  'USE_ITEM_STRENGTH' | 'CHOOSE_OTHER_ITEM' | 'WITHOUT_CATALOGUE_ITEM';
+
 export interface PrescriptionRequest {
   patientId?: string;
   patientIdentifier?: string;
@@ -288,6 +301,24 @@ export interface PrescriptionRequest {
    * typed name to the hospital's item when this is absent.
    */
   medicationCatalogItemId?: string | null;
+  /**
+   * How the prescriber answered the strength alert (the name states one strength, the catalogue
+   * item another), with the name and the item the alert was raised on, for the audit.
+   * WITHOUT_CATALOGUE_ITEM also writes the order under its typed name, with no catalogue item.
+   */
+  strengthConflictResolution?: StrengthConflictResolution | null;
+  strengthConflictName?: string | null;
+  strengthConflictItemId?: string | null;
+  /**
+   * QA R117-RT-G-4: the catalogue item that was picked before the name was edited, sent while the
+   * form holds no item. The pick is not dropped by the edit: while the edited name still names that
+   * item the server keeps the order on it (or on the one item whose strength the name now states),
+   * and raises the strength alert when the name contradicts it. Another medicine typed over it, a
+   * new pick, or « prescribe without a catalogue item » ends it.
+   */
+  pickedCatalogItemId?: string | null;
+  /** The prescriber saw the refusal on the pick and saves the order from its name (an edit keeps no stored item). */
+  catalogPickGivenUp?: boolean;
   /** QA D757: the order goes home with the patient; every other stay order ends at discharge. */
   takeHome?: boolean;
   /**

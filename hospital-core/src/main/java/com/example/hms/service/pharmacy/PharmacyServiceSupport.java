@@ -11,11 +11,13 @@ import com.example.hms.model.Prescription;
 import com.example.hms.enums.PatientNotificationEvent;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.notification.PatientMessageGate;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.service.i18n.PatientLocaleResolver;
 import com.example.hms.utility.RoleValidator;
+import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -58,6 +60,14 @@ class PharmacyServiceSupport {
     private final PatientLocaleResolver patientLocaleResolver;
 
     /**
+     * R1754-03: every service write that dispenses, routes or sells a medicine starts here, whatever its caller:
+     * an administrator holding no pharmacy role at the hospital is refused (403).
+     */
+    void requireDispensingRole() {
+        ClinicalActor.requireDispensingRole();
+    }
+
+    /**
      * Resolve the authenticated user, or throw if unavailable / not persisted.
      */
     User resolveCurrentUser() {
@@ -98,6 +108,57 @@ class PharmacyServiceSupport {
         } catch (Exception e) {
             log.warn("Failed to log audit event {}: {}", eventType, e.getMessage());
         }
+    }
+
+    /**
+     * S1753-6: money received at a pharmacy till, as the one event the plan usage counts. Every path that records
+     * such a payment calls this ({@code ChargebackEventWritersGuardTest}). The row is written once the payment is
+     * committed: a payment rolled back was never received. Who and where are read now; only ids and text cross
+     * into the callback.
+     */
+    void logPaymentPostedAfterCommit(String description, UUID paymentId, String entityType, UUID hospitalId) {
+        AuditEventRequestDTO event = AuditEventRequestDTO.builder()
+                .userId(roleValidator.getCurrentUserId())
+                .hospitalId(hospitalId)
+                .eventType(AuditEventType.PAYMENT_POSTED)
+                .eventDescription(description)
+                .status(AuditStatus.SUCCESS)
+                .resourceId(String.valueOf(paymentId))
+                .entityType(entityType)
+                .build();
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(event);
+            } catch (RuntimeException e) {
+                log.warn("Payment audit not written for {} {}: {}", entityType, paymentId, e.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /**
+     * QA r117: a counter sale recorded against a paper prescription, written once the sale is committed. The
+     * trail says which sale and how many of its lines needed the prescription; no name is written.
+     */
+    void logCounterSalePaperPrescriptionAfterCommit(UUID saleId, long prescriptionOnlyLines, int lines,
+                                                    UUID hospitalId) {
+        AuditEventRequestDTO event = AuditEventRequestDTO.builder()
+                .userId(roleValidator.getCurrentUserId())
+                .hospitalId(hospitalId)
+                .eventType(AuditEventType.PHARMACY_SALE_PAPER_PRESCRIPTION)
+                .eventDescription("Counter sale recorded against a paper prescription: " + prescriptionOnlyLines
+                        + " prescription-only line(s) of " + lines)
+                .status(AuditStatus.SUCCESS)
+                .resourceId(String.valueOf(saleId))
+                .entityType("PHARMACY_SALE")
+                .build();
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(event);
+            } catch (RuntimeException e) {
+                log.warn("Paper-prescription audit not written for sale {}: {}", saleId,
+                        e.getClass().getSimpleName());
+            }
+        });
     }
 
     /** The hospital this request acts at; null for a super-admin in global view. Never refuses an audit row. */

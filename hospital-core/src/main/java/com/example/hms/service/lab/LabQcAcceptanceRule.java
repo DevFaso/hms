@@ -14,7 +14,8 @@ import com.example.hms.service.clinicalrules.ProvisionalRule;
  * the run. Such a run is recorded as rejected; the results of the test are then held until a
  * conforming run, or released one by one with the written override the release gate already asks.
  * A run between 2 and 3 SD stays a warning the operator decides on, as before. With no target there
- * is no distance, and the operator's decision stands.
+ * is no distance: the run cannot be judged, and an acceptance is recorded as not evaluable (QA r117,
+ * {@code LabQcEventServiceImpl}); the operator's rejection still stands.
  */
 @ProvisionalRule(ClinicalRuleSetKey.LAB_QC_REJECTION)
 public final class LabQcAcceptanceRule {

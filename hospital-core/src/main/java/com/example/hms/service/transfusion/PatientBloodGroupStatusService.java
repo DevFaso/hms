@@ -124,6 +124,7 @@ public class PatientBloodGroupStatusService {
         if (status == null || patient.getId() == null) {
             return status;
         }
+        withSharedGrouping(status, patient, hospitalId);
         withExposure(status, patient.getId(), hospitalId);
         withSevereReaction(status, patient.getId(), hospitalId);
         PositiveAntibodyScreenService screens = antibodyScreen.getIfAvailable();
@@ -136,6 +137,65 @@ public class PatientBloodGroupStatusService {
             status.setAntibodySpecificities(antibodies.getAntibodySpecificities());
         }
         return status;
+    }
+
+    /**
+     * QA R116-P5-06: a group the laboratory of hospital A confirmed read « Non renseigné » at hospital B. With no
+     * grouping here, the chart shows the newest current grouping of a hospital the patient's sharing rules open to
+     * this one ({@link com.example.hms.service.recordaccess.RecordAccessPolicy#readableHospitalIds}), flagged
+     * {@code confirmedElsewhere} (re-check before transfusing), and the read is accounted. The blood bank's own
+     * grouping endpoints are untouched: compatibility is decided on this hospital's grouping only.
+     */
+    private void withSharedGrouping(BloodGroupStatusDTO status, Patient patient, UUID hospitalId) {
+        if (status.getConfirmed() != null || hospitalId == null) {
+            return;
+        }
+        com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            recordAccessPolicy == null ? null : recordAccessPolicy.getIfAvailable();
+        if (policy == null) {
+            return;
+        }
+        UUID requester = com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        java.util.Set<UUID> readable = policy.readableHospitalIds(requester, patient.getId(), hospitalId);
+        if (readable == null || readable.isEmpty()) {
+            return;
+        }
+        Optional<PatientBloodGroup> shared = bloodGroupRepository.findCurrentAtEveryHospital(patient.getId()).stream()
+            .filter(group -> group.getHospital() != null && group.getHospital().getId() != null
+                && !hospitalId.equals(group.getHospital().getId()) && readable.contains(group.getHospital().getId()))
+            .findFirst();
+        if (shared.isEmpty()) {
+            return;
+        }
+        BloodGroupStatusDTO elsewhere = build(patient.getBloodType(), shared.get());
+        status.setConfirmed(elsewhere.getConfirmed());
+        status.setConfirmedAt(elsewhere.getConfirmedAt());
+        status.setConfirmedHospitalName(elsewhere.getConfirmedHospitalName());
+        status.setDiscrepancy(elsewhere.isDiscrepancy());
+        status.setConfirmedElsewhere(Boolean.TRUE);
+        com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            reachRecorder == null ? null : reachRecorder.getIfAvailable();
+        if (recorder != null) {
+            recorder.recordReach(patient.getId(), hospitalId, requester, null,
+                com.example.hms.service.recordaccess.CrossHospitalReachRecorder.reachOf(
+                    java.util.Collections.singletonList(shared.get().getHospital().getId()), hospitalId),
+                "Cross-hospital blood group read on the treatment relationship");
+        }
+    }
+
+    private ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> recordAccessPolicy;
+    private ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> reachRecorder;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecordAccessPolicy(
+            ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> recordAccessPolicy) {
+        this.recordAccessPolicy = recordAccessPolicy;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReachRecorder(
+            ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> reachRecorder) {
+        this.reachRecorder = reachRecorder;
     }
 
     private void withExposure(BloodGroupStatusDTO status, UUID patientId, UUID hospitalId) {

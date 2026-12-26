@@ -256,4 +256,82 @@ class PrescriptionSentAcrossHospitalsRepositoryTest {
             Set.of(hospital.getId()), com.example.hms.service.support.PrescriptionIssuance.PROPOSALS, PageRequest.of(0, 20));
         assertThat(ids(atA)).containsExactlyInAnyOrder(signedAtA.getId(), stoppedAtA.getId());
     }
+
+    /** QA R117-J-10 (follow-up): the supply history of several orders, read at once. */
+    @Test
+    @DisplayName("the last hand-over and the last refill release of each order come back in one read")
+    void supplyHistoryOfSeveralOrders() {
+        LocalDateTime handedOver = LocalDateTime.now().minusDays(2).withNano(0);
+        LocalDateTime released = LocalDateTime.now().minusHours(3).withNano(0);
+        com.example.hms.model.pharmacy.Pharmacy dispensary = em.persist(com.example.hms.model.pharmacy.Pharmacy.builder()
+                .hospital(hospital).name("Dispensary").build());
+        User pharmacist = em.persist(user("pharmacist"));
+        Prescription partly = em.find(Prescription.class, signedAtA.getId());
+        Prescription untouched = em.find(Prescription.class, pendingAtA.getId());
+        fill(partly, dispensary, pharmacist, com.example.hms.enums.DispenseStatus.PARTIAL, handedOver.minusDays(1));
+        fill(partly, dispensary, pharmacist, com.example.hms.enums.DispenseStatus.PARTIAL, handedOver);
+        // Neither a cancelled fill nor one still waiting for collection put medicine in the patient's hands.
+        fill(partly, dispensary, pharmacist, com.example.hms.enums.DispenseStatus.CANCELLED, handedOver.plusDays(1));
+        fill(untouched, dispensary, pharmacist, com.example.hms.enums.DispenseStatus.PENDING, null);
+        refill(partly, com.example.hms.enums.RefillStatus.DISPENSED, released.minusDays(9));
+        refill(partly, com.example.hms.enums.RefillStatus.APPROVED, released);
+        refill(untouched, com.example.hms.enums.RefillStatus.DENIED, released);
+        em.flush();
+        em.clear();
+
+        List<Object[]> rows = prescriptionRepository.findSupplyHistory(
+            List.of(partly.getId(), untouched.getId()),
+            Set.of(com.example.hms.enums.DispenseStatus.COMPLETED, com.example.hms.enums.DispenseStatus.PARTIAL),
+            Set.of(com.example.hms.enums.RefillStatus.APPROVED, com.example.hms.enums.RefillStatus.DISPENSED));
+
+        assertThat(rows).hasSize(2);
+        Object[] ofPartly = rows.stream().filter(r -> partly.getId().equals(r[0])).findFirst().orElseThrow();
+        Object[] ofUntouched = rows.stream().filter(r -> untouched.getId().equals(r[0])).findFirst().orElseThrow();
+        assertThat(ofPartly[1]).isEqualTo(handedOver);
+        assertThat(ofPartly[2]).isEqualTo(released);
+        assertThat(ofUntouched[1]).isNull();
+        assertThat(ofUntouched[2]).isNull();
+    }
+
+    /**
+     * Review: a fill counts for its order wherever it was handed over. The read is not narrowed to one hospital's
+     * pharmacies: the question is whether the patient holds medicine for the order (see the query's comment).
+     */
+    @Test
+    @DisplayName("a hand-over at another hospital's pharmacy counts for the order it filled")
+    void supplyHistoryCountsAHandOverAtAnotherHospital() {
+        LocalDateTime atThePartner = LocalDateTime.now().minusDays(1).withNano(0);
+        com.example.hms.model.pharmacy.Pharmacy partner = em.persist(com.example.hms.model.pharmacy.Pharmacy.builder()
+                .hospital(otherHospital).name("Partner dispensary").build());
+        User pharmacist = em.persist(user("partner-pharmacist"));
+        Prescription orderOfA = em.find(Prescription.class, signedAtA.getId());
+        Prescription untouchedOfA = em.find(Prescription.class, pendingAtA.getId());
+        fill(orderOfA, partner, pharmacist, com.example.hms.enums.DispenseStatus.COMPLETED, atThePartner);
+        em.flush();
+        em.clear();
+
+        List<Object[]> rows = prescriptionRepository.findSupplyHistory(
+            List.of(orderOfA.getId(), untouchedOfA.getId()),
+            Set.of(com.example.hms.enums.DispenseStatus.COMPLETED, com.example.hms.enums.DispenseStatus.PARTIAL),
+            Set.of(com.example.hms.enums.RefillStatus.APPROVED, com.example.hms.enums.RefillStatus.DISPENSED));
+
+        Object[] ofA = rows.stream().filter(r -> orderOfA.getId().equals(r[0])).findFirst().orElseThrow();
+        Object[] ofUntouched = rows.stream().filter(r -> untouchedOfA.getId().equals(r[0])).findFirst().orElseThrow();
+        assertThat(ofA[1]).isEqualTo(atThePartner);
+        // Only the order that was filled: nothing leaks to another order of the same patient.
+        assertThat(ofUntouched[1]).isNull();
+    }
+
+    private void fill(Prescription order, com.example.hms.model.pharmacy.Pharmacy dispensary, User by,
+                      com.example.hms.enums.DispenseStatus status, LocalDateTime at) {
+        em.persist(com.example.hms.model.pharmacy.Dispense.builder()
+                .prescription(order).patient(patient).pharmacy(dispensary).dispensedByUser(by)
+                .medicationName("Amoxicillin").quantityRequested(BigDecimal.TEN).quantityDispensed(BigDecimal.ONE)
+                .status(status).dispensedAt(at).build());
+    }
+
+    private void refill(Prescription order, com.example.hms.enums.RefillStatus status, LocalDateTime decidedAt) {
+        em.persist(com.example.hms.model.RefillRequest.builder()
+                .patient(patient).prescription(order).status(status).decidedAt(decidedAt).build());
+    }
 }

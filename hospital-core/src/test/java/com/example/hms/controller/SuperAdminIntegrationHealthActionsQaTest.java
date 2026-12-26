@@ -42,6 +42,9 @@ class SuperAdminIntegrationHealthActionsQaTest {
 
     private static final List<String> LISTED = List.of("billing", "ehr", "inventory", "eligibility");
 
+    /** An HL7 sender: listed from its recorded messages, with a slash in its id. */
+    private static final String MLLP_SENDER = "MLLP:ROCHE_COBAS/LAB_A";
+
     private MockMvc mvc;
 
     @BeforeEach
@@ -49,6 +52,7 @@ class SuperAdminIntegrationHealthActionsQaTest {
         IntegrationHealthSnapshotRepository snapshots = mock(IntegrationHealthSnapshotRepository.class);
         when(snapshots.findAllByOrderByIntegrationIdAscLastStatusAsc()).thenReturn(List.of());
         when(snapshots.findByIntegrationIdOrderByLastStatusAscUpdatedAtDesc(anyString())).thenReturn(List.of());
+        when(snapshots.existsByIntegrationId(MLLP_SENDER)).thenReturn(true);
         IntegrationHealthEventRepository events = mock(IntegrationHealthEventRepository.class);
         when(events.findRecentForIntegration(anyString(), any())).thenReturn(List.of());
 
@@ -104,11 +108,11 @@ class SuperAdminIntegrationHealthActionsQaTest {
     @DisplayName("D4300: a partner connector has its own page, history, test and re-sync (was 404 on the page)")
     void aPartnerConnectorIsKnownEverywhere() throws Exception {
         for (String id : PARTNERS) {
-            mvc.perform(get("/super-admin/integrations/" + id)).andExpect(status().isOk())
+            mvc.perform(get("/super-admin/integrations/detail").param("integrationId", id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.integrationId").value(id));
-            mvc.perform(get("/super-admin/integrations/" + id + "/history")).andExpect(status().isOk());
-            mvc.perform(post("/super-admin/integrations/" + id + "/resync")).andExpect(status().isAccepted());
-            mvc.perform(post("/super-admin/integrations/" + id + "/probe").header("Accept-Language", "fr"))
+            mvc.perform(get("/super-admin/integrations/history").param("integrationId", id)).andExpect(status().isOk());
+            mvc.perform(post("/super-admin/integrations/resync").param("integrationId", id)).andExpect(status().isAccepted());
+            mvc.perform(post("/super-admin/integrations/probe").param("integrationId", id).header("Accept-Language", "fr"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(false))
                 // D4303: the reason in French, with no English and no raw key.
@@ -122,7 +126,7 @@ class SuperAdminIntegrationHealthActionsQaTest {
     @DisplayName("history answers 200 for every listed integration (was 404)")
     void historyKnowsEveryListedIntegration() throws Exception {
         for (String id : LISTED) {
-            mvc.perform(get("/super-admin/integrations/" + id + "/history"))
+            mvc.perform(get("/super-admin/integrations/history").param("integrationId", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
         }
@@ -132,7 +136,7 @@ class SuperAdminIntegrationHealthActionsQaTest {
     @DisplayName("Re-sync on billing is the 'not supported' refusal (400), not 'not found' (404)")
     void resyncOnBillingIsNotSupportedRatherThanUnknown() throws Exception {
         for (String id : LISTED) {
-            mvc.perform(post("/super-admin/integrations/" + id + "/resync"))
+            mvc.perform(post("/super-admin/integrations/resync").param("integrationId", id))
                 .andExpect(status().isBadRequest());
         }
     }
@@ -141,23 +145,40 @@ class SuperAdminIntegrationHealthActionsQaTest {
     @DisplayName("D4300: Test connection on a platform integration checks its configuration (was a 400 refusal)")
     void probeOnAPlatformIntegrationChecksItsConfiguration() throws Exception {
         for (String id : List.of("billing", "ehr", "inventory")) {
-            mvc.perform(post("/super-admin/integrations/" + id + "/probe").header("Accept-Language", "fr"))
+            mvc.perform(post("/super-admin/integrations/probe").param("integrationId", id).header("Accept-Language", "fr"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true))
                 .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("configurée")));
         }
         // Only the built-in reference provider answers eligibility: nothing is connected.
-        mvc.perform(post("/super-admin/integrations/eligibility/probe"))
+        mvc.perform(post("/super-admin/integrations/probe").param("integrationId", "eligibility"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.ok").value(false));
     }
 
     @Test
+    @DisplayName("R117-P-07: an HL7 sender's row opens: its page and its history answer, slash and all")
+    void aRecordedHl7SenderIsKnownThoughItsIdHoldsASlash() throws Exception {
+        mvc.perform(get("/super-admin/integrations/detail").param("integrationId", MLLP_SENDER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.integrationId").value(MLLP_SENDER));
+        mvc.perform(get("/super-admin/integrations/history").param("integrationId", MLLP_SENDER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$").isArray());
+        // Nothing to test or re-synchronise behind it: a refusal that says so, not "not found".
+        mvc.perform(post("/super-admin/integrations/probe").param("integrationId", MLLP_SENDER))
+            .andExpect(status().isBadRequest());
+        // A sender nothing was ever recorded for stays unknown.
+        mvc.perform(get("/super-admin/integrations/history").param("integrationId", "MLLP:NOBODY/NOWHERE"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("an id the console never listed is still 404 on every action")
     void unknownIntegrationStaysNotFound() throws Exception {
-        mvc.perform(get("/super-admin/integrations/nope/history")).andExpect(status().isNotFound());
-        mvc.perform(post("/super-admin/integrations/nope/resync")).andExpect(status().isNotFound());
-        mvc.perform(post("/super-admin/integrations/nope/probe")).andExpect(status().isNotFound());
+        mvc.perform(get("/super-admin/integrations/history").param("integrationId", "nope")).andExpect(status().isNotFound());
+        mvc.perform(post("/super-admin/integrations/resync").param("integrationId", "nope")).andExpect(status().isNotFound());
+        mvc.perform(post("/super-admin/integrations/probe").param("integrationId", "nope")).andExpect(status().isNotFound());
     }
 
     private static PlatformIntegrationAdapter adapter(String id, PlatformServiceType type) {

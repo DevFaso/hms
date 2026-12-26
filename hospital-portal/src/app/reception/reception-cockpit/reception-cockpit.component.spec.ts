@@ -10,11 +10,13 @@ import {
   ReceptionService,
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
 import { LocalDayService } from '../../shared/local-day.service';
+import { AppointmentService, AppointmentToReassign } from '../../services/appointment.service';
+import { PageSlice } from '../../shared/all-pages';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -286,6 +288,27 @@ describe('ReceptionCockpitComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('R116-P1-09: a patient with no insurance is not called a problem; an expired one still is', () => {
+    const row = (type: string) =>
+      ({
+        patientId: type,
+        patientName: type,
+        status: 'ARRIVED',
+        queueFilters: ['ARRIVED'],
+        encounterId: type,
+        hasInsuranceIssue: true,
+        insuranceIssueType: type,
+        hasOutstandingBalance: false,
+        waitMinutes: 0,
+      }) as unknown as ReceptionQueueItem;
+    component.queueItems.set([row('MISSING_INSURANCE'), row('EXPIRED_INSURANCE')]);
+    fixture.detectChanges();
+    const flags = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="insurance-flag"]'),
+    ).map((flag) => flag.textContent?.trim());
+    expect(flags).toEqual(['RECEPTION.NO_INSURANCE', 'RECEPTION.INSURANCE_ISSUE']);
+  });
+
   describe('QA D1400 + D1401: every card opens rows equal to its number', () => {
     // A mixed day as the server answers it: each row carries the filters that open it.
     const row = (status: string, walkIn: boolean, filters: string[]): ReceptionQueueItem =>
@@ -507,5 +530,80 @@ describe('ReceptionCockpitComponent', () => {
     expect(component.checkinQueueItem()).toBeTruthy();
     component.onCheckedIn();
     expect(component.checkinQueueItem()).toBeNull();
+  });
+
+  describe('QA r112 R112-04: visits to reassign are announced on the desk', () => {
+    function withCount(total: number): void {
+      spyOn(TestBed.inject(AppointmentService), 'toReassign').and.returnValue(
+        of({ content: [], totalElements: total } as unknown as PageSlice<AppointmentToReassign>),
+      );
+      component.reloadAfterChange();
+      fixture.detectChanges();
+    }
+
+    it('shows the count on the tab and a banner that opens the list', () => {
+      withCount(3);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')?.textContent?.trim()).toBe('3');
+      expect(root.querySelector('[data-testid="reassign-banner"]')).not.toBeNull();
+      (root.querySelector('[data-testid="reassign-banner-open"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.activeTab()).toBe('reassign');
+      expect(root.querySelector('[data-testid="reassign-banner-open"]'))
+        .withContext('already on the list')
+        .toBeNull();
+    });
+
+    it('shows neither badge nor banner when nothing waits', () => {
+      withCount(0);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')).toBeNull();
+      expect(root.querySelector('[data-testid="reassign-banner"]')).toBeNull();
+    });
+
+    it('follows the panel once the list is read again', () => {
+      withCount(3);
+      component.onReassignTotal(1);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')?.textContent?.trim()).toBe('1');
+    });
+
+    it('review of #1739: a count still on its way never puts back an older total than the panel gave', () => {
+      const late = new Subject<PageSlice<AppointmentToReassign>>();
+      spyOn(TestBed.inject(AppointmentService), 'toReassign').and.returnValue(late);
+      component.reloadAfterChange();
+      component.onReassignTotal(1);
+      late.next({ content: [], totalElements: 5 } as unknown as PageSlice<AppointmentToReassign>);
+      late.complete();
+      fixture.detectChanges();
+      expect(component.reassignCount()).toBe(1);
+
+      // Nor does its failure hide the warning the panel's total keeps.
+      const failing = new Subject<PageSlice<AppointmentToReassign>>();
+      (TestBed.inject(AppointmentService).toReassign as jasmine.Spy).and.returnValue(failing);
+      component.reloadAfterChange();
+      component.onReassignTotal(2);
+      failing.error(new Error('offline'));
+      expect(component.reassignCount()).toBe(2);
+      expect(component.reassignFailed()).toBeFalse();
+    });
+
+    it('fits a 390 px screen: the banner wraps, nothing overflows, the button stays tappable', () => {
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.width = '390px';
+      document.body.appendChild(host);
+      withCount(12);
+      const banner = host.querySelector('[data-testid="reassign-banner"]') as HTMLElement;
+      const button = host.querySelector('[data-testid="reassign-banner-open"]') as HTMLElement;
+      expect(banner.getBoundingClientRect().width).toBeLessThanOrEqual(390);
+      expect(banner.scrollWidth).toBeLessThanOrEqual(banner.clientWidth);
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        banner.getBoundingClientRect().right + 0.5,
+      );
+      expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      host.remove();
+    });
   });
 });

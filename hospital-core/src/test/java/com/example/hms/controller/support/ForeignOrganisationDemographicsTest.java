@@ -151,6 +151,10 @@ class ForeignOrganisationDemographicsTest {
 
         assertThat(foreign.isDemographicsEditable()).isFalse();
         assertThat(own.isDemographicsEditable()).isTrue();
+        // QA R109-03: the emergency contact left out of the foreign answer is said to be withheld, not absent.
+        assertThat(foreign.isContactsWithheld()).isTrue();
+        assertThat(foreign.getEmergencyContactName()).isNull();
+        assertThat(own.isContactsWithheld()).isFalse();
     }
 
     @Test

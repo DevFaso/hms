@@ -158,10 +158,10 @@ public class PatientMapper {
                 outHospitalName = scopedHospital.getName();
                 outPrimaryHospitalName = scopedHospital.getName();
             }
-            var org = safeInit(scopedHospital.getOrganization());
-            if (org != null && org.getId() != null) {
-                outOrganizationId = org.getId();
-            }
+            // Review of #1720: scoped to a hospital, the answer names that hospital's organisation or none,
+            // never the record's own in its place.
+            UUID shown = organizationIdShownAt(patient, scopedHospitalId);
+            outOrganizationId = shown != null ? shown : nilUuid;
             if (scopedRegistration != null && scopedRegistration.getRegistrationDate() != null) {
                 outRegistrationDate = scopedRegistration.getRegistrationDate();
             }
@@ -390,7 +390,24 @@ public class PatientMapper {
         }
     }
 
-    private PatientHospitalRegistration resolveScopedRegistration(Patient patient, UUID scopedHospitalId) {
+    /**
+     * QA R109-04: the organisation an answer scoped to a hospital names: the organisation of that hospital, where the
+     * patient holds an active registration. {@code null} when the patient holds no active registration there, or when
+     * that hospital has no organisation (review of #1720: the answer then names none, never the record's own home in
+     * its place). One definition, for the answer and for the write that receives it back
+     * ({@code ForeignPatientWrite.refuseProtectedChanges}).
+     */
+    public static UUID organizationIdShownAt(Patient patient, UUID scopedHospitalId) {
+        PatientHospitalRegistration registration = resolveScopedRegistration(patient, scopedHospitalId);
+        Hospital hospital = registration != null ? safeInit(registration.getHospital()) : null;
+        if (hospital == null || hospital.getId() == null) {
+            return null;
+        }
+        var org = safeInit(hospital.getOrganization());
+        return org != null ? org.getId() : null;
+    }
+
+    private static PatientHospitalRegistration resolveScopedRegistration(Patient patient, UUID scopedHospitalId) {
         if (patient == null || scopedHospitalId == null) {
             return null;
         }

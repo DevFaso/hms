@@ -84,7 +84,12 @@
                 @if (item.hasInsuranceIssue) {
                   <span
                     class="flag-dot ins"
-                    [title]="'RECEPTION.INSURANCE_ISSUE' | translate"
+                    [title]="
+                      (item.insuranceIssueType === 'MISSING_INSURANCE'
+                        ? 'RECEPTION.NO_INSURANCE'
+                        : 'RECEPTION.INSURANCE_ISSUE'
+                      ) | translate
+                    "
                   ></span>
                 }
                 @if (item.hasOutstandingBalance) {

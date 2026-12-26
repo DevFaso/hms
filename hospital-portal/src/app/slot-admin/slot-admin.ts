@@ -40,6 +40,8 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { PluralKeyPipe, pluralKey } from '../shared/pipes/plural-key.pipe';
 type AdminSection = 'visit-types' | 'templates' | 'slots';
 
 /** QA D1306 (round 28): the fields each form may refuse, so a fixed one loses its mark. */
@@ -75,6 +77,8 @@ export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | '
   selector: 'app-slot-admin',
   standalone: true,
   imports: [
+    PluralKeyPipe,
+    NumberEntryDirective,
     FormControlStyleDirective,
     TimeFieldDirective,
     DateFieldDirective,
@@ -475,6 +479,17 @@ export class SlotAdminComponent implements OnInit {
             },
           ),
         );
+        // R113S-N1: slots a deactivation had closed are open again; the admin is told how many.
+        if (result.slotsReopened) {
+          this.toast.success(
+            this.translate.instant(
+              pluralKey(result.slotsReopened, 'SLOT_ADMIN.GENERATED_REOPENED'),
+              {
+                count: result.slotsReopened,
+              },
+            ),
+          );
+        }
         if (this.section() === 'slots') {
           this.reloadSlotsAfterChange();
         }

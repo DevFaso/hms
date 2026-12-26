@@ -190,9 +190,13 @@
                             'STOCK_COUNT.SHEET.COUNTED_FOR'
                               | translate: { medicine: line.medication, lot: line.lotNumber ?? '' }
                           "
-                          [disabled]="line.state === 'saved' || line.state === 'saving'"
+                          [disabled]="
+                            line.state === 'saved' || line.state === 'saving' || sheetSaving()
+                          "
                           [(ngModel)]="line.counted"
                           (ngModelChange)="onCounted(line)"
+                          (input)="noteEntry(line, $event)"
+                          (blur)="leaveEntry(line)"
                         />
                         @if (line.state === 'saved') {
                           <small class="line-saved" role="status">
@@ -204,6 +208,22 @@
                         }
                         @if (line.state === 'refused' && line.message) {
                           <small class="line-refused" role="alert">{{ line.message }}</small>
+                        }
+                        @if (line.unreadable) {
+                          <!-- PR #1728 review: the way out of an unread count that needs no hardware key. -->
+                          <button
+                            type="button"
+                            class="btn-link leave-uncounted"
+                            [attr.data-testid]="'leave-uncounted-' + fieldId(line)"
+                            [attr.aria-label]="
+                              'STOCK_COUNT.SHEET.LEAVE_UNCOUNTED_FOR'
+                                | translate
+                                  : { medicine: line.medication, lot: line.lotNumber ?? '' }
+                            "
+                            (click)="leaveUncounted(line)"
+                          >
+                            {{ 'STOCK_COUNT.SHEET.LEAVE_UNCOUNTED' | translate }}
+                          </button>
                         }
                       </td>
                       <td class="num">

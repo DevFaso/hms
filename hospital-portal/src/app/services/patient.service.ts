@@ -8,6 +8,7 @@ import { compactBody } from '../shared/identifier-body';
 import type { NationalUniqueIdChange } from '../patients/national-unique-id';
 import type { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 import type { BloodGroupStatus } from '../shared/blood-group-status/blood-group-status';
+import type { ServerRowAction } from '../shared/server-actions';
 
 /** QA r70 D3206: a patient's pending portal activation code (server clock, no zone). */
 export interface PortalActivationCode {
@@ -30,6 +31,20 @@ export interface PortalActivationSmsStatus {
   unconfirmed: boolean;
   /** Still inside the confirmation window. */
   awaiting: boolean;
+}
+
+/**
+ * QA R108-01: what the desk's « Compte portail » card may show and offer, as the server decides it
+ * (GET /patients/{id}/portal-activation; 404 only for a patient not registered at the acting hospital). NONE: no
+ * invitation at the acting hospital the desk may see;
+ * the card then reads nothing more. `availableActions` lists REVEAL_CODE and RESEND_ACTIVATION when their endpoints
+ * take them (shared/server-actions.ts `serverAllows`).
+ */
+export interface PortalActivationState {
+  invitation: 'NONE' | 'PENDING' | 'CONFIRMED';
+  availableActions?: readonly ServerRowAction[] | null;
+  /** The latest activation SMS; null when none was tracked or there is no invitation. */
+  sms?: PortalActivationSmsStatus | null;
 }
 
 export interface PatientAddressHistoryEntry {
@@ -212,6 +227,11 @@ export interface PatientAllergy {
   lastOccurrenceDate?: string;
   recordedDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): false when the row is history only (deactivated, refuted or
+   * entered in error). The server decides; a list of current allergies reads this.
+   */
+  countsAsCurrent?: boolean;
   /** QA D1242: why and when the entry was deactivated (kept, shown on the inactive row). */
   deactivationReason?: string | null;
   deactivatedAt?: string | null;
@@ -231,6 +251,16 @@ export interface PatientAllergyRequest {
   reactionNotes?: string;
   onsetDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): required by the server when an edit marks a current allergy refuted or
+   * entered in error; the allergy is then deactivated with this reason.
+   */
+  reason?: string;
+  /**
+   * Review of #1833: the stated intent to reactivate an inactive allergy. The server refuses
+   * `active: true` on an inactive row without it (a dialog opened before the row was deactivated).
+   */
+  reactivate?: boolean;
 }
 
 export type ProblemStatus = 'ACTIVE' | 'RESOLVED' | 'INACTIVE' | 'RECURRENCE';
@@ -339,6 +369,10 @@ export interface ChartUpdateRequest {
 export interface TimelineEntryMetadata {
   /** QA D1423: on an ALLERGY entry, false when the allergy was deactivated. */
   active?: boolean;
+  /** QA r117 (RT-N): on an ALLERGY entry, false when it is refuted or entered in error too. */
+  countsAsCurrent?: boolean;
+  /** On an ALLERGY entry, its verification status. */
+  verificationStatus?: string;
   /** Hospital the row belongs to — present on local rows too, not just foreign ones. */
   sourceHospitalName?: string;
   sourceHospitalId?: string;
@@ -606,6 +640,19 @@ export class PatientService {
     );
   }
 
+  bloodGroupCandidates(search: string): Observable<PatientResponse[]> {
+    type Candidate = Pick<PatientResponse, 'firstName' | 'lastName' | 'mrn' | 'bloodType'> & {
+      patientId: string;
+    };
+    return this.http
+      .post<Candidate[]>('/patients/blood-group-picker', { search })
+      .pipe(
+        map((rows) =>
+          rows.map(({ patientId, ...row }) => ({ ...row, id: patientId, active: true })),
+        ),
+      );
+  }
+
   list(hospitalId?: string, search?: string): Observable<PatientResponse[]> {
     let params = new HttpParams();
     if (hospitalId) params = params.set('hospitalId', hospitalId);
@@ -658,11 +705,13 @@ export class PatientService {
     );
   }
 
-  /** QA D4712: the latest activation SMS's delivery state; null when none was tracked (204). */
-  getPortalActivationSmsStatus(id: string): Observable<PortalActivationSmsStatus | null> {
-    return this.http.get<PortalActivationSmsStatus | null>(
-      `/patients/${id}/portal-activation/sms-status`,
-    );
+  /**
+   * QA R108-01: the desk card's state: the invitation's stage, the actions the server takes now and the latest
+   * activation SMS (QA D4712). Replaces the card's read of `/sms-status`, which answered 404 on load for every
+   * patient without an invitation at the acting hospital.
+   */
+  getPortalActivationState(id: string): Observable<PortalActivationState> {
+    return this.http.get<PortalActivationState>(`/patients/${id}/portal-activation`);
   }
 
   getById(id: string, hospitalId?: string): Observable<PatientResponse> {

@@ -136,13 +136,15 @@
                 }
                 @if (statResultNeedsReview(row.orderPriority, row.createdAt)) {
                   {{ ' '
-                  }}<span class="priority-badge priority-stat">{{
-                    'LAB_RELEASE.STAT_WAITING' | translate
-                  }}</span>
+                  }}<span
+                    class="priority-badge priority-stat priority-notice"
+                    [attr.data-testid]="'release-stat-waiting-' + row.id"
+                    >{{ 'LAB_RELEASE.STAT_WAITING' | translate }}</span
+                  >
                 }
                 @if (row.labOrderCode) {
                   {{ ' '
-                  }}<span class="order-code mono" [title]="row.labOrderCode">{{
+                  }}<span class="order-code mono id-nowrap" [title]="row.labOrderCode">{{
                     shortOrderCode(row.labOrderCode)
                   }}</span>
                 }
@@ -210,6 +212,19 @@
                     <span class="material-symbols-outlined">published_with_changes</span>
                     {{ 'LAB_RELEASE.RELEASE' | translate }}
                   </button>
+                  @if (row.enteredByUserId) {
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      (click)="askReturn(row)"
+                      [disabled]="releasingId() !== null"
+                      [attr.data-testid]="'return-action-' + row.id"
+                    >
+                      {{ 'LAB_RELEASE.RETURN' | translate }}
+                    </button>
+                  }
+                } @else if (hasReleaseAuthority() && isSelfRelease(row)) {
+                  <span class="no-action">{{ 'LAB_RELEASE.SECOND_REVIEWER' | translate }}</span>
                 } @else if (hasReleaseAuthority() && releaseBelongsElsewhere(row)) {
                   <span class="no-action" [attr.data-testid]="'release-elsewhere-' + row.id">
                     {{ 'LAB_RELEASE.NOT_YOURS' | translate }}
@@ -418,12 +433,6 @@
               }}
             </p>
           }
-          @if (isSelfRelease(target)) {
-            <p class="self-release-note" role="note" data-testid="self-release-note">
-              {{ 'LAB_RELEASE.SELF_RELEASE_NOTE' | translate }}
-            </p>
-          }
-
           @if (releaseError(); as message) {
             <p class="modal-error" role="alert" data-testid="release-confirm-error">
               {{ message }}
@@ -449,10 +458,7 @@
               @if (releasingId()) {
                 <span class="material-symbols-outlined spin">progress_activity</span>
               }
-              {{
-                (isSelfRelease(target) ? 'LAB_RELEASE.SELF_RELEASE_CONFIRM' : 'LAB_RELEASE.RELEASE')
-                  | translate
-              }}
+              {{ 'LAB_RELEASE.RELEASE' | translate }}
             </button>
           </div>
         </div>
@@ -479,3 +485,50 @@
     {{ r.patientGender | enumLabel: 'gender' }}
   }
 </ng-template>
+
+@if (returnTarget(); as target) {
+  <div class="form-overlay" data-testid="return-dialog">
+    <div
+      class="form-card"
+      role="dialog"
+      aria-modal="true"
+      appModalDialog
+      (escaped)="cancelReturn()"
+      aria-labelledby="return-title"
+      tabindex="-1"
+    >
+      <h2 id="return-title">{{ 'LAB_RELEASE.RETURN' | translate }}</h2>
+      <p>
+        {{ target.labTestName }} · <span class="id-nowrap">{{ target.labOrderCode }}</span>
+      </p>
+      <div class="field">
+        <label for="return-reason">{{ 'LAB_RELEASE.RETURN_REASON' | translate }} *</label>
+        <textarea
+          id="return-reason"
+          rows="4"
+          required
+          maxlength="500"
+          [(ngModel)]="returnReason"
+        ></textarea>
+      </div>
+      @if (releaseError(); as message) {
+        <p role="alert" class="modal-error">{{ message }}</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" (click)="cancelReturn()" [disabled]="!!releasingId()">
+          {{ 'COMMON.CANCEL' | translate }}
+        </button>
+        <button
+          class="btn-primary"
+          data-testid="lab-return-submit"
+          (click)="confirmReturn()"
+          [disabled]="releasingId() !== null"
+          [appSubmitGuard]="!returnReason.trim() || returnReason.trim().length > 500"
+          submitGuardRequired
+        >
+          {{ 'LAB_RELEASE.RETURN' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

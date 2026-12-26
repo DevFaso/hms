@@ -84,7 +84,7 @@ class UserDirectoryAssignmentStateTest {
         User user = org.mockito.Mockito.spy(user());
         mapper.toSummaryDTO(user, List.of(assignment("ROLE_NURSE", true)));
         org.mockito.Mockito.verify(user, org.mockito.Mockito.never()).getUserRoles();
-        org.mockito.Mockito.verify(user, org.mockito.Mockito.never()).getStaffProfile();
+        org.mockito.Mockito.verify(user, org.mockito.Mockito.never()).getStaffRecords();
         org.mockito.Mockito.verify(user, org.mockito.Mockito.never()).getPatientProfile();
     }
 

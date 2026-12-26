@@ -26,6 +26,8 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { saveBlob } from '../../shared/download-file';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /**
  * QA D961: the doctor issues a dated, signed medical certificate or
  * sick-leave note from the visit, in French, English or Spanish. The PDF is
@@ -35,6 +37,7 @@ import { DateFieldDirective } from '../../shared/forms/date-field.directive';
   selector: 'app-medical-certificate-dialog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     SubmitGuardDirective,
     CommonModule,
@@ -128,14 +131,7 @@ export class MedicalCertificateDialogComponent implements OnInit {
     const doc = this.result();
     if (!doc) return;
     this.documents.downloadBlob(doc.patientId, doc.id).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = doc.displayName || 'certificat.pdf';
-        anchor.click();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-      },
+      next: (blob) => saveBlob(blob, doc.displayName || 'certificat.pdf'),
       // QA D1184: a file the disk no longer holds says so, in the reader's language.
       error: (err: unknown) =>
         void blobRefusalReason(err).then((reason) =>

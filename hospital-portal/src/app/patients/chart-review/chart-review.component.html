@@ -91,6 +91,11 @@
                           {{ timelineStatus(event) }}
                         </span>
                       }
+                      <app-source-hospital-chip
+                        [hospitalId]="event.hospitalId"
+                        [hospitalName]="event.hospitalName"
+                        [readerHospitalId]="c.hospitalId"
+                      />
                     </div>
                     @if (event.section === 'ENCOUNTER' && encountersById().get(event.id); as enc) {
                       <p
@@ -185,6 +190,11 @@
                     <td>{{ e.encounterDate | serverTime | dateTime: 'date' }}</td>
                     <td>
                       {{ e.encounterType ? (e.encounterType | enumLabel: 'encounterType') : '—' }}
+                      <app-source-hospital-chip
+                        [hospitalId]="e.hospitalId"
+                        [hospitalName]="e.hospitalName"
+                        [readerHospitalId]="c.hospitalId"
+                      />
                     </td>
                     <td>{{ e.staffFullName || '—' }}</td>
                     <td>{{ e.departmentName || '—' }}</td>
@@ -230,6 +240,11 @@
                         ? (n.template | enumLabel: 'noteTemplate')
                         : ('CHART_REVIEW.SECTION.NOTE' | translate)
                     }}</span>
+                    <app-source-hospital-chip
+                      [hospitalId]="n.hospitalId"
+                      [hospitalName]="n.hospitalName"
+                      [readerHospitalId]="c.hospitalId"
+                    />
                     @if (n.documentedAt) {
                       <time class="chart-review__card-date">
                         {{ n.documentedAt | serverTime | dateTime }}
@@ -328,6 +343,11 @@
                       @if (r.testCode) {
                         <span class="chart-review__muted"> · {{ r.testCode }}</span>
                       }
+                      <app-source-hospital-chip
+                        [hospitalId]="r.hospitalId"
+                        [hospitalName]="r.hospitalName"
+                        [readerHospitalId]="c.hospitalId"
+                      />
                     </td>
                     <td>
                       @if (r.valueWithheld) {
@@ -399,13 +419,18 @@
                           {{ 'CHART_REVIEW.CONTROLLED' | translate }}
                         </span>
                       }
+                      <app-source-hospital-chip
+                        [hospitalId]="m.hospitalId"
+                        [hospitalName]="m.hospitalName"
+                        [readerHospitalId]="c.hospitalId"
+                      />
                     </td>
                     <td data-testid="chart-review-medication-dose">
                       {{ (m | medicationLine: 'dose') || '—' }}
                     </td>
                     <td>
                       {{ m.frequency || '—' }} · {{ (m.route | medicationRoute) || '—' }} ·
-                      {{ m.duration || '—' }}
+                      {{ (m.duration | treatmentDuration) || '—' }}
                     </td>
                     <td>
                       <span class="chart-review__pill" [ngClass]="statusClass(m.status)">
@@ -440,6 +465,11 @@
                       (i.modality | enumLabel: 'imagingModality') || '—'
                     }}</span>
                     <span class="chart-review__card-title">{{ i.studyType || '—' }}</span>
+                    <app-source-hospital-chip
+                      [hospitalId]="i.hospitalId"
+                      [hospitalName]="i.hospitalName"
+                      [readerHospitalId]="c.hospitalId"
+                    />
                     @if (i.bodyRegion) {
                       {{ ' ' }}<span class="chart-review__muted">· {{ i.bodyRegion }}</span>
                     }
@@ -518,9 +548,24 @@
                     </p>
                   }
                   @if (canSeeImagingImages && i.imageCount) {
-                    <app-imaging-images [orderId]="i.id" [compact]="true" />
+                    <app-imaging-images
+                      [orderId]="i.id"
+                      [compact]="true"
+                      [readOnly]="isFromAnotherHospital(i, c)"
+                    />
                   }
-                  @if (canOpenImaging && imagingReports(i).length > 0) {
+                  <!-- QA R116-P5-01: another hospital's study opens read-only here, never in this
+                       hospital's imaging workspace (whose drawer offers to write the report). -->
+                  @if (isFromAnotherHospital(i, c) && imagingReports(i).length > 0) {
+                    <button
+                      type="button"
+                      class="chart-review__link"
+                      data-testid="chart-review-imaging-open-shared"
+                      (click)="sharedImaging.set(i)"
+                    >
+                      {{ 'CHART_REVIEW.OPEN_IMAGING_REPORT' | translate }}
+                    </button>
+                  } @else if (canOpenImaging && imagingReports(i).length > 0) {
                     <button
                       type="button"
                       class="chart-review__link"
@@ -568,6 +613,11 @@
                       @if (p.procedureCategory) {
                         <span class="chart-review__muted"> · {{ p.procedureCategory }}</span>
                       }
+                      <app-source-hospital-chip
+                        [hospitalId]="p.hospitalId"
+                        [hospitalName]="p.hospitalName"
+                        [readerHospitalId]="c.hospitalId"
+                      />
                     </td>
                     <td>{{ (p.urgency | enumLabel: 'procedureUrgency') || '—' }}</td>
                     <td>
@@ -613,6 +663,9 @@
         [busy]="tabLoading()"
         (pageChange)="loadTabPage($event)"
       />
+      @if (sharedImaging(); as study) {
+        <app-shared-imaging-report [study]="study" (closed)="sharedImaging.set(null)" />
+      }
     }
   </section>
 }

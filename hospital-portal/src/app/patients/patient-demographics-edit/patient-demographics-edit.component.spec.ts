@@ -199,6 +199,131 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     });
   });
 
+  describe("QA R109-02 / R109-03: another organisation's record", () => {
+    async function open(record: PatientResponse, roles: string[] = ['ROLE_RECEPTIONIST']) {
+      patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
+      toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
+      TestBed.configureTestingModule({
+        imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+        providers: [
+          { provide: PatientService, useValue: patients },
+          { provide: ToastService, useValue: toast },
+        ],
+      });
+      TestBed.inject(RoleContextService).setRoles(roles);
+      const fixture = TestBed.createComponent(PatientDemographicsEditComponent);
+      fixture.componentInstance.patient = record;
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    }
+    const held = {
+      ...patient,
+      phoneNumberPrimary: '+\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u202214',
+      address: undefined,
+      emergencyContactName: undefined,
+      emergencyContactPhone: undefined,
+      emergencyContactRelationship: undefined,
+      demographicsEditable: false,
+      contactsWithheld: true,
+    } as PatientResponse;
+
+    it('« Enregistrer » with nothing changed sends nothing, keeps the dialog open and says why', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      const dismissed = jasmine.createSpy('dismissed');
+      fixture.componentInstance.dismissed.subscribe(dismissed);
+      try {
+        el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        fixture.detectChanges();
+
+        expect(patients.patchDemographics).not.toHaveBeenCalled();
+        expect(dismissed).not.toHaveBeenCalled();
+        const status = el.querySelector<HTMLElement>(
+          '[role="status"][data-testid="demo-nothing-changed"]',
+        )!;
+        expect(status.textContent!.trim()).toBe('PATIENTS.EDIT_NOTHING_CHANGED_HOME_ONLY');
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('the locked fields look locked, and their group names the reason', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      try {
+        const name = el.querySelector<HTMLInputElement>('#demoFirstName')!;
+        const history = el.querySelector<HTMLInputElement>('#demoEcName')!;
+        for (const field of [name, history]) {
+          expect(field.disabled).toBeTrue();
+          const style = getComputedStyle(field);
+          expect(style.borderTopStyle).withContext(field.id).toBe('dashed');
+          expect(style.cursor).withContext(field.id).toBe('not-allowed');
+          expect(style.backgroundColor).withContext(field.id).not.toBe('rgb(255, 255, 255)');
+          expect(style.backgroundColor).withContext(field.id).not.toBe('rgba(0, 0, 0, 0)');
+        }
+        const groups = Array.from(el.querySelectorAll<HTMLFieldSetElement>('fieldset'));
+        for (const group of groups) {
+          const describedBy = group.getAttribute('aria-describedby');
+          expect(describedBy).withContext(group.querySelector('legend')!.textContent!).toBeTruthy();
+          const hint = el.querySelector<HTMLElement>('#' + describedBy);
+          expect(hint).withContext(describedBy!).not.toBeNull();
+          expect(hint!.textContent!.trim()).withContext(describedBy!).not.toBe('');
+        }
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('the emergency contact reads « visible only to the home facility », not blank', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      try {
+        expect(el.querySelector('[data-testid="demo-ec-withheld"]')!.textContent!.trim()).toBe(
+          'PATIENTS.EC_WITHHELD',
+        );
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('a record of this organisation: no lock, no withheld note; nothing changed is said too', async () => {
+      const fixture = await open(patient);
+      const el = fixture.nativeElement as HTMLElement;
+      const dismissed = jasmine.createSpy('dismissed');
+      fixture.componentInstance.dismissed.subscribe(dismissed);
+      try {
+        const name = el.querySelector<HTMLInputElement>('#demoFirstName')!;
+        expect(name.disabled).toBeFalse();
+        expect(getComputedStyle(name).borderTopStyle).toBe('solid');
+        expect(el.querySelector('[data-testid="demo-ec-withheld"]')).toBeNull();
+        expect(
+          Array.from(el.querySelectorAll('fieldset')).map((f) =>
+            f.getAttribute('aria-describedby'),
+          ),
+        ).toEqual([null, null, null]);
+
+        el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        fixture.detectChanges();
+        expect(dismissed).not.toHaveBeenCalled();
+        expect(el.querySelector('[data-testid="demo-nothing-changed"]')!.textContent!.trim()).toBe(
+          'PATIENTS.EDIT_NOTHING_CHANGED',
+        );
+        // Typing again clears the note.
+        name.value = 'Ibrahima';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        expect(el.querySelector('[data-testid="demo-nothing-changed"]')!.textContent!.trim()).toBe(
+          '',
+        );
+      } finally {
+        el.remove();
+      }
+    });
+  });
+
   it('leaves the identity editable on a record of this organisation', () => {
     const fixture = create();
     const el = fixture.nativeElement as HTMLElement;

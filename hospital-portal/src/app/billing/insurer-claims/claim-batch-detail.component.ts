@@ -430,11 +430,12 @@ export class ClaimBatchDetailComponent {
     }
     const sure = await this.confirm.ask({
       titleKey: 'INSURER_CLAIMS.BATCH.SUBMIT_CONFIRM',
-      messageKey: batch.warningCount ? 'INSURER_CLAIMS.BATCH.SUBMIT_WARNINGS' : null,
+      messageKey: this.warningPoints().length ? 'INSURER_CLAIMS.BATCH.SUBMIT_WARNINGS' : null,
       params: {
         payer: batch.payerName ?? '',
         amount: formatCfa(batch.claimedTotal, 'XOF'),
-        count: batch.warningCount ?? 0,
+        // RT-E-02: the points listed, not the lines they are on.
+        count: this.warningPoints().length,
       },
       confirmKey: 'INSURER_CLAIMS.BATCH.SUBMIT',
     });
@@ -447,6 +448,19 @@ export class ClaimBatchDetailComponent {
       'INSURER_CLAIMS.BATCH.SUBMITTED',
     );
   }
+
+  /** QA r117 M-07: the points to check, each with the invoices it is on, in the order of the lines. */
+  readonly warningPoints = computed(() => {
+    const byCode = new Map<string, Set<string>>();
+    for (const line of this.batch()?.lines ?? []) {
+      for (const code of line.warnings ?? []) {
+        const invoices = byCode.get(code) ?? new Set<string>();
+        invoices.add(line.invoiceNumber || '—');
+        byCode.set(code, invoices);
+      }
+    }
+    return [...byCode].map(([code, invoices]) => ({ code, invoices: [...invoices] }));
+  });
 
   async deleteDraft(): Promise<void> {
     const sure = await this.confirm.ask({

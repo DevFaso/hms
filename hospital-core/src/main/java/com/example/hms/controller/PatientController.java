@@ -214,6 +214,29 @@ public class PatientController {
         return ResponseEntity.ok(patientService.getAllPatients(resolvedHospitalId, locale));
     }
 
+    public record BloodGroupCandidate(UUID patientId, String firstName, String lastName, String mrn, String bloodType) {
+        @Override public String toString() { return "BloodGroupCandidate[redacted]"; }
+    }
+
+    @com.example.hms.security.ReadsOnly("Hospital-scoped transfusion picker with the search term in the request body")
+    @PostMapping("/blood-group-picker")
+    @PreAuthorize("hasAnyAuthority('ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN','ROLE_LAB_MANAGER','ROLE_LAB_DIRECTOR')")
+    public ResponseEntity<List<BloodGroupCandidate>> bloodGroupPicker(
+            @jakarta.validation.Valid @RequestBody SearchTermRequestDTO body,
+            @RequestHeader(name = "Accept-Language", required = false) String lang, Authentication auth) {
+        authUtils.requireAuth(auth);
+        UUID hospitalId = authUtils.resolveHospitalScope(auth, null, true);
+        if (hospitalId == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Hospital required");
+        }
+        PatientSearchCriteria criteria = PatientSearchCriteria.builder()
+            .hospitalId(hospitalId).name(body.term()).active(true).includeInactive(false).build();
+        var candidates = patientService.searchPatients(criteria, 0, LIST_SEARCH_LIMIT, parseLocale(lang)).stream()
+            .map(p -> new BloodGroupCandidate(p.getId(), p.getFirstName(), p.getLastName(), p.getMrn(), p.getBloodType()))
+            .toList();
+        return ResponseEntity.ok().headers(com.example.hms.utility.PatientSearchNotice.headers()).body(candidates);
+    }
+
     /**
      * The list narrowed to a typed term: the shared patient typeahead (admission, encounter,
      * consultation, lab, appointment and walk-in pickers). The term travels in the body, never in

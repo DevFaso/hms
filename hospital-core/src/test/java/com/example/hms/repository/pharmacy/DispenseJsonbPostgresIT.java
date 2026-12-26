@@ -162,6 +162,42 @@ class DispenseJsonbPostgresIT {
             java.util.Comparator.comparing(Dispense::getCreatedAt).reversed());
     }
 
+    /** R116-P5-03: a fill of 30 tablets that gives 3 blisters of the order counts 3, beside a fill counted as ordered. */
+    @Test
+    void anOrdersTotalCountsPacksWhereAFillGaveUnits() {
+        UUID prescriptionId = UUID.randomUUID();
+        insertOf(prescriptionId, "2", null);
+        insertOf(prescriptionId, "30", "3");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(repository.sumQuantityDispensedForPrescription(prescriptionId, DispenseRepository.NOT_A_FILL))
+                .isEqualByComparingTo("5");
+            assertThat(repository.sumQuantityCommittedForPrescription(prescriptionId)).isEqualByComparingTo("5");
+            assertThat((BigDecimal) repository.sumQuantityCommittedByPrescriptionIds(List.of(prescriptionId)).get(0)[1])
+                .isEqualByComparingTo("5");
+            assertThat((BigDecimal) repository.sumQuantityDispensedByPrescriptionIds(List.of(prescriptionId),
+                DispenseRepository.NOT_A_FILL).get(0)[1]).isEqualByComparingTo("5");
+        });
+    }
+
+    private void insertOf(UUID prescriptionId, String quantity, String packs) {
+        UUID id = new TransactionTemplate(transactionManager).execute(status -> {
+            skipForeignKeysInThisTransaction();
+            return repository.saveAndFlush(Dispense.builder()
+                .prescription(entityManager.getReference(Prescription.class, prescriptionId))
+                .patient(entityManager.getReference(Patient.class, UUID.randomUUID()))
+                .pharmacy(entityManager.getReference(Pharmacy.class, UUID.randomUUID()))
+                .dispensedByUser(entityManager.getReference(User.class, UUID.randomUUID()))
+                .medicationName("Amoxicillin 500 mg")
+                .quantityRequested(new BigDecimal(quantity))
+                .quantityDispensed(new BigDecimal(quantity))
+                .orderQuantity(packs == null ? null : new BigDecimal(packs))
+                .orderUnit(packs == null ? null : "plaquette")
+                .build()).getId();
+        });
+        saved.add(id);
+    }
+
     /** The form's name read fetches the patient, so this one row is real; the rest of the graph need not be. */
     private UUID insertPatient() {
         UUID id = UUID.randomUUID();

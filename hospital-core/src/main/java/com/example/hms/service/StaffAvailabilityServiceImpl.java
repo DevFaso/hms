@@ -62,13 +62,12 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
         Staff staff = staffRepository.findById(dto.staffId())
             .orElseThrow(() -> new ResourceNotFoundException("staff.not.found", dto.staffId()));
 
-        if (!staff.isActive()) {
-            throw BusinessRuleException.ofKey("staff.inactive", dto.staffId());
-        }
         if (!staff.getHospital().getId().equals(dto.hospitalId())) {
             throw BusinessRuleException.ofKey("staff.not.assigned",
                 staff.getFullName() + " (" + dto.staffId() + ")", hospital.getName() + " (" + dto.hospitalId() + ")");
         }
+        // QA r111 P3-01: checked after the hospital, and names the person, not an id.
+        com.example.hms.service.support.ActivePractitionerGuard.require(staff, "staffId");
 
         Department department = departmentRepository.findById(dto.departmentId())
             .orElseThrow(() -> new ResourceNotFoundException("department.not.found", dto.departmentId()));

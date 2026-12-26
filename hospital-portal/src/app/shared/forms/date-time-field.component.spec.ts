@@ -211,4 +211,26 @@ describe('DateTimeFieldComponent (QA R101-06)', () => {
     await settle();
     expect(day.value).toBe('');
   });
+
+  it('re-test of R117 (F6): a form emptied after a save shows no « missing » message on either half', async () => {
+    await type(day, '14/12/2026');
+    day.dispatchEvent(new Event('blur'));
+    await type(time, '09:00');
+    time.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(fixture.componentInstance.when).toBe('2026-12-14T09:00');
+
+    // What a page does once its save succeeded: the form's object is replaced by an empty one.
+    fixture.componentInstance.when = '';
+    await settle();
+
+    expect(day.value).toBe('');
+    expect(time.value).toBe('');
+    for (const half of [day, time]) {
+      expect(half.getAttribute('aria-invalid')).toBeNull();
+      expect(half.getAttribute('aria-describedby')).toBeNull();
+    }
+    expect(fixture.nativeElement.querySelector('.invalid-field-msg')).toBeNull();
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+  });
 });

@@ -86,6 +86,8 @@ const NOT_MOUNTED: Readonly<Record<string, string>> = {
     'a child panel that needs its required `births` input from the reception cockpit; its empty and refused submits are driven by newborns-panel.component.spec.ts',
   'pharmacy/billing-deferral-choice':
     'a child panel that needs its required `prescriptionId` input from the dispensing page (policy rule 6); its request and its urgency reason are driven by billing-deferrals.spec.ts and dispensing.spec.ts',
+  'pharmacy/pack-size-step/pack-size-step.component':
+    'a child form that needs its required `lot` and `orderUnit` inputs from the dispense form (R116-P5-03); its empty submit is driven by pack-size-step.component.spec.ts',
 };
 
 /**

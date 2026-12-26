@@ -70,6 +70,7 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
 
     @Override
     public HospitalAdminSummaryDTO getSummary(UUID hospitalId, LocalDate asOfDate, int auditLimit) {
+        Object[] collection = collectionAtHospital(hospitalId);
         return HospitalAdminSummaryDTO.builder()
             .hospitalId(hospitalId)
             .asOfDate(asOfDate)
@@ -84,12 +85,12 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .auditTrend(buildAuditTrend(hospitalId))
             .invoiceAging(buildInvoiceAging(hospitalId))
             .integrations(buildIntegrationStatus(hospitalId))
-            .paymentCollectionRate(buildPaymentCollectionRate(hospitalId))
+            .paymentCollectionRate(buildPaymentCollectionRate(collection))
             .licenseAlerts(buildLicenseAlerts(hospitalId))
             .leave(buildLeaveMetrics(hospitalId, asOfDate))
             .paymentTrend(buildPaymentTrend(hospitalId, asOfDate))
             .paymentMethodBreakdown(buildPaymentMethodBreakdown(hospitalId, asOfDate))
-            .writeOffs(buildWriteOffs(hospitalId))
+            .writeOffs(buildWriteOffs(collection))
             .bedOccupancy(buildBedOccupancy(hospitalId))
             .wardOccupancy(buildWardOccupancy(hospitalId))
             .build();
@@ -199,10 +200,10 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
 
     private HospitalAdminSummaryDTO.BillingMetrics buildBillingMetrics(UUID hospitalId) {
         var overdueStatuses = List.of(InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID);
-        var overdueInvoices = billingInvoiceRepository.findOverdue(LocalDate.now(), overdueStatuses);
-        long hospitalOverdue = overdueInvoices.stream()
-            .filter(inv -> inv.getHospital().getId().equals(hospitalId))
-            .count();
+        // Busy screens: counted at this hospital in the database. It read every hospital's overdue invoices
+        // and kept this one's.
+        long hospitalOverdue = billingInvoiceRepository.countOverdueAtHospital(hospitalId, LocalDate.now(),
+            overdueStatuses);
 
         // QA D6312 (r94): the open balance is the billing screen's « En suspens », read by the same query
         // (BillingInvoiceRepository.summarize, its balance column): what patients still owe on issued invoices.
@@ -356,36 +357,22 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
         // QA D6312 (r94): issued invoices only. A draft is not owed by anyone yet (it is not issued), and counted
         // here it aged « overdue » and swelled the « total à encaisser » beside the billing screen's figures.
         var openStatuses = List.of(InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID);
-        var allInvoices = billingInvoiceRepository.findByHospital_Id(hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
-        List<BillingInvoice> open = allInvoices.getContent().stream()
-            .filter(inv -> openStatuses.contains(inv.getStatus()))
-            .toList();
-
         LocalDate today = LocalDate.now();
+        // Busy screens: summed in the database (BillingInvoiceRepository.agingAtHospital), by the buckets and the
+        // stillOwed rule below. It loaded every invoice of the hospital, with its patient, to sum them here.
+        List<Object[]> rows = billingInvoiceRepository.agingAtHospital(hospitalId, openStatuses, today,
+            today.minusDays(1), today.minusDays(30), today.minusDays(31), today.minusDays(60), today.minusDays(61),
+            today.minusDays(90));
+        Object[] row = rows == null || rows.isEmpty() || rows.get(0) == null ? new Object[10] : rows.get(0);
 
-        var current = agingBucket("Current", open, inv -> {
-            long days = ChronoUnit.DAYS.between(inv.getDueDate(), today);
-            return days <= 0;
-        });
-        var days1to30 = agingBucket("1-30 Days", open, inv -> {
-            long days = ChronoUnit.DAYS.between(inv.getDueDate(), today);
-            return days >= 1 && days <= 30;
-        });
-        var days31to60 = agingBucket("31-60 Days", open, inv -> {
-            long days = ChronoUnit.DAYS.between(inv.getDueDate(), today);
-            return days >= 31 && days <= 60;
-        });
-        var days61to90 = agingBucket("61-90 Days", open, inv -> {
-            long days = ChronoUnit.DAYS.between(inv.getDueDate(), today);
-            return days >= 61 && days <= 90;
-        });
-        var over90 = agingBucket("90+ Days", open, inv -> {
-            long days = ChronoUnit.DAYS.between(inv.getDueDate(), today);
-            return days > 90;
-        });
+        var current = agingBucket("Current", row, 0);
+        var days1to30 = agingBucket("1-30 Days", row, 2);
+        var days31to60 = agingBucket("31-60 Days", row, 4);
+        var days61to90 = agingBucket("61-90 Days", row, 6);
+        var over90 = agingBucket("90+ Days", row, 8);
 
-        BigDecimal grandTotal = open.stream()
-            .map(HospitalAdminDashboardServiceImpl::stillOwed)
+        BigDecimal grandTotal = java.util.stream.Stream.of(current, days1to30, days31to60, days61to90, over90)
+            .map(HospitalAdminSummaryDTO.InvoiceAgingBucket::getTotal)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return HospitalAdminSummaryDTO.InvoiceAgingBuckets.builder()
@@ -394,33 +381,43 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .build();
     }
 
-    private HospitalAdminSummaryDTO.InvoiceAgingBucket agingBucket(
-            String label, List<BillingInvoice> invoices, java.util.function.Predicate<BillingInvoice> filter) {
-        var matching = invoices.stream().filter(filter).toList();
-        BigDecimal total = matching.stream()
-            .map(HospitalAdminDashboardServiceImpl::stillOwed)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    /** One bucket of {@code agingAtHospital}'s row: its count at {@code at}, what is owed on it next. */
+    private static HospitalAdminSummaryDTO.InvoiceAgingBucket agingBucket(String label, Object[] row, int at) {
+        long count = row[at] instanceof Number number ? number.longValue() : 0L;
         return HospitalAdminSummaryDTO.InvoiceAgingBucket.builder()
-            .label(label).count(matching.size()).total(total).build();
+            .label(label).count(count).total(count == 0 ? BigDecimal.ZERO : amount(row[at + 1])).build();
+    }
+
+    /** A sum of the database as an amount; nothing summed is zero. */
+    private static BigDecimal amount(Object value) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        return value instanceof Number number ? new BigDecimal(number.toString()) : BigDecimal.ZERO;
     }
 
     // ── MVP 18: Payment collection rate ─────────────────────────
 
-    private BigDecimal buildPaymentCollectionRate(UUID hospitalId) {
-        var allInvoices = billingInvoiceRepository.findByHospital_Id(hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
-        var invoices = allInvoices.getContent();
-        if (invoices.isEmpty()) return BigDecimal.ZERO;
+    private BigDecimal buildPaymentCollectionRate(Object[] collection) {
+        long invoices = collection[0] instanceof Number number ? number.longValue() : 0L;
+        if (invoices == 0) return BigDecimal.ZERO;
 
-        BigDecimal totalBilled = invoices.stream()
-            .map(BillingInvoice::getTotalAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalCollected = invoices.stream()
-            .map(BillingInvoice::getAmountPaid)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalBilled = amount(collection[1]);
+        BigDecimal totalCollected = amount(collection[2]);
 
         if (totalBilled.compareTo(BigDecimal.ZERO) == 0) return BigDecimal.ZERO;
         return totalCollected.multiply(BigDecimal.valueOf(100))
             .divide(totalBilled, 1, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Busy screens: {@code BillingInvoiceRepository.collectionAtHospital}'s one row (count, billed, collected,
+     * cancelled count, cancelled total less paid), summed in the database: the collection rate and the
+     * write-offs each loaded every invoice of the hospital, with its patient.
+     */
+    private Object[] collectionAtHospital(UUID hospitalId) {
+        List<Object[]> rows = billingInvoiceRepository.collectionAtHospital(hospitalId, InvoiceStatus.CANCELLED);
+        return rows == null || rows.isEmpty() || rows.get(0) == null ? new Object[5] : rows.get(0);
     }
 
     // ── MVP 18: Integration status ──────────────────────────────
@@ -465,17 +462,11 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
 
     // ── MVP 20: Write-off tracking ──────────────────────────────────────
 
-    private HospitalAdminSummaryDTO.WriteOffSummary buildWriteOffs(UUID hospitalId) {
-        var allInvoices = billingInvoiceRepository.findByHospital_Id(hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
-        var cancelled = allInvoices.getContent().stream()
-            .filter(inv -> inv.getStatus() == InvoiceStatus.CANCELLED)
-            .toList();
-        BigDecimal cancelledTotal = cancelled.stream()
-            .map(inv -> inv.getTotalAmount().subtract(inv.getAmountPaid()))
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    private HospitalAdminSummaryDTO.WriteOffSummary buildWriteOffs(Object[] collection) {
+        long cancelled = collection[3] instanceof Number number ? number.longValue() : 0L;
         return HospitalAdminSummaryDTO.WriteOffSummary.builder()
-            .cancelledCount(cancelled.size())
-            .cancelledTotal(cancelledTotal)
+            .cancelledCount(cancelled)
+            .cancelledTotal(cancelled == 0 ? BigDecimal.ZERO : amount(collection[4]))
             .build();
     }
 

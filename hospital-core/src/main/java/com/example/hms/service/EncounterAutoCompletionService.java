@@ -187,7 +187,8 @@ public class EncounterAutoCompletionService {
      * consultation fee of the episode is found whichever visit carries it; the admission keeps the latest begun
      * (V675, the chart's link) and never replaces a link it already has. The visits are those of the admission's own
      * patient and hospital (the query above), so a link never crosses a hospital. A visit already checked out
-     * before the admission is not linked: that episode was over.
+     * before the admission is not linked; when it is of the admission's day, the fee decision finds it by itself
+     * (R116-P1-01, {@code ConsultationFeeDecision#episodeMembers}).
      *
      * <p>A visit entered after the admission was recorded never led to it, whatever date it carries: the discharge
      * pass (QA D760) runs this again, and a back-dated visit typed in during the stay is closed there but never

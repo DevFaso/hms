@@ -250,6 +250,12 @@ export class PharmacyMoneyService {
     return this.http.get<ApiResponse<PharmacyRefund[]>>('/pharmacy/refunds', { params });
   }
 
+  /** QA r117: what the refund of a return would be asked for, read before the request (0: nothing to give back). */
+  proposedRefund(returnTransactionId: string): Observable<ApiResponse<number>> {
+    const params = new HttpParams().set('returnTransactionId', returnTransactionId);
+    return this.http.get<ApiResponse<number>>('/pharmacy/refunds/proposed', { params });
+  }
+
   requestRefund(body: PharmacyRefundRequest): Observable<ApiResponse<PharmacyRefund>> {
     return this.http.post<ApiResponse<PharmacyRefund>>('/pharmacy/refunds', body);
   }

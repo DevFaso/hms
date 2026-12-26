@@ -91,6 +91,13 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
     private final HospitalRepository hospitalRepository;
     private final ProxyRecordFilter proxyRecordFilter;
     private final AuditEventLogService auditEventLogService;
+    /** Whose record it is; set by the application, and by the tests that build the service by hand. */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -259,6 +266,12 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
         if (grant.getRelationshipVerifiedAt() != null) {
             return;
         }
+        // Confirming a parent or guardian makes the access a verified one: the act of the record's home
+        // organisation, as giving the access is (GuardianAccessService). A hospital of another organisation
+        // releases its own results to a parent the home organisation verified. Fails closed.
+        if (!ofTheHomeOrganisation(patient, hospitalId)) {
+            throw new BusinessException("proxyRelease.verifyAtHome");
+        }
         grant.setRelationshipVerifiedAt(LocalDateTime.now(ZONE));
         grant.setRelationshipVerifiedByUserId(actorUserId);
         patientProxyRepository.save(grant);
@@ -271,6 +284,12 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
             "Family-access relationship verified (" + grant.getRelationship() + ")", details);
     }
 
+    /** The acting hospital is of the patient's home organisation. Unconfirmed is no. */
+    private boolean ofTheHomeOrganisation(Patient patient, UUID hospitalId) {
+        return organisationBoundary != null && !organisationBoundary
+            .foreignAmong(java.util.Set.of(patient.getId()), hospitalId).contains(patient.getId());
+    }
+
     // ── The overview ────────────────────────────────────────────────────────
 
     private MinorReleaseOverviewDTO overviewOf(Patient patient, UUID hospitalId) {
@@ -279,7 +298,7 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
         int adolescentAge = ProxySensitivityPolicy.adolescentAgeOr(configured);
         if (!ProxySensitivityPolicy.isMinor(ageOf(patient))) {
             return new MinorReleaseOverviewDTO(patient.getId(), false, adolescentAge, configured == null,
-                List.of(), List.of());
+                List.of(), List.of(), false);
         }
         Map<UUID, String> holders = new LinkedHashMap<>();
         List<MinorReleaseOverviewDTO.Guardian> guardians = new ArrayList<>();
@@ -301,7 +320,8 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
                     holders.get(release.getProxyGrantId()), release.getReleasedAt(), release.getReason()));
         }
         return new MinorReleaseOverviewDTO(patient.getId(), true, adolescentAge, configured == null, guardians,
-            hiddenResultsOf(patient.getId(), hospitalId, releasesByOrder));
+            hiddenResultsOf(patient.getId(), hospitalId, releasesByOrder),
+            ofTheHomeOrganisation(patient, hospitalId));
     }
 
     /** The released results of this hospital that a proxy does not read, newest first, one per order. */

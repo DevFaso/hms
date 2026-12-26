@@ -201,6 +201,40 @@ public class LabResultReleaseNotifier {
         });
     }
 
+    static final String REFLEX_ADDED_MESSAGE_KEY = "lab.order.reflexAdded.notification";
+
+    /**
+     * R116-P2-02: a reflex rule added a test on a validated result, under the ordering clinician's name, and
+     * nobody told them. The clinician of the new order (the parent's) is told in-app which test was added, for
+     * whom, after which order. No SMS, no e-mail. Call it inside the transaction that saved the order: the
+     * names are read here, the notice is written after the commit.
+     */
+    public void prescriberReflexOrderAdded(LabOrder reflexOrder) {
+        User clinician = reflexOrder != null && reflexOrder.getOrderingStaff() != null
+            ? reflexOrder.getOrderingStaff().getUser() : null;
+        if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()) {
+            return;
+        }
+        UUID orderId = reflexOrder.getId();
+        String username = clinician.getUsername();
+        Object[] args = {testNameOf(reflexOrder), patientNameOf(reflexOrder), parentOrderCodeOf(reflexOrder)};
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                ownTransaction().executeWithoutResult(status ->
+                    notificationService.createNotification(REFLEX_ADDED_MESSAGE_KEY, args, username, NOTIFICATION_TYPE));
+            } catch (RuntimeException ex) {
+                log.warn("Reflex-order notification not written for lab order {}: {}", orderId,
+                    ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** The parent order's number (LAB-000037), never its id; a dash for an order numbered before V205. */
+    public static String parentOrderCodeOf(LabOrder reflexOrder) {
+        String number = reflexOrder == null ? null : reflexOrder.getReflexParentOrderNumber();
+        return number == null || number.isBlank() ? "—" : number;
+    }
+
     /** The value as the clinician reads it: the staff language's number format, then the unit. */
     public static String valueOf(LabResult result) {
         // QA D1095: the definition's unit when none was typed.
@@ -255,7 +289,7 @@ public class LabResultReleaseNotifier {
     }
 
     /** QA D665: keyed so the reader's language is used; QA D648: a deleted definition names a deleted test. */
-    private static Object testNameOf(LabOrder order) {
+    static Object testNameOf(LabOrder order) {
         if (order == null) {
             return NotificationLocalizer.key("lab.test.fallback");
         }

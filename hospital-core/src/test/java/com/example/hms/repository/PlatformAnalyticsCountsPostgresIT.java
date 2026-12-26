@@ -124,6 +124,12 @@ class PlatformAnalyticsCountsPostgresIT {
                 VALUES (:id, :u, :h, 'Awa', 'Kaboré', DATE '1990-06-15', :phone, true, now(), now())
                 """).setParameter("id", patient).setParameter("u", UUID.randomUUID()).setParameter("h", hospitalA)
                 .setParameter("phone", "+226 70 " + tag).executeUpdate();
+            // QA R117-P-01: a patient counts where they are registered, not at the first hospital on their row.
+            entityManager.createNativeQuery("""
+                INSERT INTO clinical.patient_hospital_registrations (id, patient_id, hospital_id, mrn, is_active, stay_status,
+                    registration_date, created_at, updated_at)
+                VALUES (gen_random_uuid(), :p, :h, :mrn, true, 'REGISTERED', CURRENT_DATE, now(), now())
+                """).setParameter("p", patient).setParameter("h", hospitalA).setParameter("mrn", "PA-" + tag).executeUpdate();
 
             LocalDateTime today = LocalDate.now().atTime(9, 0);
             encounter(busyDepartment, "COMPLETED", null, today);
@@ -144,6 +150,8 @@ class PlatformAnalyticsCountsPostgresIT {
             entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
             delete("clinical.appointments", appointmentRows);
             delete("clinical.encounters", encounterRows);
+            entityManager.createNativeQuery("DELETE FROM clinical.patient_hospital_registrations WHERE patient_id = :p")
+                .setParameter("p", patient).executeUpdate();
             delete("clinical.patients", List.of(patient));
             delete("hospital.departments", departmentRows);
             delete("hospital.staff", staffRows);
@@ -295,5 +303,70 @@ class PlatformAnalyticsCountsPostgresIT {
     private void delete(String table, List<UUID> ids) {
         entityManager.createNativeQuery("DELETE FROM " + table + " WHERE id IN (:ids)")
             .setParameter("ids", ids).executeUpdate();
+    }
+
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void overagesAreReportedWithoutBlockingNewModulesStaffOrHospitalMoves() {
+        var access = new com.example.hms.service.subscription.HospitalPlanAccess(jdbc);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertThat(access.summary(hospitalA).name()).isNull();
+            access.remember(hospitalA, "imaging", null);
+            UUID organizationId = UUID.randomUUID();
+            UUID plan = UUID.randomUUID();
+            jdbc.update("""
+                insert into hospital.organizations(id, name, code, type, active, created_at, updated_at)
+                values (?, 'Fixture', ?, 'HOSPITAL_CHAIN', true, now(), now())
+                """, organizationId, tag);
+            jdbc.update("update hospital.hospitals set organization_id = ? where id = ?", organizationId, hospitalA);
+            jdbc.update("""
+                insert into platform.subscription_plans(id, name, tier_code, feature_keys, included_seats)
+                values (?, 'Test', ?, 'lab', 1)
+                """, plan, tag);
+            jdbc.update("""
+                insert into platform.organization_subscriptions(id, organization_id, plan_id, seat_limit)
+                values (?, ?, ?, 1)
+                """, UUID.randomUUID(), organizationId, plan);
+            var summary = access.summary(hospitalA);
+            assertThat(summary.used()).isEqualTo(2);
+            assertThat(summary.allowed()).isOne();
+            assertThat(summary.retained()).contains("imaging");
+            assertThat(access.summary(hospitalB).name()).isNull();
+            access.recordUse(hospitalA, "emergency");
+            access.recordUse(hospitalA, "pharmacy");
+            access.recordUse(hospitalA, "lab");
+            assertThat(access.summary(hospitalA).retained()).containsExactly("emergency", "imaging", "pharmacy");
+            assertThat(jdbc.queryForList("select module_key from platform.out_of_plan_usage where hospital_id = ?",
+                String.class, hospitalA)).containsExactlyInAnyOrder("emergency", "pharmacy");
+            jdbc.update("update hospital.staff set active = true where id = ?", staffRows.get(2));
+            assertThat(access.summary(hospitalA).used()).isEqualTo(3);
+            jdbc.update("update hospital.hospitals set organization_id = ? where id = ?", organizationId, hospitalB);
+            assertThat(access.summary(hospitalB).used()).isEqualTo(4);
+            assertThat(access.summary(hospitalB).allowed()).isOne();
+
+            // R115-P4b-M1: the platform reads the same overage for every organisation, no hospital picked.
+            var fixture = access.organizations().stream()
+                .filter(row -> row.organizationId().equals(organizationId)).findFirst().orElseThrow();
+            assertThat(fixture.planName()).isEqualTo("Test");
+            assertThat(fixture.used()).isEqualTo(4);
+            assertThat(fixture.allowed()).isOne();
+            var atHospitalA = fixture.hospitals().stream()
+                .filter(row -> row.hospitalId().equals(hospitalA)).findFirst().orElseThrow();
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module)
+                .containsExactly("emergency", "imaging", "pharmacy");
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::uses)
+                .containsExactly(1L, 0L, 1L);
+            assertThat(atHospitalA.outOfPlan().get(0).lastUsedAt()).isNotNull();
+            assertThat(atHospitalA.outOfPlan().get(1).lastUsedAt()).isNull();
+            assertThat(fixture.hospitals()).isNotEmpty();
+            assertThat(fixture.hospitals().stream()
+                .flatMap(row -> row.outOfPlan().stream())
+                .map(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module))
+                .isNotEmpty().doesNotContain("lab");
+        });
     }
 }

@@ -33,7 +33,7 @@ class AdultParacetamolGuardTest {
     private static final Path ENGINE = MAIN.resolve("cdshooks/rules/CdsRuleEngine.java");
     /** QA D1515: a read of a patient's prescriptions, the repository's patient finders, whatever the field is called. */
     private static final java.util.regex.Pattern PRESCRIPTION_READ =
-        java.util.regex.Pattern.compile("(?i)prescriptions?+(?:Repository)?+\\.findByPatient_Id");
+        java.util.regex.Pattern.compile("(?i)prescriptions?+(?:Repository)?+\\.(?:findByPatient_Id|findSentAcross)");
 
     private static List<Path> javaSources() throws IOException {
         try (Stream<Path> walk = Files.walk(MAIN)) {
@@ -123,9 +123,11 @@ class AdultParacetamolGuardTest {
             }
         }
         assertThat(ownSets).as("a status set of its own beside PrescriptionStatus.isInForce()").isEmpty();
-        // The three readers: the engine's context, the paracetamol facts and the BPA engine. A new one is checked above.
+        // The readers: the engine's context, the paracetamol facts, the BPA engine, and the orders other hospitals
+        // wrote (QA R117-J-09), which never hold a proposal. A new one is checked above.
         assertThat(readers).containsExactlyInAnyOrder("cdshooks/rules/CdsRuleEngine.java",
-            "cdshooks/rules/ParacetamolFactsReader.java", "cdshooks/bpa/BpaRuleEngine.java");
+            "cdshooks/rules/ParacetamolFactsReader.java", "cdshooks/bpa/BpaRuleEngine.java",
+            "cdshooks/rules/OtherHospitalOrders.java");
         assertThat(code(MAIN.resolve("cdshooks/rules/CdsRuleEngine.java")))
             .contains("return order != null && order.getStatus() != null && order.getStatus().isInForce();")
             .contains("return inForce(order) || (order != null && order.getStatus() != null && order.getStatus().isProposal());");
@@ -160,5 +162,36 @@ class AdultParacetamolGuardTest {
         assertThat(code(RULE)).contains("PediatricDoseRule.isAdult(context.patient())")
             .contains("PediatricDoseRule.dosesOnADosingDay(")
             .doesNotContain("Period.between");
+    }
+
+    /**
+     * QA R117-D-16 (class: a dose read in mg without what states the concentration, so a syrup's mL were "not
+     * read" and no limit judged them). The engine has no mg reading of a product's dose that leaves out the name
+     * the order was written with, and each caller gives the name of the order whose dose it reads.
+     */
+    @Test
+    void everyDoseReadInMgCarriesTheNameThatMayStateTheConcentration() throws IOException {
+        String engine = code(ENGINE);
+        assertThat(engine)
+            .contains("static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item, String medicationName)")
+            .doesNotContain("static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item)")
+            .doesNotContain("static Double parseLabelledDoseMg(String dosage, Double weightKg, MedicationCatalogItem item)")
+            .contains("parseDoseMg(proposedDosage, weight, strengthItem, proposedMedicationName)")
+            // An item that stands for several products gives its limits, never its strength.
+            .contains("strengthItem = strengthUnknown || order.productAmbiguous() ? null : catalogItem;")
+            .contains("ProductStrength.milligramsPerMillilitre(item, medicationName)");
+        assertThat(code(RULE))
+            .contains("CdsRuleEngine.parseLabelledDoseMg(dose.dose(), weightKg(), dose.item(), dose.name())")
+            .contains("CdsRuleEngine.parseLabelledDoseMg(rx.getDosage(), weightKg(), other.item(), rx.getMedicationName())");
+        // A new reader of a dose in mg goes through the engine's reading: none parses a dose on its own.
+        java.util.regex.Pattern ownReading = java.util.regex.Pattern.compile("parse(?:Labelled)?DoseMg\\(");
+        Set<String> readers = new TreeSet<>();
+        for (Path source : javaSources()) {
+            if (ownReading.matcher(code(source)).find()) {
+                readers.add(MAIN.relativize(source).toString().replace('\\', '/'));
+            }
+        }
+        assertThat(readers).containsExactlyInAnyOrder("cdshooks/rules/CdsRuleEngine.java",
+            "cdshooks/rules/AdultParacetamolRule.java");
     }
 }

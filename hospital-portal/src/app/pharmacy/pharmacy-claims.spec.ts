@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { PharmacyClaimsComponent } from './pharmacy-claims';
 import { PharmacyClaimResponse, PharmacyService } from '../services/pharmacy.service';
@@ -29,6 +29,7 @@ describe('PharmacyClaimsComponent', () => {
   async function render(rows: PharmacyClaimResponse[]): Promise<HTMLElement> {
     pharmacy = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
       'listClaimsByHospital',
+      'submitClaim',
       'rejectClaim',
       'acceptClaim',
       'clearClaimCredit',
@@ -50,6 +51,44 @@ describe('PharmacyClaimsComponent', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('QA r117: claims that could not be read are not « no claim »; « Réessayer » reads them again', async () => {
+    const el = await render([]);
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('claims-empty')).not.toBeNull();
+
+    pharmacy.listClaimsByHospital.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(shown('claims-load-failed')).not.toBeNull();
+    expect(shown('claims-empty')).toBeNull();
+
+    pharmacy.listClaimsByHospital.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('claims-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('claims-load-failed')).toBeNull();
+    expect(shown('claims-empty')).not.toBeNull();
+  });
+
+  it('R116-P1-02: sending a claim asks first; cancelling sends nothing', async () => {
+    const el = await render([claim({ patientName: 'Awa Test' })]);
+    pharmacy.submitClaim.and.returnValue(of({ data: claim() }) as never);
+    const press = (id: string) => {
+      (el.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+
+    press('claim-submit-c-1');
+    expect(pharmacy.submitClaim).not.toHaveBeenCalled();
+    press('confirm-dialog-cancel');
+    expect(el.querySelector('[data-testid="confirm-dialog"]')).toBeNull();
+    expect(pharmacy.submitClaim).not.toHaveBeenCalled();
+
+    press('claim-submit-c-1');
+    press('confirm-dialog-confirm');
+    expect(pharmacy.submitClaim).toHaveBeenCalledOnceWith('c-1');
+    expect(el.querySelector('[data-testid="confirm-dialog"]')).toBeNull();
+  });
 
   it('QA D992 class: names the patient, never a slice of the patient id', async () => {
     const el = await render([claim({ patientName: 'Awa Test' })]);

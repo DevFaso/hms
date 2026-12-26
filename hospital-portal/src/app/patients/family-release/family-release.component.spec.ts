@@ -231,6 +231,34 @@ describe('FamilyReleaseComponent (policy 2026-11-20)', () => {
     request.flush(overview());
   });
 
+  it('at a facility of another organisation, no parent is confirmed: the action gives way to a note', () => {
+    load(overview({ guardianVerifiable: false }));
+    expect(q('guardian-verify')).toBeNull();
+    expect(q('guardian-verify-at-home')).not.toBeNull();
+    expect(q('guardian-verified')).not.toBeNull();
+  });
+
+  it('at a facility of another organisation, a result goes to a verified parent only', () => {
+    load(overview({ guardianVerifiable: false }));
+    q<HTMLButtonElement>('result-release-o-hiv')!.click();
+    fixture.detectChanges();
+    const choices = Array.from(q<HTMLSelectElement>('release-guardian')!.options).map(
+      (o) => o.value,
+    );
+    expect(choices).toEqual(['', 'g-mother']);
+    expect(q('release-attest')).toBeNull();
+  });
+
+  it('at a facility of another organisation, with no verified parent left, no release is offered', () => {
+    load(
+      overview({
+        guardianVerifiable: false,
+        guardians: overview().guardians.filter((g) => !g.verified),
+      }),
+    );
+    expect(q('result-release-o-hiv')).toBeNull();
+  });
+
   it('keeps the form and shows the server refusal when the release is refused', () => {
     load();
     q<HTMLButtonElement>('result-release-o-hiv')!.click();

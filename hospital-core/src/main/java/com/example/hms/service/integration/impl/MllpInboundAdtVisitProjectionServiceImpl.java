@@ -86,6 +86,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
     private static final String NULL_HOSPITAL_PLACEHOLDER = "<null>";
 
     private final AdmissionRepository admissionRepository;
+    // QA R117-I-01: the auto-created stay is checked under the patient row lock.
+    private final com.example.hms.repository.PatientRepository patientRepository;
     private final EncounterRepository encounterRepository;
     private final AdtVisitSyncProperties properties;
 
@@ -169,6 +171,19 @@ public class MllpInboundAdtVisitProjectionServiceImpl
             MllpRecordingContext.messageControlIdKey(messageControlId)
         );
 
+        // QA R117 RT-F-02: an A01 says she is admitted, so its admit time is not in the future. One that is
+        // opens no stay (the screen refuses the same), and the caller leaves a dead letter.
+        // Review of #1802: checked before anything is matched. Checked only where a stay is created, a
+        // future-dated A01 whose visit was already known was reconciled: its control id replaced the stay's
+        // and nothing said the message had been wrong.
+        if (TRIGGER_A01.equalsIgnoreCase(parsed.triggerEvent())
+                && com.example.hms.service.support.StayTimeRule.opensInFuture(parsed.admitDateTime())) {
+            // Debt of #1802: the message is named by its control id; no patient id goes to the log.
+            log.warn("ADT visit-sync skipped — A01 admit time is in the future (visit={} hospital={} msgCtrlId={})",
+                ctx.visitNumber, ctx.hospitalId, ctx.loggedControlId);
+            return VisitProjectionResult.SKIPPED_INVALID_TIME;
+        }
+
         Optional<VisitProjectionResult> reconciled = tryReconcileAdmission(ctx);
         if (reconciled.isPresent()) return reconciled.get();
 
@@ -186,12 +201,18 @@ public class MllpInboundAdtVisitProjectionServiceImpl
     }
 
     private Optional<VisitProjectionResult> tryReconcileAdmission(ProjectionContext ctx) {
+        // The stay's row lock first, before the stay is read and before anything of the message is
+        // written, as the on-screen discharge and the discharge approval take it. A discharge made
+        // on screen at the same moment has then committed, and the row read below is the committed
+        // one: an A03 for a stay already closed finds it closed (no second discharge row), and no
+        // message writes back a copy of the stay read before that discharge.
+        admissionRepository.findIdsByExternalVisit(ctx.app, ctx.fac, ctx.visitNumber, ctx.hospitalId)
+            .forEach(admissionRepository::lockStatusById);
         Optional<Admission> admission = admissionRepository
             .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
                 ctx.app, ctx.fac, ctx.visitNumber, ctx.hospitalId);
         if (admission.isEmpty()) return Optional.empty();
         Admission row = admission.get();
-        row.setExternalMessageControlId(ctx.controlId);
 
         // A02 / A03 piggy-back on the reconcile step — they only update
         // an existing Admission. The trigger-specific helpers mutate
@@ -203,9 +224,35 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         VisitProjectionResult result = VisitProjectionResult.ADMISSION_RECONCILED;
         String trigger = ctx.parsed.triggerEvent();
         if (TRIGGER_A03.equalsIgnoreCase(trigger)) {
-            result = applyDischarge(row, ctx);
-        } else if (TRIGGER_A02.equalsIgnoreCase(trigger)) {
-            result = applyTransfer(row, ctx);
+            // QA R117 RT-F-02: a stay never ends before it began, on this path as on screen. The discharge
+            // is refused whole (the stay stays as it is, for a person to close) and the caller leaves a
+            // dead letter.
+            // Review of #1802: a discharge time the sender states is never replaced by one it did not send,
+            // so one earlier than the admission is refused whatever the gap, a few minutes included. Only
+            // the time this server reads from its own clock, when the sender gave none, is allowed the
+            // clock tolerance an admission time has.
+            LocalDateTime sent = ctx.parsed.dischargeDateTime();
+            Optional<LocalDateTime> dischargeAt;
+            if (sent == null) {
+                dischargeAt = row.endNotBeforeAdmission(LocalDateTime.now());
+            } else {
+                dischargeAt = row.beganAfter(sent) ? Optional.empty() : Optional.of(sent);
+            }
+            if (dischargeAt.isEmpty()) {
+                log.warn("ADT visit-sync skipped — A03 discharge time is earlier than the stay's admission "
+                        + "(admission={} hospital={} msgCtrlId={})", row.getId(), ctx.hospitalId, ctx.loggedControlId);
+                return Optional.of(VisitProjectionResult.SKIPPED_INVALID_TIME);
+            }
+            // Review of #1802: nothing of a refused message is written. The row is a managed entity, so
+            // a control id set before the check above was committed with the refusal and replaced the
+            // trace of the last update that was applied. It is stamped below, once the message stands.
+            row.setExternalMessageControlId(ctx.controlId);
+            result = applyDischarge(row, ctx, dischargeAt.get());
+        } else {
+            row.setExternalMessageControlId(ctx.controlId);
+            if (TRIGGER_A02.equalsIgnoreCase(trigger)) {
+                result = applyTransfer(row, ctx);
+            }
         }
 
         admissionRepository.save(row);
@@ -229,11 +276,7 @@ public class MllpInboundAdtVisitProjectionServiceImpl
      * reporting picks up the closed window without a separate batch
      * job.
      */
-    private VisitProjectionResult applyDischarge(Admission row, ProjectionContext ctx) {
-        LocalDateTime dischargeAt = ctx.parsed.dischargeDateTime() != null
-            ? ctx.parsed.dischargeDateTime()
-            : LocalDateTime.now();
-
+    private VisitProjectionResult applyDischarge(Admission row, ProjectionContext ctx, LocalDateTime dischargeAt) {
         boolean firstTransition = row.getStatus() != AdmissionStatus.DISCHARGED
             && row.getStatus() != AdmissionStatus.DECEASED
             // QA D1516: its bed was released when the voided death closed it.
@@ -419,8 +462,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
 
         if (!registrationRepository.isPatientRegisteredInHospitalFixed(
             ctx.patient.getId(), ctx.hospitalId)) {
-            log.warn("ADT auto-create skipped — patient {} not actively registered at hospital {} (cross-tenant gate)",
-                ctx.patient.getId(), ctx.hospitalId);
+            log.warn("ADT auto-create skipped — the patient is not actively registered at hospital {} (cross-tenant gate; visit={} msgCtrlId={})",
+                ctx.hospitalId, ctx.visitNumber, ctx.loggedControlId);
             return Optional.empty();
         }
 
@@ -451,11 +494,16 @@ public class MllpInboundAdtVisitProjectionServiceImpl
 
         // QA D304: one open stay per patient, on this path too. An A01 for a
         // patient already in a bed does not open a second, bedless stay.
-        if (admissionRepository.existsOpenAdmissionForPatient(ctx.patient.getId())) {
-            log.warn("ADT auto-create skipped — patient {} already has an open admission at hospital {}",
-                ctx.patient.getId(), ctx.hospitalId);
+        // QA R117-I-01: under the patient row lock, like the in-app admission: the cross-hospital half of the
+        // rule is no longer the database's, so this path must not race an admission at another hospital.
+        if (com.example.hms.service.support.OpenStayRule.refusalUnderPatientLock(
+                patientRepository, admissionRepository, ctx.patient.getId(), ctx.hospitalId).isPresent()) {
+            log.warn("ADT auto-create skipped — the patient already has an open admission at hospital {} (visit={} msgCtrlId={})",
+                ctx.hospitalId, ctx.visitNumber, ctx.loggedControlId);
             return Optional.empty();
         }
+        // QA R117 RT-F-02: an A01 dated in the future never reaches this point (projectVisit refuses it
+        // before any stay is matched or built).
 
         Admission admission = buildAdmission(ctx, ac.config(), ac.provider(), ac.department());
         admission = admissionRepository.save(admission);
@@ -468,9 +516,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
                 admission.getId(), null);
         }
 
-        log.info("ADT visit-sync auto-created admission={} visit={} sender={}/{} hospital={} patient={} provider={} msgCtrlId={}",
+        log.info("ADT visit-sync auto-created admission={} visit={} sender={}/{} hospital={} provider={} msgCtrlId={}",
             admission.getId(), ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ac.provider().getId(), ctx.loggedControlId);
+            ac.provider().getId(), ctx.loggedControlId);
         return Optional.of(VisitProjectionResult.ADMISSION_AUTOCREATED);
     }
 
@@ -646,9 +694,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         encounter = encounterRepository.save(encounter);
         emitEncounterAutoCreateAudit(encounter, ctx);
 
-        log.info("ADT A04 auto-created encounter={} visit={} sender={}/{} hospital={} patient={} staff={} msgCtrlId={}",
+        log.info("ADT A04 auto-created encounter={} visit={} sender={}/{} hospital={} staff={} msgCtrlId={}",
             encounter.getId(), ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ac.provider().getId(), ctx.loggedControlId);
+            ac.provider().getId(), ctx.loggedControlId);
         return Optional.of(VisitProjectionResult.ENCOUNTER_AUTOCREATED);
     }
 
@@ -777,9 +825,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         // conflict-resolution runbook for what to do with the warning
         // (typically: enable per-hospital auto-create OR provision an
         // Admission in-app and stamp external_visit_number manually).
-        log.warn("ADT visit-sync NO_MATCH — visit={} sender={}/{} hospital={} patient={} event={} (no existing Admission or Encounter; auto-create either off or gates failed)",
+        log.warn("ADT visit-sync NO_MATCH — visit={} sender={}/{} hospital={} event={} msgCtrlId={} (no existing Admission or Encounter; auto-create either off or gates failed)",
             ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ctx.parsed.triggerEvent());
+            ctx.parsed.triggerEvent(), ctx.loggedControlId);
     }
 
     private static String trimToNull(String raw) {

@@ -32,9 +32,13 @@ import java.util.UUID;
  * the seed, but the durable fix is this: letting the pharmacy team maintain
  * clinical content without a developer writing a migration.
  *
- * <p>Pharmacist-and-above only. The KB drives blocking alerts at dispense, so
- * write access here is effectively write access to whether a prescription can
- * be filled.
+ * <p>The knowledge base is one platform-wide list (no hospital column): every
+ * hospital's prescribe, dispense and CDS-Hooks checks read the same rows. It
+ * drives blocking alerts at dispense, so write access here is write access to
+ * whether a prescription can be filled at every hospital. Hospital roles read
+ * it; only the platform administrator maintains it ({@link #WRITE_ROLES}, and
+ * the service asks again). {@code DrugInteractionWriteRolesGuardTest} keeps
+ * every write endpoint of this controller on that expression.
  */
 @RestController
 @RequestMapping(value = "/drug-interactions", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -47,8 +51,8 @@ public class DrugInteractionAdminController {
         "hasAnyAuthority('ROLE_PHARMACIST','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE',"
             + "'ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
 
-    private static final String WRITE_ROLES =
-        "hasAnyAuthority('ROLE_PHARMACIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+    /** Platform-owned list: no hospital role may change what every hospital checks against. */
+    static final String WRITE_ROLES = "hasAuthority('ROLE_SUPER_ADMIN')";
 
     private final DrugInteractionAdminService service;
 
@@ -99,9 +103,9 @@ public class DrugInteractionAdminController {
 
     /**
      * The undo deactivate never had. Every read hard-filters {@code active =
-     * true} and the KB is platform-global, so before this endpoint one
-     * pharmacist's deactivation silenced a pair permanently for every hospital
-     * in the deployment.
+     * true} and the KB is platform-global, so before this endpoint a
+     * deactivation silenced a pair permanently for every hospital in the
+     * deployment.
      */
     @PutMapping("/{id}/reactivate")
     @PreAuthorize(WRITE_ROLES)

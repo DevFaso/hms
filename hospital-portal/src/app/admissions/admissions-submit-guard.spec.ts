@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
 import { AdmissionResponse, AdmissionService } from '../services/admission.service';
@@ -39,9 +39,11 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
   function mount() {
     admissions = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'assignBed',
       'discharge',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(of([stay]));
     admissions.assignBed.and.returnValue(of(stay));
     admissions.discharge.and.returnValue(of(stay));
@@ -71,7 +73,10 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
           useValue: { canWrite: () => true, refresh: () => undefined },
         },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },
@@ -147,5 +152,66 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
     expect(host.querySelector('#discharge-diagnosis')?.getAttribute('aria-invalid')).toBe('true');
     expect(host.querySelector('#discharge-summary')?.getAttribute('aria-invalid')).toBe('true');
     expect(dialog.querySelector('[data-testid="submit-guard-reason"]')).not.toBeNull();
+  });
+
+  it('QA R117-I-04: open urgent alerts are listed, confirmed once, and the confirmation is sent', async () => {
+    const fixture = mount();
+    const openAlerts = spyOn(TestBed.inject(DischargeService), 'openAlerts').and.returnValue(
+      of([{ key: 'al-1', label: 'Post-partum', message: 'TA 165/112', raisedAt: null }]),
+    );
+    const cmp = fixture.componentInstance;
+    cmp.confirmDischarge(stay);
+    Object.assign(cmp.dischargeForm, {
+      dischargeSummary: 'Évolution favorable',
+      dischargeDiagnosis: 'O14.9',
+      dischargingProviderId: 'st-1',
+    });
+    spyOn(cmp, 'dischargeProviders').and.returnValue([{ id: 'st-1', name: 'Dr', username: '' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(openAlerts).toHaveBeenCalledWith('stay', stay.id);
+    expect(host.querySelector('[data-testid="discharge-open-alert"]')?.textContent).toContain(
+      'TA 165/112',
+    );
+    const dialog = host.querySelector('[aria-labelledby="admissions-dialog-5-title"]')!;
+    const discharge = dialog.querySelector<HTMLButtonElement>('.modal-actions .btn-primary')!;
+    discharge.click();
+    expect(admissions.discharge).withContext('not confirmed').not.toHaveBeenCalled();
+    const box = dialog.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!;
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+
+    box.click();
+    fixture.detectChanges();
+    // Another alert is raised before the discharge is sent: the server refuses, the dialog lists it and asks again.
+    openAlerts.and.returnValue(
+      of([
+        { key: 'al-1', label: 'Post-partum', message: 'TA 165/112', raisedAt: null },
+        { key: 'al-2', label: 'NEWS2', message: 'NEWS2 9', raisedAt: null },
+      ]),
+    );
+    admissions.discharge.and.returnValue(throwError(() => new Error('refused')));
+    discharge.click();
+    expect(admissions.discharge.calls.mostRecent().args[1]['confirmedOpenAlerts']).toEqual([
+      'al-1',
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('NEWS2 9');
+    admissions.discharge.calls.reset();
+    discharge.click();
+    expect(admissions.discharge).withContext('the new alert').not.toHaveBeenCalled();
+
+    dialog.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!.click();
+    fixture.detectChanges();
+    discharge.click();
+    // Re-test of R117 (F4): the alert raised since the list was read is listed first.
+    expect(admissions.discharge.calls.mostRecent().args[1]['confirmedOpenAlerts']).toEqual([
+      'al-2',
+      'al-1',
+    ]);
   });
 });

@@ -56,6 +56,8 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
     private final String countryNumberCode;
     /** Non-production safety net: when set, only these numbers are texted (see {@link SmsRecipientAllowlist}). */
     private final SmsRecipientAllowlist allowlist;
+    /** Dev-only QA switch: listed numbers fail as unreachable without a request (see {@link SmsSimulatedFailures}). */
+    private final SmsSimulatedFailures simulatedFailures;
 
     @org.springframework.beans.factory.annotation.Autowired
     public IkoddiGatewayImpl(
@@ -70,9 +72,13 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         @Value("${app.ikoddi.country-number-code:226}") String countryNumberCode,
         @Value("${app.ikoddi.connect-timeout-ms:5000}") int connectTimeoutMs,
         @Value("${app.ikoddi.read-timeout-ms:15000}") int readTimeoutMs,
-        @Value("${app.sms.recipient-allowlist:}") String recipientAllowlist
+        @Value("${app.sms.recipient-allowlist:}") String recipientAllowlist,
+        @Value("${app.sms.simulated-failure-recipients:}") String simulatedFailureRecipients,
+        org.springframework.core.env.Environment environment
     ) {
         this.allowlist = SmsRecipientAllowlist.parse(recipientAllowlist, "IKODDI");
+        this.simulatedFailures = SmsSimulatedFailures.parse(simulatedFailureRecipients, allowlist,
+            environment.getActiveProfiles(), "IKODDI");
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
         requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
@@ -99,7 +105,18 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
     IkoddiGatewayImpl(RestClient restClient, boolean enabled, String apiKey,
                       String organizationId, String otpAppId, String smsSender,
                       String countryStringCode, String countryNumberCode, SmsRecipientAllowlist allowlist) {
+        this(restClient, enabled, apiKey, organizationId, otpAppId, smsSender, countryStringCode, countryNumberCode,
+            allowlist, SmsSimulatedFailures.none());
+    }
+
+    /** Package-private test constructor with a recipient allowlist and simulated failures. */
+    @SuppressWarnings("java:S107")
+    IkoddiGatewayImpl(RestClient restClient, boolean enabled, String apiKey,
+                      String organizationId, String otpAppId, String smsSender,
+                      String countryStringCode, String countryNumberCode, SmsRecipientAllowlist allowlist,
+                      SmsSimulatedFailures simulatedFailures) {
         this.allowlist = allowlist;
+        this.simulatedFailures = simulatedFailures == null ? SmsSimulatedFailures.none() : simulatedFailures;
         this.restClient = restClient;
         this.enabled = enabled;
         this.apiKey = apiKey;
@@ -108,6 +125,20 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         this.smsSender = smsSender;
         this.countryStringCode = countryStringCode;
         this.countryNumberCode = countryNumberCode;
+    }
+
+    /** The parsed simulation, shared with the Orange gateway so it is validated and logged once. */
+    SmsSimulatedFailures simulatedFailures() {
+        return simulatedFailures;
+    }
+
+    @Override
+    public boolean simulatesFailure(String recipient) {
+        if (recipient == null || recipient.isBlank() || simulatedFailures.size() == 0) {
+            return false;
+        }
+        String e164 = "+" + toIkoddiIdentity(recipient);
+        return allowlist.permits(e164) && simulatedFailures.simulates(e164);
     }
 
     @Override
@@ -126,6 +157,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
             allowlist.logRefused("IKODDI");
             throw new SmsRecipientNotAllowedException();
         }
+        simulatedFailures.failIfAnySimulated(List.of("+" + identity), "IKODDI");
         try {
             IkoddiOtpResponse response = restClient
                 .post()
@@ -185,6 +217,8 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         if (recipients.isEmpty()) {
             throw new SmsRecipientNotAllowedException();
         }
+        // Dev QA only, after the allowlist: a simulated number fails the send as unreachable, unsent.
+        simulatedFailures.failIfAnySimulated(recipients.stream().map(identity -> "+" + identity).toList(), "IKODDI");
         boolean allSent = refused == 0;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sentTo", recipients);

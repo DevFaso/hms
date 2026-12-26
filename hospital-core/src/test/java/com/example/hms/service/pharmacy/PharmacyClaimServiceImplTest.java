@@ -182,6 +182,29 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("R116-P1-02: a claim names the insurer it is asked of, whatever reference the request carries")
+    void theClaimNamesTheInsurer() {
+        FillCoverShare cover = mock(FillCoverShare.class);
+        service.setFillCoverShare(cover);
+        when(cover.claimRuleShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
+        when(cover.insurerName(dispense, hospitalId)).thenReturn(Optional.of("Mutuelle Test"));
+        claimable();
+        org.mockito.Mockito.doAnswer(inv -> PharmacyClaim.builder()
+                .amount(new BigDecimal("4500")).currency("XOF").claimStatus(PharmacyClaimStatus.DRAFT).hospital(hospital)
+                .coverageReference(inv.<PharmacyClaimRequestDTO>getArgument(0).getCoverageReference()).build())
+                .when(claimMapper).toEntity(any(), any(), any(), any());
+        PharmacyClaimRequestDTO untyped = request();
+        untyped.setAmount(null);
+        untyped.setCoverageReference("COV-1");
+
+        service.createClaim(untyped);
+
+        org.mockito.ArgumentCaptor<PharmacyClaim> saved = org.mockito.ArgumentCaptor.forClass(PharmacyClaim.class);
+        verify(claimRepository).save(saved.capture());
+        assertThat(saved.getValue().getCoverageReference()).isEqualTo("Mutuelle Test");
+    }
+
+    @Test
     @DisplayName("QA D3408 (r70): a typed amount that is not the insurer share by the plan is refused, naming it")
     void d3408_aTypedAmountOtherThanThePlanShareIsRefused() {
         FillCoverShare cover = mock(FillCoverShare.class);
@@ -1032,6 +1055,41 @@ class PharmacyClaimServiceImplTest {
                         .isEqualTo("dispenseId"))
                 .extracting("messageKey").isEqualTo("pharmacy.claim.liveClaimExists");
         verify(claimRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Follow-up to #1750 (S1750-8): the hand-over's second claim POST for one dispense is refused; one claim is saved")
+    void handOverSecondClaimPostRefused() {
+        claimable();
+        // The repository answers as the database would: no live claim before the first save, one after.
+        java.util.concurrent.atomic.AtomicBoolean saved = new java.util.concurrent.atomic.AtomicBoolean();
+        when(claimRepository.existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED))
+                .thenAnswer(inv -> saved.get());
+        org.mockito.Mockito.doAnswer(inv -> {
+            PharmacyClaim c = inv.getArgument(0);
+            c.setId(UUID.randomUUID());
+            saved.set(true);
+            return c;
+        }).when(claimRepository).save(any());
+        org.mockito.Mockito.lenient().when(claimMapper.toResponseDTO(any()))
+                .thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        // The hand-over dialog's claim, then the same dialog closed, reopened and its claim asked again.
+        service.createClaim(request());
+        PharmacyClaimRequestDTO again = request();
+
+        assertThatThrownBy(() -> service.createClaim(again))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.claim.liveClaimExists");
+        verify(claimRepository).save(any());
+        // The check runs under the dispense's row lock, so two requests that overlap are serialised: the
+        // second reads the first's claim. The lock is taken before the check, and the check before the save.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, claimRepository);
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED);
+        order.verify(claimRepository).save(any());
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED);
     }
 
     @Test

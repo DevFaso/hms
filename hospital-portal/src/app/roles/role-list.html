@@ -240,9 +240,21 @@
               <p>{{ 'ROLES.LOADING_PERMISSIONS' | translate }}</p>
             </div>
           } @else if (allPermissions().length === 0) {
-            <p class="perm-empty" data-testid="no-permission-catalogue">
-              {{ 'ROLES.NO_PERMISSION_CATALOGUE' | translate }}
-            </p>
+            @if (builtInAccess().length || selectedRole()?.permissions?.length) {
+              <p>{{ 'PLATFORM_QA.READ_ONLY' | translate }}</p>
+              <ul class="perm-list" data-testid="role-access">
+                @for (grant of builtInAccess(); track grant) {
+                  <li>{{ grant | translate }}</li>
+                }
+                @for (perm of selectedRole()?.permissions; track perm.id) {
+                  <li>{{ perm.name }}</li>
+                }
+              </ul>
+            } @else {
+              <p class="perm-empty" data-testid="no-permission-catalogue">
+                {{ 'ROLES.NO_PERMISSION_CATALOGUE' | translate }}
+              </p>
+            }
           } @else {
             <div class="perm-list">
               @for (perm of allPermissions(); track perm.id) {
@@ -267,17 +279,21 @@
           <button type="button" class="btn-secondary" (click)="closePermissions()">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
-          <button
-            type="button"
-            class="btn-primary"
-            [disabled]="saving()"
-            [appSubmitGuard]="
-              allPermissions().length === 0 && ('SUBMIT_GUARD.PERMISSION' | translate)
-            "
-            (click)="savePermissions()"
-          >
-            {{ saving() ? ('COMMON.SAVING' | translate) : ('ROLES.SAVE_PERMISSIONS' | translate) }}
-          </button>
+          @if (allPermissions().length && !permissionsLoading()) {
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="saving()"
+              [appSubmitGuard]="
+                allPermissions().length === 0 && ('SUBMIT_GUARD.PERMISSION' | translate)
+              "
+              (click)="savePermissions()"
+            >
+              {{
+                saving() ? ('COMMON.SAVING' | translate) : ('ROLES.SAVE_PERMISSIONS' | translate)
+              }}
+            </button>
+          }
         </div>
       </dialog>
     </div>

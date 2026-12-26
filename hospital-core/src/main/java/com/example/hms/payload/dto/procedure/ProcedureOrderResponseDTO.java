@@ -49,4 +49,15 @@ public class ProcedureOrderResponseDTO extends ProcedureOrderBaseDTO {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    private String operativeNote;
+
+    private boolean checklistConfirmed;
+
+    /** QA r115: the act starts with a recorded consent or a reason (sedation, wider anaesthesia, surgery). */
+    private boolean consentRequiredToStart;
+
+    private String startWithoutConsentReason;
+
+    private LocalDateTime startWithoutConsentAt;
 }

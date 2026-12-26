@@ -4,6 +4,7 @@ import com.example.hms.enums.QueueClaimFilter;
 import com.example.hms.exception.GlobalExceptionHandler;
 import com.example.hms.payload.dto.pharmacy.DispenseRequestDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseSettingsDTO;
+import com.example.hms.service.pharmacy.DispensePatientStripService;
 import com.example.hms.service.pharmacy.DispenseService;
 import com.example.hms.service.pharmacy.PrescriptionQueueClaimService;
 import org.junit.jupiter.api.DisplayName;
@@ -71,18 +72,34 @@ class DispenseControllerTest {
     }
 
     @Test
+    @DisplayName("R116-RT1-M1: the patient strip is read for the order and the patient of the path")
+    void patientStripDelegates() {
+        UUID prescriptionId = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        DispensePatientStripService strips = mock(DispensePatientStripService.class);
+        com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO strip =
+                new com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO(
+                        patientId, null, 34, "FEMALE", 61.0, null, null, java.util.List.of(), false);
+        when(strips.stripFor(prescriptionId, patientId)).thenReturn(strip);
+        DispenseController controller = new DispenseController(
+                mock(DispenseService.class), mock(PrescriptionQueueClaimService.class), strips);
+
+        assertThat(controller.getPatientStrip(prescriptionId, patientId).getBody().getData()).isSameAs(strip);
+    }
+
+    @Test
     @DisplayName("GET /settings has the gate of the work queue")
     void settingsHaveTheWorkQueueGate() throws Exception {
         assertThat(gateOf("getSettings")).isEqualTo(gateOf("getWorkQueue", Pageable.class, QueueClaimFilter.class));
     }
 
     @Test
-    @DisplayName("G13 AC-14: claim, take-over and release admit the work queue's roles, less a super-admin alone (QA D2120)")
+    @DisplayName("G13 AC-14: claim, take-over and release admit the dispensing roles, never an administrator alone (R1754-03)")
     void claimEndpointsHaveTheWorkQueueGate() throws Exception {
         String queueGate = gateOf("getWorkQueue", Pageable.class, QueueClaimFilter.class);
         assertThat(queueGate).isEqualTo("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')");
-        String claimGate = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
-            + "'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')";
+        String claimGate = "T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, "
+            + "'PHARMACIST','PHARMACY_VERIFIER')";
         assertThat(gateOf("claimQueueRow", UUID.class)).isEqualTo(claimGate);
         assertThat(gateOf("takeOverQueueRow", UUID.class)).isEqualTo(claimGate);
         assertThat(gateOf("releaseQueueRow", UUID.class)).isEqualTo(claimGate);
@@ -96,7 +113,7 @@ class DispenseControllerTest {
         when(claims.isEnabled()).thenReturn(true);
         when(claims.ttl()).thenReturn(Duration.ofMinutes(15));
 
-        DispenseSettingsDTO settings = new DispenseController(service, claims).getSettings().getBody().getData();
+        DispenseSettingsDTO settings = new DispenseController(service, claims, mock(DispensePatientStripService.class)).getSettings().getBody().getData();
 
         assertThat(settings.isQueueClaimEnabled()).isTrue();
         assertThat(settings.getQueueClaimTtlMinutes()).isEqualTo(15);
@@ -107,7 +124,7 @@ class DispenseControllerTest {
     void claimFilterBinding() throws Exception {
         DispenseService service = mock(DispenseService.class);
         PrescriptionQueueClaimService claims = mock(PrescriptionQueueClaimService.class);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DispenseController(service, claims))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DispenseController(service, claims, mock(DispensePatientStripService.class)))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -127,7 +144,7 @@ class DispenseControllerTest {
     void queueSearchPostsItsTerm() throws Exception {
         DispenseService service = mock(DispenseService.class);
         PrescriptionQueueClaimService claims = mock(PrescriptionQueueClaimService.class);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DispenseController(service, claims))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DispenseController(service, claims, mock(DispensePatientStripService.class)))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -163,7 +180,7 @@ class DispenseControllerTest {
         when(service.isReadyForCollectionEnabled()).thenReturn(false, true);
         PrescriptionQueueClaimService claims = mock(PrescriptionQueueClaimService.class);
         when(claims.ttl()).thenReturn(Duration.ofMinutes(15));
-        DispenseController controller = new DispenseController(service, claims);
+        DispenseController controller = new DispenseController(service, claims, mock(DispensePatientStripService.class));
 
         DispenseSettingsDTO off = controller.getSettings().getBody().getData();
         DispenseSettingsDTO on = controller.getSettings().getBody().getData();

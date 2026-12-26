@@ -63,6 +63,7 @@ import { GoodsReceiptComponent } from '../pharmacy/goods-receipt';
 import { InventoryDashboardComponent } from '../pharmacy/inventory-dashboard';
 import { MedicationCatalogComponent } from '../pharmacy/medication-catalog';
 import { MtmReviewComponent } from '../pharmacy/mtm-review';
+import { PackSizeStepComponent } from '../pharmacy/pack-size-step/pack-size-step.component';
 import { PharmacyCheckoutComponent } from '../pharmacy/pharmacy-checkout';
 import { PharmacyClaimsComponent } from '../pharmacy/pharmacy-claims';
 import { PharmacyReconciliationComponent } from '../pharmacy/pharmacy-reconciliation';
@@ -94,6 +95,7 @@ import { ProviderListComponent } from '../super-admin/providers/provider-list/pr
 import { PlanAssignmentsComponent } from '../super-admin/subscriptions/plan-assignments.component';
 import { SubscriptionsComponent } from '../super-admin/subscriptions/subscriptions';
 import { SuperAdminComponent } from '../super-admin/super-admin';
+import { WatchComponent } from '../super-admin/watch/watch';
 
 /** Every covered component whose template holds a submit (form-behaviour.spec.ts). */
 export const FORM_BEHAVIOUR_COMPONENTS: readonly {
@@ -371,6 +373,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
   },
   { name: 'MtmReviewComponent', file: 'pharmacy/mtm-review', type: MtmReviewComponent },
   {
+    name: 'PackSizeStepComponent',
+    file: 'pharmacy/pack-size-step/pack-size-step.component',
+    type: PackSizeStepComponent,
+  },
+  {
     name: 'PharmacyCheckoutComponent',
     file: 'pharmacy/pharmacy-checkout',
     type: PharmacyCheckoutComponent,
@@ -509,4 +516,5 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     type: SubscriptionsComponent,
   },
   { name: 'SuperAdminComponent', file: 'super-admin/super-admin', type: SuperAdminComponent },
+  { name: 'WatchComponent', file: 'super-admin/watch/watch', type: WatchComponent },
 ];

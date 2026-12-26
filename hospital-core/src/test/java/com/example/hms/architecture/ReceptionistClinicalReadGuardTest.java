@@ -79,6 +79,9 @@ class ReceptionistClinicalReadGuardTest {
      * ({@code /me/**}) are not the desk's reach and are skipped by name below.
      */
     private static final Map<String, String> THE_DESK_NEEDS_IT = Map.ofEntries(
+        // QA r111 P3-01: reception works the « à réaffecter » list of a practitioner who left.
+        Map.entry("AppointmentResponseDTO#reassignmentFlaggedAt",
+            "when the visit joined the desk's « à réaffecter » list, QA r111 P3-01: scheduling, not clinical"),
         // Billing plan PR 10: the receptionist's own till (the copay till): why a manager reopened or reviewed it.
         Map.entry("CashSessionDTO#reopenReason", "why the desk's own till was reopened, billing plan PR 10"),
         Map.entry("CashSessionDTO#reviewNote", "the manager's note on the desk's own till, billing plan PR 10"),
@@ -133,6 +136,8 @@ class ReceptionistClinicalReadGuardTest {
         Map.entry("InvoiceAdjustmentResponseDTO#reason", "why a discount was given"),
         Map.entry("InvoiceItemResponseDTO#overrideReason",
             "why the cashier changed a price-list price on a draft line (billing-money plan PR 3, D-2)"),
+        Map.entry("InvoiceItemResponseDTO#quantityReason",
+            "why the cashier changed the quantity of a draft line, beside its price's reason (V756)"),
         Map.entry("InvoiceAdjustmentResponseDTO#reversalReason", "why a discount was reversed"),
         Map.entry("InvoiceAdjustmentResponseDTO#creditNoteNumber", "a credit note's own document number: money"),
         Map.entry("AppointmentCalendarEventDTO#reason", "the visit reason on the desk's calendar"),

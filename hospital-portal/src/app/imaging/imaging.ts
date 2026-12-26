@@ -13,6 +13,7 @@ import {
   HostListener,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import {
   ImagingService,
@@ -75,13 +76,14 @@ import {
   ImagingCatalogueExam,
   ImagingCatalogueService,
 } from '../services/imaging-catalogue.service';
-import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { invalidDateInputs, refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
 const CANCEL_REASON_ID = 'imaging-cancel-reason';
 
@@ -228,6 +230,7 @@ const ORDER_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-imaging',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     RevealOnShowDirective,
     TimeFieldDirective,
     DateFieldDirective,
@@ -290,6 +293,16 @@ export class ImagingComponent implements OnInit {
   orders = signal<ImagingOrderResponse[]>([]);
   filtered = signal<ImagingOrderResponse[]>([]);
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private ordersRead = 0;
+  /** The hospital choice the orders on screen answer; a failed read of another one drops them. */
+  private ordersView: string | null = null;
+  /** QA r117: the visits of the order form's patient could not be read: not « no open visit ». */
+  readonly orderVisitsFailed = signal(false);
+  /** The visit lookup is on its way: « no open visit » is said only by an answer. */
+  readonly orderVisitsLoading = signal(false);
   searchTerm = '';
   /** r44: the ordered-on range (yyyy-MM-dd, the reader's calendar), '' = open. */
   dateFrom = '';
@@ -375,6 +388,14 @@ export class ImagingComponent implements OnInit {
   view = signal<'orders' | 'results' | 'catalogue'>('orders');
   reports = signal<ImagingReportResponse[]>([]);
   reportsLoading = signal(false);
+  /**
+   * QA r117: the read of the Results view failed (one hospital, « À signer », or every hospital of
+   * the combined view): said as such with a retry, never as « no report ».
+   */
+  readonly reportsLoadFailed = signal(false);
+  private reportsRequest = 0;
+  /** The hospital, status or « À signer » selection the reports on screen answer. */
+  private reportsView: string | null = null;
   reportStatusFilter = signal<ImagingReportStatus>('FINAL');
   reportModalityFilter = signal<ImagingModality | ''>('');
   criticalOnly = signal(false);
@@ -426,6 +447,11 @@ export class ImagingComponent implements OnInit {
   readonly canPickHospital = this.roleContext.isSuperAdmin();
   /** The super-admin's hospital directory has answered (PR #1163: results wait for it). */
   readonly hospitalsLoaded = signal(false);
+  /**
+   * The hospital directory could not be read: « Tous les hôpitaux » has no hospital to ask, which
+   * is a failed read of the results, never « no report ».
+   */
+  readonly hospitalsLoadFailed = signal(false);
   /** « Tous les hôpitaux » results: the hospitals whose reports could not be read. */
   readonly reportsFailedHospitals = signal<string[]>([]);
   readonly hospitalFilter = signal(
@@ -855,7 +881,14 @@ export class ImagingComponent implements OnInit {
     this.load();
     this.loadAssignedHospitals();
     this.openOrderFromLink();
+    this.openReportFromLink();
     this.openCreateFromLink();
+  }
+
+  /** QA R117-D-03: `?report=<id>`, from the in-basket: the critical finding is read and acknowledged there. */
+  private openReportFromLink(): void {
+    const reportId = this.route?.snapshot?.queryParamMap?.get('report');
+    if (reportId) this.openReportById(reportId);
   }
 
   /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
@@ -893,10 +926,23 @@ export class ImagingComponent implements OnInit {
     if (!orderId) return;
     this.imagingService.getOrder(orderId).subscribe({
       next: (order) => {
-        if (order) this.viewDetail(order);
+        if (!order) return;
+        // QA R116-P5-01: another hospital's study (readable on the sharing rules) is never opened in
+        // this workspace, whose drawer offers to write its report; the chart opens it read-only.
+        if (this.isAnotherHospitalsOrder(order)) {
+          this.toast.error(this.translate.instant('IMAGING.OTHER_HOSPITAL_ORDER'));
+        } else {
+          this.viewDetail(order);
+        }
       },
       error: () => this.toast.error(this.translate.instant('IMAGING.ORDER_NOT_FOUND')),
     });
+  }
+
+  /** QA R116-P5-01: the order was placed at another hospital than the one this workspace acts at. */
+  isAnotherHospitalsOrder(order: ImagingOrderResponse): boolean {
+    const here = this.roleContext.effectiveHospitalIdForRequest();
+    return !!here && !!order.hospitalId && order.hospitalId !== here;
   }
 
   /** Reads the catalogue for the order form; a failed read leaves the free-text field usable. */
@@ -965,6 +1011,7 @@ export class ImagingComponent implements OnInit {
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
   private loadAssignedHospitals(): void {
     if (this.roleContext.isSuperAdmin()) {
+      this.hospitalsLoadFailed.set(false);
       this.hospitalService.list().subscribe({
         next: (h) => {
           this.hospitals.set(h ?? []);
@@ -972,7 +1019,11 @@ export class ImagingComponent implements OnInit {
           // Results opened while the directory was loading wait for it (PR #1163).
           if (this.view() === 'results' && !this.hospitalFilter()) this.loadReports();
         },
-        error: () => this.hospitalsLoaded.set(true),
+        error: () => {
+          // Not "loaded with no hospital": the combined results waiting for it are told it failed.
+          this.hospitalsLoadFailed.set(true);
+          if (this.view() === 'results' && !this.hospitalFilter()) this.loadReports();
+        },
       });
     } else {
       this.hospitalService.getMyHospitalAsResponse().subscribe({
@@ -999,6 +1050,11 @@ export class ImagingComponent implements OnInit {
     this.loadOrderVisits();
   }
 
+  /** QA r117: « Réessayer » after the patient's visits could not be read. */
+  retryOrderVisits(): void {
+    this.loadOrderVisits(true);
+  }
+
   /** A super-admin changing the hospital: the visits offered are the patient's there. */
   onOrderHospitalChange(hospitalId: string): void {
     this.form.hospitalId = hospitalId;
@@ -1010,16 +1066,25 @@ export class ImagingComponent implements OnInit {
    * latest chosen. A closed visit takes no new order, so it is not offered;
    * with none open the order stands alone, as the server would place it.
    */
-  private loadOrderVisits(): void {
+  private loadOrderVisits(retry = false): void {
     const request = ++this.orderVisitsRequest;
     this.orderVisits.set([]);
+    // A retry keeps the failure on screen, with its button, until the answer lands.
+    if (!retry) this.orderVisitsFailed.set(false);
+    this.orderVisitsLoading.set(false);
     this.form.encounterId = undefined;
     const patientId = this.form.patientId;
     const hospitalId = this.form.hospitalId;
-    if (this.editing() || !patientId || !hospitalId) return;
+    if (this.editing() || !patientId || !hospitalId) {
+      this.orderVisitsFailed.set(false);
+      return;
+    }
+    this.orderVisitsLoading.set(true);
     this.encounterService.list({ patientId, hospitalId }).subscribe({
       next: (list) => {
         if (request !== this.orderVisitsRequest) return;
+        this.orderVisitsFailed.set(false);
+        this.orderVisitsLoading.set(false);
         const open = [...(list ?? [])]
           .filter((e) => !isClosedEncounterStatus(e.status))
           .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
@@ -1029,7 +1094,10 @@ export class ImagingComponent implements OnInit {
         this.form.encounterId = requested ?? open[0]?.id;
       },
       error: () => {
-        if (request === this.orderVisitsRequest) this.orderVisits.set([]);
+        if (request !== this.orderVisitsRequest) return;
+        this.orderVisits.set([]);
+        this.orderVisitsFailed.set(true);
+        this.orderVisitsLoading.set(false);
       },
     });
   }
@@ -1048,6 +1116,8 @@ export class ImagingComponent implements OnInit {
     this.editId = '';
     this.selectedPatient.set(null);
     this.orderVisitsRequest++;
+    this.orderVisitsLoading.set(false);
+    this.orderVisitsFailed.set(false);
     this.orderVisits.set([]);
     // Re-apply locked hospital after emptyForm() reset
     if (this.hospitalLocked) {
@@ -1094,6 +1164,8 @@ export class ImagingComponent implements OnInit {
     this.editing.set(true);
     // QA D3154: an edit keeps the order's visit (the server keeps it when none is sent).
     this.orderVisitsRequest++;
+    this.orderVisitsLoading.set(false);
+    this.orderVisitsFailed.set(false);
     this.orderVisits.set([]);
     this.showModal.set(true);
   }
@@ -1111,7 +1183,30 @@ export class ImagingComponent implements OnInit {
       this.form.hospitalId,
       this.form.modality,
       (this.form.bodyRegion ?? '').trim().toLowerCase(),
+      this.form.catalogueItemId ?? '',
+      (this.form.studyType ?? '').trim().toLowerCase(),
     ].join('|');
+  }
+
+  /**
+   * The preview's matches other than the order being edited: an edit that changes the exam is asked
+   * again (QA R116 RT1-L1), and the order itself is never its own duplicate (the server leaves it out too).
+   */
+  private otherOrders(found: ImagingDuplicateMatch[] | null | undefined): ImagingDuplicateMatch[] {
+    return Array.isArray(found)
+      ? found.filter((match) => !this.editId || match.orderId !== this.editId)
+      : [];
+  }
+
+  /**
+   * QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given.
+   * The one source of the exam's identity for both the duplicate preview and the request (Rex #1776):
+   * QA D3450 / D3254, only an exam the catalogue still offers is named, so an order whose exam was
+   * withdrawn since is previewed and sent without it, and the server keeps the exam it was placed with
+   * (the preview names the edited order, so it compares with that exam too).
+   */
+  private examOrdered(): { studyType?: string; catalogueItemId?: string } {
+    return { studyType: this.form.studyType, catalogueItemId: this.pickedExam()?.id };
   }
 
   private clearDuplicateWarning(): void {
@@ -1177,12 +1272,18 @@ export class ImagingComponent implements OnInit {
     };
     this.saving.set(true);
     this.previewSub = this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.examOrdered(),
+      )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           this.previewSub = null;
           if (!current()) return;
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
             this.saving.set(false);
@@ -1246,9 +1347,8 @@ export class ImagingComponent implements OnInit {
     };
     const payload: ImagingOrderRequest = {
       ...this.form,
-      // QA D3450 / D3254: only an exam the catalogue still offers is named. An order whose exam was
-      // withdrawn since is sent without it, and the server keeps the exam it was placed with.
-      catalogueItemId: this.pickedExam()?.id,
+      // QA D3450 / D3254: the exam named the same way as in the duplicate preview (examOrdered).
+      catalogueItemId: this.examOrdered().catalogueItemId,
       laterality: this.form.laterality || undefined,
       scheduledDate: (this.form.scheduledDate ?? '').trim() || undefined,
     };
@@ -1330,13 +1430,19 @@ export class ImagingComponent implements OnInit {
     const key = this.duplicateKey();
     const session = this.dialogSession;
     this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.editId ? { ...this.examOrdered(), editedOrderId: this.editId } : this.examOrdered(),
+      )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           if (session !== this.dialogSession || !this.showModal() || key !== this.duplicateKey()) {
             return;
           }
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
           }
@@ -1405,22 +1511,71 @@ export class ImagingComponent implements OnInit {
   }
 
   load(): void {
+    this.imageCountsSub?.unsubscribe();
+    const read = ++this.ordersRead;
+    const view = this.canPickHospital ? this.hospitalFilter() : '';
     this.loading.set(true);
-    const hospitalId = this.canPickHospital ? this.hospitalFilter() : '';
-    const orders$ = hospitalId
-      ? this.imagingService.getOrdersByHospital(hospitalId)
-      : // « Tous les hôpitaux »: without the chip's hospital, or the combined view is one hospital.
-        this.imagingService.getAllOrders(undefined, { allHospitals: this.canPickHospital });
-    orders$.subscribe({
+    this.ordersRequest().subscribe({
       next: (list) => {
+        if (read !== this.ordersRead) return;
         this.orders.set(Array.isArray(list) ? list : []);
+        this.ordersView = view;
         this.applyFilter();
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        if (read !== this.ordersRead) return;
+        // QA r117: the orders of the same hospital choice stay, marked as possibly out of date.
+        // Those of another choice go: every hospital's orders under hospital B, with the hospital
+        // column hidden, would be read as B's.
+        if (view !== this.ordersView) {
+          this.orders.set([]);
+          this.applyFilter();
+        }
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('IMAGING.ORDERS_LOAD_ERROR'));
         this.loading.set(false);
       },
+    });
+  }
+
+  /** The orders of the list as it is filtered by hospital now. */
+  private ordersRequest(): Observable<ImagingOrderResponse[]> {
+    const hospitalId = this.canPickHospital ? this.hospitalFilter() : '';
+    return hospitalId
+      ? this.imagingService.getOrdersByHospital(hospitalId)
+      : // « Tous les hôpitaux »: without the chip's hospital, or the combined view is one hospital.
+        this.imagingService.getAllOrders(undefined, { allHospitals: this.canPickHospital });
+  }
+
+  private imageCountsSub: Subscription | null = null;
+
+  /**
+   * QA R115: an image was sent, removed or withdrawn in the strip, and the list kept « Images
+   * consultables : 0 » until the page was reloaded. The counts are read again from the server
+   * (what each reader may see is its answer) and set on the rows already shown: no spinner, no
+   * row added or dropped under an open drawer, and a failed read leaves the list as it was.
+   */
+  refreshImageCounts(): void {
+    this.imageCountsSub?.unsubscribe();
+    // load-failure-ok: a quiet re-count of the rows already shown; a failed one leaves the list as
+    // it was, and the list's own read (load) has the failure state.
+    this.imageCountsSub = this.ordersRequest().subscribe({
+      next: (list) => {
+        const counts = new Map(
+          (Array.isArray(list) ? list : []).map((o) => [o.id, o.visibleImageCount] as const),
+        );
+        this.orders.update((orders) =>
+          orders.map((o) =>
+            counts.has(o.id) && counts.get(o.id) !== o.visibleImageCount
+              ? { ...o, visibleImageCount: counts.get(o.id) }
+              : o,
+          ),
+        );
+        this.applyFilter();
+      },
+      error: () => undefined,
     });
   }
 
@@ -1704,7 +1859,15 @@ export class ImagingComponent implements OnInit {
     this.hospitalFilter.set(hospitalId ?? '');
     this.load();
     if (this.view() === 'results') this.loadReports();
-    else this.reports.set([]);
+    else {
+      // Review of #1822: a reports read still on its way was for the hospital before; its answer
+      // is dropped, so the Results view is read afresh for this one when it opens.
+      this.reportsRequest++;
+      this.reports.set([]);
+      this.reportsView = null;
+      this.reportsLoadFailed.set(false);
+      this.reportsLoading.set(false);
+    }
   }
 
   /** A row's hospital in the combined view (a report carries its id only). */
@@ -1715,15 +1878,18 @@ export class ImagingComponent implements OnInit {
 
   loadReports(): void {
     this.reportsFailedHospitals.set([]);
+    // Only the latest read of the Results view is applied, whichever of the three it is.
+    const request = ++this.reportsRequest;
     if (this.toSignOnly()) {
-      this.loadToSign();
+      this.loadToSign(request);
       return;
     }
     const hospitalId = this.resultsHospitalId();
     if (!hospitalId) {
-      if (this.canPickHospital) this.loadReportsEverywhere();
+      if (this.canPickHospital) this.loadReportsEverywhere(request);
       return;
     }
+    const view = `${hospitalId}|${this.reportStatusFilter()}`;
     this.reportsLoading.set(true);
     // Backend ignores `modality` whenever `status` is present, so fetch by
     // status only and apply the modality filter client-side (visibleReports).
@@ -1731,30 +1897,58 @@ export class ImagingComponent implements OnInit {
       .getReportsByHospital(hospitalId, { status: this.reportStatusFilter() })
       .subscribe({
         next: (list) => {
+          if (request !== this.reportsRequest) return;
           this.reports.set(Array.isArray(list) ? list : []);
-          this.reportsLoading.set(false);
+          this.reportsAnswered(view);
         },
-        error: () => {
-          this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
-          this.reportsLoading.set(false);
-        },
+        error: () => this.reportsRefused(request, view),
       });
   }
 
+  /**
+   * « Réessayer » of the Results view. When it is the hospital directory that failed, the
+   * directory is read again; it reloads the results when it lands, or fails them again.
+   */
+  retryReports(): void {
+    if (this.hospitalsLoadFailed() && !this.resultsHospitalId()) {
+      this.reportsLoading.set(true);
+      this.loadAssignedHospitals();
+      return;
+    }
+    this.loadReports();
+  }
+
+  private reportsAnswered(view: string): void {
+    this.reportsView = view;
+    this.reportsLoadFailed.set(false);
+    this.reportsLoading.set(false);
+  }
+
+  /**
+   * QA r117: the reports of the same selection stay, marked as possibly out of date; those of
+   * another hospital, status or « À signer » go. Never « no report »: nothing was read.
+   */
+  private reportsRefused(request: number, view: string): void {
+    if (request !== this.reportsRequest) return;
+    if (view !== this.reportsView) this.reports.set([]);
+    this.reportsLoadFailed.set(true);
+    this.reportsLoading.set(false);
+    this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
+  }
+
   /** QA D2306 (r63): the reads waiting for my signature, at the active hospital. */
-  private loadToSign(): void {
+  private loadToSign(request: number): void {
+    const view = 'to-sign';
     this.reportsLoading.set(true);
     this.readingService.toSign().subscribe({
       next: (list) => {
+        if (request !== this.reportsRequest) return;
         const reports = Array.isArray(list) ? list : [];
         this.reports.set(reports);
         this.toSignCount.set(reports.length);
-        this.reportsLoading.set(false);
+        this.reportsAnswered(view);
       },
-      error: () => {
-        this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
-        this.reportsLoading.set(false);
-      },
+      error: () => this.reportsRefused(request, view),
     });
   }
 
@@ -1763,8 +1957,14 @@ export class ImagingComponent implements OnInit {
    * combined list is each hospital's, merged; a hospital that fails to answer
    * costs its own rows only.
    */
-  private loadReportsEverywhere(): void {
+  private loadReportsEverywhere(request: number): void {
+    const view = `everywhere|${this.reportStatusFilter()}`;
     this.reportsFailedHospitals.set([]);
+    if (this.hospitalsLoadFailed()) {
+      // No directory, so no hospital was asked: a failed read, with a Retry that re-reads it.
+      this.reportsRefused(request, view);
+      return;
+    }
     if (!this.hospitalsLoaded()) {
       // The directory is still loading: it reloads the results when it lands.
       this.reportsLoading.set(true);
@@ -1773,7 +1973,7 @@ export class ImagingComponent implements OnInit {
     const hospitals = this.hospitals();
     if (hospitals.length === 0) {
       this.reports.set([]);
-      this.reportsLoading.set(false);
+      this.reportsAnswered(view);
       return;
     }
     this.reportsLoading.set(true);
@@ -1785,14 +1985,19 @@ export class ImagingComponent implements OnInit {
         ),
       ),
     ).subscribe((answers) => {
-      this.reports.set(answers.flatMap((a) => a.list));
+      if (request !== this.reportsRequest) return;
       // A hospital that did not answer is named, never shown as "no reports".
       const failed = answers.filter((a) => a.failed).map((a) => a.hospital.name);
-      this.reportsFailedHospitals.set(failed);
       if (failed.length === answers.length) {
-        this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
+        // QA r117: no hospital answered: the whole read failed, and says so, beside the names of
+        // the hospitals that did not answer.
+        this.reportsFailedHospitals.set(failed);
+        this.reportsRefused(request, view);
+        return;
       }
-      this.reportsLoading.set(false);
+      this.reports.set(answers.flatMap((a) => a.list));
+      this.reportsFailedHospitals.set(failed);
+      this.reportsAnswered(view);
     });
   }
 
@@ -1947,9 +2152,17 @@ export class ImagingComponent implements OnInit {
         this.selectedOrder.set(null);
         this.openReport(report);
       },
-      error: () => {
+      error: (err: unknown) => {
         this.reportLoading.set(false);
-        this.toast.error(this.translate.instant('IMAGING.NO_REPORT_FOR_ORDER'));
+        // QA R115: no report this reader may open yet (none written, or a draft still with its
+        // author) is a state, not a failure; anything else is one.
+        if (err instanceof HttpErrorResponse && err.status === 404) {
+          this.toast.info(this.translate.instant('IMAGING.REPORT_NOT_AVAILABLE_YET'));
+        } else {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'),
+          );
+        }
       },
     });
   }

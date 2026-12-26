@@ -28,6 +28,9 @@
     </div>
   </div>
 
+  <!-- V755: invite a person who already works at another facility (hospital admin only). -->
+  <app-staff-invite-panel [roles]="grantableRoles()" />
+
   <!-- Filters -->
   <div class="filters-bar">
     <input
@@ -71,6 +74,15 @@
       (keydown.enter)="applyFilters()"
       [placeholder]="'ASSIGN_ADMIN.CODE_FILTER' | translate"
     />
+    <!-- R112-K3-02 « Messages d'activation »: the invitations whose code did not go out. -->
+    <label class="filter-check" data-testid="assignments-delivery-filter">
+      <input
+        type="checkbox"
+        [ngModel]="filterDeliveryProblem()"
+        (ngModelChange)="filterDeliveryProblem.set($event); applyFilters()"
+      />
+      <span>{{ 'ASSIGN_ADMIN.DELIVERY.FILTER' | translate }}</span>
+    </label>
     <button type="button" class="btn-secondary" (click)="applyFilters()">
       {{ 'COMMON.APPLY' | translate }}
     </button>
@@ -111,9 +123,18 @@
           @for (row of rows(); track row.id) {
             <tr>
               <td>
-                <div class="cell-main">{{ row.userName || row.userEmail || '—' }}</div>
-                @if (row.userName && row.userEmail) {
-                  <div class="cell-sub">{{ row.userEmail }}</div>
+                @if (row.userName || row.userEmail) {
+                  <div class="cell-main">{{ row.userName || row.userEmail }}</div>
+                  @if (row.userName && row.userEmail) {
+                    <div class="cell-sub">{{ row.userEmail }}</div>
+                  }
+                } @else {
+                  <!-- QA r117 L3: the server keeps the name of a person this admin could not have
+                       named until they accept (QA D4020); the row says so, not a bare dash. -->
+                  <div class="cell-main" data-test="assignment-holder-hidden">
+                    {{ 'ASSIGN_ADMIN.HOLDER_HIDDEN' | translate }}
+                  </div>
+                  <div class="cell-sub">{{ 'ASSIGN_ADMIN.HOLDER_HIDDEN_HINT' | translate }}</div>
                 }
               </td>
               <td>{{ (row.roleName || row.roleCode | roleLabel) || '—' }}</td>
@@ -140,6 +161,44 @@
                 >
                   {{ (row.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
                 </span>
+                <!-- R112-K3-02: the last activation message per channel, kept since the registration
+                     or the last re-send; « Renvoyer » and « Afficher le code » are the row's actions. -->
+                @for (d of deliveryLines(row); track d.channel) {
+                  <div
+                    class="delivery-line"
+                    data-testid="assignment-delivery"
+                    [class.delivery-problem]="d.needsAttention"
+                    [attr.data-outcome]="d.outcome"
+                  >
+                    @if (d.needsAttention) {
+                      <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                    }
+                    <span>
+                      {{ 'ASSIGN_ADMIN.DELIVERY.CHANNEL.' + d.channel | translate }}
+                      {{ deliveryOutcomeKey(d) | translate }}
+                      @if (deliveryReasonKey(d); as reasonKey) {
+                        — {{ reasonKey | translate }}
+                      }
+                      @if (d.target) {
+                        {{ ' ' }}<span class="cell-sub">({{ d.target }})</span>
+                      }
+                      @if (d.attemptCount > 1) {
+                        {{ ' '
+                        }}<span class="cell-sub">{{
+                          d.attemptCount
+                            | pluralKey: 'ASSIGN_ADMIN.DELIVERY.ATTEMPTS'
+                            | translate: { count: d.attemptCount }
+                        }}</span>
+                      }
+                      @if (d.resolution === 'CODE_SHOWN') {
+                        {{ ' '
+                        }}<span class="cell-sub">{{
+                          'ASSIGN_ADMIN.DELIVERY.CODE_SHOWN' | translate
+                        }}</span>
+                      }
+                    </span>
+                  </div>
+                }
               </td>
               <td class="actions-cell">
                 <div class="cell-box row-actions">
@@ -166,7 +225,20 @@
                   }
                   <!-- QA R107-07: each button only when the server takes the action (availableActions);
                        the rules (own row, activated account, out of reach) are the server's. -->
-                  @if (can(row, 'REGENERATE_CODE')) {
+                  @if (can(row, 'REGENERATE_CODE') && reactivatesWithCode(row)) {
+                    <!-- R112-06: a deactivated member reads « Réactiver », not a never-activated account's code. -->
+                    <button
+                      type="button"
+                      class="icon-btn credential-action"
+                      data-test="assignment-reactivate-with-code"
+                      (click)="openRegen(row)"
+                      [title]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                    >
+                      <span class="material-symbols-outlined">person_add</span>
+                      <span>{{ 'ASSIGN_ADMIN.REACTIVATE' | translate }}</span>
+                    </button>
+                  } @else if (can(row, 'REGENERATE_CODE')) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
@@ -539,7 +611,14 @@
           <div class="detail-grid">
             <div>
               <span class="label">{{ 'ASSIGN_ADMIN.USER' | translate }}</span>
-              <span>{{ row.userName || '—' }} ({{ row.userEmail || '—' }})</span>
+              @if (row.userName || row.userEmail) {
+                <span>{{ row.userName || '—' }} ({{ row.userEmail || '—' }})</span>
+              } @else {
+                <span
+                  >{{ 'ASSIGN_ADMIN.HOLDER_HIDDEN' | translate }}.
+                  {{ 'ASSIGN_ADMIN.HOLDER_HIDDEN_HINT' | translate }}</span
+                >
+              }
             </div>
             <div>
               <span class="label">{{ 'ASSIGN_ADMIN.ROLE' | translate }}</span>
@@ -665,7 +744,10 @@
               data-testid="assignment-reinvite"
               (click)="openRegen(row)"
             >
-              {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+              {{
+                (reactivatesWithCode(row) ? 'ASSIGN_ADMIN.REACTIVATE' : 'ASSIGN_ADMIN.REGENERATE')
+                  | translate
+              }}
             </button>
           }
           <button type="button" class="btn-primary" (click)="closeModal()" data-date-guard="allow">
@@ -695,11 +777,23 @@
         aria-labelledby="admin-assignments-dialog-2-title"
       >
         <h2 id="admin-assignments-dialog-2-title">
-          {{ 'ASSIGN_ADMIN.REGENERATE_TITLE' | translate }}
+          {{
+            (reactivatesWithCode(row)
+              ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_TITLE'
+              : 'ASSIGN_ADMIN.REGENERATE_TITLE'
+            ) | translate
+          }}
         </h2>
-        <p class="warning-note">
+        <p class="warning-note" data-testid="assignment-regen-warning">
           <span class="material-symbols-outlined">warning</span>
-          {{ 'ASSIGN_ADMIN.REGENERATE_WARNING' | translate }}
+          {{
+            (reactivatesWithCode(row)
+              ? regenResend()
+                ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_WARNING'
+                : 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_HANDOVER_WARNING'
+              : 'ASSIGN_ADMIN.REGENERATE_WARNING'
+            ) | translate
+          }}
         </p>
         <label class="check-field">
           <input
@@ -719,7 +813,10 @@
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button type="button" class="btn-primary" [disabled]="saving()" (click)="submitRegen()">
-            {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+            {{
+              (reactivatesWithCode(row) ? 'ASSIGN_ADMIN.REACTIVATE' : 'ASSIGN_ADMIN.REGENERATE')
+                | translate
+            }}
           </button>
         </div>
       </div>

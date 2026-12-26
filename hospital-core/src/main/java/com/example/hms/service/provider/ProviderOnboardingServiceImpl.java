@@ -88,7 +88,8 @@ public class ProviderOnboardingServiceImpl implements ProviderOnboardingService 
     private static final Set<AuditEventType> LIFECYCLE_EVENTS = EnumSet.of(
         AuditEventType.PROVIDER_CREATED, AuditEventType.PROVIDER_VERIFIED, AuditEventType.PROVIDER_REJECTED,
         AuditEventType.PROVIDER_EVIDENCE_RESUBMITTED, AuditEventType.PROVIDER_VERIFICATION_REVOKED,
-        AuditEventType.HOSPITAL_SUSPENDED, AuditEventType.HOSPITAL_RESTORED);
+        AuditEventType.HOSPITAL_SUSPENDED, AuditEventType.HOSPITAL_RESTORED,
+        AuditEventType.PROVIDER_SUSPENDED, AuditEventType.PROVIDER_RESTORED);
 
     static final String REVOKED_REASON = "PROVIDER_VERIFICATION_REVOKED";
 

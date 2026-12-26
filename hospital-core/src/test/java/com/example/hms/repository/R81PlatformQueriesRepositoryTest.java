@@ -233,8 +233,13 @@ class R81PlatformQueriesRepositoryTest {
     // ── D4307 ───────────────────────────────────────────────────────────
 
     private void audit(Hospital stamped, UserRoleHospitalAssignment assignment, LocalDateTime at) {
+        audit(stamped, assignment, at, AuditEventType.APPOINTMENT_CREATED);
+    }
+
+    private void audit(Hospital stamped, UserRoleHospitalAssignment assignment, LocalDateTime at, AuditEventType type) {
         AuditEventLog log = new AuditEventLog();
-        log.setEventType(AuditEventType.DATA_CREATE);
+        log.setEventType(type);
+        log.setStatus(com.example.hms.enums.AuditStatus.SUCCESS);
         log.setEventDescription("POST /something");
         log.setEventTimestamp(at);
         log.setHospitalId(stamped == null ? null : stamped.getId());
@@ -255,18 +260,34 @@ class R81PlatformQueriesRepositoryTest {
         audit(null, nurseAtA, now);
         audit(hospitalA, null, now);         // a system row acting on A's data
         audit(null, doctorAtB, now);
+        audit(hospitalB, null, now, AuditEventType.IMAGING_ORDER_CREATED);
+        audit(hospitalB, null, now, AuditEventType.DATA_CREATE); // generic writes do not count
+        AuditEventLog read = new AuditEventLog();
+        read.setHospitalId(hospitalA.getId());
+        read.setEventType(AuditEventType.DATA_ACCESS);
+        read.setStatus(com.example.hms.enums.AuditStatus.SUCCESS);
+        read.setEventTimestamp(now);
+        read.setEventDescription("Read");
+        em.persist(read);
         audit(null, null, now);              // a platform-wide event: nobody's
         em.flush();
 
         // The event time is the time of writing, so the period is the last day up to now.
-        List<Object[]> rows = auditLogs.countAttributedToHospitalBetween(now.minusDays(1), now.plusMinutes(5));
-        assertThat(auditLogs.countAttributedToHospitalBetween(now.minusDays(40), now.minusDays(10))).isEmpty();
+        List<Object[]> rows = auditLogs.countAttributedToHospitalBetween(now.minusDays(1), now.plusMinutes(5), com.example.hms.observability.ChargebackReportService.BILLABLE);
+        assertThat(auditLogs.countAttributedToHospitalBetween(now.minusDays(40), now.minusDays(10), com.example.hms.observability.ChargebackReportService.BILLABLE)).isEmpty();
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[0]).isEqualTo(hospitalA.getId());
         assertThat(rows.get(0)[1]).isEqualTo(hospitalA.getName());
         assertThat(((Number) rows.get(0)[2]).longValue()).isEqualTo(3L);
         assertThat(rows.get(1)[0]).isEqualTo(hospitalB.getId());
-        assertThat(((Number) rows.get(1)[2]).longValue()).isEqualTo(1L);
+        assertThat(((Number) rows.get(1)[2]).longValue()).isEqualTo(2L);
+
+        var report = new com.example.hms.observability.ChargebackReportService(
+            new com.example.hms.observability.TenantCostObservabilityProperties(),
+            new com.example.hms.observability.TenantCostModelProperties(), auditLogs);
+        assertThat(report.auditEventCountsPerTenant(now.minusDays(1), now.plusMinutes(5)))
+            .filteredOn(row -> hospitalB.getName().equals(row.hospitalName()))
+            .singleElement().satisfies(row -> assertThat(row.auditEventCount()).isEqualTo(2L));
     }
 }

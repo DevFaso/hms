@@ -15,6 +15,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Observable } from 'rxjs';
 import {
   AssignmentAdminService,
+  ActivationDeliveryState,
   AssignmentActivationCode,
   AssignmentBatchResponse,
   AssignmentBulkImportResponse,
@@ -47,6 +48,7 @@ export const ASSIGNMENT_FULL_ADMIN_ROLES: readonly string[] = [
 type HospitalOption = Pick<HospitalResponse, 'id' | 'name'> & { lifecycleState?: string | null };
 import { deliveryWarningKeys, hasActivationSent } from '../shared/delivery-warnings';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
+import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -57,6 +59,22 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { StaffInvitePanelComponent } from '../staff-invitations/staff-invite-panel';
+/** R112-K3-02: the fixed reason codes the server keeps (ActivationDeliveryLedger.REASON_*). */
+const DELIVERY_REASONS: ReadonlySet<string> = new Set([
+  'RECIPIENT_NOT_ALLOWED',
+  'NO_CONTACT',
+  'MOCK_CHANNEL',
+  'TRANSPORT_NOT_CONFIGURED',
+  'PROVIDER_UNREACHABLE',
+  'PROVIDER_REJECTED',
+  'PROVIDER_AUTH_FAILED',
+  'NUMBER_NOT_SUPPORTED',
+  'PROVIDER_NO_ANSWER',
+  'CODE_MISSING',
+  'SEND_FAILED',
+]);
+
 type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | 'reactivate' | null;
 
 /**
@@ -79,6 +97,8 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
     FormsModule,
     TranslateModule,
     RoleLabelPipe,
+    PluralKeyPipe,
+    StaffInvitePanelComponent,
   ],
   templateUrl: './admin-assignments.html',
   styleUrl: './admin-assignments.scss',
@@ -112,6 +132,8 @@ export class AdminAssignmentsComponent implements OnInit {
   filterHospitalId = signal('');
   filterActive = signal('');
   filterCode = signal('');
+  /** R112-K3-02 « Messages d'activation »: only invitations whose activation message did not go out. */
+  filterDeliveryProblem = signal(false);
 
   /* Reference data */
   hospitals = signal<HospitalOption[]>([]);
@@ -228,6 +250,11 @@ export class AdminAssignmentsComponent implements OnInit {
       this.filterHospitalId.set('');
     }
 
+    // R113-K3-02: a link to « Messages d'activation non remis » opens the list already filtered.
+    if (this.route.snapshot.queryParamMap.get('deliveryProblem') === 'true') {
+      this.filterDeliveryProblem.set(true);
+    }
+
     this.load();
     const reactivate = this.route.snapshot.queryParamMap.get('reactivate');
     if (reactivate && /^[0-9a-f-]{36}$/i.test(reactivate)) {
@@ -236,8 +263,11 @@ export class AdminAssignmentsComponent implements OnInit {
           if (this.canReactivate(row)) {
             // QA D4319 (r82): « Réactiver » asks to reactivate THIS assignment, not to edit it.
             this.openReactivate(row);
+          } else if (this.reactivatesWithCode(row)) {
+            // R112-06: anyone the server does not let switch it on brings the person back with a new code; the
+            // link opens that confirmation, never the details panel (R113 N3).
+            this.openRegen(row);
           } else {
-            // Anyone the server does not let switch it on uses the confirmation-code flow.
             this.openDetail(row);
           }
         },
@@ -250,8 +280,14 @@ export class AdminAssignmentsComponent implements OnInit {
     const hospitals$: Observable<HospitalOption[]> = this.fullAdmin
       ? this.hospitalService.list()
       : this.hospitalService.organisationHospitals();
+    // A hospital admin of several hospitals acts at the one selected: the pickers offer that one
+    // (the server answers for no other). A super-admin and an organisation admin keep their lists.
+    const actingOnly =
+      this.fullAdmin && !this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN'])
+        ? this.roleContext.activeHospitalId
+        : null;
     hospitals$.subscribe({
-      next: (h) => this.hospitals.set(h),
+      next: (h) => this.hospitals.set(actingOnly ? h.filter((x) => x.id === actingOnly) : h),
       error: () => this.toast.error(this.translate.instant('ASSIGN_ADMIN.HOSPITALS_LOAD_ERROR')),
     });
     this.roleService.list().subscribe({
@@ -280,6 +316,7 @@ export class AdminAssignmentsComponent implements OnInit {
     active?: boolean;
     search?: string;
     assignmentCode?: string;
+    deliveryProblem?: boolean;
   } {
     const active = this.filterActive();
     return {
@@ -287,6 +324,7 @@ export class AdminAssignmentsComponent implements OnInit {
       active: active === '' ? undefined : active === 'true',
       search: this.filterSearch().trim() || undefined,
       assignmentCode: this.filterCode().trim() || undefined,
+      deliveryProblem: this.filterDeliveryProblem() || undefined,
     };
   }
 
@@ -317,7 +355,32 @@ export class AdminAssignmentsComponent implements OnInit {
     this.filterHospitalId.set('');
     this.filterActive.set('');
     this.filterCode.set('');
+    this.filterDeliveryProblem.set(false);
     this.load(0);
+  }
+
+  /**
+   * R112-K3-02: the channels worth a line in the status cell. A channel the account has no contact
+   * for (an e-mail-less patient) is not news; everything else is said, the problems first.
+   */
+  deliveryLines(row: AssignmentResponse): ActivationDeliveryState[] {
+    if (row.active || row.confirmationVerified) return [];
+    return (row.lastActivationDelivery ?? [])
+      .filter((d) => d.reasonCode !== 'NO_CONTACT')
+      .sort((a, b) => Number(b.needsAttention) - Number(a.needsAttention));
+  }
+
+  /** The translation key of one channel's outcome, e.g. ASSIGN_ADMIN.DELIVERY.OUTCOME.FAILED. */
+  deliveryOutcomeKey(d: ActivationDeliveryState): string {
+    return `ASSIGN_ADMIN.DELIVERY.OUTCOME.${d.outcome}`;
+  }
+
+  /** The translation key of a fixed reason code; an unknown code reads as a failed send. */
+  deliveryReasonKey(d: ActivationDeliveryState): string | null {
+    if (!d.reasonCode) return null;
+    return DELIVERY_REASONS.has(d.reasonCode)
+      ? `ASSIGN_ADMIN.DELIVERY.REASON.${d.reasonCode}`
+      : 'ASSIGN_ADMIN.DELIVERY.REASON.SEND_FAILED';
   }
 
   /* ── Modals ── */
@@ -444,6 +507,9 @@ export class AdminAssignmentsComponent implements OnInit {
         this.activationBusy.set(false);
         // The dialog may have moved to another row meanwhile: that row never shows this code.
         if (this.selected()?.id === row.id) this.activationCode.set(shown);
+        // R112-K3-02: the code handed over in person settles the delivery problem (the server
+        // recorded it with the reveal); the row says so without another read.
+        this.markCodeShown(row.id);
       },
       error: (err: HttpErrorResponse) => {
         this.activationBusy.set(false);
@@ -452,6 +518,21 @@ export class AdminAssignmentsComponent implements OnInit {
         );
       },
     });
+  }
+
+  private markCodeShown(id: string): void {
+    const settle = (r: AssignmentResponse): AssignmentResponse =>
+      r.id !== id || !r.lastActivationDelivery
+        ? r
+        : {
+            ...r,
+            lastActivationDelivery: r.lastActivationDelivery.map((d) =>
+              d.needsAttention ? { ...d, needsAttention: false, resolution: 'CODE_SHOWN' } : d,
+            ),
+          };
+    this.rows.update((list) => list.map(settle));
+    const open = this.selected();
+    if (open?.id === id) this.selected.set(settle(open));
   }
 
   private resetActivationCode(): void {
@@ -467,6 +548,17 @@ export class AdminAssignmentsComponent implements OnInit {
     this.regenResend.set(true);
     this.modal.set('regen');
   }
+
+  /**
+   * R112-06: a member who was active once and was deactivated (verified before, inactive now) is brought back by a
+   * new activation code when the server does not let the caller switch the row on directly (REACTIVATE is the
+   * super-administrator's). The confirmation then says what reactivating this way means.
+   */
+  readonly reactivatesWithCode = (row: AssignmentResponse): boolean =>
+    !row.active &&
+    row.confirmationVerified &&
+    !this.canReactivate(row) &&
+    serverAllows(row, 'REGENERATE_CODE');
 
   openImport(): void {
     this.importCsv.set('');
@@ -508,7 +600,11 @@ export class AdminAssignmentsComponent implements OnInit {
         next: (created) => {
           this.saving.set(false);
           this.toast.success(this.translate.instant('ASSIGN_ADMIN.CREATED'));
+          this.reportInvitation(created);
           this.rows.update((list) => [created, ...list]);
+          // The invitation went out after the answer was written: re-read the row so its last
+          // delivery outcome is the one of this send.
+          if (created.activationDelivery?.length) this.refreshRow(created.id);
           this.closeModal();
         },
         error: (err: HttpErrorResponse) => {
@@ -576,23 +672,63 @@ export class AdminAssignmentsComponent implements OnInit {
       });
   }
 
+  /**
+   * QA r117 (RT-J): what REALLY became of the invitation the server just attempted, read from its
+   * per-channel report: « sent » only on a proven send, a warning for each channel that failed, and
+   * when nothing went out at all, where to read the code to hand it over in person. An empty report
+   * (nothing was attempted) says nothing.
+   */
+  private reportInvitation(row: AssignmentResponse): void {
+    const report = row.activationDelivery;
+    if (!report?.length) return;
+    const sent = hasActivationSent(report);
+    if (sent) this.toast.success(this.translate.instant('ASSIGN_ADMIN.NOTIFICATION_SENT'));
+    for (const key of deliveryWarningKeys(report)) {
+      this.toast.warning(this.translate.instant(key));
+    }
+    // An SMS the provider never answered about may have left: « nothing went out » would be false,
+    // and its own warning already says what to do.
+    const unconfirmed = report.some(
+      (r) => (r.purpose ?? 'ACTIVATION') === 'ACTIVATION' && r.outcome === 'UNKNOWN',
+    );
+    if (sent || unconfirmed) return;
+    this.sayWhereTheCodeIs(row);
+  }
+
+  private sayWhereTheCodeIs(row: AssignmentResponse): void {
+    // Only the person who created the assignment can show its code: anyone else is told who.
+    this.toast.info(
+      this.isRegistrar(row)
+        ? this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON')
+        : this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON_REGISTRAR', {
+            name: row.registeredByUserName || '—',
+          }),
+    );
+  }
+
   submitRegen(): void {
     const row = this.selected();
     if (!row) return;
     this.saving.set(true);
-    this.service.regenerateCode(row.id, this.regenResend()).subscribe({
+    const send = this.regenResend();
+    this.service.regenerateCode(row.id, send).subscribe({
       next: (updated) => {
         this.saving.set(false);
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.REGENERATED'));
-        for (const key of deliveryWarningKeys(updated.activationDelivery)) {
-          this.toast.warning(this.translate.instant(key));
-        }
+        this.reportInvitation(updated);
+        // Not sent on request: say where to read the code, when the server shows it to this caller.
+        if (!send && serverAllows(updated, 'REVEAL_CODE')) this.sayWhereTheCodeIs(updated);
         this.patchRow(updated);
+        // R112-K3-02: the new code went out after the answer was written; re-read the row so its
+        // last delivery outcome is the one of this send.
+        if (updated.activationDelivery?.length) this.refreshRow(updated.id);
         this.closeModal();
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
         this.toast.error(err.error?.message ?? this.translate.instant('ASSIGN_ADMIN.ACTION_ERROR'));
+        // R113-K3-01: as for a resend, a refused send of the new code was recorded on the row.
+        if (attemptMayHaveBeenRecorded(err)) this.refreshRow(row.id);
       },
     });
   }
@@ -619,7 +755,12 @@ export class AdminAssignmentsComponent implements OnInit {
       },
       // QA r22: the server refuses (409) to re-send the activation of an
       // account already activated; its localized reason is shown.
-      error: (err: HttpErrorResponse) => this.toastRefusal(err, 'ASSIGN_ADMIN.ACTION_ERROR'),
+      error: (err: HttpErrorResponse) => {
+        this.toastRefusal(err, 'ASSIGN_ADMIN.ACTION_ERROR');
+        // R113-K3-01: a send the provider refused was still recorded (one more attempt, the
+        // reason): re-read the row so the list shows it without a reload.
+        if (attemptMayHaveBeenRecorded(err)) this.refreshRow(row.id);
+      },
     });
   }
 
@@ -747,4 +888,12 @@ export class AdminAssignmentsComponent implements OnInit {
     this.rows.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
     if (this.selected()?.id === updated.id) this.selected.set(updated);
   }
+}
+
+/**
+ * A refusal that happened before anything was sent (no right, no such row, already activated)
+ * changed nothing; any other error may follow a send the server attempted and recorded.
+ */
+function attemptMayHaveBeenRecorded(err: HttpErrorResponse): boolean {
+  return ![0, 401, 403, 404, 409].includes(err.status);
 }

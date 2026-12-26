@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PaymentPendingPanelComponent, newestPayment } from './payment-pending-panel.component';
 import { BillingService, PaymentRow } from '../../services/billing.service';
 import { TranslateModule } from '@ngx-translate/core';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
@@ -49,6 +49,24 @@ describe('PaymentPendingPanelComponent', () => {
     fixture = TestBed.createComponent(PaymentPendingPanelComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('QA r117: invoices that could not be read are not « no open invoice »; « Réessayer » reads them again', () => {
+    const http = TestBed.inject(HttpTestingController);
+    const invoices = () => http.expectOne((r) => r.url === '/billing-invoices/patient/p1');
+    component.openPayDialog({ patientId: 'p1', patientName: 'Test', appointmentId: 'a1' } as never);
+    invoices().flush('down', { status: 504, statusText: 'Gateway Timeout' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('invoices-load-failed')).not.toBeNull();
+    expect(shown('no-open-invoices')).toBeNull();
+
+    shown('invoices-load-failed')!.querySelector('button')!.click();
+    invoices().flush({ content: [] });
+    fixture.detectChanges();
+    expect(shown('invoices-load-failed')).toBeNull();
+    expect(shown('no-open-invoices')).not.toBeNull();
   });
 
   it('should create', () => {

@@ -36,7 +36,7 @@ public class AssignmentCreatedEventListener {
         } catch (RuntimeException ex) {
             // Log but do not rethrow — the outer transaction already committed.
             log.warn("[ASSIGNMENT_NOTIFY] ⚠️ Failed to send notifications for assignment {}: {}",
-                    event.getAssignmentId(), ex.getMessage());
+                    event.getAssignmentId(), ex.getClass().getSimpleName());
         }
     }
 }

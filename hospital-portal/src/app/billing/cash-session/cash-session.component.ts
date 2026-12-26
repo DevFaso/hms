@@ -37,6 +37,8 @@ import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /** The key of a method line: the method, and the operator for mobile money. */
 export function cashLineKey(method: string, operator?: string | null): string {
   return `${method}|${method === 'MOBILE_MONEY' ? (operator ?? '') : ''}`;
@@ -58,6 +60,7 @@ interface Typed {
   selector: 'app-cash-session',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
@@ -214,11 +217,18 @@ export class CashSessionComponent {
 
   async close(s: CashSession): Promise<void> {
     if (this.busy()) return;
-    const problems = this.closeProblems(s);
     const allIds = s.methods.flatMap((line) => [
       this.countId(s, line),
       this.explanationId(s, line),
     ]);
+    // A count the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, not as a count left out.
+    const problems = withUnreadableNumbers(
+      this.host.nativeElement,
+      allIds,
+      this.closeProblems(s),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
     // Every refused count or explanation is marked at once, each under its own reason, the first focused.
     refuseFields(this.host.nativeElement, problems, allIds);
     this.refusals.update((all) => ({ ...all, [s.id]: problems[0]?.message ?? '' }));

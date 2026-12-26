@@ -1,5 +1,8 @@
+import { FocusOnRenderDirective } from '../../shared/a11y/focus-on-render.directive';
+import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HospitalService, HospitalResponse } from '../../services/hospital.service';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   OnInit,
@@ -32,7 +35,9 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { OrgTextPipe } from '../../shared/pipes/org-text.pipe';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ToastService } from '../../core/toast.service';
-import { refusalReason } from '../../shared/refusal-reason';
+import { refuseFields } from '../../shared/forms/invalid-fields';
+import { LiveRequiredMessage } from '../../shared/required-fields';
+import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
@@ -52,10 +57,19 @@ interface ReplayState {
  * + replay. Backed by `SuperAdminIntegrationMessageController` on the
  * server side; gated `ROLE_SUPER_ADMIN` via the route guard.
  */
+interface AllowedSender {
+  id: string;
+  sendingApplication: string;
+  sendingFacility: string;
+  active: boolean;
+}
+
 @Component({
   selector: 'app-super-admin-integration-messages',
   standalone: true,
   imports: [
+    FocusOnRenderDirective,
+    SubmitGuardDirective,
     DateTimeFieldComponent,
     DashPipe,
     KeyLabelPipe,
@@ -128,6 +142,123 @@ export class IntegrationMessagesComponent implements OnInit {
   //    flight without stomping on each other (a busy operator might
   //    fire several replays for a partner outage). ────────────────────
   readonly replayState = signal<Map<string, ReplayState>>(new Map());
+
+  private readonly http = inject(HttpClient);
+  private readonly hospitals = inject(HospitalService);
+  private readonly senderUrl = '/admin/mllp/allowed-senders';
+  readonly facilities = signal<HospitalResponse[]>([]);
+  readonly senders = signal<AllowedSender[]>([]);
+  readonly senderBusy = signal(false);
+  senderHospital = '';
+  senderApp = '';
+  senderFacility = '';
+  readonly senderNotice = signal<string | null>(null);
+  private readonly senderMissing = new LiveRequiredMessage(
+    this.translate,
+    () => [
+      { labelKey: 'PLATFORM_QA.APP', value: this.senderApp },
+      { labelKey: 'PLATFORM_QA.FACILITY', value: this.senderFacility },
+    ],
+    this.senderNotice,
+  );
+
+  loadHospitals(): void {
+    if (this.facilities().length) return;
+    this.hospitals.list().subscribe({
+      next: (rows) => this.facilities.set(rows),
+      error: () => this.senderError(),
+    });
+  }
+
+  loadSenders(hospitalId: string): void {
+    this.senderHospital = hospitalId;
+    this.senders.set([]);
+    if (!hospitalId) return;
+    this.http.get<AllowedSender[]>(this.senderUrl, { params: { hospitalId } }).subscribe({
+      next: (rows) => {
+        if (this.senderHospital === hospitalId) this.senders.set(rows);
+      },
+      error: () => this.senderError(),
+    });
+  }
+
+  addSender(): void {
+    const hospitalId = this.senderHospital;
+    if (this.senderMissing.check(this.host.nativeElement)) {
+      const invalid = [];
+      if (!this.senderApp.trim())
+        invalid.push({ id: 'sender-app', message: this.translate.instant('PLATFORM_QA.REQUIRED') });
+      if (!this.senderFacility.trim())
+        invalid.push({
+          id: 'sender-facility',
+          message: this.translate.instant('PLATFORM_QA.REQUIRED'),
+        });
+      refuseFields(this.host.nativeElement, invalid, ['sender-app', 'sender-facility']);
+      return;
+    }
+    this.senderNotice.set(null);
+    refuseFields(this.host.nativeElement, [], ['sender-app', 'sender-facility']);
+    const sendingApplication = this.senderApp.trim();
+    const sendingFacility = this.senderFacility.trim();
+    if (this.senderBusy() || !hospitalId || !sendingApplication || !sendingFacility) return;
+    this.senderBusy.set(true);
+    this.http
+      .post(this.senderUrl, { hospitalId, sendingApplication, sendingFacility, active: true })
+      .subscribe({
+        next: () => {
+          this.senderBusy.set(false);
+          this.senderApp = '';
+          this.senderFacility = '';
+          this.loadSenders(hospitalId);
+        },
+        error: (err) => this.senderError(err),
+      });
+  }
+
+  async deactivateSender(sender: AllowedSender): Promise<void> {
+    const hospital = this.senderHospital;
+    if (
+      this.senderBusy() ||
+      !sender.active ||
+      !(await this.confirm.ask({
+        titleKey: 'PLATFORM_QA.REMOVE',
+        messageKey: 'PLATFORM_QA.REMOVE_CONFIRM',
+        confirmKey: 'PLATFORM_QA.REMOVE',
+      })) ||
+      hospital !== this.senderHospital
+    )
+      return;
+    this.senderBusy.set(true);
+    this.http.delete(this.senderUrl + '/' + sender.id).subscribe({
+      next: () => {
+        this.senderBusy.set(false);
+        this.loadSenders(hospital);
+      },
+      error: (err) => this.senderError(err),
+    });
+  }
+
+  private senderError(err?: HttpErrorResponse): void {
+    if (err) {
+      const problems = refusedFieldReasons(err, {
+        sendingApplication: 'sender-app',
+        sendingFacility: 'sender-facility',
+      });
+      refuseFields(
+        this.host.nativeElement,
+        problems.map(([id, message]) => ({ id, message })),
+        ['sender-app', 'sender-facility'],
+      );
+    }
+    this.senderBusy.set(false);
+    this.toast.error(
+      (err && refusalReason(err)) || this.translate.instant('PLATFORM_QA.SENDER_ERROR'),
+    );
+  }
+
+  resultId(correlation?: string | null): string | null {
+    return /^lab-result:([a-f0-9-]{36})$/i.exec(correlation ?? '')?.[1] ?? null;
+  }
 
   ngOnInit(): void {
     this.search();

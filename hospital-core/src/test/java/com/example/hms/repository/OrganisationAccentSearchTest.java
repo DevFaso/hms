@@ -102,14 +102,28 @@ class OrganisationAccentSearchTest {
             .containsExactly("Hôpital Régional Fictif");
     }
 
+    /**
+     * QA R108-02: the bed board's « Filtrer par hôpital » found a hospital only by the start of its full name
+     * (a prefix match on the name alone). Any word of the name, or the code, finds it, accents and case aside.
+     */
+    @ParameterizedTest(name = "the typeahead finds a word or the code: « {0} »")
+    @ValueSource(strings = {"regional", "RÉGIONAL fictif", "fictif", "hrf", "HRF-01", "f-01"})
+    void theTypeaheadFindsAnyWordOfTheNameOrTheCode(String typed) {
+        assertThat(names(hospitals.searchHospitals(typed, null, null, true, FIRST_PAGE).getContent()))
+            .contains("Hôpital Régional Fictif");
+    }
+
     @Test
-    void theTypeaheadStaysAPrefixMatch() {
-        assertThat(hospitals.searchHospitals("regional", null, null, true, FIRST_PAGE).getContent())
-            .as("the middle of a name: a prefix match, so the folded-name index serves it").isEmpty();
+    void theTypeaheadNarrowsOnAWordOrACodeAndKeepsItsOrder() {
         assertThat(names(hospitals.searchHospitals("etoile", null, null, true, FIRST_PAGE).getContent()))
-            .isEmpty();
-        assertThat(names(hospitals.searchHospitals("clinique etoile", null, null, true, FIRST_PAGE).getContent()))
             .containsExactly("Clinique Étoile Fictive");
+        assertThat(names(hospitals.searchHospitals("cef", null, null, true, FIRST_PAGE).getContent()))
+            .as("a code").containsExactly("Clinique Étoile Fictive");
+        assertThat(names(hospitals.searchHospitals("fict", null, null, true, FIRST_PAGE).getContent()))
+            .as("clinical hospitals only, by name").containsExactly(
+                "Centre 100% Fictif", "Clinique Étoile Fictive", "Hôpital Régional Fictif");
+        assertThat(hospitals.searchHospitals("psh", null, null, true, FIRST_PAGE).getContent())
+            .as("a pharmacy's code is no hospital").isEmpty();
     }
 
     @Test

@@ -329,3 +329,29 @@ test('QA D1283 guard: the scans see a dialog outside the directives and a bare d
     true,
   );
 });
+
+// ── QA r117 RT-G defect 1 (a refused date trapped the focus) ──
+// A field that draws its message as it is left (the shared date and time
+// fields) woke the rescue's observer between the blur and the focus of the
+// next field, while the active element is the body, and the rescue put focus
+// back in the field being left: the reason of an admission was typed into its
+// date. Rule: the rescue tells a control the reader LEAVES (a `blur` while it
+// is still on the page and enabled) from one that was lost, and does nothing
+// while a move is under way. Behaviour: shared/a11y/focus-rescue.spec.ts and
+// shared/forms/date-field-focus.spec.ts.
+test('QA r117: the rescue stays out while the reader moves from one field to the next', () => {
+  const rescue = read('shared/a11y/focus-rescue.ts');
+  assert.match(rescue, /add\('blur', onBlur\)/, 'the rescue hears a blur before the observer runs');
+  const onBlur = /function onBlur\([\s\S]*?\n\}/.exec(rescue)?.[0] ?? '';
+  assert.match(
+    onBlur,
+    /!target\.isConnected \|\| isDisabled\(target\)\) return;\s+leaving = target;/,
+    'a control still on the page and enabled is being left, not lost',
+  );
+  const fn = /export function rescueFocus\([\s\S]*?\n\}/.exec(rescue)?.[0] ?? '';
+  assert.match(
+    fn,
+    /^export function rescueFocus\([^)]*\): void \{\s+if \(!armed \|\| leaving !== null\) return;/,
+    'nothing is rescued while focus is on its way to another control',
+  );
+});

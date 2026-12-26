@@ -146,6 +146,38 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.coverageService = coverageService;
     }
 
+    /** QA r117 M-04: the insurer's part of each draft of the list; null in a hand-built unit test. */
+    private com.example.hms.service.billing.DraftInsurerEstimates draftEstimates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDraftEstimates(com.example.hms.service.billing.DraftInsurerEstimates draftEstimates) {
+        this.draftEstimates = draftEstimates;
+    }
+
+    /** QA r117 M-09: says why an insured patient pays everything; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCoverageWithoutPlan(com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan) {
+        this.coverageWithoutPlan = coverageWithoutPlan;
+    }
+
+    /** QA R116-P2-01: refuses issuing a draft that still bills a withdrawn order; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** Review of #1775: the consultation fee of an episode is never lost with its invoice. Optional like the above. */
+    private com.example.hms.service.billing.EpisodeFeeGuard episodeFee;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEpisodeFee(com.example.hms.service.billing.EpisodeFeeGuard episodeFee) {
+        this.episodeFee = episodeFee;
+    }
+
     private void attachCreator(BillingInvoice invoice, UUID creatorId) {
         if (creatorId != null && userRepository != null) {
             userRepository.findById(creatorId).ifPresent(invoice::setCreatedByUser);
@@ -171,7 +203,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             }
             java.util.Optional<BillingInvoiceResponseDTO> winner = replayTx.execute(status -> invoiceRepository
                 .findByHospital_IdAndClientRequestId(hospitalId, dto.getClientRequestId())
-                .map(invoiceMapper::toBillingInvoiceResponseDTO));
+                .map(invoiceMapper.listMapping()));
             if (winner.isEmpty()) {
                 throw lostRace;
             }
@@ -255,17 +287,23 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 || target.isBesideTheVisitInvoice() || !COPAY_CREDITABLE.contains(target.getStatus())) {
             return;
         }
-        List<BillingInvoice> copays = invoiceRepository
-            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
-        if (copays == null) {
-            return;
-        }
-        for (BillingInvoice candidate : copays) {
+        for (BillingInvoice candidate : paidCopaysOf(target)) {
             BillingInvoice copay = lockCreditableCopay(candidate, target, reserved);
             if (copay != null) {
                 moveCopayOnto(copay, target);
             }
         }
+    }
+
+    /**
+     * The visit's paid copays, in the order a visit closed unseen locks them in: PostgreSQL's, which is the order of
+     * the ids as text (UUID.compareTo puts the ids from 8 to f before the others).
+     */
+    private List<BillingInvoice> paidCopaysOf(BillingInvoice target) {
+        List<BillingInvoice> copays = invoiceRepository
+            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
+        return copays == null ? List.of() : copays.stream()
+            .sorted(java.util.Comparator.comparing(copay -> String.valueOf(copay.getId()))).toList();
     }
 
     /** The copay, locked and re-read, when it may be credited to the target; else null. */
@@ -322,12 +360,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (target.getEncounter() == null || target.getEncounter().getId() == null || target.isBesideTheVisitInvoice()) {
             return;
         }
-        List<BillingInvoice> copays = invoiceRepository
-            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
-        if (copays == null) {
-            return;
-        }
-        for (BillingInvoice candidate : copays) {
+        for (BillingInvoice candidate : paidCopaysOf(target)) {
             BillingInvoice copay = lockStandingCopay(candidate, target);
             if (copay != null && copayCredit(copay).signum() > 0) {
                 moveCopayOnto(copay, target);
@@ -628,11 +661,34 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // Billing-money plan PR 7: the payers' shares with their history (a rejected one with the payer's reason).
         dto.setPayerShares(payerSharesOf(invoice));
         // QA D2437: a draft's estimated payer part, so the cashier can tell the patient their share before issuing.
-        if (coverageService != null) {
-            coverageService.previewForDraft(invoice)
-                .ifPresent(preview -> dto.setEstimatedInsuranceCoverageAmount(preview.total()));
+        BigDecimal insurerPart = insurerPartOf(invoice);
+        if (insurerPart != null) {
+            dto.setEstimatedInsuranceCoverageAmount(insurerPart);
         }
+        if (coverageWithoutPlan != null && (dto.getPayerShares() == null || dto.getPayerShares().isEmpty())) {
+            coverageWithoutPlan.insurerOf(invoice).ifPresent(dto::setInsurerWithoutPlan);
+        }
+        dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(invoice));
+        // From the estimate shown, not one read again: another invoice may use the yearly ceiling in between.
+        dto.setState(com.example.hms.service.billing.InvoiceState.of(invoice, insurerPart, standingAdjustmentsOf(invoice)));
         return dto;
+    }
+
+    /** RT-H: the invoice's state now ({@code InvoiceState}), compared under its lock with the one a screen showed. */
+    private String stateOf(BillingInvoice invoice) {
+        return com.example.hms.service.billing.InvoiceState.of(invoice, insurerPartOf(invoice), standingAdjustmentsOf(invoice));
+    }
+
+    /** What the insurer would pay of a draft issued now; null where there is none. */
+    private BigDecimal insurerPartOf(BillingInvoice invoice) {
+        return coverageService == null ? null
+            : coverageService.previewForDraft(invoice).map(preview -> preview.total()).orElse(null);
+    }
+
+    /** The discounts and credits that stand; a draft takes none. */
+    private List<com.example.hms.model.InvoiceAdjustment> standingAdjustmentsOf(BillingInvoice invoice) {
+        return adjustmentRepository == null || invoice.getStatus() == InvoiceStatus.DRAFT ? List.of()
+            : adjustmentRepository.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId());
     }
 
     /** Billing-money plan PR 7: the invoice's payer shares, oldest first; none when coverage is not wired. */
@@ -649,10 +705,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null) {
             return invoiceRepository.findByPatient_IdAndHospital_Id(patientId, activeHospitalId, pageable)
-                .map(invoiceMapper::toBillingInvoiceResponseDTO);
+                .map(invoiceMapper.listMapping());
         }
         return invoiceRepository.findByPatient_Id(patientId, pageable)
-            .map(invoiceMapper::toBillingInvoiceResponseDTO);
+            .map(invoiceMapper.listMapping());
     }
 
     @Override
@@ -660,7 +716,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     public Page<BillingInvoiceResponseDTO> getInvoicesForPortalPatient(UUID patientId, Pageable pageable, Locale locale) {
         // QA D101: a DRAFT invoice is not yet issued to the patient.
         return invoiceRepository.findByPatient_IdAndStatusNot(patientId, InvoiceStatus.DRAFT, pageable)
-            .map(this::toPortalResponse);
+            .map(this::toPatientResponse);
     }
 
     /**
@@ -680,12 +736,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .toList();
         if (pageable.isUnpaged()) {
             return new org.springframework.data.domain.PageImpl<>(
-                shown.stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+                shown.stream().map(this::toPatientResponse).toList(), pageable, shown.size());
         }
         int from = (int) Math.min(pageable.getOffset(), shown.size());
         int to = Math.min(from + pageable.getPageSize(), shown.size());
         return new org.springframework.data.domain.PageImpl<>(
-            shown.subList(from, to).stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+            shown.subList(from, to).stream().map(this::toPatientResponse).toList(), pageable, shown.size());
     }
 
     /** QA D2730: what a proxy may read of the grantor's invoices. */
@@ -737,6 +793,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                                                    UUID staffId, Locale locale) {
         requireAdjustmentLedger();
         BillingInvoice invoice = loadInScopeForUpdate(invoiceId);
+        com.example.hms.service.billing.InvoiceState.requireSeen(request.getSeenState(), () -> stateOf(invoice));
         requireAdjustable(invoice.getStatus());
         String reason = request.getReason() != null ? request.getReason().trim() : "";
         if (reason.isEmpty()) {
@@ -1076,7 +1133,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                     List.of(com.example.hms.enums.InvoiceRefundStatus.PAID)).stream()
                 .map(BillingInvoiceServiceImpl::portalRefund)
                 .toList();
-        BillingInvoiceResponseDTO header = toPortalResponse(invoice);
+        BillingInvoiceResponseDTO header = toPatientResponse(invoice);
         // Billing-money plan PR 7: what the payer covers, and a share it rejected with its reason (the patient owes it).
         if (header != null) {
             header.setPayerShares(payerSharesOf(invoice));
@@ -1122,6 +1179,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         return dto;
     }
 
+    /** The invoice as its patient, or a proxy reading for them, receives it: only what the patient screens show. */
+    private BillingInvoiceResponseDTO toPatientResponse(BillingInvoice invoice) {
+        return com.example.hms.service.support.PatientSafeView.invoice(toPortalResponse(invoice));
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Page<BillingInvoiceResponseDTO> getInvoicesByHospitalId(UUID hospitalId, Pageable pageable, Locale locale) {
@@ -1130,7 +1192,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         UUID effectiveHospitalId = activeHospitalId != null ? activeHospitalId : hospitalId;
         return invoiceRepository.findByHospital_Id(effectiveHospitalId, pageable)
-            .map(invoiceMapper::toBillingInvoiceResponseDTO);
+            .map(invoiceMapper.listMapping());
     }
 
     @Override
@@ -1148,24 +1210,35 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .toList();
         }
         return overdue.stream()
-            .map(invoiceMapper::toBillingInvoiceResponseDTO)
+            .map(invoiceMapper.listMapping())
             .toList();
     }
 
     @Override
     @Transactional
     public BillingInvoiceResponseDTO updateInvoice(UUID id, BillingInvoiceRequestDTO dto, Locale locale) {
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         // Locked like a payment declaration, so a declaration cannot slip in
         // between the patient-lock check and the reassignment.
-        BillingInvoice invoice = invoiceRepository.findLockedById(id)
+        BillingInvoice invoice = lockedAfterItsVisit(id, activeHospitalId, dto)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
 
         // ── Tenant isolation ──
-        requireInActiveHospital(invoice, roleValidator.requireActiveHospitalId(), id);
+        requireInActiveHospital(invoice, activeHospitalId, id);
 
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new BusinessException("billing.invoice.cancelledLocked");
         }
+        // RT-H: issued, cancelled or edited as the cashier saw it, or not at all.
+        // The insurer's part is computed once: compared with the screen here, and with what the coverage's lock gives below.
+        // Computed again, another invoice issued in between would pass for what the screen showed.
+        BigDecimal insurerPart = dto.getSeenState() == null ? null : insurerPartOf(invoice);
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), () ->
+            com.example.hms.service.billing.InvoiceState.of(invoice, insurerPart, standingAdjustmentsOf(invoice)));
+        java.util.Optional<BigDecimal> shownInsurerPart = dto.getSeenState() == null ? java.util.Optional.empty()
+            : java.util.Optional.of(nz(insurerPart));
+        LocalDate shownDate = invoice.getInvoiceDate();
+        String shownBilledTo = com.example.hms.service.billing.InvoiceState.billedTo(invoice);
         UUID hospitalId = invoice.getHospital().getId();
         BigDecimal paid = invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO;
         // Reversed, rejected or pending rows no longer lock the invoice
@@ -1199,7 +1272,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // QA D303/D308: a body without an encounter reference keeps the visit
         // link (the QA's PUT and older clients omit it); a blank one unlinks.
         if (dto.getEncounterReference() != null) {
-            invoice.setEncounter(resolveEncounter(dto, hospitalId));
+            com.example.hms.model.Encounter named = resolveEncounter(dto, hospitalId);
+            if (episodeFee != null && invoice.getEncounter() != null
+                && (named == null || !invoice.getEncounter().getId().equals(named.getId()))) {
+                episodeFee.requireInvoiceNotReliedOn(invoice);
+            }
+            invoice.setEncounter(named);
         }
         // QA D403: checked after both moves, so a new patient with the kept
         // visit, or a new visit with the kept patient, is refused alike.
@@ -1212,14 +1290,36 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // QA D91: amountPaid is never taken from the form.
         if (wasDraft) {
             requireIssuableTotal(nextStatus, invoice.getTotalAmount());
+            // QA R116-P2-01: a line of an order cancelled meanwhile is never issued.
+            if (nextStatus == InvoiceStatus.SENT && cancelledOrderBilling != null) {
+                cancelledOrderBilling.requireNoWithdrawnOrderLines(invoice);
+            }
             requireUnpricedLinesConfirmed(invoice, nextStatus, dto);
         }
         boolean cancelling = nextStatus == InvoiceStatus.CANCELLED && invoice.getStatus() != InvoiceStatus.CANCELLED;
         if (cancelling) {
+            // Review of #1826: money the patient says they sent is confirmed or rejected first, never left with no bill.
+            if (paymentTransactionRepository.existsByInvoice_IdAndStatusIn(id, List.of(PaymentStatus.PENDING))) {
+                throw new com.example.hms.exception.FieldBusinessException(FIELD_STATUS,
+                    "billing.invoice.cancelPendingPayment");
+            }
+            if (episodeFee != null) {
+                episodeFee.requireInvoiceNotReliedOn(invoice);
+            }
             recordCancellation(invoice, dto.getCancelReason(), wasDraft);
         }
         invoice.setStatus(nextStatus);
-        applyCoverageOnStatusMove(invoice, cancelling, wasDraft && nextStatus == InvoiceStatus.SENT);
+        boolean issuing = wasDraft && nextStatus == InvoiceStatus.SENT;
+        applyCoverageOnStatusMove(invoice, cancelling, issuing);
+        // Review of #1815: another invoice of the patient, issued at the same moment, may have used the yearly ceiling:
+        // the split is computed under the coverage's lock, and is not issued other than shown. A date, a patient or a
+        // visit changed in this same save changes the split by itself, and is no surprise to its author.
+        if (issuing && shownInsurerPart.isPresent() && java.util.Objects.equals(shownDate, invoice.getInvoiceDate())
+                && shownBilledTo.equals(com.example.hms.service.billing.InvoiceState.billedTo(invoice))
+                && shownInsurerPart.get().compareTo(
+                    nz(com.example.hms.utility.InvoiceBalance.payerShareOf(invoice))) != 0) {
+            com.example.hms.service.billing.InvoiceState.refuseAsChanged();
+        }
         // D656: an issued invoice keeps its notes (checked unchanged above).
         // QA D1901: the form echoes the notes in the reader's language; an
         // echo keeps the server's code, anything else is the person's text.
@@ -1251,7 +1351,13 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (cancelling) {
             coverageService.cancelWithInvoice(invoice, roleValidator.getCurrentUserId());
         } else if (issuing) {
-            coverageService.applyAtIssue(invoice, roleValidator.getCurrentUserId());
+            // Review of #1829: a draft holds no insurer share. One left on it (put back to DRAFT by a race fixed since)
+            // is cancelled and computed again: standing, it differed from the screen and refused every issue.
+            // A draft bordereau that held it holds the new one instead.
+            UUID actor = roleValidator.getCurrentUserId();
+            List<com.example.hms.model.InvoicePayerShare> left = coverageService.takeOffDraft(invoice, actor);
+            coverageService.applyAtIssue(invoice, actor);
+            coverageService.followReplacement(left, invoice);
             invoice.setStatus(com.example.hms.utility.InvoiceBalance.settledStatusOf(invoice));
         }
     }
@@ -1422,11 +1528,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
 
     @Override
     @Transactional
-    public void deleteInvoice(UUID id, Locale locale) {
-        BillingInvoice invoice = invoiceRepository.findById(id)
+    public void deleteInvoice(UUID id, String seenState, Locale locale) {
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        // Locked like every other write on it: a payment or an issue made meanwhile is seen.
+        BillingInvoice invoice = lockedAfterItsVisit(id, activeHospitalId, (String) null)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
         // ── Tenant isolation ──
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null && invoice.getHospital() != null
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id);
@@ -1442,6 +1549,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // one is cancelled (status CANCELLED), which keeps its number.
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw new BusinessException("billing.invoice.deleteOnlyDraft");
+        }
+        com.example.hms.service.billing.InvoiceState.requireSeen(seenState, () -> stateOf(invoice));
+        if (episodeFee != null) {
+            episodeFee.requireInvoiceNotReliedOn(invoice);
         }
         invoiceRepository.deleteById(id);
     }
@@ -1709,7 +1820,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .toList();
         }
         String typed = searchRequest != null ? searchRequest.getQuery() : null;
-        return invoiceRepository.findAllWithFilters(
+        Page<BillingInvoice> page = invoiceRepository.findAllWithFilters(
             searchRequest != null ? searchRequest.getPatientId() : null,
             effectiveHospitalId,
             statuses,
@@ -1720,7 +1831,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             typedBirthDate(typed),
             typedPhonePattern(typed),
             stableOrder(pageable)
-        ).map(invoiceMapper::toBillingInvoiceResponseDTO);
+        );
+        java.util.Map<UUID, BigDecimal> estimates = draftEstimates == null ? java.util.Map.of()
+            : draftEstimates.of(page.getContent());
+        java.util.function.Function<BillingInvoice, BillingInvoiceResponseDTO> toRow = invoiceMapper.listMapping();
+        return page.map(invoice -> {
+            BillingInvoiceResponseDTO row = toRow.apply(invoice);
+            if (row != null) {
+                row.setEstimatedInsuranceCoverageAmount(estimates.get(invoice.getId()));
+            }
+            return row;
+        });
     }
 
     /**
@@ -2090,7 +2211,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // PENDING and the invoice moves only when a cashier confirms it.
         // QA D231: locked, and the open declarations count against the
         // balance, so a patient cannot stack PENDING payments above what is owed.
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedOfPatient(invoiceId, patientId)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         BigDecimal pending = paymentTransactionRepository.sumAmountByInvoiceAndStatus(invoiceId, PaymentStatus.PENDING);
         BigDecimal declared = payment.getAmount().add(pending != null ? pending : BigDecimal.ZERO);
@@ -2111,7 +2232,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             payment.getNotes(), recordedBy, PaymentStatus.PENDING, null, null);
         BillingInvoiceResponseDTO response = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
         response.setPendingDeclaredAmount(open.add(payment.getAmount()));
-        return response;
+        return com.example.hms.service.support.PatientSafeView.invoice(response);
     }
 
     /**
@@ -2257,7 +2378,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     /** Validate the invoice is this patient's and payable, then add the amount and settle the status. */
     private BillingInvoice applyPayment(UUID invoiceId, UUID patientId, BigDecimal amount) {
         // Locked: two payments on one invoice must not both add to a stale amount paid.
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedOfPatient(invoiceId, patientId)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         return settle(requirePayable(invoice, patientId, amount), amount);
     }
@@ -2321,10 +2442,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Transactional(noRollbackFor = CopayCoversVisitException.class)
     public BillingInvoiceResponseDTO recordStaffPayment(UUID invoiceId,
             com.example.hms.payload.dto.StaffPaymentRequestDTO payment, UUID recordedBy, Locale locale) {
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         // ── Tenant isolation: staff record payments on their own hospital's invoices only ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        BillingInvoice invoice = invoiceRepository.findLockedForStaff(invoiceId, activeHospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         if (activeHospitalId != null && invoice.getHospital() != null
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId);
@@ -2429,9 +2550,34 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId)));
     }
 
+    /**
+     * The visit, then the invoice, then whether it still bills that visit: the order a checkout locks them in.
+     * {@code movedTo}: the code of the visit an edit gives it, locked with the one it leaves, in one order (two edits
+     * that swap the visits of two invoices never wait on each other); an unknown one is refused later.
+     */
+    private java.util.Optional<BillingInvoice> lockedAfterItsVisit(UUID invoiceId, UUID hospitalId, String movedTo) {
+        if (episodeFee == null) {
+            return invoiceRepository.findLockedForStaff(invoiceId, hospitalId);
+        }
+        UUID destination = movedTo == null || movedTo.isBlank() ? null
+            : encounterRepository.findIdByCode(movedTo.trim(), hospitalId).orElse(null);
+        java.util.Optional<UUID> visit = episodeFee.lockVisitOf(invoiceId, hospitalId, destination);
+        java.util.Optional<BillingInvoice> invoice = invoiceRepository.findLockedForStaff(invoiceId, hospitalId);
+        invoice.ifPresent(locked -> episodeFee.requireSameVisit(visit, locked));
+        return invoice;
+    }
+
+    /** Review of #1775: an edit that cancels it or names its visit locks the visit first; any other, the invoice alone. */
+    private java.util.Optional<BillingInvoice> lockedAfterItsVisit(UUID invoiceId, UUID hospitalId,
+                                                                  BillingInvoiceRequestDTO edit) {
+        return edit.getStatus() == InvoiceStatus.CANCELLED || edit.getEncounterReference() != null
+            ? lockedAfterItsVisit(invoiceId, hospitalId, edit.getEncounterReference())
+            : invoiceRepository.findLockedForStaff(invoiceId, hospitalId);
+    }
+
     /** As {@link #loadInScope} but with the invoice row locked: every payment transition goes through here. */
     private BillingInvoice loadInScopeForUpdate(UUID invoiceId) {
-        return requireInScope(invoiceRepository.findLockedById(invoiceId)
+        return requireInScope(invoiceRepository.findLockedForStaff(invoiceId, roleValidator.requireActiveHospitalId())
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId)));
     }
 

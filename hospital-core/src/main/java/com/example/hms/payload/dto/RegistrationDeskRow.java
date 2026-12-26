@@ -28,7 +28,7 @@ import java.util.UUID;
  *
  * <p><b>It collapses the fetch.</b> The desk renders scalars only, but hydrating
  * the entities to reach them dragged in {@code Patient} → {@code User} →
- * ({@code userRoles} → {@code Role}, {@code patientProfile}, {@code staffProfile})
+ * ({@code userRoles} → {@code Role}, {@code patientProfile})
  * — the last two forced EAGER by {@code @NotFound} — for every row on the page.
  * That is roughly six statements per row and a blast radius wide enough that a
  * bad row anywhere inside it took down the list.

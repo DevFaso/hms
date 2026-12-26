@@ -258,7 +258,10 @@ public class PatientLabResultServiceImpl implements PatientLabResultService {
      */
     private static List<LabResult> currentFor(boolean clinicalReader, List<LabResult> rows,
                                               java.util.function.Predicate<LabResult> shown) {
-        return shownOf(shown, clinicalReader ? ClinicalLabResultView.current(rows) : rows);
+        // Returned results belong only to the lab worklist, even for a chart reader
+        // who can otherwise see preliminary values.
+        return shownOf(shown, clinicalReader ? ClinicalLabResultView.current(rows)
+            : rows.stream().filter(row -> row.getReturnReason() == null).toList());
     }
 
     /**

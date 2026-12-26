@@ -15,6 +15,9 @@ export type TimelineSection =
 
 export interface ChartReviewEncounter {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   code?: string | null;
   encounterType?: string | null;
   status?: string | null;
@@ -27,6 +30,9 @@ export interface ChartReviewEncounter {
 
 export interface ChartReviewNote {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   encounterId?: string | null;
   encounterCode?: string | null;
   template?: string | null;
@@ -50,6 +56,9 @@ export interface ChartReviewNote {
 
 export interface ChartReviewResult {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   labOrderId?: string | null;
   testName?: string | null;
   testCode?: string | null;
@@ -68,6 +77,9 @@ export interface ChartReviewResult {
 
 export interface ChartReviewMedication {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   medicationName?: string | null;
   medicationCode?: string | null;
   dosage?: string | null;
@@ -83,6 +95,9 @@ export interface ChartReviewMedication {
 
 export interface ChartReviewImaging {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   modality?: string | null;
   studyType?: string | null;
   bodyRegion?: string | null;
@@ -118,6 +133,9 @@ export interface ChartReviewImagingReport {
 
 export interface ChartReviewProcedure {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   procedureName?: string | null;
   procedureCode?: string | null;
   procedureCategory?: string | null;
@@ -132,6 +150,9 @@ export interface ChartReviewProcedure {
 
 export interface ChartReviewTimelineEvent {
   id: string;
+  /** QA R116-P5-02: the hospital the row was recorded at (a chip when it is not the reader's). */
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   section: TimelineSection;
   occurredAt?: string | null;
   title?: string | null;

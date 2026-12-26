@@ -46,7 +46,7 @@ class PediatricDoseRouteLimitTest {
 
     private List<CdsCard> evaluate(MedicationCatalogItem item, String dose, String route, String formulation) {
         return rule.evaluate(new CdsRuleContext(childAgedMonths(6), UUID.randomUUID(), "Paracétamol", null, null,
-            CdsRuleEngine.parseDoseMg(dose, SIX_MONTH_KG, item), item, SIX_MONTH_KG, List.of(), List.of(),
+            CdsRuleEngine.parseDoseMg(dose, SIX_MONTH_KG, item, null), item, SIX_MONTH_KG, List.of(), List.of(),
             "3 fois par jour", CdsRuleEngine.parseDoseUnits(dose), LocalDateTime.now(ZoneId.systemDefault()), null,
             ParacetamolFacts.NONE).withRoute(route, formulation));
     }

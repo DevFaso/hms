@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .summary-cards {
   display: grid;
@@ -326,7 +327,7 @@
   padding: 1.5rem;
 
   /* QA D2462 (r64): the payments table's Statut fits the drawer at 1024. */
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     padding: 1rem;
   }
 }
@@ -560,20 +561,29 @@
   }
 }
 
+/* A cashier reads the list row by row, and five named actions made a row up to 260 px tall for 59 px of data.
+   In the list each has a short name (« Paiement »); its full name is its tooltip and what a screen reader says.
+   The name says what the button does, so it has no decorative icon; a button keeps 24 px to press. */
+.data-table .action-link .material-symbols-outlined {
+  display: none;
+}
+@media (min-width: 769px) {
+  .data-table .action-group {
+    gap: 0;
+  }
+  .data-table .action-link {
+    min-height: 24px;
+    padding-block: 0;
+  }
+}
+
 /* QA D2462 / D2321 (r64): at a 1024 laptop the ten invoice columns share
    ~714 px; a date and an amount may take two lines so Payé, Solde and Statut
    stay on screen instead of under the sticky actions column (amounts keep
    their no-break spaces). */
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   .data-table .date-cell {
     white-space: normal;
-  }
-  /* The row actions carry their names now, which widened the Actions column
-     past the ~714 px a 1024 laptop leaves (Statut went under it). The name
-     says what the button does, so its decorative icon gives way here (the
-     global compact rule above already sets the cell inset). */
-  .data-table .action-link .material-symbols-outlined {
-    display: none;
   }
   /* A payment reference (« OM-R53RF-782086 ») breaks rather than pushing the
      drawer's Statut column out of its card. */
@@ -585,6 +595,35 @@
   .data-table .invoice-num {
     overflow-wrap: anywhere;
     min-width: 8ch;
+  }
+}
+
+/* QA r117 (RT-K): the cross-hospital list (invoices of more than one hospital) has one column
+   more, « Établissement ». At 1440 px, where the compact rules stop and the actions show their
+   icon again, its ten columns need 1104 px and the screen leaves ~1057: the list scrolled
+   sideways and the pinned « Actions » column sat over « Statut » (at 1280 px: 904 px for 897).
+   While the hospital column is shown, a squeeze runs at every desktop width from 1280 px (the
+   page is never wider than ~1280 px, so a larger screen gives the list little more room):
+   tighter cell insets and a day on two lines (the action names have no icon at any width).
+   Squeezed, the list needs 820 px (860 from 1440 px). A one-hospital list is not changed.
+   Guarded by billing-list-layout.spec.ts (the list of several hospitals, at each width). */
+@media (min-width: 1280px) {
+  .data-table > table:has(> thead > tr > .col-hospital) {
+    > thead > tr > th,
+    > tbody > tr > td {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+    > thead > tr > th {
+      hyphens: auto;
+      overflow-wrap: break-word;
+    }
+    /* A day may take two lines (« 24 déc. » / « 2026 »), as on a 1024 laptop. The invoice
+       number and the hospital's name already give way (desktop-fit.absorb, below). */
+    > tbody > tr > td.date-cell {
+      white-space: normal;
+      min-width: 40px;
+    }
   }
 }
 
@@ -769,6 +808,22 @@
   color: var(--text-muted);
   margin-bottom: 0.15rem;
 }
+.coverage-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--warning-text);
+}
+/* QA r117 M-08: a sentence is typed here, not a price. */
+.line-remove-input {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  margin-bottom: 0.4rem;
+}
+.line-remove-warning {
+  margin: 0 0 0.35rem;
+  color: var(--warning-text);
+}
 .line-actions {
   display: flex;
   gap: 0.25rem;
@@ -864,4 +919,154 @@ td.line-actions > .cell-box {
   margin-top: 0.25rem;
   font-size: 0.8125rem;
   color: var(--danger-text, #a40e26);
+}
+
+/* QA R116-P2-01: lines that left a draft, or still wait for a credit note, because their order was cancelled. */
+.cancelled-order-notice {
+  padding: 0.75rem 1rem;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  background: #fffbeb;
+  overflow-wrap: anywhere;
+
+  .field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: #92400e;
+  }
+}
+
+.cancelled-order-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+  color: #374151;
+
+  li + li {
+    margin-top: 0.25rem;
+  }
+}
+
+.cancelled-order-flag {
+  margin-top: 0.25rem;
+
+  .to-price-badge {
+    margin-left: 0;
+    white-space: normal;
+  }
+}
+
+/* QA r117 RT-H Low 5: at a desktop width every column of the invoice list gives way down to a
+   floor (`desktop-fit.absorb`), wrapping at its spaces, so « Statut » stays clear of the pinned
+   column. QA r117 (dev): a word is never cut to make room, so a column is at least as wide as
+   its longest word and the list's least width follows the font and the rows. Measured at the
+   width of the page's font, with a long patient name and amounts in millions: the list of one
+   hospital takes 674 of the 712 px a 1024 laptop leaves and 842 of 897 at 1280 px, so it fits
+   there with little to spare, and a longer name or a larger amount still scrolls it at
+   1024 px; with the « Établissement » column it fits from 1280 px and scrolls on a 1024
+   laptop (730 px). In a much wider font it scrolls at 1024 and 1280 px too. Only the invoice number, one token, may
+   be cut (`absorb-token`). An amount keeps its figure and its unit whole; the unit may go under
+   the figure. Guarded by billing-list-layout.spec.ts (each width, in two fonts). */
+@media (min-width: 1024px) {
+  .data-table > table {
+    > thead > tr > th {
+      overflow-wrap: break-word;
+    }
+    > tbody > tr > td {
+      // An invoice number is one token (« TNM-2026-000154 »): it may take two lines.
+      &.invoice-num {
+        @include desktop-fit.absorb-token(56px);
+      }
+      &.patient-cell {
+        @include desktop-fit.absorb(60px);
+      }
+      &.hospital-cell {
+        @include desktop-fit.absorb(44px);
+      }
+      &.date-cell {
+        @include desktop-fit.absorb(82px);
+      }
+      &.amount {
+        @include desktop-fit.absorb(94px);
+      }
+      &.status-cell {
+        @include desktop-fit.absorb(88px);
+      }
+      &.actions-cell {
+        @include desktop-fit.absorb(90px);
+      }
+    }
+  }
+  // QA r117: words are never cut, so on a laptop the room comes from the amounts, which may put
+  // their unit under their figure (« 125 000 » / « F CFA »): the list needs 864 of 897 px at
+  // 1280 px with a floor of 94 px, about 810 with this one.
+  @include desktop-fit.compact {
+    .data-table > table > tbody > tr > td.amount {
+      min-width: 76px;
+    }
+  }
+  @include desktop-fit.tight {
+    // Review of #1824: with a long patient name and amounts in millions the list of one hospital
+    // needed 717 of the 712 px a 1024 laptop leaves (more in the real font), and « Statut » was
+    // under the pinned column. There the cells sit closer (!important: the laptop inset of every
+    // table, in styles.scss, is itself !important), the headers are a size smaller without
+    // their letter spacing, and so is the patient's name.
+    .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+      padding-inline: 4px !important;
+    }
+    .data-table > table > thead > tr > th {
+      font-size: 0.6875rem;
+      letter-spacing: 0;
+    }
+    .data-table > table > tbody > tr > td {
+      &.invoice-num {
+        min-width: 50px;
+      }
+      &.patient-cell {
+        min-width: 58px;
+        font-size: 0.8125rem;
+      }
+      // QA r117: a size smaller, so that a day's words (never cut) leave « Statut » its room.
+      &.date-cell {
+        min-width: 40px;
+        font-size: 0.75rem;
+      }
+      // A size smaller; an amount may put its unit under its figure (« 7 500 » / « F CFA »).
+      // QA r117: a floor of 58 px, no longer 76: the words of the other columns are never cut,
+      // and the room they need on a 1024 laptop comes from here.
+      &.amount {
+        min-width: 58px;
+        font-size: 0.78125rem;
+      }
+      &.status-cell {
+        min-width: 76px;
+      }
+      &.actions-cell {
+        min-width: 80px;
+      }
+      // QA r117: a status keeps its words whole (« Partiellement » / « payée »), a size smaller.
+      .status-badge {
+        padding-left: 0.3rem;
+        padding-right: 0.3rem;
+        font-size: 0.6875rem;
+      }
+    }
+    // A cross-hospital list has one column more: its actions, whose names wrap at their
+    // spaces, are a size smaller.
+    .data-table > table:has(td.hospital-cell) > tbody > tr > td.actions-cell {
+      min-width: 64px;
+      .action-link {
+        font-size: 0.75rem;
+      }
+    }
+  }
+  // QA r117: words are never cut, so at 1440 px, where the compact insets stop and the actions
+  // show their icons, the list needed 1050 of 1057 px. The cells sit closer there.
+  @include desktop-fit.snug {
+    .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+  }
 }

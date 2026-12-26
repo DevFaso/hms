@@ -53,11 +53,11 @@ import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
-import { CdsCard } from '../shared/cds-card/cds-card.model';
+import { CdsCard, CdsSuggestion } from '../shared/cds-card/cds-card.model';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { serverInstant } from '../shared/date-utils';
@@ -72,17 +72,20 @@ import {
 } from '../shared/medication-form-routes';
 import { PRN_MAX_INTERVAL_HOURS } from '../shared/as-needed-frequency';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
+import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
 import { isStepUpRefusal } from '../services/step-up';
 import { MfaService } from '../auth/mfa.service';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { unreadableNumberIn } from '../shared/forms/number-entry';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { ListEscapeDirective, stopEscapeAtOpenList } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
+import { MedicineWrapPipe } from '../shared/pipes/medicine-wrap.pipe';
 import { PartnerSmsConsentComponent } from '../shared/partner-sms-consent/partner-sms-consent.component';
 import {
   PartnerSmsConsentForm,
@@ -97,6 +100,17 @@ import {
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
 import { AllergyReviewDialogComponent } from '../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DocumentContextService } from '../core/document-context.service';
+import {
+  DurationUnit,
+  PRESCRIBED_DURATION_UNITS,
+  TreatmentDurationPipe,
+  composeTreatmentDuration,
+  isUnitlessDuration,
+  parseTreatmentDuration,
+} from '../shared/treatment-duration';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * The prescriber's list tabs (gap G10).
  *
@@ -247,17 +261,23 @@ const RX_WORDING_FIELDS: ReadonlySet<string> = new Set([
 const RX_PRN_INTERVAL_IDS = ['rx-prnMinIntervalHours'];
 const RX_FREQUENCY_IDS = ['rx-frequency'];
 const RX_ROUTE_IDS = ['rx-route'];
+/** QA R108-03: the duration's count (or wording) and its unit. */
+const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
 
 @Component({
   selector: 'app-prescriptions',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    NumberEntryDirective,
+    TreatmentDurationPipe,
     PharmacyEyebrowComponent,
     AllergyHoldDialogComponent,
     AllergyReviewDialogComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
     ListEscapeDirective,
+    RevealOnShowDirective,
     SubmitGuardDirective,
     PersonNamePipe,
     ModalDialogDirective,
@@ -273,6 +293,7 @@ const RX_ROUTE_IDS = ['rx-route'];
     RangePagerComponent,
     CountUnitPipe,
     MedicationRoutePipe,
+    MedicineWrapPipe,
     PartnerSmsConsentComponent,
   ],
   templateUrl: './prescriptions.html',
@@ -298,6 +319,12 @@ export class PrescriptionsComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly mfa = inject(MfaService);
   private readonly printService = inject(PrintLabelService);
+  /** Review of #1729: another patient on this page lets the previous patient's documents go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The patient the rows on screen were read for (D1573); null for the hospital's list. */
+  private rowsPatientId: string | null = null;
+  /** The order whose detail was last shown: a close and reopen of it is no change. */
+  private detailSubjectId: string | null = null;
 
   /**
    * QA D427: the actions the API admits for this caller, so nobody is offered
@@ -351,6 +378,19 @@ export class PrescriptionsComponent implements OnInit {
   prescriptions = signal<PrescriptionResponse[]>([]);
   filtered = signal<PrescriptionResponse[]>([]);
   loading = signal(true);
+  /**
+   * The last read of the list failed. Said in the page with a Retry, for as long as it is true:
+   * a list that could not be read is not an empty list.
+   */
+  readonly listLoadFailed = signal(false);
+  /**
+   * The read that failed was a new search, and the rows on screen are the list from before it
+   * (QA D1441 puts them back): the notice says so, it never offers them as the search's results.
+   */
+  readonly searchRefused = signal(false);
+  /** The tab counts could not be read and none is on hand: a dash, never a zero. */
+  readonly countsUnread = signal(false);
+  private countsRead = false;
   searchTerm = '';
   activeTab = signal<PrescriptionTab>('all');
   protected readonly tabs = PRESCRIPTION_TABS;
@@ -454,7 +494,7 @@ export class PrescriptionsComponent implements OnInit {
    * ("Doublon possible") keeps the dialog open so the cards can be read, but
    * the dialog is no longer a create form: its fields are locked, the Create
    * button is gone and a second press can never post the same order again.
-   * Only Close remains (focused). Reset when a form is opened or closed.
+   * Only Close remains. Reset when a form is opened or closed.
    */
   readonly createdWithAdvisories = signal(false);
   /** QA round 30: the longest minimum interval the form accepts, in hours. */
@@ -487,6 +527,93 @@ export class PrescriptionsComponent implements OnInit {
   cdsCriticalBlocked = signal(false);
   /** Round 18 (QA D935): a hard stop among the cards: no override is offered, the dose must change. */
   readonly cdsHardStop = computed(() => this.cdsAdvisories().some((c) => !!c.hardStop));
+  /**
+   * The strength alert among the cards: the name states one strength, the catalogue item another.
+   * A hard stop too, but its fix is in the card: the ways out it carries, one step each.
+   */
+  readonly strengthConflictCard = computed(
+    () =>
+      this.cdsAdvisories().find(
+        (c) => !!c.hardStop && (c.uuid ?? '').startsWith('ordered-strength-agreement:'),
+      ) ?? null,
+  );
+  readonly strengthWaysOut = computed(() => this.strengthConflictCard()?.suggestions ?? []);
+
+  /**
+   * « Choose another item » was pressed and no item is picked yet: the name the alert was raised
+   * on and the item it contradicts. The alert stays, and the order is as it was, until an item is
+   * picked from the list.
+   */
+  readonly choosingOtherItem = signal<{ name: string; itemId: string | null } | null>(null);
+  /** An answer to the strength alert is given and the save that checks the order again is not made yet. */
+  readonly strengthAnswerPending = signal(false);
+
+  /**
+   * One of the three answers to the strength alert, one press each. Only the strength alert goes:
+   * every other card stays, and blocks as it did, until the save that follows has run the checks
+   * again. That save tells the server which answer it was, for the audit.
+   */
+  resolveStrengthConflict(way: CdsSuggestion): void {
+    const card = this.strengthConflictCard();
+    if (!card || this.saving()) return;
+    const item = (card.suggestions ?? []).find((s) => s.uuid === 'use-item-strength')?.actions?.[0]
+      ?.resource;
+    const resource = way.actions?.[0]?.resource ?? {};
+    const conflictItemId: string | null = item?.['medicationCatalogItemId'] ?? null;
+    if (way.uuid === 'choose-other-item') {
+      // The catalogue list opens on the same medicine. The typed name, its item and the alert are
+      // left as they are: nothing is answered until an item is picked (selectCatalogItem), and a
+      // save before that sends the order the alert was raised on.
+      this.choosingOtherItem.set({ name: this.form.medicationName ?? '', itemId: conflictItemId });
+      this.searchCatalog(resource['search'] ?? this.form.medicationName ?? '');
+      this.host.nativeElement.querySelector<HTMLElement>('#rx-medName')?.focus();
+      return;
+    }
+    this.choosingOtherItem.set(null);
+    this.form.strengthConflictName = this.form.medicationName;
+    this.form.strengthConflictItemId = conflictItemId;
+    this.strengthConflictAnswered(card);
+    if (way.uuid === 'use-item-strength' && resource['medicationName']) {
+      // The name becomes the item's: a dose written as a count now means the item's strength, so
+      // the prescriber reads the dose again before saving.
+      this.form.medicationName = resource['medicationName'];
+      this.form.medicationCatalogItemId = resource['medicationCatalogItemId'] ?? null;
+      this.form.pickedCatalogItemId = null;
+      this.form.strengthConflictResolution = 'USE_ITEM_STRENGTH';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
+    } else if (way.uuid === 'without-catalogue-item') {
+      // The typed name is kept and the order is written with no catalogue item. Saved by the
+      // form's own button, which refuses what any save refuses.
+      // The one explicit way to leave a picked item: the pick ends here.
+      this.form.medicationCatalogItemId = null;
+      this.form.pickedCatalogItemId = null;
+      this.form.strengthConflictResolution = 'WITHOUT_CATALOGUE_ITEM';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_NO_ITEM'));
+    }
+  }
+
+  /**
+   * The strength alert is answered: its card goes, alone. The other cards were raised by the same
+   * refused save and nothing has checked the order since, so they stay and the form stays blocked
+   * while one of them blocks; the template says they are checked again on saving.
+   */
+  private strengthConflictAnswered(card: CdsCard): void {
+    const others = this.cdsAdvisories().filter((c) => c !== card);
+    this.cdsAdvisories.set(others);
+    this.strengthAnswerPending.set(true);
+    if (!others.some((c) => !!c.hardStop || c.indicator === 'critical')) {
+      this.cdsCriticalBlocked.set(false);
+    }
+  }
+
+  /** The answer to the strength alert is said once, on the save that follows it. */
+  private clearStrengthConflictAnswer(): void {
+    this.choosingOtherItem.set(null);
+    this.strengthAnswerPending.set(false);
+    this.form.strengthConflictResolution = undefined;
+    this.form.strengthConflictName = undefined;
+    this.form.strengthConflictItemId = undefined;
+  }
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchDelay));
@@ -501,6 +628,7 @@ export class PrescriptionsComponent implements OnInit {
     this.load();
     // Angular reuses this component when navigation only changes query parameters.
     // Leaving a patient URL must restore the hospital worklist too.
+    // load-failure-ok: a change of URL, not a read; the read it starts (load) raises listLoadFailed.
     this.route.queryParamMap
       .pipe(
         map((next) => (next.get('new') === '1' ? null : next.get('patientId'))),
@@ -509,6 +637,9 @@ export class PrescriptionsComponent implements OnInit {
       )
       .subscribe((patientId) => {
         if (patientId === this.contextPatientId) return;
+        // Review of #1729: ?patientId=A to B is another patient: A's ordonnance still on its
+        // way is cancelled, and its blocked-PDF offer let go, before B's list is read.
+        this.documentContext.subjectChanged();
         this.contextPatientId = patientId;
         this.searchPatient = null;
         this.searchTerm = '';
@@ -605,7 +736,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   private isOtherPrescriber(p: PrescriptionResponse): boolean {
     const own = this.ownPrescriberStaffId();
-    return !!own && !!p.staffId && p.staffId !== own;
+    return !!own && !!p.staffId && !this.wroteIt(p);
   }
 
   /**
@@ -636,25 +767,24 @@ export class PrescriptionsComponent implements OnInit {
    * their own order of this hospital, while it is still to be dispensed.
    */
   canPrintOrdonnance(p: PrescriptionResponse): boolean {
-    const own = this.ownPrescriberStaffId();
     return (
       this.canPrintOrdonnanceRole() &&
       !this.isForeign(p) &&
-      !!own &&
-      p.staffId === own &&
+      this.wroteIt(p) &&
       !!p.status &&
       PrescriptionsComponent.ORDONNANCE_STATUSES.includes(p.status)
     );
   }
 
   printOrdonnance(p: PrescriptionResponse): void {
-    this.prescriptionService.getOrdonnancePdf(p.id).subscribe({
-      next: (blob) => this.printService.openForPrint(blob),
-      error: (err: unknown) =>
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PRESCRIPTIONS.ORDONNANCE_FAILED'),
-        ),
-    });
+    this.printService
+      .printPdf(this.prescriptionService.getOrdonnancePdf(p.id), printFileName('ordonnance', p.id))
+      .subscribe({
+        error: (err: unknown) =>
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PRESCRIPTIONS.ORDONNANCE_FAILED'),
+          ),
+      });
   }
 
   isForeign(p: PrescriptionResponse): boolean {
@@ -673,7 +803,6 @@ export class PrescriptionsComponent implements OnInit {
     if (isWithdrawnStatus(p.status)) return false;
     // QA D678: a dispensed order is history; every PUT there answers 400.
     if (PrescriptionsComponent.DISPENSED_STATUSES.includes(p.status)) return false;
-    const own = this.ownPrescriberStaffId();
     if (p.status !== 'SIGNED') {
       // QA D611/D677: a DRAFT or PENDING_SIGNATURE order is rewritten only by
       // its own prescriber. The server keeps the prescriber of record and
@@ -681,9 +810,9 @@ export class PrescriptionsComponent implements OnInit {
       // included, so a nurse or midwife offered Edit on a doctor's draft
       // failed every save. An order with no prescriber on file stays open.
       if (!this.canWrite()) return false;
-      return !p.staffId || (!!own && p.staffId === own);
+      return !p.staffId || this.wroteIt(p);
     }
-    if (own && p.staffId === own) return true;
+    if (this.wroteIt(p)) return true;
     return expandRoleEquivalents(this.roleContext.activeRoles).some((r) =>
       PrescriptionsComponent.SIGNED_WITHDRAW_ROLES.includes(r),
     );
@@ -703,6 +832,74 @@ export class PrescriptionsComponent implements OnInit {
 
   /** D109: administration routes the prescriber picks from (codes the MAR compares). */
   readonly routes: readonly string[] = ['PO', 'IV', 'IM', 'SC', 'SL', 'PR', 'TOP', 'INH', 'NEB'];
+
+  // ── QA R108-03: the treatment duration is written as a count and its unit ──
+
+  /** The units the form offers, then « autre (texte libre) » for wording such as « en continu ». */
+  protected readonly durationUnits = PRESCRIBED_DURATION_UNITS;
+  protected readonly durationUnitKeys: Readonly<Record<string, string>> = {
+    DAY: 'PRESCRIPTIONS.DURATION_UNITS.DAY',
+    WEEK: 'PRESCRIPTIONS.DURATION_UNITS.WEEK',
+    MONTH: 'PRESCRIPTIONS.DURATION_UNITS.MONTH',
+  };
+  protected durationCount: number | null = null;
+  protected durationUnit: DurationUnit | 'TEXT' = 'DAY';
+  protected durationText = '';
+  /** An edit sends the stored text back unless the prescriber changed the duration (a signed order compares it). */
+  private durationTouched = false;
+
+  /** The duration fields as the stored text opens them: « 5 jours » is 5 + days; anything else is wording. */
+  private openDuration(stored: string | null | undefined): void {
+    const parsed = parseTreatmentDuration(stored);
+    this.durationTouched = false;
+    if (
+      parsed?.kind === 'count' &&
+      (PRESCRIBED_DURATION_UNITS as readonly string[]).includes(parsed.unit)
+    ) {
+      this.durationCount = parsed.count;
+      this.durationUnit = parsed.unit;
+      this.durationText = '';
+      return;
+    }
+    this.durationCount = null;
+    this.durationUnit = parsed ? 'TEXT' : 'DAY';
+    this.durationText = parsed ? (stored ?? '').trim() : '';
+  }
+
+  onDurationChange(): void {
+    this.durationTouched = true;
+    this.formError.set('');
+  }
+
+  /** The text the order carries: a count and unit (« 3 days »), the prescriber's wording, or none. */
+  private writtenDuration(): string {
+    if (!this.durationTouched) return this.form.duration ?? '';
+    if (this.durationUnit === 'TEXT') return this.durationText.trim();
+    const count = Number(this.durationCount);
+    return this.durationCount === null || !Number.isInteger(count) || count < 1
+      ? ''
+      : composeTreatmentDuration(count, this.durationUnit);
+  }
+
+  /**
+   * Whether a number field holds text the browser cannot read as a number ("1e"): its value and model are then
+   * empty, the same as a field left blank, and only `validity.badInput` tells the two apart (the shared check).
+   */
+  private unreadableNumber(id: string): boolean {
+    return unreadableNumberIn(this.host.nativeElement, id);
+  }
+
+  /** A count typed without its unit (as wording), or a count that is not a whole number of at least one. */
+  private durationInvalid(): boolean {
+    if (!this.durationTouched || this.editingSigned()) return false;
+    if (this.durationUnit === 'TEXT') return isUnitlessDuration(this.durationText);
+    // "1e" reads as an empty count: refused, not sent as no duration (review of #1711).
+    if (this.durationCount === null || (this.durationCount as unknown) === '') {
+      return this.unreadableNumber('rx-duration');
+    }
+    const count = Number(this.durationCount);
+    return !Number.isInteger(count) || count < 1 || count > 9999;
+  }
 
   emptyForm(): PrescriptionRequest {
     return {
@@ -749,7 +946,9 @@ export class PrescriptionsComponent implements OnInit {
   private writtenRefills(): number | null {
     if (this.refillsControlled()) return 0;
     const raw = this.form.refillsAllowed;
-    if (raw == null || `${raw}`.trim() === '') return 0;
+    // "1e" reads as an empty field: refused, not sent as no refills (review of #1711).
+    if (raw == null || `${raw}`.trim() === '')
+      return this.unreadableNumber('rx-refillsAllowed') ? null : 0;
     const refills = Number(raw);
     return Number.isInteger(refills) && refills >= 0 && refills <= MAX_WRITTEN_REFILLS
       ? refills
@@ -815,7 +1014,8 @@ export class PrescriptionsComponent implements OnInit {
   catalogListOpen(): boolean {
     return (
       !this.editingSigned() &&
-      !this.pickedCatalogItem() &&
+      // While another item is being chosen the list shows over the item still picked.
+      (!this.pickedCatalogItem() || !!this.choosingOtherItem()) &&
       !this.catalogDismissed() &&
       this.catalogOptions().length > 0
     );
@@ -919,6 +1119,8 @@ export class PrescriptionsComponent implements OnInit {
     if (!picked || this.editingSigned()) return;
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
+    this.form.pickedCatalogItemId = null;
+    this.form.catalogPickGivenUp = undefined;
     // QA R101-02: the route starts from the product (its recorded route, else its form), never on PO
     // for an injectable; an incompatible current route is cleared (review of #1671).
     this.form.route = defaultRouteForProduct(picked.form, picked.route, this.form.route);
@@ -930,6 +1132,27 @@ export class PrescriptionsComponent implements OnInit {
     this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
+    this.answerStrengthConflictWith(picked.id);
+  }
+
+  /**
+   * An item picked while « choose another item » is open answers the strength alert: another item
+   * is that answer; the item of the alert itself, whose own name is now the order's, is « use the
+   * item's strength ». Either way the server is told on the save, and judges the new pair itself.
+   */
+  private answerStrengthConflictWith(pickedId: string): void {
+    const choosing = this.choosingOtherItem();
+    if (!choosing) return;
+    this.choosingOtherItem.set(null);
+    this.form.strengthConflictName = choosing.name;
+    this.form.strengthConflictItemId = choosing.itemId;
+    const sameItem = pickedId === choosing.itemId;
+    this.form.strengthConflictResolution = sameItem ? 'USE_ITEM_STRENGTH' : 'CHOOSE_OTHER_ITEM';
+    const card = this.strengthConflictCard();
+    if (card) this.strengthConflictAnswered(card);
+    if (sameItem) {
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
+    }
   }
 
   onMedicationNameChange(value: string): void {
@@ -939,7 +1162,27 @@ export class PrescriptionsComponent implements OnInit {
     this.pickedCatalogItem.set(null);
     this.productForm.set(null);
     this.productRoute.set(null);
+    // QA R117-RT-G-4: the item goes from the form (its label, its form and its route no longer
+    // describe what is typed), but the pick is not dropped: the server is told which item the name
+    // was edited after, keeps the order on it while the name still names it, and raises the
+    // strength alert when the name now contradicts it. « Paracétamol 500 mg » picked and renamed
+    // « 1 g » was saved with no item and no alert.
+    if (this.form.medicationCatalogItemId) {
+      this.form.pickedCatalogItemId = this.form.medicationCatalogItemId;
+    }
     this.form.medicationCatalogItemId = null;
+    // A name erased whole is an order started again: nothing of the earlier pick is left on the form.
+    if (!value.trim()) {
+      this.form.pickedCatalogItemId = null;
+    }
+    // A name typed again is a new order: no answer to the strength alert survives it.
+    this.form.strengthConflictResolution = undefined;
+    this.choosingOtherItem.set(null);
+    this.searchCatalog(value);
+  }
+
+  /** Opens the catalogue list on a text; the order's name and item are not touched. */
+  private searchCatalog(value: string): void {
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
     this.catalogOptions.set([]);
@@ -1075,6 +1318,23 @@ export class PrescriptionsComponent implements OnInit {
     return this.staffMembers().find((s) => s.userId === userId)?.id ?? '';
   }
 
+  /** The server says so (it knows every record of the caller); an older one is read by the records of the session. */
+  private wroteIt(p: PrescriptionResponse): boolean {
+    return p.writtenByCaller ?? this.isMine(p.staffId);
+  }
+
+  private signedIt(p: PrescriptionResponse): boolean {
+    return p.signedByCaller ?? this.isMine(p.signedByStaffId);
+  }
+
+  /** Written or signed under any of the caller's staff records: theirs may have moved to another hospital since. */
+  private isMine(staffId: string | null | undefined): boolean {
+    return (
+      (!!staffId && staffId === this.ownPrescriberStaffId()) ||
+      isOwnStaffRecord(this.auth.getUserProfile(), staffId)
+    );
+  }
+
   openCreate(): void {
     this.formSession++;
     this.saving.set(false);
@@ -1083,6 +1343,7 @@ export class PrescriptionsComponent implements OnInit {
     this.frequencyBeforeEdit = undefined;
     this.frequencyStored = '';
     this.form = this.emptyForm();
+    this.openDuration('');
     this.createdWithAdvisories.set(false);
     this.resetCatalogPick();
     // QA D123: a clinician prescribing opens the form with THEMSELVES as the
@@ -1136,6 +1397,7 @@ export class PrescriptionsComponent implements OnInit {
       smsSensitive: !!p.smsSensitive,
       medicationCatalogItemId: p.medicationCatalogItemId ?? null,
     };
+    this.openDuration(p.duration);
     // QA R101-02: the linked product's form, so the route warning and the
     // required choice hold on a reopened draft as on a fresh pick.
     this.productForm.set(p.medicationCatalogItemId ? (p.medicationForm ?? null) : null);
@@ -1413,9 +1675,18 @@ export class PrescriptionsComponent implements OnInit {
       return;
     }
     refuseFields(this.host.nativeElement, [], RX_REFILLS_IDS, '');
+    // QA R108-03: « 3 » alone says nothing of days or weeks; the server refuses it too.
+    if (this.durationInvalid()) {
+      const message = this.translate.instant('PRESCRIPTIONS.DURATION_UNIT_REQUIRED');
+      refuseFields(this.host.nativeElement, RX_DURATION_IDS, RX_DURATION_IDS, message);
+      this.formError.set(message);
+      return;
+    }
+    refuseFields(this.host.nativeElement, [], RX_DURATION_IDS, '');
     this.saving.set(true);
     const body: PrescriptionRequest = {
       ...this.form,
+      duration: this.writtenDuration(),
       refillsAllowed: this.editingSigned() || this.editingIssued() ? undefined : (refills ?? 0),
       asNeeded: !!this.form.asNeeded,
       prnMinIntervalHours: this.prnIntervalShown() ? this.form.prnMinIntervalHours : null,
@@ -1436,6 +1707,7 @@ export class PrescriptionsComponent implements OnInit {
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
         this.cdsCriticalBlocked.set(false);
+        this.clearStrengthConflictAnswer();
         this.toast.success(
           this.translate.instant(
             this.editing() ? 'PRESCRIPTIONS.TOAST.UPDATED' : 'PRESCRIPTIONS.TOAST.CREATED',
@@ -1449,10 +1721,10 @@ export class PrescriptionsComponent implements OnInit {
           this.closeModal();
         } else if (!this.editing()) {
           // QA D1345: the order exists now. The dialog stays to show the
-          // cards, locked, with Close focused: a second press of Create
-          // posted a duplicate order.
+          // cards, locked, with Close as its only button: a second press of
+          // Create posted a duplicate order. QA R117-D-02: focus goes to the
+          // cards (appRevealOnShow), not past them to Close.
           this.createdWithAdvisories.set(true);
-          this.focusCreatedClose();
         }
       },
       error: (err) => {
@@ -1468,6 +1740,9 @@ export class PrescriptionsComponent implements OnInit {
           // the forceOverride checkbox for re-submission.
           this.cdsAdvisories.set(cards);
           this.cdsCriticalBlocked.set(true);
+          // Checked again and refused: whatever was answered or being chosen is behind us.
+          this.choosingOtherItem.set(null);
+          this.strengthAnswerPending.set(false);
           this.toast.error(
             this.extractErrorMessage(err) ||
               this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED'),
@@ -1476,9 +1751,20 @@ export class PrescriptionsComponent implements OnInit {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else
           // the generic text, only as a fallback.
-          const reason =
+          let reason =
             this.extractErrorMessage(err) ||
             this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          // Review of #1819: the edited name no longer agrees with the item picked before the
+          // edit. The server refused the save and said why; the prescriber is told here that the
+          // pick is off the order, so the next save is the name as it is now written, or an item
+          // picked again. Never dropped without this.
+          if (this.pickRefused(err)) {
+            this.form.pickedCatalogItemId = null;
+            // Said to the server on the next save: on an edit it would otherwise take the stored
+            // order's item for the pick again, and refuse the same save for ever.
+            this.form.catalogPickGivenUp = true;
+            reason = `${reason} ${this.translate.instant('PRESCRIPTIONS.PICK_NO_LONGER_ON_ORDER')}`;
+          }
           this.formError.set(reason);
           this.toast.error(reason);
         }
@@ -1487,13 +1773,11 @@ export class PrescriptionsComponent implements OnInit {
     });
   }
 
-  /** QA D1345: focus moves to the dialog's Close once the order is created (after the view shows it). */
-  private focusCreatedClose(): void {
-    setTimeout(() => {
-      this.host.nativeElement
-        .querySelector<HTMLElement>('[data-testid="rx-created-close"]')
-        ?.focus();
-    }, 0);
+  /** Whether the server refused the save on the item picked before the name was edited. */
+  private pickRefused(err: unknown): boolean {
+    const fields = (err as { error?: { fieldErrors?: Record<string, unknown> } } | null)?.error
+      ?.fieldErrors;
+    return !!fields && typeof fields === 'object' && 'pickedCatalogItemId' in fields;
   }
 
   /** Cleared when the modal closes so a stale advisory does not leak between rxes. */
@@ -1502,6 +1786,7 @@ export class PrescriptionsComponent implements OnInit {
     this.cdsCriticalBlocked.set(false);
     this.form.forceOverride = undefined;
     this.form.overrideReason = undefined;
+    this.clearStrengthConflictAnswer();
   }
 
   /** Allow the clinician to dismiss non-blocking advisories without re-submitting. */
@@ -1620,8 +1905,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   canCosign(p: PrescriptionResponse): boolean {
     if (!this.canCosignRole()) return false;
-    const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (this.wroteIt(p)) return false;
     return (
       !!p.requiresCosign &&
       !p.cosignedAt &&
@@ -1710,10 +1994,9 @@ export class PrescriptionsComponent implements OnInit {
   canRecordDoseReview(p: PrescriptionResponse): boolean {
     if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
-    const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (this.wroteIt(p)) return false;
     // CR-01: the signer of an urgent exception is not its second pair of eyes.
-    if (own && p.pediatricDoseUrgentExceptionAt && p.signedByStaffId === own) return false;
+    if (p.pediatricDoseUrgentExceptionAt && this.signedIt(p)) return false;
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
   }
 
@@ -2131,6 +2414,8 @@ export class PrescriptionsComponent implements OnInit {
     this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
+    // Nor its counts: a counts read that fails after the change shows a dash.
+    this.countsRead = false;
     // Never another hospital's rows under the new chip, even while it reads or if it fails.
     clearTimeout(this.searchDelay);
     this.rowsBeforeSearch = null;
@@ -2143,6 +2428,8 @@ export class PrescriptionsComponent implements OnInit {
 
   /** Re-reads one order and puts it back in place (the rest of the page is untouched). */
   private refreshRow(id: string): void {
+    // load-failure-ok: a quiet re-read of one row already shown, after a write whose refusal is
+    // said; a failed one leaves the list as it was, and the list's own read has the failure state.
     this.prescriptionService
       .getById(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2242,11 +2529,16 @@ export class PrescriptionsComponent implements OnInit {
           const rest = count.all - count.draft - count.inPharmacy - count.dispensed - count.closed;
           const unmapped = Math.max(0, rest - count.attention);
           this.tabTotals.set({ ...count, attention: Math.max(rest, count.attention) });
+          this.countsRead = true;
+          this.countsUnread.set(false);
           const change = unmapped > 0 !== this.unmappedStatuses;
           this.unmappedStatuses = unmapped > 0;
           if (change && this.activeTab() === 'attention') this.loadRows();
         },
-        error: () => this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED')),
+        error: () => {
+          this.countsUnread.set(!this.countsRead);
+          this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED'));
+        },
       });
   }
 
@@ -2264,12 +2556,15 @@ export class PrescriptionsComponent implements OnInit {
       // read once and narrowed here. A read that fails is said out loud and
       // leaves the list as it was: never a partial list.
       this.wholeTabLoading = true;
+      this.setRowsPatient(null);
       this.listLoad = this.prescriptionService
         .list({ statuses: [] })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (rows) => {
             this.loading.set(false);
+            this.listLoadFailed.set(false);
+            this.searchRefused.set(false);
             this.wholeTabLoading = false;
             this.wholeTabRead = true;
             this.prescriptions.set(Array.isArray(rows) ? rows : []);
@@ -2295,6 +2590,7 @@ export class PrescriptionsComponent implements OnInit {
       this.loadPatientRows(this.searchPatient.patientId, statuses, page);
       return;
     }
+    this.setRowsPatient(null);
     this.listLoad = this.prescriptionService
       .page({ statuses, search: this.searchTerm }, page, PrescriptionsComponent.PAGE_ROWS)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2320,6 +2616,8 @@ export class PrescriptionsComponent implements OnInit {
             return;
           }
           this.loading.set(false);
+          this.listLoadFailed.set(false);
+          this.searchRefused.set(false);
           this.wholeTabRead = false;
           this.rowsBeforeSearch = null;
           // Only now: a move that fails leaves the pager on the rows still shown.
@@ -2396,10 +2694,23 @@ export class PrescriptionsComponent implements OnInit {
       });
   }
 
+  /**
+   * The patient the rows on screen are read for, null for the hospital's list. Every change goes
+   * through here. Review of #1729: a search that names another patient is another patient on this
+   * page, and going back to the hospital's list (the search cleared, the whole tab read) leaves
+   * the patient: that patient's ordonnance, offered or still on its way, is let go either way.
+   */
+  private setRowsPatient(patientId: string | null): void {
+    if (patientId === this.rowsPatientId) return;
+    this.rowsPatientId = patientId;
+    this.documentContext.subjectChanged();
+  }
+
   /** D1573: every order of one patient across the hospitals the caller may read, one page shown. */
   private loadPatientRows(patientId: string, statuses: string[], page: number): void {
     const term = this.searchTerm.trim();
     if (term) this.searchPatient = { term, patientId };
+    this.setRowsPatient(patientId);
     this.listLoad?.unsubscribe();
     this.listLoad = this.prescriptionService
       .list({ patientId, statuses })
@@ -2417,6 +2728,8 @@ export class PrescriptionsComponent implements OnInit {
 
   private showRows(rows: PrescriptionResponse[], total: number, page: number): void {
     this.loading.set(false);
+    this.listLoadFailed.set(false);
+    this.searchRefused.set(false);
     this.wholeTabRead = false;
     this.rowsBeforeSearch = null;
     this.listPage.set(page);
@@ -2427,6 +2740,7 @@ export class PrescriptionsComponent implements OnInit {
 
   private refuseLoad(): void {
     this.loading.set(false);
+    this.listLoadFailed.set(true);
     this.wholeTabLoading = false;
     // QA D1441: a read that fails leaves the list as it was: the rows the search hid come back.
     if (this.rowsBeforeSearch) {
@@ -2434,8 +2748,32 @@ export class PrescriptionsComponent implements OnInit {
       this.listTotal.set(this.rowsBeforeSearch.total);
       this.listPage.set(this.rowsBeforeSearch.page);
       this.rowsBeforeSearch = null;
+      this.searchRefused.set(true);
     }
     this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED'));
+  }
+
+  /**
+   * « Réessayer » of the list. After a search that could not be read, the rows on screen are the
+   * list from before it, on whatever page it was: the retry asks for the search again, from its
+   * first page, and those rows step aside as they did for the search itself.
+   */
+  retryList(): void {
+    if (!this.searchRefused()) {
+      this.load();
+      return;
+    }
+    this.capabilities.refresh();
+    this.loadCounts();
+    if (this.filtered().length > 0) {
+      this.rowsBeforeSearch = {
+        rows: this.filtered(),
+        total: this.listTotal(),
+        page: this.listPage(),
+      };
+    }
+    this.filtered.set([]);
+    this.loadRows(0);
   }
 
   setTab(tab: PrescriptionTab): void {
@@ -2483,7 +2821,9 @@ export class PrescriptionsComponent implements OnInit {
   });
 
   /** How many prescriptions the tab holds, before the search box narrows it. */
-  countInTab(tab: PrescriptionTab): number {
+  countInTab(tab: PrescriptionTab): number | string {
+    // A count that was never read is not zero.
+    if (this.countsUnread()) return '—';
     return this.tabTotals()[tab];
   }
 
@@ -2907,6 +3247,9 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   viewDetail(p: PrescriptionResponse): void {
+    // Review of #1729: another order in the detail panel lets the previous one's ordonnance go.
+    if (this.detailSubjectId !== p.id) this.documentContext.subjectChanged();
+    this.detailSubjectId = p.id;
     this.selectedPrescription.set(p);
     this.loadPharmacyHistory(p);
     this.checkAllergyConflict(p);
@@ -3081,8 +3424,7 @@ export class PrescriptionsComponent implements OnInit {
     return (
       !p.smsSensitive &&
       this.canSignRole() &&
-      (!this.isOtherPrescriber(p) ||
-        (!!p.signedByStaffId && p.signedByStaffId === this.ownPrescriberStaffId())) &&
+      (!this.isOtherPrescriber(p) || this.signedIt(p)) &&
       (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
     );
   }

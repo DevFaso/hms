@@ -48,7 +48,7 @@ class PediatricDoseParacetamolDefaultTest {
     private static CdsRuleContext ctx(MedicationCatalogItem item, String dosage, String frequency, Double weightKg,
                                       LocalDateTime weighedAt, ParacetamolFacts facts, String route) {
         return new CdsRuleContext(childAged(2), UUID.randomUUID(), "Paracétamol 500 mg", null, null,
-            CdsRuleEngine.parseDoseMg(dosage, weightKg, item), item, weightKg, List.of(), List.of(),
+            CdsRuleEngine.parseDoseMg(dosage, weightKg, item, null), item, weightKg, List.of(), List.of(),
             frequency, CdsRuleEngine.parseDoseUnits(dosage), weighedAt, null, facts).withRoute(route, null);
     }
 

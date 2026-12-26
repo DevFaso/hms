@@ -51,4 +51,21 @@ class PatientPortalActivationSmsStatusTest {
 
         assertThat(controller.smsStatus(patientId, auth).getStatusCode().value()).isEqualTo(204);
     }
+
+    @Test
+    @DisplayName("QA R108-01: the card's state answers 200, uncached, even with no invitation here")
+    void stateAnswersWithoutAnInvitation() {
+        when(authUtils.resolveHospitalScope(auth, null, true)).thenReturn(hospitalId);
+        when(service.patientActivationState(patientId, hospitalId))
+            .thenReturn(com.example.hms.payload.dto.PatientPortalActivationStateDTO.none());
+
+        ResponseEntity<com.example.hms.payload.dto.PatientPortalActivationStateDTO> response =
+            controller.state(patientId, auth);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().invitation())
+            .isEqualTo(com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation.NONE);
+        assertThat(response.getBody().availableActions()).isEmpty();
+        assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+    }
 }

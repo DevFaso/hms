@@ -64,6 +64,15 @@ public class PrescriptionResponseDTO {
      * signature, to the verifying pharmacist and at dispensing, with the prescriber's reason ({@code overrideReason}).
      */
     private boolean routeFormMismatch;
+    /**
+     * Owner decision 2026-12-24: set, with {@link #strengthOfCatalogItem}, on an order whose name states another
+     * strength than its catalogue item (one saved before such an order was refused): the strength was not
+     * confirmed. Shown to the prescriber and to the verifying pharmacist, who asks for a clarification. Null on
+     * every other order.
+     */
+    private String strengthInName;
+    /** The strength of the catalogue item, when the name states another ({@link #strengthInName}). */
+    private String strengthOfCatalogItem;
     private String instructions;
     private String notes;
 
@@ -92,6 +101,8 @@ public class PrescriptionResponseDTO {
 
     private String status;
 
+    private boolean stoppedAfterAllergyReview;
+
     /**
      * Signature evidence (P2 #16). Null on a SIGNED prescription means it was
      * signed before V118 and cannot be verified — deliberately distinguishable
@@ -101,6 +112,12 @@ public class PrescriptionResponseDTO {
     private String signatureAlgorithm;
     private java.time.LocalDateTime signedAt;
     private java.util.UUID signedByStaffId;
+    /**
+     * Review of #1788: the signed-in user is its prescriber, or its signer, under whichever of their staff records.
+     * Decided here, since a session does not list a record of a hospital it no longer reaches; null where not asked.
+     */
+    private Boolean writtenByCaller;
+    private Boolean signedByCaller;
 
     /**
      * Safeguard state (P2 #15), surfaced so a refused sign or dispense is

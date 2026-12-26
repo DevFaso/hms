@@ -222,6 +222,18 @@ public class UserAccountAccess {
     }
 
     /**
+     * The hospitals whose assignments of {@code target} the caller may read; empty when all of them. An admin reads
+     * the roles held at the hospitals they administer, never those a person holds at another one.
+     */
+    public Optional<Set<UUID>> readableAssignmentHospitals(User target) {
+        Caller caller = caller();
+        if (caller.superAdmin() || (target != null && target.getId().equals(caller.id()))) {
+            return Optional.empty();
+        }
+        return Optional.of(administeredHospitals(caller));
+    }
+
+    /**
      * QA D838: may the caller read the details of the target's staff profile
      * held at {@code hospitalId} (hospital, job title, employment type)? Self;
      * a super-admin; or an admin of THAT hospital. {@link #canView} admits a
@@ -512,9 +524,9 @@ public class UserAccountAccess {
             });
         }
 
-        /** A row its holder accepted (its code confirmed), or one that is live. */
+        /** A row its holder accepted (its code confirmed, before a new one was issued too), or one that is live. */
         private static boolean isAccepted(UserRoleHospitalAssignment row) {
-            return row.getConfirmationVerifiedAt() != null || Boolean.TRUE.equals(row.getActive());
+            return row.everVerified() || Boolean.TRUE.equals(row.getActive());
         }
 
         /**
@@ -534,7 +546,7 @@ public class UserAccountAccess {
 
         /**
          * May the caller see who holds this row (name, e-mail) and send it an
-         * invitation again? A verified row, a patient row, or one whose holder
+         * invitation again? A row verified now or before its present code, a patient row, or one whose holder
          * the caller could name without it ({@link #mayName} over the holder's
          * OTHER rows), or whose every row is in reach (a person the caller
          * registered). A pending staff row given to someone known only to
@@ -543,7 +555,7 @@ public class UserAccountAccess {
          * @param holderRows every assignment the row's holder holds, the row included
          */
         public boolean knowsHolderOf(UserRoleHospitalAssignment row, List<UserRoleHospitalAssignment> holderRows) {
-            if (everywhere || row == null || row.getConfirmationVerifiedAt() != null
+            if (everywhere || row == null || row.everVerified()
                     || PATIENT.equals(roleCode(row.getRole()))) {
                 return true;
             }
@@ -785,7 +797,25 @@ public class UserAccountAccess {
         List<UserRoleHospitalAssignment> active = superAdmin || id == null
             ? List.of()
             : assignmentRepository.findByUser_IdAndActiveTrue(id);
-        return new Caller(id, superAdmin, authorities, active);
+        return new Caller(id, superAdmin, authorities, atTheHospitalActedAt(active));
+    }
+
+    /**
+     * What the caller administers, grants and lists follows the hospital the request acts at: a
+     * person of several hospitals who selected one is, for this request, a person of that hospital
+     * alone. An organisation administrator's own role is kept whatever the hospital selected: its
+     * reach is the organisation, by rule 1a. With no hospital selected the rows are all kept.
+     */
+    private static List<UserRoleHospitalAssignment> atTheHospitalActedAt(List<UserRoleHospitalAssignment> active) {
+        com.example.hms.security.context.HospitalContext context =
+            com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty();
+        if (!com.example.hms.security.tenant.ActingScopeResolver.actsAtAnotherHospital(context)) {
+            return active;
+        }
+        UUID acting = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOf(context);
+        return active.stream()
+            .filter(row -> ORGANISATION_ADMIN.equals(roleCode(row.getRole())) || acting.equals(hospitalIdOf(row)))
+            .toList();
     }
 
     /** Hospitals where the caller holds an ACTIVE hospital-admin assignment, if they present the role at all. */

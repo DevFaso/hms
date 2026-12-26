@@ -74,6 +74,12 @@ public class PatientIndexCandidatesImpl implements PatientIndexCandidates {
             conditions.add("p.emailBidx IN :emails");
             arguments.put("emails", lookup.emails());
         }
+        if (lookup.phones() != null || lookup.emails() != null) {
+            // A record of another organisation is never found by its numbers or its address.
+            conditions.add(PatientContactMatch.OF_OWN_ORGANISATION_NAMED);
+            arguments.put(PatientContactMatch.EVERY_ORGANISATION_PARAMETER, PatientContactMatch.everyOrganisation());
+            arguments.put(PatientContactMatch.ACTING_HOSPITAL_PARAMETER, PatientContactMatch.actingHospital());
+        }
         if (lookup.dob() != null) {
             conditions.add("CAST(p.dateOfBirth AS string) = :dob");
             arguments.put("dob", lookup.dob());

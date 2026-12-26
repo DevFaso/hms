@@ -122,8 +122,38 @@ public class UserServiceImpl implements UserService {
     private final com.example.hms.security.provider.FacilityAssignmentGuard facilityAssignmentGuard;
     /** Tells whether generated credentials can reach an e-mail-less patient by SMS. */
     private final SmsService smsService;
+
+    /**
+     * QA r111 P3-01 (review): an account disabled or deleted leaves its staff records unable to take new work,
+     * so their future work is handed over like any staff deactivation. Setter-injected and optional, so the unit
+     * tests that build this service with mocks keep their constructor.
+     */
+    private StaffDeactivationEffects deactivationEffects;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDeactivationEffects(StaffDeactivationEffects deactivationEffects) {
+        this.deactivationEffects = deactivationEffects;
+    }
+
+    private void handOverStaffWorkOf(UUID userId) {
+        if (deactivationEffects != null && userId != null) {
+            deactivationEffects.applyToNoLongerActive(staffRepository.findByUserId(userId));
+        }
+    }
+
     /** QA r70 D3202: the department chosen at registration, checked to be the hospital's own. */
     private final com.example.hms.repository.DepartmentRepository departmentRepository;
+
+    /**
+     * R112-K3-02 (V716): the welcome mail's outcome kept per invitation. Setter-injected and optional so the
+     * unit tests that build this service with mocks keep their constructor.
+     */
+    private com.example.hms.service.activation.ActivationDeliveryLedger activationDeliveryLedger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivationDeliveryLedger(com.example.hms.service.activation.ActivationDeliveryLedger ledger) {
+        this.activationDeliveryLedger = ledger;
+    }
 
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
@@ -657,6 +687,10 @@ public class UserServiceImpl implements UserService {
             // registration said only that the SMS had failed, and the
             // e-mailed activation looked as if it had never been sent.
             final String welcomePurpose = welcomeMailPurpose(welcomeRoles);
+            // R112-K3-02: when the welcome mail carries the codes it is these invitations' e-mailed
+            // activation, so its outcome is kept for each of them (ids only: this runs after commit).
+            final List<UUID[]> invitationsCovered = welcomeRoles.isEmpty()
+                    ? List.of() : welcomeInvitationIds(ensuredAssignments);
             TransactionCallbacks.afterCommit(() -> {
                 boolean sent = com.example.hms.utility.ActivationDeliveryTracker.sendEmailAndReport(
                     welcomePurpose,
@@ -676,6 +710,10 @@ public class UserServiceImpl implements UserService {
                         }
                     },
                     emailService::deliversRealEmail);
+                recordWelcomeActivationDelivery(invitationsCovered, user.getId(), user.getEmail(), sent);
+                // QA r117: recorded here, before the invitation's SMS step (an AFTER_COMMIT event
+                // listener, run after every afterCommit callback): that step reads this row to tell
+                // the registrar and the hospital whether the code is on its way by e-mail.
                 if (sent) {
                     log.info("📧 Welcome email queued for new user '{}'", user.getUsername());
                 } else {
@@ -1546,51 +1584,7 @@ public class UserServiceImpl implements UserService {
     }
 
     private JobTitle mapRoleCodeToJobTitle(String roleCode) {
-        if (roleCode == null)
-            return null;
-        String code = roleCode.toUpperCase(Locale.ROOT);
-
-        switch (code) {
-            case ROLE_HOSPITAL_ADMIN:
-                return JobTitle.HOSPITAL_ADMIN;
-            case ROLE_DOCTOR:
-                return JobTitle.DOCTOR;
-            case ROLE_NURSE:
-                return JobTitle.NURSE;
-            case ROLE_LAB_SCIENTIST:
-                return JobTitle.LAB_TECHNICIAN;
-            case ROLE_PHARMACIST:
-                return JobTitle.PHARMACIST;
-            // QA D137: every role that gets a staff row needs a title -
-            // staff.job_title is NOT NULL, and a receptionist registered with
-            // no title used to fail the whole onboarding with a 400.
-            case "ROLE_RECEPTIONIST":
-                return JobTitle.RECEPTIONIST;
-            case "ROLE_MIDWIFE":
-                return JobTitle.MIDWIFE;
-            case "ROLE_RADIOLOGIST":
-                return JobTitle.RADIOLOGIST;
-            case "ROLE_SURGEON":
-                return JobTitle.SURGEON;
-            case "ROLE_PHYSICIAN":
-                return JobTitle.PHYSICIAN;
-            case "ROLE_LAB_TECHNICIAN":
-                return JobTitle.LAB_TECHNICIAN;
-            case "ROLE_LAB_DIRECTOR":
-                return JobTitle.LAB_DIRECTOR;
-            case "ROLE_BILLING_SPECIALIST":
-                return JobTitle.BILLING_SPECIALIST;
-            case "ROLE_ANESTHESIOLOGIST":
-                return JobTitle.ANESTHESIOLOGIST;
-            case "ROLE_PHYSIOTHERAPIST":
-                return JobTitle.PHYSIOTHERAPIST;
-            case "ROLE_QUALITY_MANAGER":
-                return JobTitle.QUALITY_MANAGER;
-            case "ROLE_IMAGING_TECHNICIAN":
-                return JobTitle.TECHNICIAN;
-            default:
-                return null;
-        }
+        return com.example.hms.utility.StaffJobTitles.forRoleCode(roleCode);
     }
 
     /*
@@ -1605,9 +1599,16 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdWithRolesAndProfiles(id)
                 .filter(accountAccess::canView)
                 .orElseThrow(() -> userNotFound(id));
-        Set<UserRoleHospitalAssignment> assignments = assignmentRepository.findByUser(user);
+        Set<UserRoleHospitalAssignment> held = assignmentRepository.findByUser(user);
+        Set<UserRoleHospitalAssignment> assignments = accountAccess.readableAssignmentHospitals(user)
+            .map(hospitals -> held.stream()
+                .filter(row -> row.getHospital() != null && hospitals.contains(row.getHospital().getId()))
+                .collect(Collectors.<UserRoleHospitalAssignment, Set<UserRoleHospitalAssignment>>toCollection(
+                    java.util.LinkedHashSet::new)))
+            .orElse(held);
         UserResponseDTO dto = userMapper.toResponseDTO(user, assignments);
-        withStaffDetails(dto, user, user.getStaffProfile());
+        withStaffDetails(dto, user, com.example.hms.service.support.StaffRecords.pick(user.getStaffRecords(),
+            com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull()).orElse(null));
         return dto;
     }
 
@@ -1627,6 +1628,10 @@ public class UserServiceImpl implements UserService {
         }
         UUID staffHospitalId = staff.getHospital() != null ? staff.getHospital().getId() : null;
         if (!accountAccess.canViewStaffDetailsAt(user, staffHospitalId)) {
+            // Nothing of that record, as GET /staff/users/{userId}/license answers.
+            dto.setLicenseNumber(null);
+            dto.setStaffId(null);
+            dto.setProfileType(user.getPatientProfile() != null ? "PATIENT" : null);
             return;
         }
         if (staff.getHospital() != null) {
@@ -1701,11 +1706,24 @@ public class UserServiceImpl implements UserService {
         return directoryPage(users, scope, manageable);
     }
 
+    /**
+     * QA r112 R112-05: whether a directory read lists patient accounts at all. Only the platform administrator's
+     * directory does (every account, for the restore worklist and support). A hospital administrator's Users page
+     * used to list every patient registered at the hospital beside the staff, because the query was chosen on
+     * {@link DirectoryScope#seesPatientContacts()} (QA D125), which decides what a listed patient account SHOWS, not
+     * whether patients are listed; the administrator manages staff accounts there and patients from the patient
+     * pages. Every list and search of the directory asks this one question
+     * ({@code DirectoryPatientAccountsGuardTest}).
+     */
+    public static boolean listsPatientAccounts(DirectoryScope scope) {
+        return scope.everyone();
+    }
+
     /** The directory's page with no status filter: the lists as they were before the filter existed. */
     private Page<User> directoryPageAll(DirectoryScope scope, boolean includeDeleted, boolean onlyDeleted,
                                         Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        return listsPatientAccounts(scope)
             ? userRepository.findAllPaged(includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
             : userRepository.findStaffDirectoryPaged(scoped, directoryHospitals(scope), includeDeleted, onlyDeleted,
                 pageable);
@@ -1715,7 +1733,7 @@ public class UserServiceImpl implements UserService {
     private Page<User> directoryPageByStatus(DirectoryScope scope, boolean includeDeleted, String directoryStatus,
                                              Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        return listsPatientAccounts(scope)
             ? userRepository.findAllPagedByStatus(includeDeleted, false, scoped, directoryHospitals(scope),
                 directoryStatus, pageable)
             : userRepository.findStaffDirectoryPagedByStatus(scoped, directoryHospitals(scope), includeDeleted,
@@ -1747,11 +1765,11 @@ public class UserServiceImpl implements UserService {
         Set<UUID> one = Set.of(hospitalId);
         Page<User> users;
         if (filtered) {
-            users = scope.seesPatientContacts()
+            users = listsPatientAccounts(scope)
                 ? userRepository.findAllPagedByStatus(false, false, true, one, directoryStatus, pageable)
                 : userRepository.findStaffDirectoryPagedByStatus(true, one, false, false, directoryStatus, pageable);
         } else {
-            users = scope.seesPatientContacts()
+            users = listsPatientAccounts(scope)
                 ? userRepository.findAllPaged(false, false, true, one, pageable)
                 : userRepository.findStaffDirectoryPaged(true, one, false, false, pageable);
         }
@@ -1804,10 +1822,11 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageAll(DirectoryScope scope, String name, String role, String email,
                                      boolean includeDeleted, boolean onlyDeleted, Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        boolean contactSearch = colleagueContactSearch(scope);
+        return listsPatientAccounts(scope)
             ? userRepository.searchUsers(name, phoneDigits(name), role, email, true,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
-            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable);
     }
 
@@ -1816,11 +1835,21 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageByStatus(DirectoryScope scope, String name, String role, String email,
                                           boolean includeDeleted, String directoryStatus, Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        boolean contactSearch = colleagueContactSearch(scope);
+        return listsPatientAccounts(scope)
             ? userRepository.searchUsersByStatus(name, phoneDigits(name), role, email, true,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable)
-            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable);
+    }
+
+    /**
+     * QA r112 R112-05 (CI of #1739): which patients are LISTED and whose contacts are SEARCHED are two questions.
+     * A hospital administrator lists colleagues only, and still finds them by e-mail, username or phone, as it reads
+     * their contacts (QA D125, D198). The colleagues-only reader matches contacts only on staff rows, as before.
+     */
+    private static boolean colleagueContactSearch(DirectoryScope scope) {
+        return scope.seesPatientContacts();
     }
 
     @Override
@@ -1871,13 +1900,17 @@ public class UserServiceImpl implements UserService {
         Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(users.getContent(), scope);
         Set<UUID> privileged = users.isEmpty() ? Set.of() : userRepository.findPrivilegedDirectoryIds(
             users.getContent().stream().map(User::getId).toList());
+        // A support session acts through one active role of the account: with none it can only be refused.
+        Set<UUID> withActiveRole = users.isEmpty() ? Set.of() : userRepository.findDirectoryIdsWithActiveRole(
+            users.getContent().stream().map(User::getId).toList());
         Map<UUID, String> profiles = directoryProfiles(users.getContent());
         return users.map(user -> {
             List<UserRoleHospitalAssignment> held = assignments.getOrDefault(user.getId(), List.of());
             UserSummaryDTO row = directoryRow(user, scope, manageable, held);
             if (row != null) {
                 row.setProfileType(profiles.get(user.getId()));
-                row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId()));
+                row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId())
+                    && withActiveRole.contains(user.getId()));
                 var options = row.getReactivationOptions();
                 if (options != null && !options.isEmpty()) {
                     // QA R107-07: an option is a way back only when its assignment takes the
@@ -2017,6 +2050,8 @@ public class UserServiceImpl implements UserService {
                 log.debug("🔒 Deactivated staff record {} for deleted user {}", staff.getId(), id);
             }
         }
+        // QA r111 P3-01 (review): their future work goes to reception's "to reassign" list, slots and templates stop.
+        handOverStaffWorkOf(id);
 
         log.info("🗑️ User soft-deleted with ID: {}", id);
         recordUserDeletionAudit(user);
@@ -2236,6 +2271,10 @@ public class UserServiceImpl implements UserService {
             }
             if (Boolean.FALSE.equals(dto.getActive())) userRepository.purgeMobileDevices(user.getId());
             reactivated = applyActive(user, dto.getActive());
+            if (Boolean.FALSE.equals(dto.getActive())) {
+                // QA r111 P3-01 (review): a disabled account's staff records hand over their future work.
+                handOverStaffWorkOf(user.getId());
+            }
         }
 
         // Reactivation clears the login lockout, so the holder is not refused
@@ -2456,7 +2495,7 @@ public class UserServiceImpl implements UserService {
     private boolean hasSignedInOrConfirmed(User user) {
         return user.getLastLoginAt() != null
                 || assignmentRepository.findByUserId(user.getId()).stream()
-                        .anyMatch(a -> a.getConfirmationVerifiedAt() != null);
+                        .anyMatch(UserRoleHospitalAssignment::everVerified);
     }
 
     /**
@@ -2813,6 +2852,48 @@ public class UserServiceImpl implements UserService {
      *
      * <p>Visible for testing.
      */
+    /** {assignmentId, hospitalId} of each invitation {@link #welcomeRoles} lists, read before the commit. */
+    static List<UUID[]> welcomeInvitationIds(List<UserRoleHospitalAssignment> assignments) {
+        if (assignments == null) {
+            return List.of();
+        }
+        List<UUID[]> out = new ArrayList<>();
+        for (UserRoleHospitalAssignment a : assignments) {
+            String confirmation = a.getConfirmationCode();
+            String code = a.getAssignmentCode();
+            if (a.getId() == null || confirmation == null || confirmation.isBlank() || code == null || code.isBlank()) {
+                continue;
+            }
+            out.add(new UUID[] {a.getId(), a.getHospital() != null ? a.getHospital().getId() : null});
+        }
+        return out;
+    }
+
+    /**
+     * R112-K3-02: the welcome mail's outcome, kept as the e-mailed activation of each invitation it
+     * carries the code of. Never at the expense of the registration, never the address in a log.
+     */
+    private void recordWelcomeActivationDelivery(List<UUID[]> invitations, UUID userId, String email, boolean sent) {
+        if (activationDeliveryLedger == null || invitations.isEmpty()) {
+            return;
+        }
+        String outcome = sent
+                ? com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_QUEUED
+                : emailService.deliversRealEmail()
+                    ? com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_FAILED
+                    : com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED;
+        String masked = com.example.hms.utility.ActivationDeliveryTracker.maskEmail(email);
+        for (UUID[] invitation : invitations) {
+            try {
+                activationDeliveryLedger.record(invitation[0], invitation[1], userId,
+                        com.example.hms.payload.dto.NotificationDeliveryStatusDTO.CHANNEL_EMAIL, outcome, null, masked);
+            } catch (RuntimeException ex) {
+                log.warn("⚠️ Welcome mail outcome for assignment '{}' not recorded: {}", invitation[0],
+                        ex.getClass().getSimpleName());
+            }
+        }
+    }
+
     static List<EmailService.WelcomeRole> welcomeRoles(List<UserRoleHospitalAssignment> assignments,
                                                        java.util.function.UnaryOperator<String> linkFor) {
         if (assignments == null) {

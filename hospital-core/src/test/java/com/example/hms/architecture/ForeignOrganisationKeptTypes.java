@@ -30,6 +30,9 @@ final class ForeignOrganisationKeptTypes {
     static final String PUBLIC_CONTACTS = "a hospital's or a pharmacy's public contact details, not the patient's";
     static final String PORTAL_CODE = "the activation code of the patient's portal assignment at this hospital, "
         + "which this hospital's desk hands over in person";
+    static final String PORTAL_STATE = "the state of the patient's portal invitation at this hospital and the "
+        + "actions this desk may take on it, answered only where the patient is registered (a patient registered "
+        + "elsewhere is not found); its SMS status masks the recipient";
     static final String DOCUMENTS = "the documents the patient uploaded, listed for the acting hospital only "
         + "(PatientDocumentStaffController) and audited";
     static final String OTHER_HOSPITAL_POLICY = "owner decision 2026-11-22: the patient's policies at the other "
@@ -80,6 +83,8 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("DischargeApprovalResponseDTO", SHARED_CLINICAL),
         Map.entry("DischargeSummaryResponseDTO", SHARED_CLINICAL),
         Map.entry("DisclosureAccountingDTO", DISCLOSURES),
+        Map.entry("DispensePatientStripDTO", SHARED_CLINICAL),
+        Map.entry("DispensePatientStripDTO.Allergy", SHARED_CLINICAL),
         Map.entry("DispenseResponseDTO", SHARED_CLINICAL),
         Map.entry("DoctorPatientRecordDTO", HOLDER),
         Map.entry("DrugInteractionDTO", SHARED_CLINICAL),
@@ -179,6 +184,7 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("PatientInsuranceSummaryDTO", THIS_HOSPITAL),
         Map.entry("PatientLabResultResponseDTO", SHARED_CLINICAL),
         Map.entry("PatientMedicationResponseDTO", SHARED_CLINICAL),
+        Map.entry("PatientPortalActivationStateDTO", PORTAL_STATE),
         Map.entry("PatientPrimaryCareResponseDTO", THIS_HOSPITAL),
         Map.entry("PatientProblemResponseDTO", SHARED_CLINICAL),
         Map.entry("PatientRecipientChallengeService.View", MASKED),
@@ -204,6 +210,8 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("PostpartumAlertDTO", SHARED_CLINICAL),
         Map.entry("PostpartumObservationResponseDTO", SHARED_CLINICAL),
         Map.entry("PostpartumScheduleDTO", SHARED_CLINICAL),
+        // A reaction's type, severity and time, and for a severe one of another hospital, that hospital's name.
+        Map.entry("PreviousReactionDTO", SHARED_CLINICAL),
         Map.entry("ProResponseDTO", SHARED_CLINICAL),
         Map.entry("ProScreeningSummaryDTO", SHARED_CLINICAL),
         Map.entry("ProcedureOrderResponseDTO", SHARED_CLINICAL),

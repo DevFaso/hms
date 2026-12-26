@@ -35,6 +35,8 @@ public class MicroCultureResponseDTO {
     private String specimenAccessionNumber;
     private String specimenSource;
     private LocalDateTime collectedAt;
+    /** Why the sample was collected before its order was entered; null when it was not. */
+    private String collectedBeforeOrderReason;
     private MicroCultureStatus status;
     private MicroGrowthResult growthResult;
     private String gramStain;

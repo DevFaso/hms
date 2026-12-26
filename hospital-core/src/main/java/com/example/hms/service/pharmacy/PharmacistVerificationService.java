@@ -226,6 +226,8 @@ public class PharmacistVerificationService {
                 "pharmacy.r7.selfVerification");
         }
 
+        refuseStrengthConflict(prescription);
+
         // QA D1555: the order's drug against the patient's CURRENT allergies, before the stamp.
         com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck = requireAllergyAcknowledged(prescription);
 
@@ -241,6 +243,26 @@ public class PharmacistVerificationService {
         return saved;
     }
 
+    /** The order's own catalogue item and its strength; absent in a service built by hand in a unit test. */
+    private DispenseVerificationService productCheck;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProductCheck(DispenseVerificationService productCheck) {
+        this.productCheck = productCheck;
+    }
+
+    /**
+     * Owner decision 2026-12-24: an order signed before the rule whose name states another strength than its
+     * catalogue item is not verified as it stands. The pharmacist sends it back through the clarification
+     * request, and the prescriber corrects the name or the item.
+     */
+    private void refuseStrengthConflict(Prescription prescription) {
+        if (productCheck == null) {
+            return;
+        }
+        productCheck.refuseStrengthConflict(prescription);
+    }
+
     /**
      * QA D512: the verification a dispensing pharmacist attests at the
      * counter, in the dispense request itself. Same server clock and the same
@@ -252,6 +274,8 @@ public class PharmacistVerificationService {
         if (prescription == null || verifier == null || isVerified(prescription)) {
             return;
         }
+        // The attestation at the counter is a verification: the same refusal as the separate step.
+        refuseStrengthConflict(prescription);
         if (prescription.getStaff() != null
                 && prescription.getStaff().getUser() != null
                 && verifier.getId() != null

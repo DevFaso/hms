@@ -119,7 +119,9 @@ class DialogTextLimitGuardTest {
 
     /** Text fields that are not free text, with why. */
     private static final Map<String, String> NOT_FREE_TEXT = Map.of(
-        "FollowUpAppointmentRequest.preferredDate", "a date picker's yyyy-MM-dd, parsed by the service");
+        "FollowUpAppointmentRequest.preferredDate", "a date picker's yyyy-MM-dd, parsed by the service",
+        "AdmissionDischargeRequestDTO.confirmedOpenAlerts",
+            "the keys the server listed, sent back: compared with its own, which are the ones recorded");
 
     /** Search boxes of these pages: never stored, so no limit to agree with. */
     private static final Map<String, String> SEARCH_BOXES = Map.of(

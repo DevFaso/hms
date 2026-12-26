@@ -384,7 +384,9 @@
       <input
         required
         type="url"
+        id="endpointUrl"
         name="endpointUrl"
+        data-server-field="url"
         maxlength="500"
         [ngModel]="formUrl()"
         (ngModelChange)="formUrl.set($event)"

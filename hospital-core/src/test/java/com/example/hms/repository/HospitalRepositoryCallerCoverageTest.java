@@ -98,9 +98,17 @@ class HospitalRepositoryCallerCoverageTest {
             + " the hospital a catalogue version already belongs to (the version's own, never a request field); writes and lists nothing"),
         entry("CashSessionReports.hospitalName#findById", LABEL + " (billing plan PR 10: the acting hospital named on the till PDF)"),
         entry("CashSessionReports.journalCsv#findById", LABEL + " (billing plan PR 10: the acting hospital's clock for the journal times)"),
+        entry("StaffInvitationNotifier.claim#findById", LABEL + " (V755: the hospital named in an invitation's notice)"),
+        entry("StaffInvitationService.attempt#findById", "V755: the hospital the admin acts at (requirePinned), never a"
+            + " request's; refused when closed"),
+        entry("StaffInvitationService.toReceivedView#findById", LABEL + " (V755: the hospital named to the person it invites)"),
+        entry("UserRoleHospitalAssignmentServiceImpl.grantAcceptedStaffInvitation#findById", "V755: the hospital of an"
+            + " invitation its person accepts; refused when closed (requireOpenForAssignment)"),
         entry("PatientNotificationRenderer.prepare#findById", LABEL + " (V312: the hospital named in a patient SMS / email)"),
         entry("AuthBootstrapServiceImpl.resolveCurrentSession#findById", LABEL + " (the caller's own primary facility)"),
         entry("MorbidityAnalyticsServiceImpl.hospitalView#findById", LABEL),
+        entry("StaffDeactivationEffects.handOverAtCurrentHospital#findById", "Review of #1734: the id is read from the"
+            + " locked staff row (findHospitalIdNow), never from a request; the hand-over then works at that hospital"),
         entry("PatientPortalServiceImpl.toProfileDTO#findById", LABEL + " (a hospital on the patient's own record)"),
         entry("UserServiceImpl.createAccount#findById", LABEL + " (the activation message)"),
         entry("UserServiceImpl.normalizePhone#findById", "reads the hospital's country for the phone calling code; grants, writes and lists nothing"),
@@ -117,6 +125,8 @@ class HospitalRepositoryCallerCoverageTest {
             ANY_TYPE + "the role/facility compatibility check is about providers (slice 1)"),
         entry("RecordAccessPolicyImpl.evaluate#findById", ANY_TYPE + "loads the acting facility to refuse a provider (AC-9)"),
         entry("RecordAccessPolicyImpl.actsAtProvider#findById", ANY_TYPE + "an empty readable set at a provider (AC-9)"),
+        entry("RecordAccessPolicyImpl.presumesTreatment#findById",
+            ANY_TYPE + "the hospital-level gates of evaluate, asked once for a list: a provider is refused (AC-9)"),
         entry("HospitalServiceImpl.deleteHospital#findByIdForUpdate", ANY_TYPE + "super-admin delete of a never-verified provider (slice 1)"),
         // Review of #1246: the edit loads the row under a lock, then keeps clinical hospitals only.
         entry("HospitalServiceImpl.updateHospital#findByIdForUpdate",
@@ -162,6 +172,9 @@ class HospitalRepositoryCallerCoverageTest {
             "names the hospitals of price-list rows already read in the verified super-admin's global view: a label lookup, not a list of tenants"),
         entry("PatientPortalServiceImpl#findAllById",
             "names the hospitals on the patient's own primary-care entries: a label lookup, not a list of tenants"),
+        // QA r118 (Y-1): the session's own permitted hospitals, by name, for the hospital choice.
+        entry("AuthBootstrapServiceImpl#findAllById",
+            "names the hospitals the session is already permitted to act at (live assignments), whatever their type: a label lookup, not a list of tenants"),
         entry("HospitalLifecycleStatusServiceImpl#findIdsByLifecycleStateIn",
             "the lifecycle gate must block a suspended provider as it blocks a hospital: every type, on purpose"),
         entry("LabOrderServiceImpl#findByActiveTrueAndLifecycleStateOrderByNameAsc",
@@ -191,6 +204,10 @@ class HospitalRepositoryCallerCoverageTest {
         entry("InsurerClaimAccess#findTimezoneIdById",
             "the time-zone id of the acting hospital (already resolved and role-checked), as a value: today's date for"
                 + " a bordereau's sending date and an insurer payment's date; grants, writes and lists nothing"),
+        // Review of #1732, round 13: which flagged visits are still to come is judged on the hospital's clock.
+        entry("AppointmentServiceImpl#findTimezoneIdById",
+            "the time-zone id of the desk's pinned hospital, as a value: the wall-clock time that decides which visits"
+                + " of reception's « à réaffecter » list are still to come; grants, writes and lists nothing"),
         entry("MeController#findTimezoneIdById",
             "the time-zone id of the caller's own facility (already read by id above), as a value for display"),
         entry("HospitalServiceImpl#findByCodeIgnoreCase",

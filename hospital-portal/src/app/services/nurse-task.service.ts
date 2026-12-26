@@ -60,9 +60,33 @@ export interface MarDoseHistoryEntry {
   overrideReason?: string | null;
   administeredBy?: string | null;
   witnessName?: string | null;
+  /**
+   * A dose given although the order's name and catalogue item stated two strengths: the line the
+   * nurse's acknowledgement left on it (both strengths, the strength given, the reason).
+   */
+  strengthConflictNote?: string | null;
+  /**
+   * What the nurse wrote on a dose given, always shown with it. When `strengthConflictNote` holds
+   * the acknowledgement's line, this is the rest of the note.
+   */
+  note?: string | null;
 }
 
 export interface NurseMedicationTask {
+  /**
+   * The order's name states another strength than its catalogue item (both in `strengthInName` and
+   * `strengthOfCatalogItem`). A dose is recorded as given only with the strength actually given and
+   * a reason. A controlled or co-signed order also waits for the pharmacist's verification.
+   */
+  strengthConflict?: boolean;
+  strengthInName?: string | null;
+  strengthOfCatalogItem?: string | null;
+  /**
+   * The same two strengths written for no particular reader: sent back with the nurse's answer, so
+   * the server knows which pair she was shown.
+   */
+  strengthInNameToken?: string | null;
+  strengthOfCatalogItemToken?: string | null;
   /** Existing when a recorded death was disputed: a prescriber reviews it first. */
   heldForReview?: boolean;
   id: string;
@@ -171,6 +195,16 @@ export interface MarVerificationResponse {
   cdsAdvisories?: CdsCard[];
   /** QA D1584: the allergy stop's review state, read with the cards. */
   allergyReview?: AllergyReviewState | null;
+  /** The order's name and its catalogue item state two strengths; part of what the check answers. */
+  strengthConflict?: boolean;
+  strengthInName?: string | null;
+  strengthOfCatalogItem?: string | null;
+  /**
+   * The same two strengths written for no particular reader: sent back with the nurse's answer, so
+   * the server knows which pair she was shown.
+   */
+  strengthInNameToken?: string | null;
+  strengthOfCatalogItemToken?: string | null;
 }
 
 export interface NurseOrderTask {
@@ -418,6 +452,13 @@ export interface MedicationAdministrationRequest {
   /** A dose given before an order was held for review: when, and why it is charted now. */
   givenBeforeHoldAt?: string;
   givenBeforeHoldReason?: string;
+  /** For an order whose name and item state two strengths: why the dose is given all the same. */
+  strengthConflictReason?: string;
+  /** With `strengthConflictReason`: the strength actually given, as the label reads. */
+  strengthGiven?: string;
+  /** With the answer: the two strengths the nurse was shown (`strengthInNameToken`, `strengthOfCatalogItemToken`). */
+  strengthSeenInName?: string;
+  strengthSeenOfCatalogItem?: string;
 }
 
 @Injectable({ providedIn: 'root' })

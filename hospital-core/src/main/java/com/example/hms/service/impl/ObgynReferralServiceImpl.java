@@ -146,7 +146,8 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         // E9 #59d — OB/GYN referrals follow the patient across the readable
         // hospitals when the caller acts in one (keyed on the referring hospital).
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return referralRepository.findByPatient_Id(patientId, pageable)
                 .map(referralMapper::toResponseDTO);
@@ -176,8 +177,13 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     @Override
     @Transactional(readOnly = true)
     public Page<ObgynReferralResponseDTO> getReferralsForObgyn(UUID obgynUserId, Pageable pageable) {
-        return referralRepository.findByObgyn_Id(obgynUserId, pageable)
-            .map(referralMapper::toResponseDTO);
+        // An obstetrician's worklist is the acting hospital's: the referrals assigned to the same person at
+        // another hospital are that hospital's. A verified super-admin in global view reads them all.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        Page<ObgynReferral> assigned = actingHospitalId == null
+            ? referralRepository.findByObgyn_Id(obgynUserId, pageable)
+            : referralRepository.findByObgyn_IdAndHospital_Id(obgynUserId, actingHospitalId, pageable);
+        return assigned.map(referralMapper::toResponseDTO);
     }
 
     @Override
@@ -194,9 +200,13 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
 
         // r81: the obstetrician named is an active staff member of the referral's hospital;
         // anyone else answers as an unknown user.
-        if (referral.getHospital() == null || staffRepository
-            .findByUserIdAndHospitalId(request.getObgynUserId(), referral.getHospital().getId())
-            .filter(com.example.hms.model.Staff::isActive).isEmpty()) {
+        // Review of #1739: and still so under the staff row's lock, read fresh (deactivation takes the same lock).
+        UUID referralHospitalId = referral.getHospital() != null ? referral.getHospital().getId() : null;
+        com.example.hms.model.Staff obgynStaff = referralHospitalId == null ? null : staffRepository
+            .findByUserIdAndHospitalId(request.getObgynUserId(), referralHospitalId)
+            .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
+            .orElse(null);
+        if (obgynStaff == null || !com.example.hms.service.support.ActivePractitionerGuard.servesNowUnderLock(staffRepository, obgynStaff.getId(), referralHospitalId)) {
             throw new ResourceNotFoundException(USER_NOT_FOUND_WITH_ID, request.getObgynUserId());
         }
         User assignedObgyn = userRepository.findByIdWithRolesAndProfiles(request.getObgynUserId())
@@ -292,14 +302,17 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     @Transactional(readOnly = true)
     public ReferralStatusSummaryDTO getStatusSummary() {
         LocalDateTime now = LocalDateTime.now();
+        // The summary is the acting hospital's: each hospital counts its own referrals. A verified
+        // super-admin in global view (no acting hospital) reads the platform's totals.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
 
-        long submitted = referralRepository.countByStatus(ObgynReferralStatus.SUBMITTED);
-        long acknowledged = referralRepository.countByStatus(ObgynReferralStatus.ACKNOWLEDGED);
-        long inProgress = referralRepository.countByStatus(ObgynReferralStatus.IN_PROGRESS);
-        long completed = referralRepository.countByStatus(ObgynReferralStatus.COMPLETED);
-        long cancelled = referralRepository.countByStatus(ObgynReferralStatus.CANCELLED);
-        long overdue = referralRepository.countByStatusAndSlaDueAtBefore(ObgynReferralStatus.SUBMITTED, now)
-            + referralRepository.countByStatusAndSlaDueAtBefore(ObgynReferralStatus.ACKNOWLEDGED, now);
+        long submitted = countInStatus(ObgynReferralStatus.SUBMITTED, actingHospitalId);
+        long acknowledged = countInStatus(ObgynReferralStatus.ACKNOWLEDGED, actingHospitalId);
+        long inProgress = countInStatus(ObgynReferralStatus.IN_PROGRESS, actingHospitalId);
+        long completed = countInStatus(ObgynReferralStatus.COMPLETED, actingHospitalId);
+        long cancelled = countInStatus(ObgynReferralStatus.CANCELLED, actingHospitalId);
+        long overdue = countOverdue(ObgynReferralStatus.SUBMITTED, actingHospitalId, now)
+            + countOverdue(ObgynReferralStatus.ACKNOWLEDGED, actingHospitalId, now);
 
         return ReferralStatusSummaryDTO.builder()
             .submitted(submitted)
@@ -309,6 +322,18 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
             .cancelled(cancelled)
             .overdue(overdue)
             .build();
+    }
+
+    private long countInStatus(ObgynReferralStatus status, UUID actingHospitalId) {
+        return actingHospitalId == null
+            ? referralRepository.countByStatus(status)
+            : referralRepository.countByStatusAndHospital_Id(status, actingHospitalId);
+    }
+
+    private long countOverdue(ObgynReferralStatus status, UUID actingHospitalId, LocalDateTime now) {
+        return actingHospitalId == null
+            ? referralRepository.countByStatusAndSlaDueAtBefore(status, now)
+            : referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(status, actingHospitalId, now);
     }
 
     private void validateAttachmentsForUrgency(ObgynReferralCreateRequestDTO request) {

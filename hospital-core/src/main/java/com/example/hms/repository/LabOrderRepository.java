@@ -86,25 +86,11 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     @Query("SELECT o.status FROM LabOrder o WHERE o.id = :id")
     LabOrderStatus findStatusById(@Param("id") UUID id);
 
-    /**
-     * QA D3905: the patient's blood-group orders this hospital orders or performs, in one of {@code statuses}.
-     * The blood-bank grouping recorded here answers them.
-     */
-    @Query("""
-        SELECT o.id FROM LabOrder o
-        WHERE o.patient.id = :patientId
-          AND o.labTestDefinition.bloodGrouping = true
-          AND (o.hospital.id = :hospitalId OR o.performingHospital.id = :hospitalId)
-          AND o.status IN :statuses
-        ORDER BY o.id
-    """)
-    List<UUID> findOpenBloodGroupingOrderIds(@Param("patientId") UUID patientId,
-                                             @Param("hospitalId") UUID hospitalId,
-                                             @Param("statuses") java.util.Collection<LabOrderStatus> statuses);
-    List<LabOrder> findByOrderingStaff_Id(UUID staffId);
     List<LabOrder> findByLabTestDefinition_Id(UUID labTestDefinitionId);
     boolean existsByLabTestDefinition_Id(UUID labTestDefinitionId);
     List<LabOrder> findByStatus(LabOrderStatus status);
+    /** R116-P2-02: the orders reflex rules added on this order's results (V725). */
+    List<LabOrder> findByReflexParentOrderId(UUID reflexParentOrderId);
 
     // Hospital-scoped queries for tenant isolation
     List<LabOrder> findByHospital_Id(UUID hospitalId);
@@ -150,7 +136,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     org.springframework.data.domain.Page<LabOrder>
         findByPatient_IdAndHospital_IdOrderByOrderDatetimeDesc(
             UUID patientId, UUID hospitalId, org.springframework.data.domain.Pageable pageable);
-    List<LabOrder> findByOrderingStaff_IdAndHospital_Id(UUID staffId, UUID hospitalId);
+    /**
+     * The orders at this hospital of the clinician of this staff record, under any of their records (review of
+     * #1788): a record moved to another hospital keeps the orders placed here, and they still await their orderer.
+     */
+    @Query("SELECT o FROM LabOrder o WHERE o.hospital.id = :hospitalId AND o.orderingStaff.user.id ="
+        + " (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)")
+    List<LabOrder> findByOrderingStaff_IdAndHospital_Id(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId);
     List<LabOrder> findByStatusAndHospital_Id(LabOrderStatus status, UUID hospitalId);
     List<LabOrder> findByHospital_IdAndStatusIn(UUID hospitalId, java.util.Collection<LabOrderStatus> statuses);
 
@@ -197,7 +189,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
         @org.springframework.data.repository.query.Param("excluded") java.util.Collection<LabOrderStatus> excluded);
 
     // Count lab orders placed by a specific ordering staff with a given status
-    long countByOrderingStaff_IdAndStatus(UUID staffId, LabOrderStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
+            + " AND o.hospital.id = :hospitalId"
+            + " AND o.status = :status")
+    long countByOrderingStaff_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("status") LabOrderStatus status);
 
     /**
      * Orders of one provider sitting in any of {@code statuses} — the critical
@@ -205,7 +203,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
      * express it any more: the lifecycle now moves an order through COLLECTED
      * and RECEIVED as well.
      */
-    long countByOrderingStaff_IdAndStatusIn(UUID staffId, java.util.Collection<LabOrderStatus> statuses);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
+            + " AND o.hospital.id = :hospitalId"
+            + " AND o.status IN :statuses")
+    long countByOrderingStaff_IdAndStatusIn(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("statuses") java.util.Collection<LabOrderStatus> statuses);
 
     // ── Dashboard count queries ──────────────────────────────────────────────
 
@@ -296,4 +300,44 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
 
     /** Hospital-scoped tile count for the super-admin dashboard. */
     long countByHospital_Id(UUID hospitalId);
+
+    /**
+     * QA r115: the hospital's orders carried out that no checkout bills (no visit, a visit that ended unseen, or an
+     * order placed after its visit was closed), with no live invoice line naming them and not set aside by the cashier.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "patient")
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT o FROM LabOrder o
+             LEFT JOIN o.encounter e
+            WHERE o.hospital.id = :hospitalId
+              AND o.status IN :served
+              AND (e.id IS NULL OR e.status IN (com.example.hms.enums.EncounterStatus.CANCELLED,
+                                  com.example.hms.enums.EncounterStatus.LEFT_WITHOUT_BEING_SEEN)
+                   OR (e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND o.orderDatetime > e.checkoutTimestamp))
+              AND NOT EXISTS (SELECT 1 FROM InvoiceItem i WHERE i.sourceOrderType = :type AND i.sourceOrderId = o.id
+                                 AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED)
+              AND NOT EXISTS (SELECT 1 FROM OrderChargeSetAside s WHERE s.hospitalId = :hospitalId
+                                 AND s.orderType = :type AND s.orderId = o.id)
+            ORDER BY o.orderDatetime DESC, o.id ASC
+           """)
+    org.springframework.data.domain.Page<LabOrder> findUnbilled(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("served") java.util.Collection<LabOrderStatus> served,
+        @org.springframework.data.repository.query.Param("type") String type,
+        org.springframework.data.domain.Pageable page);
+
+    /**
+     * QA D3905: the patient's blood-group orders this hospital orders or performs, in one of {@code statuses}.
+     * The blood-bank grouping recorded here answers them.
+     */
+    @Query("""
+        SELECT o.id FROM LabOrder o
+        WHERE o.patient.id = :patientId
+          AND o.labTestDefinition.bloodGrouping = true
+          AND (o.hospital.id = :hospitalId OR o.performingHospital.id = :hospitalId)
+          AND o.status IN :statuses
+        ORDER BY o.id
+    """)
+    List<UUID> findOpenBloodGroupingOrderIds(@Param("patientId") UUID patientId,
+                                             @Param("hospitalId") UUID hospitalId,
+                                             @Param("statuses") java.util.Collection<LabOrderStatus> statuses);
 }

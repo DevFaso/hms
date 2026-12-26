@@ -61,6 +61,10 @@ public class LabSpecimen extends BaseEntity {
     @Column(name = "collected_at")
     private LocalDateTime collectedAt;
 
+    /** Why this sample was collected before its order was entered; null when it was not (V770). */
+    @Column(name = "collected_before_order_reason", length = 500)
+    private String collectedBeforeOrderReason;
+
     /** ID of the user (staff) who collected the specimen. */
     @Column(name = "collected_by_id")
     private UUID collectedById;

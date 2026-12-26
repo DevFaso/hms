@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static com.example.hms.service.billing.BedStayFixtures.period;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -98,6 +99,51 @@ class BedDaysChargeSourceTest {
         periods(period(UUID.randomUUID(), ADMITTED.plusMinutes(20), DISCHARGED));
 
         assertThat(billedDays()).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("QA r117 M-02: an observation under a day billed the ward day, for want of a linked price, says so")
+    void anObservationBilledAsAWardDaySaysSo() {
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
+        TariffResolver.Tariffs tariffs = org.mockito.Mockito.mock(TariffResolver.Tariffs.class);
+        when(tariffs.find(any(), any())).thenReturn(Optional.empty());
+        when(tariffs.find(com.example.hms.enums.PriceListLinkType.SYSTEM, "BED_DAY")).thenReturn(Optional.of(
+            new TariffResolver.Tariff(UUID.randomUUID(), UUID.randomUUID(), "Journée d’hospitalisation", new BigDecimal("5000"))));
+        visit = new VisitChargeSource.Visit(visit.encounter(), DISCHARGED, new VisitPriceList(List.of()), tariffs);
+        stay.setAdmissionType(AdmissionType.OBSERVATION);
+        stay.setActualDischargeDateTime(ADMITTED.plusMinutes(8));
+
+        assertThat(source.charges(visit)).singleElement().satisfies(line -> {
+            assertThat(line.tariff().label()).isEqualTo("Journée d’hospitalisation (tarif par défaut appliqué)");
+            assertThat(line.unitPrice()).isEqualByComparingTo("5000");
+            assertThat(line.quantity()).isEqualTo(1);
+        });
+
+        when(tariffs.find(com.example.hms.enums.PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION")).thenReturn(Optional.of(
+            new TariffResolver.Tariff(UUID.randomUUID(), UUID.randomUUID(), "Mise en observation", new BigDecimal("3000"))));
+        assertThat(source.charges(visit)).singleElement().satisfies(line -> {
+            assertThat(line.tariff().label()).isEqualTo("Mise en observation");
+            assertThat(line.unitPrice()).isEqualByComparingTo("3000");
+        });
+
+        when(tariffs.find(com.example.hms.enums.PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION")).thenReturn(Optional.empty());
+        // Neither price linked: the hospital's own service named for a stay, said the same way.
+        Treatment service = new Treatment();
+        service.setName("Hospitalisation");
+        service.setPrice(new BigDecimal("5000"));
+        service.setActive(true);
+        VisitChargeSource.Visit unlinked = new VisitChargeSource.Visit(visit.encounter(), DISCHARGED,
+            new VisitPriceList(List.of(service)), org.mockito.Mockito.mock(TariffResolver.Tariffs.class));
+        when(unlinked.tariffs().find(any(), any())).thenReturn(Optional.empty());
+        assertThat(source.charges(unlinked)).singleElement().extracting(VisitChargeSource.VisitCharge::description)
+            .isEqualTo("Hospitalisation (tarif par défaut appliqué)");
+
+        stay.setAdmissionType(AdmissionType.EMERGENCY);
+        assertThat(source.charges(unlinked)).singleElement().extracting(VisitChargeSource.VisitCharge::description)
+            .isEqualTo("Hospitalisation");
+        assertThat(source.charges(visit).get(0).tariff().label()).as("an ordinary stay takes its own price")
+            .isEqualTo("Journée d’hospitalisation");
     }
 
     @Test

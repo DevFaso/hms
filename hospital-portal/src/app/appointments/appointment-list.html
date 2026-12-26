@@ -3,7 +3,11 @@
     <div>
       <h1 class="page-title">{{ 'APPOINTMENTS.TITLE' | translate }}</h1>
       <p class="page-subtitle">
-        @if (!loading()) {
+        @if (
+          !loading() &&
+          !searching() &&
+          !((loadFailed() || searchFailed()) && filtered().length === 0)
+        ) {
           {{ filtered().length }} {{ 'APPOINTMENTS.APPT_COUNT' | translate }}
         } @else {
           {{ 'APPOINTMENTS.SUBTITLE' | translate }}
@@ -271,7 +275,16 @@
     </div>
   }
 
-  @if (loading()) {
+  @if (loadFailed() || searchFailed()) {
+    <app-list-load-failed
+      data-testid="appointments-load-failed"
+      [stale]="filtered().length > 0"
+      [retrying]="loading() || searching()"
+      (retry)="retryLoad()"
+    />
+  }
+
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'APPOINTMENTS.LOADING' | translate }}</p>
@@ -513,8 +526,8 @@
     }
   }
 
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !searching() && !loadFailed() && !searchFailed() && filtered().length === 0) {
+    <div class="empty-state" data-testid="appointments-empty">
       <span class="material-symbols-outlined empty-icon">calendar_month</span>
       <h3>{{ 'APPOINTMENTS.NO_APPOINTMENTS' | translate }}</h3>
       <p>

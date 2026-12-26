@@ -505,7 +505,10 @@ public class PatientServiceImpl implements PatientService {
         // before anything is checked or set, so no setter sees what it sent (the masked contacts it read back).
         boolean foreignWriter = actsFromAnotherOrganisation(patient);
         if (foreignWriter) {
-            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(sent, patient);
+            // QA R109-04: the organisation the answer at the acting hospital named, sent back as read, passes.
+            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(sent, patient,
+                com.example.hms.mapper.PatientMapper.organizationIdShownAt(patient,
+                    com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull()));
         }
         PatientRequestDTO dto = foreignWriter
             ? com.example.hms.service.support.ForeignPatientWrite.keepAllBut(sent, patient) : sent;
@@ -1330,15 +1333,19 @@ public class PatientServiceImpl implements PatientService {
         final String normMrn = mrn != null ? mrn.trim() : null;
 
         List<Patient> results;
+        // Found by a phone number or an e-mail address: kept for the caller's own organisation only, below.
+        boolean byContact = false;
         if (normEmail != null && !normEmail.isBlank()) {
             // Exact match only: candidates are searched across hospitals (then filtered to the caller's), so a
             // substring email match would let any staff role enumerate other
             // hospitals' patients two characters at a time.
             results = patientRepository.findAllByEmailIgnoreCase(normEmail);
+            byContact = true;
         } else if (normUsername != null && !normUsername.isBlank()) {
             results = patientRepository.findByUserUsername(normUsername).map(List::of).orElse(List.of());
         } else if (normPhone != null && !normPhone.isBlank()) {
             results = findByPhone(normPhone, callingCodeAt(hospitalId));
+            byContact = true;
         } else if (normMrn != null && !normMrn.isBlank()) {
             results = patientRepository.findByMrn(normMrn);
         } else if (normIdentifier != null && PatientMatchKeys.birthDate(normIdentifier) != null) {
@@ -1356,6 +1363,7 @@ public class PatientServiceImpl implements PatientService {
                 ? findByPhone(normIdentifier, callingCodeAt(hospitalId)) : List.of();
             if (!phoneHits.isEmpty()) {
                 results = phoneHits;
+                byContact = true;
             } else {
                 // Exact email match — see the email branch above for why no substring.
                 // Every holder, as the email branch: relatives share an address, and the
@@ -1364,6 +1372,7 @@ public class PatientServiceImpl implements PatientService {
                 List<Patient> emailHits = patientRepository.findAllByEmailIgnoreCase(normIdentifier);
                 if (!emailHits.isEmpty()) {
                     results = emailHits;
+                    byContact = true;
                 } else {
                     results = patientRepository.findByUserUsername(normIdentifier).map(List::of).orElse(List.of());
                 }
@@ -1392,7 +1401,27 @@ public class PatientServiceImpl implements PatientService {
             // mapper falls back to any hospital's MRN when given no scope) and the D504
             // sharing opt-out is applied — never the unscoped view of a scoped read.
             .toList();
+        if (byContact) {
+            scopedResults = ofTheCallersOrganisation(scopedResults, scopeHospitalId);
+        }
         return buildPatientDtos(scopedResults, scopeHospitalId);
+    }
+
+    /**
+     * The records of the organisation of {@code hospitalId} among {@code found}: what a lookup by phone number or
+     * e-mail address answers. A hospital of another organisation reads those masked, so a record found by one of
+     * them would confirm a value its caller is not shown ({@code PatientContactMatch}, the same rule for every
+     * search). Fails closed: a record the boundary does not confirm is left out.
+     */
+    private List<Patient> ofTheCallersOrganisation(List<Patient> found, UUID hospitalId) {
+        if (found.isEmpty()) {
+            return found;
+        }
+        if (organisationBoundary == null) {
+            return List.of();
+        }
+        Set<UUID> foreign = organisationBoundary.foreignAmong(found.stream().map(Patient::getId).toList(), hospitalId);
+        return found.stream().filter(patient -> !foreign.contains(patient.getId())).toList();
     }
 
     @Override
@@ -2055,12 +2084,24 @@ public class PatientServiceImpl implements PatientService {
         if (Boolean.FALSE.equals(request.getActive()) && allergy.isActive()) {
             throw new FieldBusinessException("active", "patient.r25.allergyDeactivateNeedsReason");
         }
-        if (Boolean.TRUE.equals(request.getActive()) && !allergy.isActive()) {
+        boolean reactivated = Boolean.TRUE.equals(request.getActive()) && !allergy.isActive();
+        // Review of #1833: active:true on an inactive row is also what a dialog opened before
+        // someone else deactivated the allergy sends with an unrelated edit. Applying it would
+        // undo that deactivation and erase its reason, author and time. Reactivation is stated
+        // (reactivate:true); without it the whole edit is refused and nothing is saved, so the
+        // user sees the row as it is now.
+        if (reactivated && !Boolean.TRUE.equals(request.getReactivate())) {
+            throw new FieldBusinessException("active", "patient.r117.allergyDeactivatedMeanwhile");
+        }
+        if (reactivated) {
             allergy.setDeactivationReason(null);
             allergy.setDeactivatedAt(null);
             allergy.setDeactivatedByUserId(null);
         }
+        boolean countedBefore = allergy.countsAsCurrent();
+        AllergyVerificationStatus statusBefore = allergy.getVerificationStatus();
         patientAllergyMapper.updateEntityFromRequest(request, allergy);
+        String stoppedCountingFor = stopCountingWithItsReason(allergy, request, countedBefore, reactivated, requesterUserId);
         enforceAllergyDisplay(allergy.getAllergenDisplay());
         refuseActiveDuplicate(allergy, effectiveHospitalId);
         if (allergy.getRecordedDate() == null) {
@@ -2068,8 +2109,72 @@ public class PatientServiceImpl implements PatientService {
         }
         patientAllergyRepository.save(allergy);
         allergySummarySync.refresh(allergy.getPatient());
-        logAllergyMutation("UPDATED", patientId, effectiveHospitalId, allergy.getId(), requesterUserId, allergy, null);
+        describeAllergyStatusChange(patientId, allergy, statusBefore, countedBefore, reactivated);
+        logAllergyMutation(stoppedCountingFor != null ? "DEACTIVATED" : "UPDATED", patientId, effectiveHospitalId,
+            allergy.getId(), requesterUserId, allergy, stoppedCountingFor);
         return patientAllergyMapper.toResponseDto(allergy);
+    }
+
+    /**
+     * QA r117 (RT-N), the D1242 class: a refuted or entered-in-error allergy counts for no check
+     * ({@code PatientAllergy#countsAsCurrent}), so an edit that puts one of those two statuses on a
+     * current allergy ends every prescribing, dispensing, administration and renewal stop for it.
+     * That is a deactivation and is kept as one: it needs the written reason, and the row is
+     * deactivated with the reason, its author and the time. An edit cannot reactivate a row and
+     * leave it under one of those statuses either: it would be active and count for nothing, with
+     * no reason kept. A row already in that state (recorded before this rule) is edited as it is.
+     *
+     * @return the reason the row stopped counting for, or null when this edit did not stop it
+     */
+    private String stopCountingWithItsReason(PatientAllergy allergy, PatientAllergyRequestDTO request,
+                                             boolean countedBefore, boolean reactivated, UUID requesterUserId) {
+        AllergyVerificationStatus status = allergy.getVerificationStatus();
+        boolean notThePatients = status == AllergyVerificationStatus.REFUTED
+            || status == AllergyVerificationStatus.ENTERED_IN_ERROR;
+        if (!notThePatients) {
+            return null;
+        }
+        if (reactivated) {
+            throw new FieldBusinessException("verificationStatus", "patient.r117.allergyReactivateNeedsStatus");
+        }
+        if (!countedBefore) {
+            return null;
+        }
+        String reason = normalizeChangeReason(request.getReason());
+        if (reason == null) {
+            throw new FieldBusinessException("reason", "patient.r117.allergyNotCurrentNeedsReason");
+        }
+        allergy.setActive(false);
+        stampDeactivation(allergy, reason, requesterUserId);
+        return reason;
+    }
+
+    /** Why, when and by whom a row was deactivated: the trace of « Deactivate », and of an edit that stops it counting. */
+    private static void stampDeactivation(PatientAllergy allergy, String reason, UUID requesterUserId) {
+        allergy.setDeactivationReason(reason.length() > 500 ? reason.substring(0, 500) : reason);
+        allergy.setDeactivatedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
+        allergy.setDeactivatedByUserId(requesterUserId);
+    }
+
+    /**
+     * QA r117 (RT-N): the audit row of an allergy edit keeps the verification status before and
+     * after, and whether the row was deactivated or reactivated by it: codes only, never the
+     * allergen, the reaction or the reason's text (the reason is on the row itself).
+     */
+    private static void describeAllergyStatusChange(UUID patientId, PatientAllergy allergy,
+                                                    AllergyVerificationStatus statusBefore, boolean countedBefore,
+                                                    boolean reactivated) {
+        List<Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+        com.example.hms.security.audit.AdminAuditDetail.change(changes, "verificationStatus", statusBefore,
+            allergy.getVerificationStatus());
+        boolean countsNow = allergy.countsAsCurrent();
+        if (reactivated || (countedBefore && !countsNow)) {
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "active", !reactivated, reactivated);
+        }
+        if (!changes.isEmpty()) {
+            com.example.hms.security.audit.WriteAuditDetail.describe(null, allergy.getId(), patientId,
+                com.example.hms.security.audit.AdminAuditDetail.of(null, changes));
+        }
     }
 
     /**
@@ -2079,7 +2184,7 @@ public class PatientServiceImpl implements PatientService {
      * refused with the field named. A deactivated one may be recorded again.
      */
     private void refuseActiveDuplicate(PatientAllergy allergy, UUID hospitalId) {
-        if (!allergy.isActive() || allergy.getPatient() == null) {
+        if (!allergy.countsAsCurrent() || allergy.getPatient() == null) {
             return;
         }
         ActiveAllergyDuplicates.find(patientAllergyRepository.findVisibleAt(allergy.getPatient().getId(), hospitalId),
@@ -2116,9 +2221,7 @@ public class PatientServiceImpl implements PatientService {
         }
         resolveStaffContext(requesterUserId, effectiveHospitalId);
         allergy.setActive(false);
-        allergy.setDeactivationReason(normalizedReason.length() > 500 ? normalizedReason.substring(0, 500) : normalizedReason);
-        allergy.setDeactivatedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
-        allergy.setDeactivatedByUserId(requesterUserId);
+        stampDeactivation(allergy, normalizedReason, requesterUserId);
         patientAllergyRepository.save(allergy);
         allergySummarySync.refresh(allergy.getPatient());
         logAllergyMutation("DEACTIVATED", patientId, effectiveHospitalId, allergy.getId(), requesterUserId, allergy, normalizedReason);
@@ -2258,7 +2361,8 @@ public class PatientServiceImpl implements PatientService {
             .toList();
         List<Encounter> own = open.stream()
             .filter(visit -> staff != null && visit.getStaff() != null
-                && staff.getId() != null && staff.getId().equals(visit.getStaff().getId()))
+                && ((staff.getId() != null && staff.getId().equals(visit.getStaff().getId()))
+                    || com.example.hms.security.CallerIdentity.sameUser(staff, visit.getStaff())))
             .toList();
         return (own.isEmpty() ? open : own).stream()
             .max(Comparator
@@ -2546,8 +2650,10 @@ public class PatientServiceImpl implements PatientService {
         if (allergyId == null) {
             throw new BusinessException("patient.r7.allergyIdRequired");
         }
+        // Review of #1833: read under a write lock, before any check of the row's state (an edit and
+        // a deactivation both come through here), so an overlapping request waits for this one.
         PatientAllergy allergy = patientAllergyRepository
-            .findByIdAndPatient_IdAndHospital_Id(allergyId, patientId, hospitalId)
+            .findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException("allergy.notFound", allergyId));
         ensurePatientRegistered(patientId, hospitalId);
         return allergy;
@@ -2995,6 +3101,8 @@ public class PatientServiceImpl implements PatientService {
                 putIfNotNull(metadata, "verificationStatus", allergy.getVerificationStatus());
                 // QA D1423: the timeline is history, so a deactivated allergy stays, marked.
                 metadata.put("active", allergy.isActive());
+                // QA r117 (RT-N): and so does a refuted or entered-in-error one.
+                metadata.put("countsAsCurrent", allergy.countsAsCurrent());
                 LocalDateTime occurredAt = toDateTime(Optional.ofNullable(allergy.getLastOccurrenceDate())
                     .orElse(Optional.ofNullable(allergy.getRecordedDate()).orElse(allergy.getOnsetDate())));
                 return PatientTimelineEntryDTO.builder()
@@ -3138,7 +3246,7 @@ public class PatientServiceImpl implements PatientService {
         List<PatientAllergy> allergies = allergiesVisibleAt(patientId, hospitalId);
         // QA D1448: the active allergies first, whatever the severity of a deactivated row.
         Comparator<PatientAllergy> comparator = Comparator
-            .comparing((PatientAllergy allergy) -> !allergy.isActive())
+            .comparing((PatientAllergy allergy) -> !allergy.countsAsCurrent())
             .thenComparing(allergy -> severityOrder(allergy.getSeverity()))
             .thenComparing(PatientAllergy::getOnsetDate, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(PatientAllergy::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder()));

@@ -1,3 +1,5 @@
+import { Subscription, timer, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -10,6 +12,7 @@ import {
   computed,
   ElementRef,
   inject,
+  DestroyRef,
   signal,
   ChangeDetectionStrategy,
   OnInit,
@@ -20,6 +23,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
+  CheckInVisitType,
   ReceptionQueueItem,
   CheckInRequest,
   CheckInResponse,
@@ -28,6 +32,7 @@ import {
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import { BillingService } from '../../services/billing.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import {
@@ -40,6 +45,7 @@ import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-
 
 import { joinReasons } from '../../shared/required-fields';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { CFA_WHOLE_AMOUNT_KEY } from '../../shared/cfa-amount';
 import {
   MOBILE_MONEY_OPERATORS,
@@ -47,6 +53,7 @@ import {
   containsCardNumber,
   isMobileMoney,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** The fields the check-in may refuse (QA D1306, D1320). */
 const REFUSABLE_IDS = [
@@ -67,10 +74,26 @@ export function copayAmountMessageKey(amount: number | string | null | undefined
   return Number.isInteger(value) ? null : CFA_WHOLE_AMOUNT_KEY;
 }
 
+// Keep the desk's text local to the form. Only a closed tariff category may enter a quote.
+export function checkInVisitType(input: string): CheckInVisitType {
+  const name = input
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:cs-|consultation |visite |consulta )/, '');
+  if (/^(?:cpon|post[- ]?natal\w*|post[- ]?partum)\b/.test(name)) return 'CPON';
+  if (/^(?:cpn|pre[- ]?natal\w*|ante[- ]?natal\w*)\b/.test(name)) return 'CPN';
+  if (/^(?:ctrl|controle|follow[- ]?up|suivi|control)$/.test(name)) return 'FOLLOW_UP';
+  if (/^(?:urgences?|emergenc(?:y|ies)|urgencias|urg|sau)$/.test(name)) return 'EMERGENCY';
+  return 'CONSULTATION';
+}
+
 @Component({
   selector: 'app-checkin-dialog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     ClockTimePipe,
     DateTimePipe,
     ServerTimePipe,
@@ -91,6 +114,8 @@ export class CheckinDialogComponent implements OnInit {
   @Output() checkedIn = new EventEmitter<CheckInResponse>();
 
   private readonly receptionService = inject(ReceptionService);
+  /** Review of #1729: the check-in of another patient lets the previous patient's documents go. */
+  private readonly documentContext = inject(DocumentContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly billing = inject(BillingService);
@@ -108,25 +133,63 @@ export class CheckinDialogComponent implements OnInit {
     return !!c && (!!c.insuranceId || !!c.primaryPayer || !!c.payerName);
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+  private estimate?: Subscription;
+  private suggestedAmount: number | null = null;
+
+  changeReason(reason: string): void {
+    const previous = checkInVisitType(this.chiefComplaint());
+    this.chiefComplaint.set(reason);
+    const visitType = checkInVisitType(reason);
+    const patientId = this.queueItem?.patientId;
+    const appointmentId = this.queueItem?.appointmentId;
+    if (!patientId || !appointmentId || previous === visitType) return;
+    this.estimate?.unsubscribe();
+    if (this.suggestedAmount !== null && this.copayAmount() === this.suggestedAmount)
+      this.copayAmount.set(null);
+    this.suggestedAmount = null;
+    this.coverage.set(null);
+    this.coverageLoaded.set(false);
+    this.estimate = timer(250)
+      .pipe(
+        switchMap(() => this.receptionService.checkInQuote(patientId, appointmentId, visitType)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (coverage) => {
+          this.coverage.set(coverage);
+          this.coverageLoaded.set(true);
+        },
+        error: () => this.coverageLoaded.set(true),
+      });
+  }
+
   ngOnInit(): void {
+    // Review of #1729: the desk opens another patient's check-in: documents of the previous
+    // patient still on their way are cancelled before this patient's reads start.
+    this.documentContext.subjectChanged();
     const patientId = this.queueItem?.patientId;
     if (!patientId) {
       this.coverageLoaded.set(true);
       return;
     }
-    this.receptionService.getPatientSnapshot(patientId, this.queueItem?.appointmentId).subscribe({
-      next: (snapshot) => {
-        this.coverage.set(snapshot?.insurance ?? null);
-        this.coverageLoaded.set(true);
-      },
-      error: () => this.coverageLoaded.set(true),
-    });
+    this.estimate = this.receptionService
+      .getPatientSnapshot(patientId, this.queueItem?.appointmentId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (snapshot) => {
+          this.coverage.set(snapshot?.insurance ?? null);
+          this.coverageLoaded.set(true);
+        },
+        error: () => this.coverageLoaded.set(true),
+      });
   }
 
   /** QA D3258: takes the suggested patient share as the copay; the desk may still change it. */
   useSuggestedCopay(): void {
     const suggested = this.coverage()?.suggestedCopay;
     if (suggested !== null && suggested !== undefined) {
+      this.suggestedAmount = suggested;
       this.copayAmount.set(suggested);
     }
   }
@@ -214,7 +277,15 @@ export class CheckinDialogComponent implements OnInit {
   submit(): void {
     // QA D1306 (round 28) / D1320 (round 29): the refused fields are marked,
     // not only a toast, and all of them on one press.
-    const refusals = this.refusals();
+    // An unreadable copay ("1500,5" in a Firefox or Safari field) reads as
+    // empty, and a blank copay is fine: the patient was checked in with no
+    // copay, without a word. It is refused as such.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      REFUSABLE_IDS,
+      this.refusals(),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
     refuseFields(this.host.nativeElement, refusals, REFUSABLE_IDS);
     const appointmentId = this.queueItem?.appointmentId;
     if (!appointmentId || refusals.length > 0) {

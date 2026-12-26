@@ -427,7 +427,10 @@ public class LabOrderServiceImpl implements LabOrderService {
         labOrder.setPerformingHospital(resolvePerformingHospital(request, hospital, base));
         labOrder.setLabTestDefinition(testDefinition);
         labOrder.setAssignment(assignment);
-        labOrder.setOrderDatetime(request.getOrderDatetime());
+        // An update that says nothing of the order time keeps it (@PreUpdate stamped « now » on a null).
+        if (base == null || request.getOrderDatetime() != null) {
+            labOrder.setOrderDatetime(request.getOrderDatetime());
+        }
         applyRequestedStatus(labOrder, request.getStatus(), isNew);
         labOrder.setPriority(resolvePriority(request.getPriority(), base));
         labOrder.setClinicalIndication(clinicalIndication);
@@ -1102,6 +1105,8 @@ public class LabOrderServiceImpl implements LabOrderService {
 
     /** QA D673: matches lab.lab_orders.cancellation_reason (V219). */
     private static final int MAX_CANCELLATION_REASON = 1000;
+    /** The request field a cancel's or a void's reason is read from, and refused on. */
+    private static final String REASON_FIELD = "reason";
 
     // ── Valid forward transitions (CANCELLED handled separately) ──────────────
     private static final Map<LabOrderStatus, Set<LabOrderStatus>> ALLOWED_TRANSITIONS;
@@ -1124,9 +1129,9 @@ public class LabOrderServiceImpl implements LabOrderService {
     public LabOrderResponseDTO voidLabOrder(UUID id, String reason, Locale locale) {
         // QA round 29 (D1333 class): the body is read before any lookup, so a
         // missing reason is named under fieldErrors.reason whatever the order.
-        String voidReason = normalizeRequiredText(reason, "lab.order.voidReasonRequired", "reason");
+        String voidReason = normalizeRequiredText(reason, "lab.order.voidReasonRequired", REASON_FIELD);
         if (voidReason.length() > MAX_CANCELLATION_REASON) {
-            throw new com.example.hms.exception.FieldBusinessException("reason", "lab.order.voidReasonTooLong",
+            throw new com.example.hms.exception.FieldBusinessException(REASON_FIELD, "lab.order.voidReasonTooLong",
                 MAX_CANCELLATION_REASON);
         }
         // Locked first, so a result being released concurrently cannot
@@ -1159,6 +1164,7 @@ public class LabOrderServiceImpl implements LabOrderService {
         labOrder.setCancellationReason(voidReason);
         labOrder.setStatus(LabOrderStatus.ENTERED_IN_ERROR);
         LabOrder saved = labOrderRepository.save(labOrder);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         // QA D1912 (round 53): the voided results leave the portal; their
         // "new result available" notifications leave with them.
         resultReleaseNotifier.patientResultsWithdrawn(saved, voidedResultIds);
@@ -1201,19 +1207,52 @@ public class LabOrderServiceImpl implements LabOrderService {
         validateStatusTransition(labOrder, toStatus, authorityHospitalId, orderingHospitalId);
         if (toStatus == LabOrderStatus.CANCELLED) {
             // QA D673: a cancel states why, and the reason is kept on the order.
-            String cancelReason = normalizeRequiredText(reason, "lab.order.cancelReasonRequired", "reason");
+            String cancelReason = normalizeRequiredText(reason, "lab.order.cancelReasonRequired", REASON_FIELD);
             if (cancelReason.length() > MAX_CANCELLATION_REASON) {
-                throw new com.example.hms.exception.FieldBusinessException("reason", "lab.order.cancelReasonTooLong", MAX_CANCELLATION_REASON);
+                throw new com.example.hms.exception.FieldBusinessException(REASON_FIELD, "lab.order.cancelReasonTooLong", MAX_CANCELLATION_REASON);
             }
             labOrder.setCancellationReason(cancelReason);
         }
         labOrder.setStatus(toStatus);
         LabOrder saved = labOrderRepository.save(labOrder);
         if (toStatus == LabOrderStatus.CANCELLED) {
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
             // QA D4149: the prescriber is told their order was called off, and why.
             resultReleaseNotifier.prescriberOrderWithdrawn(saved, false, roleValidator.getCurrentUserId());
         }
         return labOrderMapper.toLabOrderResponseDTO(saved);
+    }
+
+    @Override
+    @Transactional
+    public boolean cancelReflexOrderNoLongerIndicated(UUID id, String reason) {
+        LabOrder labOrder = labOrderRepository.findWithLockById(id).orElse(null);
+        if (labOrder == null || labOrder.getReflexParentOrderId() == null) {
+            return false;
+        }
+        LabOrderStatus committed = labOrderRepository.findStatusById(id);
+        if (committed != null) {
+            labOrder.setStatus(committed);
+        }
+        if (!BEFORE_COLLECTION.contains(labOrder.getStatus())) {
+            return false;
+        }
+        // The shared cancel rules (QA D1066 / D1098); after the check above none of them can refuse.
+        com.example.hms.service.support.CancelledOrders.requireNotCancelled(labOrder.getStatus(),
+            "lab.order.cancelledNoResult");
+        com.example.hms.service.support.CancelledOrders.requireResultStaysClosed(labOrder.getStatus(),
+            LabOrderStatus.CANCELLED, RESULTED_STATES);
+        String cancelReason = com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, REASON_FIELD);
+        labOrder.setCancellationReason(cancelReason.length() > MAX_CANCELLATION_REASON
+            ? cancelReason.substring(0, MAX_CANCELLATION_REASON) : cancelReason);
+        // The cancel's own steps: CANCELLED with its reason (it then leaves every bill, LabOrderChargeSource),
+        // and the prescriber told (QA D4149); no person cancelled it, so they are always told.
+        labOrder.setStatus(LabOrderStatus.CANCELLED);
+        LabOrder saved = labOrderRepository.save(labOrder);
+        // QA R116-P2-01: a reflex order billed before its parent's correction leaves the invoice too.
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
+        resultReleaseNotifier.prescriberOrderWithdrawn(saved, false, null);
+        return true;
     }
 
     /** QA D4148: the states of an order nothing was collected for yet. */
@@ -1551,6 +1590,22 @@ public class LabOrderServiceImpl implements LabOrderService {
     private void requireLabScientistOrManager(UUID userId, UUID hospitalId, String action) {
         if (!roleValidator.isLabScientist(userId, hospitalId) && !roleValidator.isLabManager(userId, hospitalId)) {
             throw new BusinessException("lab.order.labStaffOnly", action);
+        }
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.LAB_ORDER, orderId,
+                hospital.getId());
         }
     }
 }

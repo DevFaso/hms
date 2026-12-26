@@ -51,4 +51,11 @@ public class DischargeApprovalDecisionDTO {
     @NotBlank(groups = OnApproval.class, message = "{admissionDischarge.dischargeDiagnosis.required}")
     @Size(max = 2000)
     private String dischargeDiagnosis;
+
+    /**
+     * QA R117: the keys of the urgent alerts nobody has acknowledged that the clinician was shown, and with which
+     * the patient is discharged all the same. Asked for only when there are some; an alert open now and not named
+     * here is asked again. Recorded with the discharge in the audit trail.
+     */
+    private java.util.List<String> confirmedOpenAlerts;
 }

@@ -17,6 +17,9 @@ import java.util.UUID;
  * @param adolescentAgeIsDefault the hospital set none: the provisional default applies
  * @param guardians          the active parent and guardian grants
  * @param results            the released lab results a proxy does not read
+ * @param guardianVerifiable the acting hospital is of the patient's home organisation, which alone confirms
+ *                           that a holder is the parent or guardian; false elsewhere, and whenever the home
+ *                           cannot be confirmed. A result is still released to a guardian already verified.
  */
 public record MinorReleaseOverviewDTO(
     UUID patientId,
@@ -24,7 +27,8 @@ public record MinorReleaseOverviewDTO(
     int adolescentAge,
     boolean adolescentAgeIsDefault,
     List<Guardian> guardians,
-    List<HiddenResult> results
+    List<HiddenResult> results,
+    boolean guardianVerifiable
 ) {
 
     /** One parent's or guardian's grant. {@code verified}: staff checked the relationship. */

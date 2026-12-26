@@ -112,6 +112,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Encounters tab.")
     public static class EncounterEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private String code;
         private String encounterType;
@@ -131,6 +137,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Notes tab — encounter SOAP/free-text note summary.")
     public static class NoteEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private UUID encounterId;
         private String encounterCode;
@@ -183,6 +195,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Results tab — a posted lab result.")
     public static class ResultEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private UUID labOrderId;
         private String testName;
@@ -214,6 +232,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Medications tab — a prescription.")
     public static class MedicationEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private String medicationName;
         private String medicationCode;
@@ -236,6 +260,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Imaging tab — an imaging order with optional latest report summary.")
     public static class ImagingEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private String modality;
         private String studyType;
@@ -298,6 +328,12 @@ public class ChartReviewDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Procedures tab — a procedure order.")
     public static class ProcedureEntryDTO {
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
         private UUID id;
         private String procedureName;
         private String procedureCode;
@@ -321,6 +357,12 @@ public class ChartReviewDTO {
     public static class TimelineEventDTO {
         /** Section the event came from — used as the secondary tab filter on the client. */
         public enum Section { ENCOUNTER, NOTE, RESULT, MEDICATION, IMAGING, PROCEDURE }
+        /**
+         * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
+         * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
+         */
+        private UUID hospitalId;
+        private String hospitalName;
 
         private UUID id;
         private Section section;

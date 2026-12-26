@@ -17,8 +17,9 @@ import { Subscription } from 'rxjs';
 import {
   PatientService,
   PortalActivationCode,
-  PortalActivationSmsStatus,
+  PortalActivationState,
 } from '../../services/patient.service';
+import { serverAllows } from '../../shared/server-actions';
 import { deliveryWarningKeys, hasActivationSent } from '../../shared/delivery-warnings';
 import { refusalReason } from '../../shared/refusal-reason';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -75,6 +76,12 @@ export function cooldownClock(ms: number): string {
  * QA D4712: the operator accepting an SMS is not the phone receiving it. The card shows what the operator's
  * delivery receipts said about the latest activation SMS and, when the phone has not confirmed it within the
  * window (or cannot, on a server without receipts), says so plainly and points to « Afficher le code ».
+ *
+ * QA R108-01: the card reads the server's state of the activation (GET /patients/{id}/portal-activation) and shows
+ * « Afficher le code d'activation » and « Renvoyer l'activation » only when its `availableActions` lists them, as
+ * #1704 did on the staff screens. A patient with no invitation here reads NONE: the card says so and asks nothing
+ * more (it used to read `/sms-status`, which answered 404 on load). `npm run guards` (check-server-action-flags)
+ * holds both buttons to the server's list.
  */
 @Component({
   selector: 'app-patient-portal-activation',
@@ -87,9 +94,13 @@ export function cooldownClock(ms: number): string {
         <span class="material-symbols-outlined" aria-hidden="true">key</span>
         {{ 'PORTAL_ACTIVATION.TITLE' | translate }}
       </h3>
-      @if (sms()?.invitationConfirmed) {
+      @if (confirmed()) {
         <p role="status" data-testid="portal-activation-confirmed">
           {{ 'PORTAL_ACTIVATION.CONFIRMED' | translate }}
+        </p>
+      } @else if (loaded() && noInvitation()) {
+        <p class="medical-text" data-testid="portal-activation-none">
+          {{ 'PORTAL_ACTIVATION.NONE' | translate }}
         </p>
       } @else if (loaded()) {
         @if (sms(); as last) {
@@ -129,7 +140,7 @@ export function cooldownClock(ms: number): string {
               }}
             </p>
           }
-        } @else if (showHelp()) {
+        } @else if (showHelp() && can(state(), 'REVEAL_CODE')) {
           <!-- Not under an SMS advice that already says to show the code: the same advice twice. -->
           <p class="medical-text" data-testid="portal-activation-help">
             {{ 'PORTAL_ACTIVATION.HELP' | translate }}
@@ -140,8 +151,17 @@ export function cooldownClock(ms: number): string {
             {{ reason }}
           </p>
         }
+        @if (
+          state() && !code() && !can(state(), 'REVEAL_CODE') && !can(state(), 'RESEND_ACTIVATION')
+        ) {
+          <!-- R108-01: neither endpoint takes an action now (a death recorded, a child under 13, a closed
+               hospital): the card says so rather than offering a button the server refuses. -->
+          <p class="medical-text" data-testid="portal-activation-no-action">
+            {{ 'PORTAL_ACTIVATION.NO_ACTION' | translate }}
+          </p>
+        }
         <div class="portal-activation-actions">
-          @if (!code()) {
+          @if (!code() && can(state(), 'REVEAL_CODE')) {
             <button
               type="button"
               class="btn-outline"
@@ -152,16 +172,18 @@ export function cooldownClock(ms: number): string {
               {{ 'PORTAL_ACTIVATION.SHOW' | translate }}
             </button>
           }
-          <button
-            type="button"
-            class="btn-outline"
-            data-testid="portal-activation-resend"
-            [disabled]="busy() || cooldownLeftMs() > 0"
-            aria-describedby="portal-activation-wait"
-            (click)="resend()"
-          >
-            {{ 'PORTAL_ACTIVATION.RESEND' | translate }}
-          </button>
+          @if (can(state(), 'RESEND_ACTIVATION')) {
+            <button
+              type="button"
+              class="btn-outline"
+              data-testid="portal-activation-resend"
+              [disabled]="busy() || cooldownLeftMs() > 0"
+              aria-describedby="portal-activation-wait"
+              (click)="resend()"
+            >
+              {{ 'PORTAL_ACTIVATION.RESEND' | translate }}
+            </button>
+          }
         </div>
         <!--
           The server refuses a re-send within its cooldown: the button says when it opens again
@@ -217,7 +239,15 @@ export class PatientPortalActivationComponent {
   protected readonly code = signal<PortalActivationCode | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly sms = signal<PortalActivationSmsStatus | null>(null);
+  /** The server's state of the activation (QA R108-01); null until the first read lands. */
+  protected readonly state = signal<PortalActivationState | null>(null);
+  protected readonly sms = computed(() => this.state()?.sms ?? null);
+  protected readonly confirmed = computed(
+    () => this.state()?.invitation === 'CONFIRMED' || !!this.sms()?.invitationConfirmed,
+  );
+  protected readonly noInvitation = computed(() => this.state()?.invitation === 'NONE');
+  /** QA R108-01: a button is shown only when the server lists its action. */
+  protected readonly can = serverAllows;
 
   protected readonly smsDelivered = computed(() => this.sms()?.state === 'DELIVERED_TO_TERMINAL');
   protected readonly smsStateKey = computed(
@@ -227,13 +257,17 @@ export class PatientPortalActivationComponent {
     const last = this.sms();
     if (!last) return '';
     if (last.state === 'DELIVERED_TO_TERMINAL') return 'PORTAL_ACTIVATION.SMS.DELIVERED';
-    if (last.state === 'DELIVERY_IMPOSSIBLE') return 'PORTAL_ACTIVATION.SMS.FAILED';
-    if (last.unconfirmed) {
-      return last.receiptsTracked
+    let advice = 'PORTAL_ACTIVATION.SMS.AWAITING';
+    if (last.state === 'DELIVERY_IMPOSSIBLE') advice = 'PORTAL_ACTIVATION.SMS.FAILED';
+    else if (last.unconfirmed) {
+      advice = last.receiptsTracked
         ? 'PORTAL_ACTIVATION.SMS.UNCONFIRMED'
         : 'PORTAL_ACTIVATION.SMS.UNTRACKED';
     }
-    return 'PORTAL_ACTIVATION.SMS.AWAITING';
+    // Never point at « Afficher le code » when the server does not offer it (review of #1711).
+    return ADVICE_SHOWS_THE_CODE.includes(advice) && !this.can(this.state(), 'REVEAL_CODE')
+      ? 'PORTAL_ACTIVATION.SMS.NOT_CONFIRMED_NO_CODE'
+      : advice;
   });
   protected readonly showHelp = computed(
     () => !ADVICE_SHOWS_THE_CODE.includes(this.smsAdviceKey()),
@@ -265,9 +299,9 @@ export class PatientPortalActivationComponent {
         this.loaded.set(false);
         this.code.set(null);
         this.error.set(null);
-        this.sms.set(null);
+        this.state.set(null);
         this.stopCooldown();
-        this.loadSms(id, SMS_MAX_POLLS);
+        this.loadState(id, SMS_MAX_POLLS);
       });
     });
     this.destroyRef.onDestroy(() => {
@@ -279,15 +313,16 @@ export class PatientPortalActivationComponent {
   }
 
   show(): void {
-    if (this.busy() || !this.loaded() || this.sms()?.invitationConfirmed) return;
+    if (this.busy() || !this.loaded() || !this.can(this.state(), 'REVEAL_CODE')) return;
     const id = this.patientId();
     this.busy.set(true);
     this.error.set(null);
     this.patients.revealPortalActivationCode(id).subscribe({
       next: (shown) => {
         this.busy.set(false);
-        // The page may have moved to another patient meanwhile: that patient never shows this code.
-        if (this.patientId() === id && !this.sms()?.invitationConfirmed) this.code.set(shown);
+        // The page may have moved to another patient meanwhile: that patient never shows this code. A reveal that
+        // lands after the state withdrew REVEAL_CODE (expired, confirmed) is not shown either.
+        if (this.patientId() === id && this.can(this.state(), 'REVEAL_CODE')) this.code.set(shown);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
@@ -299,7 +334,7 @@ export class PatientPortalActivationComponent {
   }
 
   resend(): void {
-    if (this.busy() || !this.loaded() || this.sms()?.invitationConfirmed) return;
+    if (this.busy() || !this.loaded() || !this.can(this.state(), 'RESEND_ACTIVATION')) return;
     if (this.cooldownLeftMs() > 0) return;
     const id = this.patientId();
     this.busy.set(true);
@@ -320,35 +355,48 @@ export class PatientPortalActivationComponent {
           this.toast.warning(this.translate.instant(key));
         }
         // QA D4712: « sent » is the operator's acceptance; follow the new SMS until its receipt says more.
-        if (this.patientId() === id) this.loadSms(id, SMS_MAX_POLLS);
+        if (this.patientId() === id) this.loadState(id, SMS_MAX_POLLS);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(
-          refusalReason(err) ?? this.translate.instant('PORTAL_ACTIVATION.RESEND_FAILED'),
-        );
+        const message =
+          refusalReason(err) ?? this.translate.instant('PORTAL_ACTIVATION.RESEND_FAILED');
+        // Review of #1711: a re-send whose SMS outcome is unknown has already replaced the code, and the server
+        // keeps it. Read the state again so the card offers what the server now allows (a fresh code to show),
+        // the warning kept; a refusal that changed nothing reads back the same state.
+        if (this.patientId() === id) {
+          this.code.set(null);
+          this.loadState(id, SMS_MAX_POLLS);
+        }
+        this.error.set(message);
       },
     });
   }
 
-  /** Reads the SMS state; while a receipt may still come, asks again at most {@code polls} more times. */
-  private loadSms(id: string, polls: number): void {
+  /**
+   * Reads the server's state of the activation (QA R108-01) and, in it, the SMS state (QA D4712); while a receipt
+   * may still come, asks again at most {@code polls} more times. No invitation here: nothing more is asked.
+   */
+  private loadState(id: string, polls: number): void {
     this.stopPolling();
     if (this.destroyed) return;
     this.smsRead = this.patients
-      .getPortalActivationSmsStatus(id)
+      .getPortalActivationState(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (status) => {
+        next: (current) => {
           // The card may be gone, or the page moved to another patient meanwhile.
           if (this.destroyed || this.patientId() !== id) return;
           this.loaded.set(true);
-          this.sms.set(status ?? null);
-          if (status?.invitationConfirmed) {
+          this.state.set(current ?? null);
+          // A code on screen is only kept while the server still lets it be shown (an expired or burned code).
+          if (!this.can(this.state(), 'REVEAL_CODE')) this.code.set(null);
+          if (this.confirmed() || this.noInvitation()) {
             this.code.set(null);
             this.stopCooldown();
             return;
           }
+          const status = current?.sms ?? null;
           // The server counts its cooldown from the SMS the operator accepted.
           if (status?.acceptedAt) {
             const sentAt = serverInstant(status.acceptedAt).getTime();
@@ -360,14 +408,17 @@ export class PatientPortalActivationComponent {
             (status.awaiting ||
               (status.receiptsTracked && !FINAL_SMS_STATES.includes(status.state)));
           if (mayChange && polls > 0 && !this.destroyed) {
-            this.pollTimer = setTimeout(() => this.loadSms(id, polls - 1), SMS_POLL_MS);
+            this.pollTimer = setTimeout(() => this.loadState(id, polls - 1), SMS_POLL_MS);
           }
         },
-        // The card still works without it: HELP already says to show the code when the SMS did not arrive.
+        // The card offers nothing it cannot back: without the server's state, no button.
         error: () => {
           if (this.patientId() === id) {
             this.loaded.set(true);
-            this.sms.set(null);
+            this.state.set(null);
+            // Without the server's state nothing can vouch for the code either.
+            this.code.set(null);
+            this.error.set(this.translate.instant('PORTAL_ACTIVATION.STATE_FAILED'));
           }
         },
       });

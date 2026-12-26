@@ -69,6 +69,9 @@ public class IncompatibleReleaseNotices {
     public static final String COUNTERSIGN_BODY_KEY = "transfusion.incompatible.countersign.inBasketBody";
     public static final String MONITORING_TITLE_KEY = "transfusion.incompatible.monitoring.inBasketTitle";
     public static final String MONITORING_BODY_KEY = "transfusion.incompatible.monitoring.inBasketBody";
+    /** The monitoring reminder of a bag with no transfusion on record: record it, or the return of the unused bag. */
+    public static final String UNRECORDED_TITLE_KEY = "transfusion.incompatible.unrecorded.inBasketTitle";
+    public static final String UNRECORDED_BODY_KEY = "transfusion.incompatible.unrecorded.inBasketBody";
     public static final String HAEMOVIGILANCE_TITLE_KEY = "transfusion.incompatible.haemovigilance.inBasketTitle";
     public static final String HAEMOVIGILANCE_BODY_KEY = "transfusion.incompatible.haemovigilance.inBasketBody";
     public static final String HAEMOVIGILANCE_NO_ANTIBODY_BODY_KEY = "transfusion.incompatible.haemovigilance.noAntibody.inBasketBody";
@@ -202,16 +205,13 @@ public class IncompatibleReleaseNotices {
         if (recipients.isEmpty()) {
             return 0;
         }
-        var reminders = monitoringItems(decision, recipients);
         var release = decision.getRelease();
-        // ISSUED also covers a transfusion still running. Check the bedside record itself.
-        if (release.getBloodUnit().getStatus() == com.example.hms.enums.BloodUnitStatus.ISSUED
-            && incompatibleRows.countAdministrations(release.getBloodUnit().getId(), release.getRequest().getId()) == 0) {
-            reminders.forEach(item -> {
-                item.setTitleKey("transfusion.incompatible.unrecorded.inBasketTitle");
-                item.setBodyKey("transfusion.incompatible.unrecorded.inBasketBody");
-            });
-        }
+        // The bedside record decides, not the bag's status: with no transfusion of this bag on record (never hung,
+        // or hung and not documented), there is nothing to monitor yet, whatever became of the bag. The reminder
+        // asks for the transfusion or for the return of the unused bag, in its keys and in its stored text alike.
+        boolean unrecorded =
+            incompatibleRows.countAdministrations(release.getBloodUnit().getId(), release.getRequest().getId()) == 0;
+        var reminders = monitoringItems(decision, recipients, unrecorded);
         inBasketService.removeOpenItemsForReference(decisionId, MONITORING_REFERENCE_TYPE);
         reminders.forEach(inBasketService::createRecurringItem);
         // Anchor to the due slot so scheduler jitter cannot add a whole sweep to each interval.
@@ -234,6 +234,12 @@ public class IncompatibleReleaseNotices {
     }
 
     private List<CreateInBasketItemRequest> monitoringItems(IncompatibleReleaseDecision decision, Collection<UUID> watchers) {
+        return monitoringItems(decision, watchers, false);
+    }
+
+    /** The monitoring task; {@code unrecorded}: the reminder of a bag with no transfusion on record. */
+    private List<CreateInBasketItemRequest> monitoringItems(IncompatibleReleaseDecision decision, Collection<UUID> watchers,
+                                                            boolean unrecorded) {
         var request = decision.getRelease().getRequest();
         var unit = decision.getRelease().getBloodUnit();
         var patient = request.getPatient();
@@ -243,11 +249,19 @@ public class IncompatibleReleaseNotices {
         List<CreateInBasketItemRequest> items = new ArrayList<>();
         CreateInBasketItemRequest monitoring = notice(decision, patient, encounterId, MONITORING_REFERENCE_TYPE,
             InBasketPriority.URGENT);
-        monitoring.setTitleKey(MONITORING_TITLE_KEY);
-        monitoring.setBodyKey(MONITORING_BODY_KEY);
-        Object[] monitoringArgs = {unit.getUnitNumber(), patientName, IncompatibleReleaseAuthority.SLOW_START_FIRST_ML,
-            IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
-        watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, monitoringArgs)));
+        Object[] monitoringArgs;
+        if (unrecorded) {
+            monitoring.setTitleKey(UNRECORDED_TITLE_KEY);
+            monitoring.setBodyKey(UNRECORDED_BODY_KEY);
+            monitoringArgs = unitArg;
+        } else {
+            monitoring.setTitleKey(MONITORING_TITLE_KEY);
+            monitoring.setBodyKey(MONITORING_BODY_KEY);
+            monitoringArgs = new Object[] {unit.getUnitNumber(), patientName,
+                IncompatibleReleaseAuthority.SLOW_START_FIRST_ML, IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
+        }
+        Object[] bodyArgs = monitoringArgs;
+        watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, bodyArgs)));
         return items;
     }
 

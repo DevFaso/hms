@@ -136,8 +136,26 @@ public class SmartPhraseServiceImpl implements SmartPhraseService {
     @Transactional(readOnly = true)
     public SmartPhraseResponseDTO get(UUID id) {
         return repository.findById(id)
+            .filter(this::visibleToCaller)
             .map(this::toDto)
             .orElseThrow(() -> new ResourceNotFoundException(SMART_PHRASE_NOT_FOUND_KEY, id));
+    }
+
+    /**
+     * What the autocomplete would offer the caller, read by id: the system library, the acting hospital's
+     * phrases and the caller's own. Another hospital's or another clinician's answers as an unknown id; a
+     * verified super-admin in global view reads them all.
+     */
+    private boolean visibleToCaller(SmartPhrase phrase) {
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        if (actingHospitalId == null) {
+            return true;
+        }
+        return switch (phrase.getScope()) {
+            case GLOBAL -> true;
+            case HOSPITAL -> phrase.getHospital() != null && actingHospitalId.equals(phrase.getHospital().getId());
+            case USER -> phrase.getOwner() != null && phrase.getOwner().getId().equals(currentUserIdOrNull());
+        };
     }
 
     @Override
@@ -326,6 +344,7 @@ public class SmartPhraseServiceImpl implements SmartPhraseService {
                     return;
                 }
                 if (hospitalId == null
+                    || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
                     || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                         caller.getId(), hospitalId, HOSPITAL_ADMIN_ROLES)) {
                     throw new UnauthorizedAccessException(
@@ -363,6 +382,7 @@ public class SmartPhraseServiceImpl implements SmartPhraseService {
             case HOSPITAL -> {
                 if (!isSuperAdmin()
                     && (hospitalId == null
+                        || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
                         || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                             caller.getId(), hospitalId, HOSPITAL_ADMIN_ROLES))) {
                     throw new UnauthorizedAccessException(

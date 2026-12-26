@@ -32,11 +32,13 @@ import {
   isPrintablePrescription,
   prescriptionDocumentItems,
 } from '../prescription-document/prescription-document';
+import { TreatmentDurationPipe } from '../../shared/treatment-duration';
 
 @Component({
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    TreatmentDurationPipe,
     PatientRegimenPipe,
     DateTimePipe,
     CountUnitPipe,

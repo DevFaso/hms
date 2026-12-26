@@ -30,11 +30,29 @@
     }
   </div>
 
+  <!-- QA r111 P3-01: the practitioner left; reception reassigns or cancels. -->
+  @if (appointment()?.needsReassignment) {
+    <div class="reassign-banner" role="status" data-test="appointment-needs-reassignment">
+      <span class="material-symbols-outlined" aria-hidden="true">person_off</span>
+      {{ 'RECEPTION.REASSIGN.BANNER' | translate }}
+    </div>
+  }
+
   <!-- Loading -->
   @if (loading()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'APPOINTMENTS.LOADING_APPOINTMENT' | translate }}</p>
+    </div>
+  }
+
+  @if (!loading() && loadFailed()) {
+    <div class="empty-state" data-testid="record-load-failed" role="alert">
+      <span class="material-symbols-outlined empty-icon" aria-hidden="true">cloud_off</span>
+      <p>{{ 'COMMON.RECORD_LOAD_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary" (click)="retryLoad()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
     </div>
   }
 
@@ -352,9 +370,15 @@
               }}</small>
             }
           </div>
-          @if (rescheduleOffSlot() && !rescheduleTimeRefusal()) {
+          @if (rescheduleNeedsOverbookReason()) {
             <!-- QA D1429: the desk may overbook, with a reason the appointment keeps. -->
             <div class="field" data-testid="resched-overbook">
+              @if (rescheduleClosedSlotNotice(); as closed) {
+                <!-- QA R115-P3-06: the slot was closed by hand: said, with why, before the desk confirms. -->
+                <p class="field-refusal" role="status" data-testid="resched-closed-slot">
+                  {{ closed }}
+                </p>
+              }
               <label for="overbookReason">{{ 'APPOINTMENTS.OVERBOOK_REASON' | translate }} *</label>
               <textarea
                 id="overbookReason"

@@ -96,6 +96,7 @@ class EncounterTest {
                 null, null, null, // checkoutTimestamp, followUpInstructions, dischargeDiagnoses (MVP 6)
                 null, // admissionId (V193, QA D134)
                 null, // ledToAdmissionId (V690)
+                null, // consultationFeeVisitId (V742)
                 "CODE-1",
                 // HL7 ADT visit-sync columns (V99) — externalVisitNumber, externalSendingApplication, externalSendingFacility, externalMessageControlId
                 null, null, null, null,

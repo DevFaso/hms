@@ -1,5 +1,6 @@
 import { ChunkRecoveryService } from './core/chunk-recovery.service';
 import { installDecimalCommaSupport } from './shared/decimal-comma';
+import { installNumberEntryCheck } from './shared/forms/number-entry';
 import { installFocusRescue } from './shared/a11y/focus-rescue';
 import { installDesignConventions } from './shared/a11y/design-conventions';
 import {
@@ -33,9 +34,11 @@ import { csrfInterceptor } from './interceptors/csrf.interceptor';
 import { hospitalCacheInterceptor } from './interceptors/hospital-cache.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
 import { apiTimeoutInterceptor } from './interceptors/api-timeout.interceptor';
+import { sessionDocumentInterceptor } from './interceptors/session-document.interceptor';
 import { connectivityInterceptor } from './interceptors/connectivity.interceptor';
 import { offlineDispenseInterceptor } from './interceptors/offline-dispense.interceptor';
 import { languageInterceptor } from './interceptors/language.interceptor';
+import { refusalBodyInterceptor } from './interceptors/refusal-body.interceptor';
 import { patientChartChangeInterceptor } from './interceptors/patient-chart-change.interceptor';
 import { patientSearchNoticeInterceptor } from './interceptors/patient-search-notice.interceptor';
 import { DEFAULT_LANG, currentLocale } from './shared/i18n/app-locale';
@@ -82,6 +85,8 @@ export const appConfig: ApplicationConfig = {
       withXhr(),
       withInterceptors([
         apiTimeoutInterceptor,
+        // Review of #1729: a document still on its way at sign-out reaches nobody.
+        sessionDocumentInterceptor,
         // QA D1341 / D1320 / D1321: a write refused with `fieldErrors` marks
         // the named fields in the form it was sent from (outermost, so it sees
         // the refusal the page sees, after CSRF replays and the error path).
@@ -99,6 +104,8 @@ export const appConfig: ApplicationConfig = {
         // through the auth-refresh / toast path. Order is the chain order.
         offlineDispenseInterceptor,
         errorInterceptor,
+        // A refusal sent to a text or a file request reaches every interceptor above as JSON.
+        refusalBodyInterceptor,
         // QA D2352: innermost, it sees whether a request reached the server at all.
         connectivityInterceptor,
       ]),
@@ -134,6 +141,12 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => restoreSessionOnStartup()),
     // QA D505: comma decimals in every numeric input, whatever the browser locale.
     provideAppInitializer(() => installDecimalCommaSupport(inject(DOCUMENT))),
+    // Firefox and Safari accept any text in a number field and then report it
+    // empty: the field is marked as soon as it is left (shared/forms/number-entry.ts).
+    provideAppInitializer(() => {
+      const translate = inject(TranslateService);
+      installNumberEntryCheck(inject(DOCUMENT), () => translate.instant('COMMON.NUMBER_INVALID'));
+    }),
     // QA D1202 / D1198 / D1199 / D1197: focus never falls to the page body when
     // the control that held it goes away (shared/a11y/focus-rescue.ts).
     provideAppInitializer(() => installFocusRescue(inject(DOCUMENT))),

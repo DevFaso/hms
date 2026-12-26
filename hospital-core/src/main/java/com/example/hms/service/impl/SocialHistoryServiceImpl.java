@@ -42,6 +42,10 @@ public class SocialHistoryServiceImpl implements SocialHistoryService {
     private final HospitalRepository hospitalRepository;
     private final StaffRepository staffRepository;
     private final SocialHistoryMapper socialHistoryMapper;
+    /** The hospital check of the reads: a version another hospital recorded opens only under the sharing rule. */
+    private final com.example.hms.service.support.RecordReadScope recordReadScope;
+
+    private static final String REACH_DESCRIPTION = "Cross-hospital social history read on the treatment relationship";
 
     /** The fields of a version that are not answers: who, where, when, and the version flags. */
     static final java.util.Set<String> SOCIAL_HISTORY_METADATA = java.util.Set.of(
@@ -96,6 +100,9 @@ public class SocialHistoryServiceImpl implements SocialHistoryService {
         
         PatientSocialHistory socialHistory = socialHistoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(SOCIAL_HISTORY_NOT_FOUND_KEY, id));
+        if (!recordReadScope.admits(hospitalIdOf(socialHistory), patientIdOf(socialHistory), REACH_DESCRIPTION)) {
+            throw new ResourceNotFoundException(SOCIAL_HISTORY_NOT_FOUND_KEY, id);
+        }
 
         return socialHistoryMapper.toResponseDTO(socialHistory);
     }
@@ -111,9 +118,11 @@ public class SocialHistoryServiceImpl implements SocialHistoryService {
         // this tab loaded fine — that endpoint resolves unscoped and checks the
         // registration table. PatientChartAccess is that rule, extracted, so the
         // tab and the header can no longer disagree.
-        patientChartAccess.require(patientId, roleValidator.requireActiveHospitalId());
+        UUID actingHospitalId = roleValidator.requireActiveHospitalId();
+        patientChartAccess.require(patientId, actingHospitalId);
 
-        List<PatientSocialHistory> histories = socialHistoryRepository.findByPatient_IdOrderByRecordedDateDesc(patientId);
+        List<PatientSocialHistory> histories = sharedHere(patientId, actingHospitalId,
+            socialHistoryRepository.findByPatient_IdOrderByRecordedDateDesc(patientId));
         
         return histories.stream()
                 .map(socialHistoryMapper::toResponseDTO)
@@ -131,13 +140,42 @@ public class SocialHistoryServiceImpl implements SocialHistoryService {
         // this tab loaded fine — that endpoint resolves unscoped and checks the
         // registration table. PatientChartAccess is that rule, extracted, so the
         // tab and the header can no longer disagree.
-        patientChartAccess.require(patientId, roleValidator.requireActiveHospitalId());
+        UUID actingHospitalId = roleValidator.requireActiveHospitalId();
+        patientChartAccess.require(patientId, actingHospitalId);
 
-        PatientSocialHistory current = socialHistoryRepository
-                .findFirstByPatient_IdAndActiveTrueOrderByRecordedDateDesc(patientId)
-                .orElse(null);
+        // One version is current for the patient, wherever it was recorded: when the caller may not
+        // read that hospital's rows there is none to show, never an older version presented as current.
+        PatientSocialHistory current = sharedHere(patientId, actingHospitalId, socialHistoryRepository
+                .findFirstByPatient_IdAndActiveTrueOrderByRecordedDateDesc(patientId).stream().toList())
+                .stream().findFirst().orElse(null);
 
         return current != null ? socialHistoryMapper.toResponseDTO(current) : null;
+    }
+
+    /**
+     * The rows the caller reads at {@code actingHospitalId}: that hospital's, and the others the sharing rule
+     * opens (accounted). A verified super-admin in global view ({@code null}) reads them all.
+     */
+    private List<PatientSocialHistory> sharedHere(UUID patientId, UUID actingHospitalId,
+                                                  List<PatientSocialHistory> rows) {
+        if (actingHospitalId == null) {
+            return rows;
+        }
+        java.util.Set<UUID> readable = recordReadScope.readableHospitalIds(patientId, actingHospitalId);
+        List<PatientSocialHistory> shown = rows.stream()
+            .filter(row -> readable.contains(hospitalIdOf(row)))
+            .toList();
+        recordReadScope.recordReach(patientId, actingHospitalId,
+            shown.stream().map(SocialHistoryServiceImpl::hospitalIdOf).toList(), REACH_DESCRIPTION);
+        return shown;
+    }
+
+    private static UUID hospitalIdOf(PatientSocialHistory row) {
+        return row.getHospital() != null ? row.getHospital().getId() : null;
+    }
+
+    private static UUID patientIdOf(PatientSocialHistory row) {
+        return row.getPatient() != null ? row.getPatient().getId() : null;
     }
 
     @Override

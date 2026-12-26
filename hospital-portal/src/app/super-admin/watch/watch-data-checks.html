@@ -1,0 +1,64 @@
+<section class="data-checks" [attr.aria-label]="'WATCH.DATA.TITLE' | translate">
+  <h2>{{ 'WATCH.DATA.TITLE' | translate }}</h2>
+  <p class="intro">{{ 'WATCH.DATA.INTRO' | translate }}</p>
+  <div class="cards">
+    @for (card of cards(); track card.agent) {
+      <article
+        class="card"
+        [attr.data-summary]="card.summary"
+        [attr.data-testid]="'data-card-' + card.agent"
+      >
+        <h3>{{ card.agent | keyLabel: 'WATCH.AGENT.' }}</h3>
+        <p class="summary" data-testid="summary">
+          {{ summaryKey(card) | translate: { count: card.found } }}
+        </p>
+        <h4>{{ 'WATCH.DATA.WHAT' | translate }}</h4>
+        <ul>
+          @for (check of card.checks; track check.check) {
+            <li [attr.data-state]="check.state" [attr.data-testid]="'data-check-' + check.check">
+              <p class="what">{{ check.check | keyLabel: 'WATCH.DATA_CHECK.' }}</p>
+              <p class="result">
+                <b>{{ check.state | keyLabel: 'WATCH.DATA.STATE.' }}</b>
+                @if (lists(check)) {
+                  : <span data-testid="count">{{ countOf(check) }}</span>
+                }
+                @if (check.ranAt) {
+                  <span class="at">
+                    {{ 'WATCH.DATA.RAN_AT' | translate }}
+                    {{ check.ranAt | serverTime | dateTime }}
+                  </span>
+                }
+              </p>
+              @if (lists(check)) {
+                @for (hospital of check.hospitals; track hospital.hospitalId) {
+                  <div class="hospital">
+                    <p>
+                      @if (hospital.hospitalId) {
+                        {{ 'WATCH.DATA.HOSPITAL' | translate }}
+                        <code>{{ hospital.hospitalId }}</code>
+                      } @else {
+                        {{ 'WATCH.DATA.NO_HOSPITAL' | translate }}
+                      }
+                      : {{ hospital.count }}
+                    </p>
+                    <ul class="ids" [attr.aria-label]="'WATCH.DATA.RECORDS' | translate">
+                      @for (id of hospital.recordIds; track id) {
+                        <li>
+                          <code>{{ id }}</code>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+                @if (check.more) {
+                  <p class="more" data-testid="more">{{ 'WATCH.DATA.MORE' | translate }}</p>
+                }
+              }
+            </li>
+          }
+        </ul>
+      </article>
+    }
+  </div>
+  <p class="privacy">{{ 'WATCH.DATA.PRIVACY' | translate }}</p>
+</section>

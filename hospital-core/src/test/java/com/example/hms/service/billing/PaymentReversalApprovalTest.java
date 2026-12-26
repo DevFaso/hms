@@ -116,7 +116,7 @@ class PaymentReversalApprovalTest {
             .totalAmount(new BigDecimal("18000")).amountPaid(new BigDecimal("2000")).status(InvoiceStatus.PARTIALLY_PAID)
             .build();
         invoice.setId(UUID.randomUUID());
-        when(invoices.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoices.findLockedAtHospital(eq(invoice.getId()), any())).thenReturn(Optional.of(invoice));
         payment = PaymentTransaction.builder().invoice(invoice).amount(new BigDecimal("1000"))
             .paymentMethod(PaymentMethod.CASH).status(PaymentStatus.CONFIRMED).recordedBy(BILLING_2_A).build();
         payment.setId(UUID.randomUUID());
