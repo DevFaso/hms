@@ -256,6 +256,22 @@
   }
 }
 
+/* Where the table scrolls sideways in place (600 px and wider), the open detail keeps the width
+   of what is on screen and stays there while the columns scroll: the whole description is read
+   without scrolling for its end. Under 600 px the rows are cards and nothing scrolls. */
+@media (min-width: 600px) {
+  .data-table {
+    container-type: inline-size;
+  }
+
+  .audit-detail {
+    position: sticky;
+    left: 1rem;
+    width: calc(100cqw - 2rem);
+    box-sizing: border-box;
+  }
+}
+
 .audit-detail__list {
   margin: 0;
   padding: 0;
@@ -329,5 +345,10 @@
   .data-table th,
   .data-table td {
     padding-inline: 0.5rem;
+  }
+  /* A long description no longer pushes Statut and Adresse IP off screen: it is cut shorter
+     here and read whole in the row's detail. */
+  .desc-cell {
+    max-width: 180px;
   }
 }
