@@ -68,6 +68,7 @@ class FamilyHistoryServiceImplTest {
     @org.junit.jupiter.api.AfterEach
     void clearCallerIdentity() {
         com.example.hms.security.CallerIdentityTestSupport.clear();
+        com.example.hms.security.context.HospitalContextHolder.clear();
     }
 
     @Test
@@ -223,11 +224,6 @@ class FamilyHistoryServiceImplTest {
         } finally {
             com.example.hms.security.context.HospitalContextHolder.clear();
         }
-    }
-
-    @org.junit.jupiter.api.AfterEach
-    void clearScope() {
-        com.example.hms.security.context.HospitalContextHolder.clear();
     }
 
     @Test

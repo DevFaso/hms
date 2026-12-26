@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -925,7 +926,7 @@ class BreakGlassServiceImplTest {
             when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
             actingAt(otherHospitalId);
             com.example.hms.payload.dto.BreakGlassReviewRequestDTO review =
-                org.mockito.Mockito.mock(com.example.hms.payload.dto.BreakGlassReviewRequestDTO.class);
+                mock(com.example.hms.payload.dto.BreakGlassReviewRequestDTO.class);
             org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 10);
 
             assertThatThrownBy(() -> service.review(sessionId, review)).isInstanceOf(UnauthorizedAccessException.class);

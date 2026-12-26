@@ -254,7 +254,7 @@ class InBasketServiceImplTest {
                 .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.markAsRead(itemId, userId))
                 .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
-            verify(inBasketItemRepository, org.mockito.Mockito.never()).save(any(InBasketItem.class));
+            verify(inBasketItemRepository, never()).save(any(InBasketItem.class));
             assertThat(item.getStatus()).isEqualTo(InBasketItemStatus.UNREAD);
         }
 
