@@ -9,10 +9,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { TranslateService } from '@ngx-translate/core';
 import { filter } from 'rxjs';
 
-import { DEFAULT_LANG, isSupportedLang, type SupportedLang } from './app-locale';
+import { storedLang, type SupportedLang } from './app-locale';
 import { BootFirstTranslateLoader } from './boot-first-translate-loader';
 
 type RetryLabel =
@@ -51,11 +50,6 @@ export const RETRY_LABELS: Record<SupportedLang, Record<RetryLabel, string>> = {
     'LOADING_SHELL.LANGUAGE_RETRYING': 'Reintentando…',
   },
 };
-
-/** The reader's language when the screen has its strings; the portal's default language otherwise. */
-export function retryLang(lang: string | null | undefined): SupportedLang {
-  return isSupportedLang(lang) ? lang : DEFAULT_LANG;
-}
 
 /**
  * Shown in place of a route that was refused because the whole language file
@@ -149,8 +143,11 @@ export class LanguageRetryComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   readonly busy = signal(false);
-  /** The language start-up asked for (set by its first `use`, even when its files failed). */
-  readonly lang = retryLang(inject(TranslateService).getCurrentLang());
+  /**
+   * The reader's stored choice. Not TranslateService's current language: it is
+   * unset after a failed download, which is when this screen shows.
+   */
+  readonly lang = storedLang();
   readonly labels = RETRY_LABELS[this.lang];
 
   constructor() {

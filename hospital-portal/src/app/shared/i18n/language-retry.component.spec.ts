@@ -1,12 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NavigationEnd, NavigationStart, Router, type Event as RouterEvent } from '@angular/router';
-import { TranslateService, provideTranslateService } from '@ngx-translate/core';
-import { Subject } from 'rxjs';
+import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { Subject, throwError } from 'rxjs';
 
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
+import { resetStoredLangForTests } from './app-locale';
 import { BootFirstTranslateLoader } from './boot-first-translate-loader';
 import { LanguageRetryComponent, RETRY_LABELS } from './language-retry.component';
 
@@ -140,6 +141,11 @@ describe('LanguageRetryComponent: worded without any language file', () => {
     }
   });
 
+  afterEach(() => {
+    localStorage.removeItem('lang');
+    resetStoredLangForTests();
+  });
+
   for (const [lang, expected] of [
     ['fr', 'fr'],
     ['en', 'en'],
@@ -152,6 +158,11 @@ describe('LanguageRetryComponent: worded without any language file', () => {
         imports: [HostComponent],
         providers: [
           provideTranslateService({ fallbackLang: 'fr' }),
+          // No file arrives: a loader that errors, so use() really fails.
+          {
+            provide: TranslateLoader,
+            useValue: { getTranslation: () => throwError(() => new Error('offline')) },
+          },
           {
             provide: BootFirstTranslateLoader,
             useValue: {
@@ -165,8 +176,13 @@ describe('LanguageRetryComponent: worded without any language file', () => {
           },
         ],
       });
+      localStorage.setItem('lang', lang);
+      resetStoredLangForTests();
       // No translation at all: the boot file and the whole file both failed.
-      TestBed.inject(TranslateService).use(lang);
+      TestBed.inject(TranslateService)
+        .use(lang)
+        .subscribe({ error: () => undefined });
+      expect(TestBed.inject(TranslateService).getCurrentLang()).toBeNull();
       const fixture = TestBed.createComponent(HostComponent);
       fixture.detectChanges();
       await fixture.whenStable();
