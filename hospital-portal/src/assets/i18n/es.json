@@ -2879,7 +2879,6 @@
       "STAFF_INVITATION_DECLINED": "Invitación de personal rechazada por la persona invitada",
       "STAFF_INVITATION_EXPIRED": "Invitación de personal vencida sin respuesta",
       "STAFF_INVITATION_WITHDRAWN": "Invitación de personal retirada por el establecimiento que la envió",
-      "STAFF_INVITATION_WITHDRAWN_WITH_ROLE": "Invitación de personal retirada junto con el rol propuesto",
       "EXISTING_ACCOUNT_LINKED_TO_PATIENT": "Expediente de paciente registrado en una cuenta existente del personal de otro establecimiento",
       "AUDIT_RETENTION_PURGED": "Registros de auditoría que superan el plazo de conservación eliminados",
       "SUPPORT_SESSION_RULE_SIGNOFF_REFUSED": "Sesión de soporte rechazada: {{what}} (validación de una regla clínica)",

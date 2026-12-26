@@ -2879,7 +2879,6 @@
       "STAFF_INVITATION_DECLINED": "Staff invitation declined by the invited person",
       "STAFF_INVITATION_EXPIRED": "Staff invitation expired without an answer",
       "STAFF_INVITATION_WITHDRAWN": "Staff invitation withdrawn by the facility that sent it",
-      "STAFF_INVITATION_WITHDRAWN_WITH_ROLE": "Staff invitation withdrawn along with the role it was for",
       "EXISTING_ACCOUNT_LINKED_TO_PATIENT": "Patient record registered on an existing staff account of another facility",
       "AUDIT_RETENTION_PURGED": "Audit rows past the retention period removed",
       "SUPPORT_SESSION_RULE_SIGNOFF_REFUSED": "Support session refused: {{what}} (clinical-rule sign-off)",

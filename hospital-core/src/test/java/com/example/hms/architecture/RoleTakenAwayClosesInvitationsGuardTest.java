@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Review of #1842: an invitation still open gave back a role an administrator had taken away after sending it. Every
- * method of the assignment service that retires, deletes or edits a row withdraws the invitations open to its role.
+ * method of the assignment service that retires, deletes or edits a row closes the invitations open to its role.
  */
 class RoleTakenAwayClosesInvitationsGuardTest {
 
@@ -29,7 +29,7 @@ class RoleTakenAwayClosesInvitationsGuardTest {
             .toList();
 
         assertThat(taking).as("the scan finds the methods").hasSizeGreaterThanOrEqualTo(7);
-        assertThat(taking).as("a method that takes a role away calls withdrawInvitationsTo first")
-            .allSatisfy(method -> assertThat(method).contains("withdrawInvitationsTo("));
+        assertThat(taking).as("a method that takes a role away calls closeInvitationsTo first")
+            .allSatisfy(method -> assertThat(method).contains("closeInvitationsTo("));
     }
 }

@@ -43,8 +43,8 @@ public interface StaffInvitationRepository extends JpaRepository<StaffInvitation
     /** The invitations of one person to one role of one hospital still open at {@code now}, locked: see OpenStaffInvitations. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from StaffInvitation i where i.inviteeUserId = :inviteeUserId and i.hospitalId = :hospitalId "
-        + "and i.roleId = :roleId and i.expiresAt > :now and i.status in (com.example.hms.enums.StaffInvitationStatus.PENDING, "
-        + "com.example.hms.enums.StaffInvitationStatus.DECLINED) order by i.id")
+        + "and i.roleId = :roleId and i.expiresAt > :now and i.status = com.example.hms.enums.StaffInvitationStatus.PENDING "
+        + "order by i.id")
     List<StaffInvitation> findOpenForClosing(@Param("inviteeUserId") UUID inviteeUserId, @Param("hospitalId") UUID hospitalId,
                                              @Param("roleId") UUID roleId, @Param("now") LocalDateTime now);
 

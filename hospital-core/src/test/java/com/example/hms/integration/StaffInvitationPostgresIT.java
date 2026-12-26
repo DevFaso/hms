@@ -413,8 +413,8 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(send(doctorOfA, accept(before)).getStatus()).isEqualTo(409);
         assertThat(activeRolesAtB()).isZero();
         assertThat(JsonPath.<List<String>>read(ok(doctorOfA, get("/me/staff-invitations")), "$[*].id")).isEmpty();
-        assertThat(asSent(before)).containsEntry("status", "WITHDRAWN");
-        assertThat(filedAt("STAFF_INVITATION_WITHDRAWN", before)).containsExactly(hospitalB.getId());
+        assertThat(asSent(before)).as("the hospital reads it as before").containsEntry("status", WAITING);
+        assertThat(filedAt("STAFF_INVITATION_WITHDRAWN", before)).isEmpty();
         ok(doctorOfA, accept(invited()));
         assertThat(activeRolesAtB()).isEqualTo(1);
     }
@@ -428,7 +428,56 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
 
         ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
 
-        assertThat(asSent(declined)).containsEntry("status", "WITHDRAWN");
+        assertThat(asSent(declined)).containsEntry("status", WAITING);
+    }
+
+    @Test
+    @DisplayName("an invitation sent after the deactivation survives an edit that changes neither the role nor its state")
+    void anEditOfTheStartDateClosesNothing() throws Exception {
+        UUID role = deactivatedAtB();
+        UUID after = invited();
+
+        ok(adminOfB, body(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/assignments/{id}", role),
+            """
+            {"userId":"%s","roleId":"%s","hospitalId":"%s","startDate":"2026-01-05"}
+            """.formatted(doctorOfA.user().getId(), roles.findByCode("ROLE_DOCTOR").orElseThrow().getId(), hospitalB.getId())));
+
+        ok(doctorOfA, accept(after));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"the role", "the staff record", "every role of the person"})
+    @DisplayName("race: a removal that waited for an acceptance being saved takes the role away all the same")
+    void aRemovalSeesTheAcceptanceItWaitedFor(String what) throws Exception {
+        UUID role = deactivatedAtB();
+        UUID open = invited();
+        UUID record = (UUID) recordAtB().get("id");
+        MockHttpServletRequestBuilder removal = switch (what) {
+            case "the role" -> body(patch("/assignments/{id}/deactivate", role), "{}");
+            case "the staff record" -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/staff/{id}", record);
+            default -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/assignments/user/{id}", doctorOfA.user().getId());
+        };
+        java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection acceptance = java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            acceptance.setAutoCommit(false);
+            try (java.sql.Statement sql = acceptance.createStatement()) {
+                sql.execute("SELECT 1 FROM security.staff_invitations WHERE id = '" + open + "' FOR UPDATE");
+                java.util.concurrent.Future<MockHttpServletResponse> answer = other.submit(() -> send(adminOfB, removal));
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%staff_invitations%'",
+                    Long.class) > 0);
+                sql.execute("UPDATE security.staff_invitations SET status = 'ACCEPTED' WHERE id = '" + open + "'");
+                sql.execute("UPDATE security.user_role_hospital_assignment SET is_active = true WHERE id = '" + role + "'");
+                acceptance.commit();
+                assertThat(answer.get(30, java.util.concurrent.TimeUnit.SECONDS).getStatus()).isBetween(200, 299);
+            }
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(activeRolesAtB()).isZero();
     }
 
     @Test

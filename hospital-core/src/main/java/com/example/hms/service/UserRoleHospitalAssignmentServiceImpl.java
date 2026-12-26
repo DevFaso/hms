@@ -264,10 +264,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         this.openInvitations = openInvitations;
     }
 
-    /** A role taken away here is not given back by an invitation sent before. Called before the rows change. */
-    private void withdrawInvitationsTo(Collection<UserRoleHospitalAssignment> rows) {
+    /**
+     * A role taken away here is not given back by an invitation sent before. Called before the rows change; they are
+     * read again, locked, so what follows decides on them as they are now.
+     */
+    private void closeInvitationsTo(Collection<UserRoleHospitalAssignment> rows) {
         if (openInvitations != null) {
-            openInvitations.withdrawFor(rows, accountAccess.currentUserId().orElse(null));
+            openInvitations.closeFor(rows, accountAccess.currentUserId().orElse(null));
         }
     }
 
@@ -680,11 +683,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Resolved before anything on the row changes: a re-invite with no
         // registrar would leave a row nobody can confirm.
         User newRegistrar = reinvite ? requireCallerAccount() : null;
-        boolean wasActive = Boolean.TRUE.equals(target.getActive());
 
-        if (!samePerson(target, newUser) || isNewGrant(target, newRole, newHospital) || !activeAfter) {
-            withdrawInvitationsTo(List.of(target));
+        boolean switchedOff = Boolean.TRUE.equals(target.getActive()) && !activeAfter;
+        if (!samePerson(target, newUser) || isNewGrant(target, newRole, newHospital) || switchedOff) {
+            closeInvitationsTo(List.of(target));
         }
+        boolean wasActive = Boolean.TRUE.equals(target.getActive());
         boolean samePersonAndHospital = samePerson(target, newUser)
             && !hasDifferentHospital(target.getHospital(), newHospital);
         mapper.updateEntity(target, dto, newHospital, newRole);
@@ -2460,7 +2464,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             throw new ConflictException(com.example.hms.utility.MessageUtil.resolve(
                 "users.assignment.deleteStillReferenced", referenceLabels(stillUsedBy)));
         }
-        withdrawInvitationsTo(List.of(doomed));
+        closeInvitationsTo(List.of(doomed));
         try {
             if (activationDeliveryLedger != null) {
                 activationDeliveryLedger.forget(id);
@@ -2519,7 +2523,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // QA D902: checked on every row before any is switched off.
         rows.forEach(this::requireNotCallersOwn);
         requireSuperAdminRemains(rows);
-        withdrawInvitationsTo(rows);
+        closeInvitationsTo(rows);
         List<UserRoleHospitalAssignment> retired = rows.stream()
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
@@ -2535,7 +2539,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment assignment = findChangeable(id);
         requireNotCallersOwn(assignment);
         requireSuperAdminRemains(List.of(assignment));
-        withdrawInvitationsTo(List.of(assignment));
+        closeInvitationsTo(List.of(assignment));
         if (!retire(assignment)) {
             log.info("⏭️ Assignment ID '{}' is already inactive with no live invitation — no change.", id);
             return;
@@ -2591,7 +2595,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         requireNotCallersOwnAccount(userId);
         List<UserRoleHospitalAssignment> assignments = assignmentRepository.findByUserId(userId);
         requireSuperAdminRemains(assignments);
-        withdrawInvitationsTo(assignments);
+        closeInvitationsTo(assignments);
         // Every row, including a pending invitation that was never active:
         // its code must stop working too (see retire).
         List<UserRoleHospitalAssignment> deactivated = assignments.stream()
@@ -2653,7 +2657,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // account out of a hospital admin's reach; this holds even if it
         // did not.
         requireSuperAdminRemains(candidates);
-        withdrawInvitationsTo(candidates);
+        closeInvitationsTo(candidates);
         List<UserRoleHospitalAssignment> deactivated = candidates.stream()
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
@@ -2678,7 +2682,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             throw refusal;
         }
         // Every staff role of theirs here, one switched off earlier too.
-        withdrawInvitationsTo(held.stream().filter(row -> isStaffAccessAt(row, hospitalId, staffAssignmentId)).toList());
+        closeInvitationsTo(held.stream().filter(row -> isStaffAccessAt(row, hospitalId, staffAssignmentId)).toList());
+        // Decided again on the rows as they are now: an acceptance may have ended meanwhile.
+        doomed = staffAccessAt(held, hospitalId, staffAssignmentId);
+        refusal = staffAccessRefusal(scope, userId, hospitalId, held, doomed);
+        if (refusal != null) {
+            throw refusal;
+        }
         if (doomed.isEmpty()) {
             return 0;
         }
