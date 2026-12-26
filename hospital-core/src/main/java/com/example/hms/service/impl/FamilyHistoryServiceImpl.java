@@ -68,6 +68,8 @@ public class FamilyHistoryServiceImpl implements FamilyHistoryService {
         
         PatientFamilyHistory familyHistory = familyHistoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(FAMILY_HISTORY_NOT_FOUND_KEY, id));
+        // Read by id at the hospital that recorded it; another hospital's entry answers as an unknown id.
+        com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(familyHistory.getHospital(), FAMILY_HISTORY_NOT_FOUND_KEY, id);
 
         return familyHistoryMapper.toResponseDTO(familyHistory);
     }

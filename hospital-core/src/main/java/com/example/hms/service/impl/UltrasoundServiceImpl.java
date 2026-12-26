@@ -407,7 +407,8 @@ public class UltrasoundServiceImpl implements UltrasoundService {
         }
         boolean patientOnly = subjectReadGuard.isPatientOnly(PatientSubjectReaderRoles.ULTRASOUND_READS);
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         List<UltrasoundOrder> orders;
         if (actingHospitalId == null) {
             orders = status == null

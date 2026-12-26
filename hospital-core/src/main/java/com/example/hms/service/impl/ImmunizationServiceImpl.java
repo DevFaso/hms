@@ -103,6 +103,13 @@ public class ImmunizationServiceImpl implements ImmunizationService {
         
         PatientImmunization immunization = immunizationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(IMMUNIZATION_NOT_FOUND_KEY, id));
+        // Read by id as the patient's list reads it: at the hospital that recorded the dose, or under
+        // the sharing rule (accounted); any other caller gets the unknown id's answer.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        UUID patientId = immunization.getPatient() != null ? immunization.getPatient().getId() : null;
+        if (actingHospitalId != null && sharedHere(patientId, List.of(immunization)).isEmpty()) {
+            throw new ResourceNotFoundException(IMMUNIZATION_NOT_FOUND_KEY, id);
+        }
 
         return immunizationMapper.toResponseDTO(immunization);
     }
@@ -120,7 +127,8 @@ public class ImmunizationServiceImpl implements ImmunizationService {
         // readable hospitals when the caller acts in one; a super-admin in
         // global view keeps the unscoped read. Foreign rows are accounted.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         List<PatientImmunization> immunizations;
         if (actingHospitalId == null) {
             immunizations = immunizationRepository.findByPatient_IdOrderByAdministrationDateDesc(patientId);
@@ -199,7 +207,8 @@ public class ImmunizationServiceImpl implements ImmunizationService {
 
         // E9 #59d — see getImmunizationsByPatientId.
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         List<PatientImmunization> immunizations;
         if (actingHospitalId == null) {
             immunizations = immunizationRepository.findByPatient_IdAndVaccineCodeOrderByAdministrationDateDesc(patientId, vaccineCode);
@@ -229,7 +238,7 @@ public class ImmunizationServiceImpl implements ImmunizationService {
      * global view keeps every row.
      */
     private List<PatientImmunization> sharedHere(UUID patientId, List<PatientImmunization> rows) {
-        UUID actingHospitalId = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return rows;
         }

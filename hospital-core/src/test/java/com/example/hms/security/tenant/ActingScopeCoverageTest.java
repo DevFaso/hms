@@ -87,14 +87,7 @@ class ActingScopeCoverageTest {
             allow(
                 "security/tenant/ActingScopeResolver.java", 2, "The resolver itself",
                 "controller/PatientHospitalRegistrationController.java", 1, OWN_PIN,
-                "service/BirthPlanServiceImpl.java", 2, OWN_PIN,
-                "service/HighRiskPregnancyCarePlanServiceImpl.java", 2, OWN_PIN,
-                "service/UserServiceImpl.java", 1, OWN_PIN,
-                "service/impl/ImmunizationServiceImpl.java", 2, OWN_PIN,
-                "service/impl/MaternalHistoryServiceImpl.java", 2, OWN_PIN,
-                "service/impl/ObgynReferralServiceImpl.java", 1, OWN_PIN,
-                "service/impl/UltrasoundServiceImpl.java", 1,
-                OWN_PIN + "; the ultrasound service is owned by another PR of this batch")),
+                "service/UserServiceImpl.java", 1, OWN_PIN)),
         new Rule("RoleValidator.isSuperAdminFromAuth()",
             Pattern.compile("(?<!boolean )isSuperAdminFromAuth\\(\\)"),
             allow(

@@ -68,6 +68,11 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     private final HospitalRepository hospitalRepository;
     private final EncounterRepository encounterRepository;
     private final EducationProgressWrites progressWrites;
+    /**
+     * The hospital check of the patient reads. A progress row, a visit note and a question are the working
+     * record of the hospital that wrote them: read there, and by a verified super-admin in global view.
+     */
+    private final com.example.hms.service.support.RecordReadScope recordReadScope;
 
     private final EducationResourceMapper resourceMapper;
     private final PatientEducationProgressMapper progressMapper;
@@ -321,13 +326,18 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     public PatientEducationProgressResponseDTO getProgressById(UUID progressId) {
         PatientEducationProgress progress = progressRepository.findById(progressId)
             .orElseThrow(() -> new ResourceNotFoundException(EDUCATION_PROGRESS_NOT_FOUND_KEY, progressId));
+        if (!recordReadScope.admitsOwn(progress.getHospitalId())) {
+            throw new ResourceNotFoundException(EDUCATION_PROGRESS_NOT_FOUND_KEY, progressId);
+        }
         return progressMapper.toResponseDTO(progress);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PatientEducationProgressResponseDTO> getPatientProgress(UUID patientId) {
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
         return progressRepository.findByPatientIdOrderByLastAccessedAtDesc(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(progressMapper::toResponseDTO)
             .toList();
     }
@@ -335,7 +345,9 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     @Override
     @Transactional(readOnly = true)
     public List<PatientEducationProgressResponseDTO> getInProgressResources(UUID patientId) {
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
         return progressRepository.findInProgressResources(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(progressMapper::toResponseDTO)
             .toList();
     }
@@ -343,7 +355,9 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     @Override
     @Transactional(readOnly = true)
     public List<PatientEducationProgressResponseDTO> getCompletedResources(UUID patientId) {
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
         return progressRepository.findCompletedResources(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(progressMapper::toResponseDTO)
             .toList();
     }
@@ -351,7 +365,18 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     @Override
     @Transactional(readOnly = true)
     public Long countCompletedResources(UUID patientId) {
-        return progressRepository.countCompletedResources(patientId);
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
+        if (actingHospitalId == null) {
+            return progressRepository.countCompletedResources(patientId);
+        }
+        return progressRepository.findCompletedResources(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
+            .count();
+    }
+
+    /** A row of the acting hospital; every row for a verified super-admin in global view ({@code null}). */
+    private static boolean recordedAt(UUID actingHospitalId, UUID rowHospitalId) {
+        return actingHospitalId == null || actingHospitalId.equals(rowHospitalId);
     }
 
     @Override
@@ -430,13 +455,18 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     public VisitEducationDocumentationResponseDTO getVisitDocumentationById(UUID documentationId) {
         VisitEducationDocumentation documentation = documentationRepository.findById(documentationId)
             .orElseThrow(() -> new ResourceNotFoundException(EDUCATION_DOCUMENTATION_NOT_FOUND_KEY, documentationId));
+        if (!recordReadScope.admitsOwn(documentation.getHospitalId())) {
+            throw new ResourceNotFoundException(EDUCATION_DOCUMENTATION_NOT_FOUND_KEY, documentationId);
+        }
         return documentationMapper.toResponseDTO(documentation);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<VisitEducationDocumentationResponseDTO> getPatientVisitDocumentation(UUID patientId) {
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
         return documentationRepository.findByPatientIdOrderByCreatedAtDesc(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(documentationMapper::toResponseDTO)
             .toList();
     }
@@ -445,7 +475,10 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     @Transactional(readOnly = true)
     public List<VisitEducationDocumentationResponseDTO> getRecentProviderDocumentation(UUID staffId, int daysBack) {
         LocalDateTime since = LocalDateTime.now().minusDays(daysBack);
+        // The caller's own notes, at the hospital they are acting at: not the ones they wrote elsewhere.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
         return documentationRepository.findRecentByProvider(staffId, since).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(documentationMapper::toResponseDTO)
             .toList();
     }
@@ -453,7 +486,12 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     @Override
     @Transactional(readOnly = true)
     public boolean hasDiscussedCategory(UUID patientId, EducationCategory category) {
-        return documentationRepository.hasDiscussedCategory(patientId, category);
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
+        if (actingHospitalId == null) {
+            return documentationRepository.hasDiscussedCategory(patientId, category);
+        }
+        return documentationRepository.findByPatientIdAndCategoryOrderByCreatedAtDesc(patientId, category).stream()
+            .anyMatch(row -> recordedAt(actingHospitalId, row.getHospitalId()));
     }
 
     // ==================== Patient Questions ====================
@@ -540,13 +578,18 @@ public class PatientEducationServiceImpl implements PatientEducationService {
     public PatientEducationQuestionResponseDTO getQuestionById(UUID questionId) {
         PatientEducationQuestion question = questionRepository.findById(questionId)
             .orElseThrow(() -> new ResourceNotFoundException(EDUCATION_QUESTION_NOT_FOUND_KEY, questionId));
+        if (!recordReadScope.admitsOwn(question.getHospitalId())) {
+            throw new ResourceNotFoundException(EDUCATION_QUESTION_NOT_FOUND_KEY, questionId);
+        }
         return questionMapper.toResponseDTO(question);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PatientEducationQuestionResponseDTO> getPatientQuestions(UUID patientId) {
+        UUID actingHospitalId = recordReadScope.requirePatient(patientId);
         return questionRepository.findByPatientIdOrderByCreatedAtDesc(patientId).stream()
+            .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(questionMapper::toResponseDTO)
             .toList();
     }

@@ -146,7 +146,8 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         // E9 #59d — OB/GYN referrals follow the patient across the readable
         // hospitals when the caller acts in one (keyed on the referring hospital).
         HospitalContext ctx = HospitalContextHolder.getContextOrEmpty();
-        UUID actingHospitalId = ctx.pinnedHospitalId();
+        // A request with no hospital to act at is refused here; it never falls through to the unscoped read.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return referralRepository.findByPatient_Id(patientId, pageable)
                 .map(referralMapper::toResponseDTO);
@@ -176,8 +177,13 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     @Override
     @Transactional(readOnly = true)
     public Page<ObgynReferralResponseDTO> getReferralsForObgyn(UUID obgynUserId, Pageable pageable) {
-        return referralRepository.findByObgyn_Id(obgynUserId, pageable)
-            .map(referralMapper::toResponseDTO);
+        // An obstetrician's worklist is the acting hospital's: the referrals assigned to the same person at
+        // another hospital are that hospital's. A verified super-admin in global view reads them all.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        Page<ObgynReferral> assigned = actingHospitalId == null
+            ? referralRepository.findByObgyn_Id(obgynUserId, pageable)
+            : referralRepository.findByObgyn_IdAndHospital_Id(obgynUserId, actingHospitalId, pageable);
+        return assigned.map(referralMapper::toResponseDTO);
     }
 
     @Override
