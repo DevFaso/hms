@@ -568,6 +568,26 @@ class BreakGlassServiceImplTest {
         }
 
         @Test
+        @DisplayName("the count moves only in the UPDATE: the loaded row is not changed, so its flush cannot overwrite other reads")
+        void leavesTheLoadedRowUntouched() {
+            BreakGlassSession session = liveSession();
+            session.setAuditCount(4);
+            when(sessionRepository.findLiveForUserAndPatient(eq(userId), eq(patientId), any()))
+                .thenReturn(List.of(session));
+            when(sessionRepository.incrementAuditCount(session.getId())).thenReturn(1);
+
+            BreakGlassSessionResponseDTO out =
+                service.consumeReadIfLive(patientId, userId, hospitalId, "GET /encounters").orElseThrow();
+
+            // A changed value here is a dirty entity: Hibernate would write
+            // "4 + 1" at commit, whatever the counter had reached meanwhile.
+            assertThat(session.getAuditCount()).isEqualTo(4);
+            assertThat(out.getAuditCount()).isEqualTo(5);
+            verify(sessionRepository, times(1)).incrementAuditCount(session.getId());
+            verify(sessionRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("a session declared at another hospital does not count a read made here")
         void ignoresASessionDeclaredElsewhere() {
             when(sessionRepository.findLiveForUserAndPatient(eq(userId), eq(patientId), any()))

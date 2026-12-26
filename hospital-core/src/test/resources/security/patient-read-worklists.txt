@@ -1,0 +1,136 @@
+# The register PatientAccessCoverageTest reads: GET endpoints whose answer names
+# a patient and that are, on purpose, not attributed to one patient by the
+# access audit. One "Controller#method" per line. A line that no longer
+# matches an endpoint fails the test, so the register cannot drift.
+#
+# An endpoint belongs here only for one of the two reasons below. A list of ONE
+# patient's rows does not: annotate it @PatientAccessAudited(fromAnswer = true).
+
+# --- Lists of many patients -------------------------------------------------
+# Worklists, queues, registers, boards and hospital-wide lists. An access row
+# attributes one read to one person, so there is nothing to write for a list
+# that shows many. Opening a patient from the list is the read that is recorded.
+AdmissionController#getAdmissionsByHospital
+AppointmentController#appointmentsToReassign
+AppointmentController#getAppointmentsByDoctorIdForDoctorRole
+AppointmentController#getAppointmentsByNurseId
+AppointmentController#getAppointmentsByStaffId
+AppointmentController#getCalendarEvents
+BillingInvoiceController#getInvoicesByHospitalId
+BillingInvoiceController#getOverdueInvoices
+BirthPlanController#getPendingReviews
+BreakGlassController#listForHospital
+ConsultationController#getAllConsultations
+ConsultationController#getConsultationsAssignedTo
+ConsultationController#getConsultationsForHospital
+ConsultationController#getConsultationsRequestedBy
+ConsultationController#getMyConsultations
+ConsultationController#getOverdueConsultations
+ConsultationController#getPendingConsultations
+DigitalSignatureController#listSignableReports
+DischargeApprovalController#getByHospital
+DischargeApprovalController#getPendingForHospital
+DischargeSummaryController#getDischargeSummariesByHospitalAndDateRange
+DischargeSummaryController#getDischargeSummariesByProvider
+DischargeSummaryController#getDischargeSummariesWithPendingResults
+DischargeSummaryController#getUnfinalizedDischargeSummaries
+DispenseBillingDeferralController#list
+DispenseController#getWorkQueue
+DispenseController#listByPharmacy
+GeneralReferralController#getAllReferrals
+GeneralReferralController#getOverdueReferrals
+GeneralReferralController#getReferralsByHospital
+GeneralReferralController#getReferralsByReceivingProvider
+GeneralReferralController#getReferralsByReferringProvider
+ImagingOrderController#getAllOrders
+ImagingOrderController#getOrdersByHospital
+ImagingResultController#getReportsByHospital
+ImagingResultController#getReportsToSign
+InBasketController#list
+InsurerClaimController#listWriteOffs
+InsurerClaimController#openLines
+InvoiceRefundController#queue
+LabResultController#getCriticalResults
+LabResultController#getPendingRelease
+LabResultController#getUnacknowledgedCriticalResults
+LabResultController#myCorrections
+LaborWardController#activeEpisodes
+LookupController#getAppointmentsByStaffId
+LookupController#getAppointmentsByStaffNumber
+MaternalHistoryController#getHighRiskMaternities
+MaternalHistoryController#getPendingReview
+MaternalHistoryController#getRequiringSpecialistReferral
+MaternalHistoryController#getWithPsychosocialConcerns
+MicroCultureController#listCultures
+MortalityController#openDisputes
+MtmReviewController#listByHospital
+NurseTaskController#getDueVitals
+NurseTaskController#getHandoffs
+NurseTaskController#getMedicationTasks
+NurseTaskController#getNursingTaskBoard
+NurseTaskController#getOrders
+NurseTaskController#getPendingAdmissions
+NurseTaskController#getWorkboard
+ObgynReferralController#getReferralsForHospital
+ObgynReferralController#getReferralsForObgyn
+PanelWorklistController#myPanel
+PanelWorklistController#providerPanel
+PatientConsentController#getAllConsents
+PatientController#getAllPatients
+PatientEducationController#getQuestionsRequiringAppointment
+PatientEducationController#getRecentProviderDocumentation
+PatientEducationController#getUnansweredQuestions
+PatientEducationController#getUrgentQuestions
+PatientHospitalRegistrationController#getPatientsRegisteredInMultipleHospitals
+PharmacyClaimController#listByHospital
+PharmacyPaymentController#listByPharmacy
+PharmacySaleController#listByHospital
+PharmacySaleController#listByPharmacy
+ProcedureOrderController#getPendingConsentOrders
+ProcedureOrderController#getProcedureOrdersForHospital
+ProcedureOrderController#getProcedureOrdersOrderedBy
+ProcedureOrderController#getScheduledProcedures
+ProgramRegistryController#registry
+ReceptionController#getInsuranceIssues
+ReceptionController#getPaymentsPending
+ReceptionController#getQueue
+ReceptionController#getWaitlist
+RefillApprovalController#list
+RoiWorklistController#worklist
+SafeguardingReviewController#list
+StockTransactionController#listReturnableDispenses
+SuperAdminDashboardController#getRecentAdmissions
+SuperAdminDashboardController#getRecentAppointments
+SuperAdminDashboardController#getRecentConsultations
+SuperAdminDashboardController#getRecentEncounters
+SuperAdminDashboardController#getRecentLabOrders
+SuperAdminDashboardController#getRecentLabResults
+SuperAdminDashboardController#getRecentPatientConsents
+SuperAdminDashboardController#getRecentPatients
+SuperAdminDashboardController#getRecentPrescriptions
+SuperAdminDashboardController#getRecentReferrals
+SuperAdminDashboardController#getRecentTreatmentPlans
+TransferController#getPendingTransfers
+TransfusionController#listIncompatibleReleases
+TransfusionController#listPositiveReleases
+TransfusionController#listRequests
+TreatmentPlanController#byHospital
+TreatmentPlanController#listAll
+UltrasoundController#getHighRiskOrders
+UltrasoundController#getOrdersByHospitalId
+UltrasoundController#getPendingOrders
+UltrasoundController#getReportsRequiringFollowUp
+UltrasoundController#getReportsWithAnomalies
+UnbilledOrderController#list
+UnsignedNoteController#overdue
+UrgentAlertController#incidents
+UrgentAlertController#patients
+
+# --- Answers that name the patient without an id ----------------------------
+# The answer carries a name or an address and no patient id, and the request
+# names an invoice or a lab order. Declared here until the answer carries a
+# patientId, which is what makes it attributable.
+BillingInvoiceController#emailRecipients
+InstrumentOutboxController#getMessage
+InstrumentOutboxController#getMessagesForOrder
+InvoiceRefundController#list

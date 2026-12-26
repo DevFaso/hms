@@ -237,6 +237,8 @@ public class DispenseController {
                 dispenseService.listDispensableLots(prescriptionId, pharmacyId)));
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/prescription/{prescriptionId}")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'DOCTOR', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "List dispenses by prescription",

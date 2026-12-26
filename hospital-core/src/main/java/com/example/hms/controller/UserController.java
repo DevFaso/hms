@@ -209,6 +209,8 @@ public class UserController {
     @Operation(summary = "Get user by ID",
         description = "Your own account, or one you administer (super-admin; hospital admin of a "
             + "hospital the account is assigned to). Anything else answers 404.")
+    // Not a read of a record: an account. Its patientId only says which patient file the account is linked to.
+    @com.example.hms.security.audit.PatientAccessAudited(skip = true)
     @GetMapping("/{id}")
     public ResponseEntity<UserResponseDTO> getUserById(@PathVariable UUID id) {
         return ResponseEntity.ok(userService.getUserById(id));
