@@ -320,12 +320,17 @@ class PatientAccessByParameterAndAnswerDispatchTest {
     }
 
     @Test
-    @DisplayName("patientId[] is not a form a @RequestParam takes: the handler read no patient by it")
-    void theArrayFormIsNotTakenByARequestParam() throws Exception {
-        mockMvc.perform(get("/encounters").param("patientId[]", PATIENT.toString())).andExpect(status().isOk());
+    @DisplayName("a @RequestParam is bound from patientId[] too: the patient the handler read is recorded")
+    void theArrayFormOfARequestParamIsRecorded() throws Exception {
+        // The handler answers that patient's rows only: it was given the id.
+        mockMvc.perform(get("/prescriptions").param("patientId[]", PATIENT.toString()))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .jsonPath("$.length()").value(1));
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
 
-        verify(auditService, never()).logEvent(any());
-        verify(breakGlass, never()).consumeReadIfLive(any(), any(), any(), any());
+        mockMvc.perform(get("/encounters").param("patientId[]", OTHER_PATIENT.toString())).andExpect(status().isOk());
+        verify(breakGlass).consumeReadIfLive(eq(OTHER_PATIENT), eq(DOCTOR), any(), eq("GET /encounters"));
     }
 
     @Test

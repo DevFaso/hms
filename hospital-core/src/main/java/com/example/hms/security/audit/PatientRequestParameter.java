@@ -63,26 +63,16 @@ final class PatientRequestParameter {
     /**
      * The value the handler was given for {@code patientId}, as Spring binds
      * it, or null when the handler binds no such parameter or the request has
-     * none. The first value when the name is given twice. A filter object is
-     * also bound from {@code patientId[]} (the data binder's alias for a
-     * field); a {@code @RequestParam} is not.
+     * none. The first value when the name is given twice; when the name is
+     * absent, its {@code patientId[]} form, which both a {@code @RequestParam}
+     * and a filter object's field are bound from.
      */
     static String valueFor(Method handler, jakarta.servlet.http.HttpServletRequest request) {
-        boolean byRequestParam = false;
-        boolean byFilterObject = false;
-        for (Parameter parameter : handler.getParameters()) {
-            RequestParam requestParam = parameter.getAnnotation(RequestParam.class);
-            if (requestParam != null) {
-                byRequestParam |= NAME.equals(nameOf(requestParam, parameter));
-            } else {
-                byFilterObject |= isFilterObject(parameter) && HAS_PATIENT_FIELD.get(parameter.getType());
-            }
-        }
-        if (!byRequestParam && !byFilterObject) {
+        if (!boundBy(handler)) {
             return null;
         }
         String value = request.getParameter(NAME);
-        if (value == null && byFilterObject) {
+        if (value == null) {
             value = request.getParameter(NAME + "[]");
         }
         return value == null || value.isBlank() ? null : value;
