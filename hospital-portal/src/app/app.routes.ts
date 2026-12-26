@@ -10,6 +10,7 @@ import { FacilityTypeGuard, ProviderHomeRedirectGuard } from './auth/facility-ty
 import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointment-link.guard';
 import { unknownAddressGuard } from './errors/unknown-address.guard';
 import { hospitalScopeFromUrlGuard } from './core/hospital-scope-gate.service';
+import { featureFlagsUiGuard } from './core/feature-flags-ui';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -2163,7 +2164,8 @@ export const routes: Routes = [
       // SUPER_ADMIN here while leaving other roles on the legacy URL.
       {
         path: 'super-admin/feature-flags',
-        canActivate: [RoleGuard],
+        // Hidden for now (core/feature-flags-ui.ts): the address lands on the dashboard.
+        canActivate: [featureFlagsUiGuard, RoleGuard],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),
@@ -2324,7 +2326,11 @@ export const routes: Routes = [
       // the alias below loads the same component.
       {
         path: 'feature-flags',
-        canActivate: [superAdminPathRewriteGuard('/super-admin/feature-flags'), RoleGuard],
+        canActivate: [
+          featureFlagsUiGuard,
+          superAdminPathRewriteGuard('/super-admin/feature-flags'),
+          RoleGuard,
+        ],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),

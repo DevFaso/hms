@@ -20,6 +20,7 @@ import {
 } from './nav-groups';
 import { SHELL_GUARD_ROLES } from './shell-startup-endpoints';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
+import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
 
 interface NavItem {
   route: string;
@@ -46,7 +47,7 @@ interface Booted {
  * `shell-startup-endpoints.spec.ts` does, and reads the sidebar it renders.
  */
 describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
-  function bootAs(role: string): Booted {
+  function bootAs(role: string, featureFlagsUi?: boolean): Booted {
     const roles = [role];
     const authStub = jasmine.createSpyObj<AuthService>('AuthService', [
       'getUserProfile',
@@ -72,6 +73,10 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AuthService, useValue: authStub },
+        // The app's own switch unless the test names a state (core/feature-flags-ui.ts).
+        ...(featureFlagsUi === undefined
+          ? []
+          : [{ provide: FEATURE_FLAGS_UI, useValue: featureFlagsUi }]),
         {
           provide: IdleService,
           useValue: {
@@ -170,10 +175,28 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
     });
   }
 
+  it('lists no feature-flags entry for any role, and the search finds none, while the feature is hidden', () => {
+    for (const role of SHELL_GUARD_ROLES) {
+      const { model, listed, search } = bootAs(role);
+      const all = [...model, ...listed, ...search('flag'), ...search('fonctionnalit')];
+      expect(all.filter((route) => route.includes('feature-flags')))
+        .withContext(`${role} can reach the hidden feature flags from the sidebar`)
+        .toEqual([]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('lists the feature flags once, at the super-admin address, when the switch is on', () => {
+    const { listed } = bootAs('ROLE_SUPER_ADMIN', true);
+    expect(listed).toContain('/super-admin/feature-flags');
+    expect(listed).not.toContain('/feature-flags');
+  });
+
   it('the super-admin has one entry per platform page, at the address the rewrite guard lands on', () => {
     const { listed } = bootAs('ROLE_SUPER_ADMIN');
-    // Feature flags and analytics were each reachable by two routes.
-    expect(listed).toContain('/super-admin/feature-flags');
+    // Feature flags and analytics were each reachable by two routes. The flags are hidden for
+    // now (core/feature-flags-ui.ts): neither address is listed.
+    expect(listed).not.toContain('/super-admin/feature-flags');
     expect(listed).not.toContain('/feature-flags');
     expect(listed).toContain('/super-admin/analytics');
     expect(listed).not.toContain('/analytics');

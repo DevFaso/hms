@@ -31,6 +31,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleSatisfies } from '../core/role-equivalence';
@@ -138,6 +139,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild('mainContent') protected mainContent?: ElementRef<HTMLElement>;
   private routerSub?: Subscription;
   private readonly auth = inject(AuthService);
+  private readonly featureFlagsUi = inject(FEATURE_FLAGS_UI);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
   /**
@@ -1193,12 +1195,17 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
             translationKey: 'NAV.ANALYTICS',
             route: isActiveSuperAdmin ? '/super-admin/analytics' : '/analytics',
           },
-          {
-            icon: 'toggle_on',
-            label: 'Feature Flags',
-            translationKey: 'NAV.FEATURE_FLAGS',
-            route: isActiveSuperAdmin ? '/super-admin/feature-flags' : '/feature-flags',
-          },
+          // Hidden for now (core/feature-flags-ui.ts): the flags gate no module yet.
+          ...(this.featureFlagsUi
+            ? [
+                {
+                  icon: 'toggle_on',
+                  label: 'Feature Flags',
+                  translationKey: 'NAV.FEATURE_FLAGS',
+                  route: isActiveSuperAdmin ? '/super-admin/feature-flags' : '/feature-flags',
+                },
+              ]
+            : []),
           // Key rotation has no legacy path; a super-admin acting in another role has
           // no entry (the route is super-admin only).
           ...(isActiveSuperAdmin

@@ -5,7 +5,9 @@ import { heightFor, LAYOUT_WIDTHS } from './helpers/layout-audit';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('global feature-flag descriptions stay scoped and custom keys appear once', async ({
+// The feature-flags page is hidden for now (src/app/core/feature-flags-ui.ts): its address lands
+// on the dashboard. Remove this `fixme` when the switch is turned back on.
+test.fixme('global feature-flag descriptions stay scoped and custom keys appear once', async ({
   page,
   baseURL,
 }, testInfo) => {
