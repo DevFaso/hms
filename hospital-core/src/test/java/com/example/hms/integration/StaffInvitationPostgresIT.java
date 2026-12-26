@@ -400,6 +400,27 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @Test
+    @DisplayName("a nurse's role edited to doctor, then accepted: the record does not keep the nurse's licence")
+    void anEditedRoleDoesNotCarryTheFormerLicence() throws Exception {
+        assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);
+        UUID role = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        UUID record = formerRecordAtB("NURSE");
+        jdbc.update("UPDATE hospital.staff SET active = true, end_date = NULL, assignment_id = ? WHERE id = ?", role, record);
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET confirmation_verified_at = now() WHERE id = ?", role);
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+        ok(adminOfB, body(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/assignments/{id}", role),
+            """
+            {"userId":"%s","roleId":"%s","hospitalId":"%s"}
+            """.formatted(doctorOfA.user().getId(), roles.findByCode("ROLE_DOCTOR").orElseThrow().getId(), hospitalB.getId())));
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(recordAtB()).containsEntry("id", record).containsEntry("job_title", "DOCTOR")
+            .containsEntry("license_number", null).containsEntry("specialization", null);
+    }
+
+    @Test
     @DisplayName("V758: a row already left waiting that way is given the date its holder accepted it")
     void rowsAlreadyWaitingAreRepaired() throws Exception {
         UUID role = deactivatedAtB();

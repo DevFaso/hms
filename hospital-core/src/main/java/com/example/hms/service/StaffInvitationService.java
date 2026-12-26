@@ -511,11 +511,15 @@ public class StaffInvitationService {
             && row.getRole() != null && roleId.equals(row.getRole().getId());
     }
 
-    /** The role the record was made for, or its title: a surgeon registered as a doctor comes back as one. */
+    /**
+     * The record's title, or the role it was made for: a surgeon registered as a doctor comes back as one. The role
+     * counts only while the title fits it: an edit changes the role of a nurse's row, not the licence on their record.
+     */
     private static boolean sameProfession(Staff staff, String roleCode) {
         JobTitle title = StaffJobTitles.forRoleCode(roleCode);
         return (title != null && title == staff.getJobTitle())
-            || (staff.getAssignment() != null && bare(roleCodeOf(staff.getAssignment())).equals(bare(roleCode)));
+            || (staff.getAssignment() != null && bare(roleCodeOf(staff.getAssignment())).equals(bare(roleCode))
+                && StaffJobTitles.fits(staff.getJobTitle(), roleCode));
     }
 
     /** The record of somebody whose role here has ended stays active, on that role: it is taken up again, not kept. */
