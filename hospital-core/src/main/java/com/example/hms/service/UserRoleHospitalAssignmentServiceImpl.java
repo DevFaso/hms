@@ -407,6 +407,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             assignment.setAssignmentCode(generateAssignCode(user, hospital));
         }
 
+        requireOwnAccountAge(assignment);
         LocalDateTime now = LocalDateTime.now();
         assignment.setStartDate(LocalDate.now());
         assignment.setActive(true);
