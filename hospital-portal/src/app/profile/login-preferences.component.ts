@@ -221,7 +221,7 @@ export function phoneEnding(raw: string | null | undefined): string | null {
                   class="btn-secondary"
                   data-testid="login-email-cancel"
                   [disabled]="busy()"
-                  (click)="restartVerification()"
+                  (click)="restartVerification('EMAIL')"
                 >
                   {{ 'COMMON.CANCEL' | translate }}
                 </button>
@@ -320,7 +320,7 @@ export function phoneEnding(raw: string | null | undefined): string | null {
                   class="btn-secondary"
                   data-testid="login-phone-cancel"
                   [disabled]="busy()"
-                  (click)="restartVerification()"
+                  (click)="restartVerification('PHONE')"
                 >
                   {{ 'COMMON.CANCEL' | translate }}
                 </button>
@@ -387,15 +387,20 @@ export class LoginPreferencesComponent implements OnInit {
       this.state.set(await firstValueFrom(this.service.save(email, phone))),
     );
   }
-  restartVerification(): void {
+  /** Cancel of one form: only that contact's pending code is dropped, the other form keeps its step. */
+  restartVerification(contact: 'EMAIL' | 'PHONE'): void {
     // The button that was clicked leaves the page: the focus goes to where a new code is asked for.
-    this.focusSoon(this.emailPending ? 'login-choice-password' : 'login-choice-sms-send');
-    this.emailPending = false;
-    this.phoneChallenge = null;
-    this.phoneDelivery = null;
-    this.password = '';
-    this.emailCode = '';
-    this.phoneCode = '';
+    if (contact === 'EMAIL') {
+      this.emailPending = false;
+      this.password = '';
+      this.emailCode = '';
+      this.focusSoon('login-choice-password');
+    } else {
+      this.phoneChallenge = null;
+      this.phoneDelivery = null;
+      this.phoneCode = '';
+      this.focusSoon('login-choice-sms-send');
+    }
   }
   async verifyEmail(): Promise<void> {
     await this.run(
@@ -406,8 +411,9 @@ export class LoginPreferencesComponent implements OnInit {
           this.emailPending = false;
           const fresh = await firstValueFrom(this.service.read());
           this.state.set(fresh);
-          // Said only when the server itself no longer reports the contact as unverified.
-          if (fresh.emailUnavailableReason !== 'UNVERIFIED') this.verified.set('EMAIL');
+          // Said only when the server now lets the switch be used: not while the contact is still
+          // unverified, nor when it turned out shared or missing meanwhile (its own sentence says so).
+          if (!fresh.emailUnavailableReason) this.verified.set('EMAIL');
           this.focusSoon('login-choice-toggle-email');
         } else {
           const password = this.password;
@@ -430,7 +436,7 @@ export class LoginPreferencesComponent implements OnInit {
           this.phoneDelivery = null;
           const fresh = await firstValueFrom(this.service.read());
           this.state.set(fresh);
-          if (fresh.phoneUnavailableReason !== 'UNVERIFIED') this.verified.set('PHONE');
+          if (!fresh.phoneUnavailableReason) this.verified.set('PHONE');
           this.focusSoon('login-choice-toggle-sms');
         } else {
           const sent = await firstValueFrom(this.service.requestPhone());

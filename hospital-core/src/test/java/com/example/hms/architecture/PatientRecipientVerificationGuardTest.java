@@ -63,8 +63,10 @@ class PatientRecipientVerificationGuardTest {
     @Test void selfVerificationOfAnAccountContactReachesTheHoldersOwnRecordOnly() throws Exception {
         String phone = Files.readString(MAIN.resolve("service/OwnAccountPhoneService.java"));
         assertThat(phone.split(java.util.regex.Pattern.quote("recipientProof.phoneProven(id, target)"), -1)).hasSize(3);
-        assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java")))
-            .contains("recipientProof.emailProven(userId, newEmail)");
+        // Inside the REQUIRES_NEW writes: the address, its proof and the record's proof commit together.
+        assertThat(Files.readString(MAIN.resolve("service/EmailChangeWrites.java")))
+            .contains("recipientProof.emailProven(userId, email)", "recipientProof.emailProven(userId, user.getEmail())");
+        assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java"))).doesNotContain("recipientProof");
         String proof = Files.readString(MAIN.resolve("service/notification/OwnContactRecipientProof.java"));
         assertThat(proof).contains("patients.findIdsByUserId(accountId)", "patients.lockByIdUnscoped(id)",
             "ownedBy(patient, accountId)", "samePhone(patient.getPhoneNumberPrimary(), provenPhone)");

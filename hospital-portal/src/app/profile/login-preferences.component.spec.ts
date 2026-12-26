@@ -245,6 +245,53 @@ describe('LoginPreferencesComponent', () => {
       expect(service.requestPhone).toHaveBeenCalledTimes(2);
     });
 
+    it('cancels one pending code without dropping the other', async () => {
+      const { fixture, el, settle, text } = await render({
+        phone: 'UNVERIFIED',
+        email: 'UNVERIFIED',
+      });
+      service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));
+      service.requestEmail.and.returnValue(of({}));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      fixture.componentInstance.password = 'fictional-password';
+      await settle();
+      el.querySelector<HTMLButtonElement>('[data-testid="login-email-verify"]')!.click();
+      await settle();
+      fixture.componentInstance.emailCode = '111111';
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-cancel"]')!.click();
+      await settle();
+      expect(fixture.componentInstance.phoneChallenge).toBeNull();
+      expect(fixture.componentInstance.emailPending).toBeTrue();
+      expect(fixture.componentInstance.emailCode).toBe('111111');
+      expect(text('login-email-sent')).toBe('LOGIN_CHOICES.EMAIL_CODE_SENT');
+      expect(document.activeElement).toBe(el.querySelector('#login-choice-sms-send'));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      el.querySelector<HTMLButtonElement>('[data-testid="login-email-cancel"]')!.click();
+      await settle();
+      expect(fixture.componentInstance.emailPending).toBeFalse();
+      expect(fixture.componentInstance.phoneChallenge).toBe('challenge-1');
+      expect(text('login-phone-sent')).toBe('LOGIN_CHOICES.PHONE_CODE_SENT');
+      expect(document.activeElement).toBe(el.querySelector('#login-choice-password'));
+    });
+
+    it('does not say sign-in can be switched on when the contact turned out shared', async () => {
+      const { fixture, el, settle, text } = await render({ phone: 'UNVERIFIED' });
+      service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));
+      service.confirmPhone.and.returnValue(of(undefined));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      fixture.componentInstance.phoneCode = '654321';
+      await settle();
+      service.read.and.returnValue(of({ ...state, phoneUnavailableReason: 'SHARED' as const }));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-confirm"]')!.click();
+      await settle();
+      expect(text('login-choice-verified')).toBe('');
+      expect(el.textContent).toContain('LOGIN_CHOICES.SHARED');
+      expect(el.querySelector<HTMLInputElement>('#login-choice-toggle-sms')!.disabled).toBeTrue();
+    });
+
     it('sends the code the patient typed with the challenge of the SMS', async () => {
       const { fixture, el, settle } = await render({ phone: 'UNVERIFIED' });
       service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));

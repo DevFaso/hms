@@ -60,7 +60,6 @@ class OwnEmailChangeServiceTest {
     @Mock private EmailChangeRequestRepository requestRepository;
     @Mock private EmailChangeSendRepository sendRepository;
     @Mock private EmailChangeWrites writes;
-    @Mock private com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private EmailService emailService;
     @Mock private AuditEventLogService auditEventLogService;
@@ -325,11 +324,27 @@ class OwnEmailChangeServiceTest {
             when(passwordEncoder.matches("123456", CODE_HASH)).thenReturn(true);
             service.confirmVerification(userId, "123456");
             verify(writes).verifyCurrentEmail(userId, "old@example.com");
-            verify(recipientProof).emailProven(userId, "old@example.com");
             verify(writes, never()).applyEmail(any(), any());
             assertThat(user.getEmail()).isEqualTo("old@example.com");
             assertThat(user.isLoginByEmail()).isFalse();
             assertThat(state.getPendingEmail()).isNull();
+        }
+
+        @Test
+        @DisplayName("a write that fails (the account's proof or the record's) reaches the caller: no success row, no notice")
+        void aFailedVerificationWriteIsNotReportedAsVerified() {
+            state.setPendingEmail("old@example.com");
+            state.setCodeHash(CODE_HASH);
+            state.setCodeExpiresAt(LocalDateTime.now().plusMinutes(10));
+            when(passwordEncoder.matches("123456", CODE_HASH)).thenReturn(true);
+            Mockito.doThrow(new IllegalStateException("patient record locked"))
+                .when(writes).verifyCurrentEmail(userId, "old@example.com");
+            // Not a BusinessException: the transaction (noRollbackFor = BusinessException) rolls back, so the
+            // consumed code is restored with it.
+            assertThatThrownBy(() -> service.confirmVerification(userId, "123456"))
+                .isInstanceOf(IllegalStateException.class);
+            assertThat(auditRows()).isEmpty();
+            verify(emailService, never()).sendEmailChangedNoticeEmail(any(), any(), any(), any());
         }
 
         @Test
@@ -339,7 +354,6 @@ class OwnEmailChangeServiceTest {
                 .isInstanceOf(OwnEmailChangeService.PendingChangeGoneException.class);
             verify(writes, never()).applyEmail(any(), any());
             verify(writes, never()).verifyCurrentEmail(any(), any());
-            Mockito.verifyNoInteractions(recipientProof);
         }
 
         @Test
@@ -442,7 +456,6 @@ class OwnEmailChangeServiceTest {
             assertThat(state.getCodeAttempts()).isEqualTo(1);
             assertThat(state.getPendingEmail()).isEqualTo("new@example.com");
             verify(writes, never()).applyEmail(any(), any());
-            Mockito.verifyNoInteractions(recipientProof);
             assertOneFailureRow("000000", "new@example.com");
         }
 
