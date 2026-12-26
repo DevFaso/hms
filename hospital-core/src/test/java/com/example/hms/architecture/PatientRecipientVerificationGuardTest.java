@@ -59,5 +59,24 @@ class PatientRecipientVerificationGuardTest {
         assertThat(self.split(java.util.regex.Pattern.quote("portal.resolvePatientId(auth)"), -1)).hasSize(4);
         assertThat(self).doesNotContain("@PathVariable UUID patientId", "@RequestParam UUID patientId");
     }
-
+    /** A contact proved on the account is proved on the holder's own record, by the one class that may say so. */
+    @Test void selfVerificationOfAnAccountContactReachesTheHoldersOwnRecordOnly() throws Exception {
+        String phone = Files.readString(MAIN.resolve("service/OwnAccountPhoneService.java"));
+        assertThat(phone.split(java.util.regex.Pattern.quote("recipientProof.phoneProven(id, target)"), -1)).hasSize(3);
+        assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java")))
+            .contains("recipientProof.emailProven(userId, newEmail)");
+        String proof = Files.readString(MAIN.resolve("service/notification/OwnContactRecipientProof.java"));
+        assertThat(proof).contains("patients.findIdsByUserId(accountId)", "patients.lockByIdUnscoped(id)",
+            "ownedBy(patient, accountId)", "samePhone(patient.getPhoneNumberPrimary(), provenPhone)");
+        // It proves a contact; it never moves one, and reads no consent or channel choice.
+        assertThat(proof).doesNotContain(".setPhoneNumberPrimary(", ".setEmail(", "ConsentRepository", "PreferenceRepository");
+        try (var files = Files.walk(MAIN)) {
+            var writers = files.filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> {
+                    try { return Files.readString(path).contains(".setVerifiedSmsRecipient("); }
+                    catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                }).map(path -> path.getFileName().toString()).sorted().toList();
+            assertThat(writers).containsExactly("OwnContactRecipientProof.java", "PatientRecipientChallengeService.java");
+        }
+    }
 }

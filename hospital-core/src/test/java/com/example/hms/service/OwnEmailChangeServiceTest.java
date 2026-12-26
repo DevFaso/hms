@@ -60,6 +60,7 @@ class OwnEmailChangeServiceTest {
     @Mock private EmailChangeRequestRepository requestRepository;
     @Mock private EmailChangeSendRepository sendRepository;
     @Mock private EmailChangeWrites writes;
+    @Mock private com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private EmailService emailService;
     @Mock private AuditEventLogService auditEventLogService;
@@ -324,6 +325,7 @@ class OwnEmailChangeServiceTest {
             when(passwordEncoder.matches("123456", CODE_HASH)).thenReturn(true);
             service.confirmVerification(userId, "123456");
             verify(writes).verifyCurrentEmail(userId, "old@example.com");
+            verify(recipientProof).emailProven(userId, "old@example.com");
             verify(writes, never()).applyEmail(any(), any());
             assertThat(user.getEmail()).isEqualTo("old@example.com");
             assertThat(user.isLoginByEmail()).isFalse();
@@ -337,6 +339,7 @@ class OwnEmailChangeServiceTest {
                 .isInstanceOf(OwnEmailChangeService.PendingChangeGoneException.class);
             verify(writes, never()).applyEmail(any(), any());
             verify(writes, never()).verifyCurrentEmail(any(), any());
+            Mockito.verifyNoInteractions(recipientProof);
         }
 
         @Test
@@ -439,6 +442,7 @@ class OwnEmailChangeServiceTest {
             assertThat(state.getCodeAttempts()).isEqualTo(1);
             assertThat(state.getPendingEmail()).isEqualTo("new@example.com");
             verify(writes, never()).applyEmail(any(), any());
+            Mockito.verifyNoInteractions(recipientProof);
             assertOneFailureRow("000000", "new@example.com");
         }
 

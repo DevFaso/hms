@@ -108,6 +108,7 @@ public class OwnEmailChangeService {
     private final EmailChangeRequestRepository requestRepository;
     private final EmailChangeSendRepository sendRepository;
     private final EmailChangeWrites writes;
+    private final com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final AuditEventLogService auditEventLogService;
@@ -268,6 +269,8 @@ public class OwnEmailChangeService {
             throw refusedOn(NEW_EMAIL, userId, "the new address belongs to another account", "user.update.email.taken");
         }
 
+        // The holder read the code at this address: their own record that carries it is proved too.
+        recipientProof.emailProven(userId, newEmail);
         String oldEmail = user.getEmail();
         audit(userId, verificationOnly ? "Own email address verified" : "Own email address changed", AuditStatus.SUCCESS);
         log.info("🔑 [CHANGE-EMAIL] Email address changed for user={}", userId);

@@ -32,6 +32,8 @@ class OwnAccountPhoneServiceTest {
     private final PhoneVerificationService verification = mock(PhoneVerificationService.class);
     private final com.example.hms.repository.UserRepository users = mock(com.example.hms.repository.UserRepository.class);
     private final com.example.hms.repository.PatientRepository patients = mock(com.example.hms.repository.PatientRepository.class);
+    private final com.example.hms.service.notification.OwnContactRecipientProof recipientProof =
+        mock(com.example.hms.service.notification.OwnContactRecipientProof.class);
     private final UUID ownId = UUID.randomUUID();
     private final UUID challenge = UUID.randomUUID();
     private JdbcTemplate db;
@@ -57,7 +59,7 @@ class OwnAccountPhoneServiceTest {
             db.update("update phones set phone=? where kind='account'", dto.getPhoneNumber());
             return UserResponseDTO.builder().phoneNumber(dto.getPhoneNumber()).build();
         });
-        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities, verification, users, patients));
+        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities, verification, users, patients, recipientProof));
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(new DataSourceTransactionManager(source));
         advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
@@ -73,6 +75,7 @@ class OwnAccountPhoneServiceTest {
         service.confirmCurrentVerification(auth, challenge, "012345");
         verify(verification).confirmAccountPhone(challenge, "012345", ownId, BEFORE);
         assertEquals(BEFORE, account.getLoginVerifiedPhone());
+        verify(recipientProof).phoneProven(ownId, BEFORE);
         assertFalse(account.isLoginByPhone());
         assertEquals(2, countPhones(BEFORE));
         verifyNoInteractions(records);
@@ -101,6 +104,7 @@ class OwnAccountPhoneServiceTest {
         assertEquals(AFTER, service.confirm(auth, AFTER, challenge, "012345").phoneNumber());
         verify(verification).confirmAccountPhone(challenge, "012345", ownId, AFTER);
         verify(verification).notifyPreviousNumber(BEFORE);
+        verify(recipientProof).phoneProven(ownId, AFTER);
         assertEquals(2, countPhones(AFTER));
     }
 
@@ -127,7 +131,7 @@ class OwnAccountPhoneServiceTest {
         assertThrows(com.example.hms.exception.BusinessException.class,
                 () -> service.confirm(auth, AFTER, challenge, "999999"));
         assertEquals(2, countPhones(BEFORE));
-        verifyNoInteractions(records);
+        verifyNoInteractions(records, recipientProof);
         verify(verification, never()).notifyPreviousNumber(anyString());
     }
 
