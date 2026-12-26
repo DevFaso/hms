@@ -14081,7 +14081,8 @@
       "HEPB0": "Hepatitis B (dosis al nacer)"
     },
     "VACCINE_CODE_HINT": "Se rellena a partir de la vacuna del PEV elegida (tabla CVX de los CDC, verificada el 30/10/2026) o de una dosis anterior de la misma vacuna en esta historia. Opcional y editable; MenAfriVac y la vacuna contra la malaria no tienen código CVX.",
-    "SOCIAL_EMPTY": "Registre al menos un elemento (hábitos, ocupación, situación de vida o notas) antes de guardar una nueva versión."
+    "SOCIAL_EMPTY": "Registre al menos un elemento (hábitos, ocupación, situación de vida o notas) antes de guardar una nueva versión.",
+    "READ_ONLY_ELSEWHERE": "Registrado en {{hospital}}: solo se puede modificar allí."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Cantidad de la lista del hospital y del paciente seleccionados. — indica que está cargando o no está disponible. La búsqueda de texto no cambia estas cantidades.",

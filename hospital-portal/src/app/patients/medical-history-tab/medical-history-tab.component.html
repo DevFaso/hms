@@ -148,6 +148,12 @@
           @if (s.recordedByName) {
             — {{ s.recordedByName }}
           }
+          @if (s.hospitalName) {
+            —
+            <span data-testid="social-hospital">{{
+              'CHART_REVIEW.RECORDED_AT' | translate: { hospital: s.hospitalName }
+            }}</span>
+          }
           · {{ socialVersions().length }} {{ 'MED_HISTORY.VERSIONS' | translate }}
         </p>
       }
@@ -203,6 +209,7 @@
               <th scope="col">{{ 'MED_HISTORY.CONDITION' | translate }}</th>
               <th scope="col">{{ 'MED_HISTORY.ONSET_AGE' | translate }}</th>
               <th scope="col">{{ 'MED_HISTORY.FLAGS' | translate }}</th>
+              <th scope="col">{{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}</th>
               <th scope="col" class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
             </tr>
           </thead>
@@ -245,17 +252,36 @@
                     >
                   }
                 </td>
+                <td class="hospital-cell" data-testid="family-hospital">
+                  {{ f.hospitalName || '—' }}
+                </td>
                 <td>
-                  @if (canEditSocialFamily()) {
+                  @if (canChangeFamily(f)) {
                     <button
                       [attr.aria-label]="'COMMON.EDIT' | translate"
                       type="button"
                       class="btn-secondary btn-sm"
+                      data-testid="family-edit"
                       [title]="'COMMON.EDIT' | translate"
                       (click)="openEditFamily(f)"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                     </button>
+                  } @else if (isRecordedElsewhere(f)) {
+                    <span
+                      class="material-symbols-outlined read-only-elsewhere"
+                      role="img"
+                      data-testid="family-read-only"
+                      [attr.aria-label]="
+                        'MED_HISTORY.READ_ONLY_ELSEWHERE'
+                          | translate: { hospital: f.hospitalName || '—' }
+                      "
+                      [title]="
+                        'MED_HISTORY.READ_ONLY_ELSEWHERE'
+                          | translate: { hospital: f.hospitalName || '—' }
+                      "
+                      >lock</span
+                    >
                   }
                 </td>
               </tr>
@@ -291,6 +317,7 @@
               <th scope="col">{{ 'MED_HISTORY.DOSE' | translate }}</th>
               <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
               <th scope="col">{{ 'MED_HISTORY.NEXT_DUE' | translate }}</th>
+              <th scope="col">{{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}</th>
               <th scope="col" class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
             </tr>
           </thead>
@@ -334,20 +361,40 @@
                     <span class="flag-badge">{{ 'MED_HISTORY.REMINDER_SENT' | translate }}</span>
                   }
                 </td>
+                <td class="hospital-cell" data-testid="immunization-hospital">
+                  {{ im.hospitalName || '—' }}
+                </td>
                 <td class="actions-cell">
                   <div class="cell-box row-actions">
-                    @if (canEditImmunizations()) {
+                    @if (isRecordedElsewhere(im)) {
+                      <span
+                        class="material-symbols-outlined read-only-elsewhere"
+                        role="img"
+                        data-testid="immunization-read-only"
+                        [attr.aria-label]="
+                          'MED_HISTORY.READ_ONLY_ELSEWHERE'
+                            | translate: { hospital: im.hospitalName || '—' }
+                        "
+                        [title]="
+                          'MED_HISTORY.READ_ONLY_ELSEWHERE'
+                            | translate: { hospital: im.hospitalName || '—' }
+                        "
+                        >lock</span
+                      >
+                    }
+                    @if (canChangeImmunization(im)) {
                       <button
                         [attr.aria-label]="'COMMON.EDIT' | translate"
                         type="button"
                         class="btn-secondary btn-sm"
+                        data-testid="immunization-edit"
                         [title]="'COMMON.EDIT' | translate"
                         (click)="openEditImmunization(im)"
                       >
                         <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                       </button>
                     }
-                    @if (canMarkReminder() && im.nextDoseDueDate && !im.reminderSent) {
+                    @if (canMarkReminderFor(im) && im.nextDoseDueDate && !im.reminderSent) {
                       <button
                         [attr.aria-label]="'MED_HISTORY.MARK_REMINDER' | translate"
                         type="button"
