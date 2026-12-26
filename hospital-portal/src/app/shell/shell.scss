@@ -424,6 +424,36 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   flex-shrink: 0;
 }
 
+// QA r119 (L-3): the hospital in use takes the room the controls leave, and a
+// long name is cut with an ellipsis (its title gives it in full).
+.topbar--hospital .topbar-left {
+  flex: 0 0 auto;
+}
+
+.topbar-hospital {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary-deep);
+
+  .material-symbols-outlined {
+    flex-shrink: 0;
+    font-size: 18px;
+  }
+
+  &__name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 // Narrow-topbar language picker (D812); the button group is the wide one.
 .lang-select {
   display: none;
@@ -545,6 +575,8 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   font-size: 0.875rem;
   font-weight: 600;
   overflow: hidden;
+  // QA r119 (L-2): a long hospital name beside it squeezed the circle.
+  flex-shrink: 0;
 }
 
 /* Avatar image inside any avatar container */
@@ -585,6 +617,21 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   .profile-btn {
     padding: 4px;
     border-color: transparent;
+  }
+}
+
+// The hospital's name is worth more than the app's, which the sidebar already gives.
+// The language buttons give way to the compact picker for the same reason.
+@container topbar (max-width: 900px) {
+  .topbar--hospital {
+    .page-title,
+    .lang-switcher {
+      display: none;
+    }
+
+    .lang-select {
+      display: block;
+    }
   }
 }
 
@@ -879,6 +926,8 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   background: none;
   width: 100%;
   cursor: pointer;
+  // QA r119 (L-2): a <button> centres its text, so a name on two lines sat centred.
+  text-align: left;
 
   &:hover {
     background: #f8fafc;
@@ -894,7 +943,13 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   }
 
   .material-symbols-outlined {
+    flex-shrink: 0;
     font-size: 20px;
+  }
+
+  &__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -1076,6 +1131,25 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   .page-title {
     font-size: 0.875rem;
   }
+
+  // QA r119 (L-3): no room beside the controls, so the hospital has its own row.
+  .topbar.topbar--hospital {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 0;
+    padding-block: 2px 6px;
+
+    .topbar-left {
+      flex: 1 1 auto;
+      min-height: 48px;
+    }
+
+    .topbar-hospital {
+      order: 1;
+      flex-basis: 100%;
+      font-size: 0.8125rem;
+    }
+  }
 }
 
 // Route-level hospital scope gate (see HospitalScopeGateService): what a
@@ -1178,6 +1252,9 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   padding: 14px;
   border-radius: 14px;
   font-size: 32px;
+  // QA r119 (L-1): the icon font's box is 1em wide and clips; padding counted
+  // inside it left the glyph 4px of its 32px.
+  box-sizing: content-box;
 }
 
 .hospital-plan {

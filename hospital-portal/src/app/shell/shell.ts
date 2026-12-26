@@ -163,6 +163,12 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   protected readonly hospitalChoices = this.roleContext.hospitalChoices;
   protected readonly hospitalChoicePending = this.roleContext.hospitalChoicePending;
   protected readonly activeHospitalName = this.roleContext.activeHospitalName;
+  /** The hospital named in the top bar: only for somebody with several, and only once chosen. */
+  protected readonly topbarHospitalName = computed(() =>
+    this.hospitalChoices().length > 0 && !this.hospitalChoicePending()
+      ? this.activeHospitalName()
+      : null,
+  );
   protected readonly otherHospitals = computed(() =>
     this.hospitalChoices().filter((h) => h.id !== this.roleContext.activeHospitalIdSignal()),
   );
