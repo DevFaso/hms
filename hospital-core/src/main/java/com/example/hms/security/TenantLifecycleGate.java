@@ -1,12 +1,18 @@
 package com.example.hms.security;
 
+import com.example.hms.enums.HospitalLifecycleState;
+import com.example.hms.repository.HospitalRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.service.HospitalLifecycleStatusService;
 import com.example.hms.service.OrganizationLifecycleStatusService;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -21,20 +27,72 @@ import java.util.UUID;
  * a Keycloak user at a suspended hospital used to keep working.
  *
  * <p>A verified super-admin passes — they manage the blocked tenants.
+ *
+ * <p>The refused caller is told why ({@link #noticeFor}): the suspension
+ * window tells the super-admin that the reason typed there is shown to the
+ * staff who try to sign in. Only a suspended hospital the caller holds is
+ * named, with that reason; any other block gets the general sentence.
  */
+@Slf4j
 @Component
-@RequiredArgsConstructor
 public class TenantLifecycleGate {
 
     private final OrganizationLifecycleStatusService organizationLifecycleStatusService;
     private final HospitalLifecycleStatusService hospitalLifecycleStatusService;
+    /** Read on a refusal only, to name the suspended hospital. Absent in a hand-built gate. */
+    private final ObjectProvider<HospitalRepository> hospitalRepositoryProvider;
+
+    @Autowired
+    public TenantLifecycleGate(OrganizationLifecycleStatusService organizationLifecycleStatusService,
+                               HospitalLifecycleStatusService hospitalLifecycleStatusService,
+                               ObjectProvider<HospitalRepository> hospitalRepositoryProvider) {
+        this.organizationLifecycleStatusService = organizationLifecycleStatusService;
+        this.hospitalLifecycleStatusService = hospitalLifecycleStatusService;
+        this.hospitalRepositoryProvider = hospitalRepositoryProvider;
+    }
+
+    /** A gate that refuses the same requests and names nothing. */
+    public TenantLifecycleGate(OrganizationLifecycleStatusService organizationLifecycleStatusService,
+                               HospitalLifecycleStatusService hospitalLifecycleStatusService) {
+        this(organizationLifecycleStatusService, hospitalLifecycleStatusService, null);
+    }
 
     /** True when the request must be answered 423. */
     public boolean isBlocked(HospitalContext context) {
         if (context.isSuperAdmin()) {
             return false;
         }
-        return isBlockedByOrganization(context) || isBlockedByHospital(context);
+        return isBlockedByOrganization(context) || !blockedHospitalsOf(context).isEmpty();
+    }
+
+    /**
+     * What a caller this gate refuses is told; asked only once
+     * {@link #isBlocked} said yes. Never empty-handed: when no
+     * suspended hospital of the caller can be named (an organisation block, an
+     * archived hospital, a failed read), the general notice.
+     *
+     * <p>The hospital named is one the caller holds a role at, and the reason
+     * is the one its suspension was recorded with: nothing of another tenant.
+     */
+    public TenantBlockNotice noticeFor(HospitalContext context) {
+        HospitalRepository repository =
+            hospitalRepositoryProvider == null ? null : hospitalRepositoryProvider.getIfAvailable();
+        if (repository == null || context == null) {
+            return TenantBlockNotice.general();
+        }
+        try {
+            // Sorted, so several suspended hospitals always name the same one.
+            for (UUID hospitalId : blockedHospitalsOf(context)) {
+                Optional<HospitalRepository.LifecycleNotice> row = repository.findLifecycleNoticeById(hospitalId);
+                if (row.isPresent() && row.get().getLifecycleState() == HospitalLifecycleState.SUSPENDED) {
+                    return TenantBlockNotice.hospitalSuspended(row.get().getName(), row.get().getSuspensionReason());
+                }
+            }
+        } catch (RuntimeException failure) {
+            // The refusal itself must still be written.
+            log.warn("[LIFECYCLE] Could not read the suspended hospital to name it: {}", failure.getMessage());
+        }
+        return TenantBlockNotice.general();
     }
 
     private boolean isBlockedByOrganization(HospitalContext context) {
@@ -48,18 +106,30 @@ public class TenantLifecycleGate {
             && (containsAny(blocked, permitted) || (active != null && blocked.contains(active)));
     }
 
-    private boolean isBlockedByHospital(HospitalContext context) {
+    /** The caller's hospitals (held, or acted at) that are blocked. */
+    private Set<UUID> blockedHospitalsOf(HospitalContext context) {
         Set<UUID> permitted = context.getPermittedHospitalIds();
         // The acting hospital is checked too: a verified super-admin never
         // reaches here, so it is always one of the permitted set in practice,
         // but a context built by hand (tests, worker threads) may name only it.
         UUID active = context.getActiveHospitalId();
         if (permitted.isEmpty() && active == null) {
-            return false;
+            return Set.of();
         }
         Set<UUID> blocked = hospitalLifecycleStatusService.getBlockedHospitalIds();
-        return !blocked.isEmpty()
-            && (containsAny(blocked, permitted) || (active != null && blocked.contains(active)));
+        if (blocked.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> mine = new TreeSet<>();
+        for (UUID id : permitted) {
+            if (blocked.contains(id)) {
+                mine.add(id);
+            }
+        }
+        if (active != null && blocked.contains(active)) {
+            mine.add(active);
+        }
+        return mine;
     }
 
     private static boolean containsAny(Set<UUID> haystack, Set<UUID> needles) {

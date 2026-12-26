@@ -1,3 +1,8 @@
+import {
+  clearTenantBlock,
+  pendingTenantBlock,
+  rememberTenantBlock,
+} from '../core/tenant-block-notice';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
@@ -762,6 +767,43 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
 
   it('ignores any other reason value', () => {
     expect(createWith('expired').error).toBe('');
+  });
+
+  describe("the account's facility is suspended (r123 PC-2)", () => {
+    afterEach(() => clearTenantBlock());
+
+    it('says which facility is suspended, with the reason when one was written', () => {
+      rememberTenantBlock({
+        code: 'HOSPITAL_SUSPENDED',
+        facilityName: 'Centre Test',
+        reason: 'Audit',
+      });
+      expect(createWith(null).error).toBe('LOGIN.FACILITY_SUSPENDED_REASON');
+      TestBed.resetTestingModule();
+      rememberTenantBlock({
+        code: 'HOSPITAL_SUSPENDED',
+        facilityName: 'Centre Test',
+        reason: null,
+      });
+      expect(createWith(null).error).toBe('LOGIN.FACILITY_SUSPENDED');
+    });
+
+    it('says the general sentence for any other block', () => {
+      rememberTenantBlock({ code: 'TENANT_BLOCKED', facilityName: null, reason: null });
+      expect(createWith(null).error).toBe('LOGIN.TENANT_BLOCKED');
+    });
+
+    it('forgets the notice when a new sign-in is sent', () => {
+      rememberTenantBlock({ code: 'TENANT_BLOCKED', facilityName: null, reason: null });
+      const component = createWith(null);
+      component.username = 'someone';
+      component.password = 'a-password';
+      component.submit();
+
+      expect(pendingTenantBlock()).toBeNull();
+      expect(component.error).toBe('');
+      TestBed.inject(HttpTestingController).match(() => true);
+    });
   });
 
   it('opens the forgot-password dialog for a reader sent here for a new reset link', () => {

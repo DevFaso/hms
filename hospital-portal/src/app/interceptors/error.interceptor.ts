@@ -52,6 +52,11 @@ import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST, isStepUpRefusal } from '../services/step-up';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
 import { ToastService } from '../core/toast.service';
+import {
+  rememberTenantBlock,
+  tenantBlockMessage,
+  tenantBlockOf,
+} from '../core/tenant-block-notice';
 import { CSRF_REPLAY, isCsrfRefusal } from './csrf.interceptor';
 import { isReadOnlyPost } from '../core/read-only-posts';
 
@@ -535,6 +540,23 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // sign-out or the forbidden page (an MFA-enrolled super-admin used to be
       // signed out by suspending a facility without a code).
       if (req.context.get(STEP_UP_REQUEST) && isStepUpRefusal(error)) {
+        return throwError(() => error);
+      }
+      // QA PC-2 (r123): the caller's facility is suspended (or otherwise not active).
+      // The server refuses every request of the account, so the session ends here,
+      // once, and the sign-in page says why; until this branch the page went blank.
+      const blocked = tenantBlockOf(error);
+      if (blocked !== null) {
+        if (impersonation.isActive()) {
+          // A support session on an account of a suspended facility: the
+          // super-admin's own session is not the one refused. Said on the page.
+          const said = tenantBlockMessage(blocked);
+          toast.error(injector.get(TranslateService).instant(said.key, said.params));
+        } else if (auth.getToken() && !req.url.includes('/auth/logout')) {
+          rememberTenantBlock(blocked);
+          auth.logout();
+          void router.navigate(['/login']);
+        }
         return throwError(() => error);
       }
       if (error.status === 401) {

@@ -1,3 +1,8 @@
+import {
+  clearTenantBlock,
+  pendingTenantBlock,
+  tenantBlockMessage,
+} from '../core/tenant-block-notice';
 import { activationContactBody } from '../shared/activation-contact';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -176,6 +181,7 @@ export class Login implements OnInit, AfterViewInit {
   /** KC-2b: kick off Authorization Code + PKCE — browser navigates to Keycloak. */
   loginWithKeycloak(): void {
     if (!this.isBrowser || !this.oidcLoginEnabled) return;
+    clearTenantBlock();
     this.error = '';
     this.oidcAuth.login();
   }
@@ -195,6 +201,12 @@ export class Login implements OnInit, AfterViewInit {
     // The session ended a fixed time after its sign-in: say so, not "error".
     if (reason === SESSION_LIFETIME_REASON) {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
+    }
+    // QA PC-2 (r123): the session ended because the account's facility is suspended.
+    const blocked = pendingTenantBlock();
+    if (blocked) {
+      const said = tenantBlockMessage(blocked);
+      this.error = this.translate.instant(said.key, said.params);
     }
     // The identity provider's sign-in was refused twice (OidcAuthService.signInAgain).
     if (takeSsoSignInRefused()) {
@@ -356,6 +368,8 @@ export class Login implements OnInit, AfterViewInit {
 
   submit(selectedRole?: string): void {
     if (!this.isBrowser || this.loading) return;
+    // A new sign-in is a new answer: a facility restored since is not announced as suspended.
+    clearTenantBlock();
     this.error = '';
     this.bootstrapSuccess = '';
     if (!this.username || !this.password) {

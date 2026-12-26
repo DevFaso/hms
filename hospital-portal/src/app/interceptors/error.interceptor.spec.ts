@@ -34,6 +34,7 @@ import { SESSION_RESTORE_REQUEST } from '../auth/session-lifetime';
 import { backgroundRequestOptions } from '../services/ws-transport';
 import { IdleService } from '../core/idle.service';
 import { SessionEndService } from '../core/session-end.service';
+import { clearTenantBlock, pendingTenantBlock } from '../core/tenant-block-notice';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -602,6 +603,82 @@ describe('errorInterceptor', () => {
     expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
     expect(auth.logout).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  describe("the account's facility is suspended (423 tenant_blocked, r123 PC-2)", () => {
+    const suspended = {
+      error: 'tenant_blocked',
+      code: 'HOSPITAL_SUSPENDED',
+      message: 'Your facility Centre Test is suspended.',
+      facilityName: 'Centre Test',
+      reason: 'Contrat à renouveler',
+      status: 423,
+      blockReason: 'tenant-lifecycle',
+    };
+
+    function refuse(url: string, body: object): HttpErrorResponse | undefined {
+      let error: HttpErrorResponse | undefined;
+      http.get(url).subscribe({ error: (e: HttpErrorResponse) => (error = e) });
+      httpMock.expectOne(url).flush(body, { status: 423, statusText: 'Locked' });
+      return error;
+    }
+
+    beforeEach(() => clearTenantBlock());
+    afterEach(() => clearTenantBlock());
+
+    it('ends the session once and sends the reader to the sign-in page, which is told why', () => {
+      auth.getToken.and.returnValue('token');
+      auth.logout.and.callFake(() => auth.getToken.and.returnValue(null));
+
+      // The dashboard sends its calls together: each is refused.
+      expect(refuse('/dashboard/summary', suspended)?.status).toBe(423);
+      refuse('/notifications', suspended);
+      refuse('/appointments', suspended);
+
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledWith(['/login']);
+      expect(pendingTenantBlock()).toEqual({
+        code: 'HOSPITAL_SUSPENDED',
+        facilityName: 'Centre Test',
+        reason: 'Contrat à renouveler',
+      });
+    });
+
+    it('reads the older body too (no code, no name): the general notice', () => {
+      auth.getToken.and.returnValue('token');
+      refuse('/dashboard/summary', { error: 'tenant_blocked', status: 423 });
+
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(pendingTenantBlock()).toEqual({
+        code: 'TENANT_BLOCKED',
+        facilityName: null,
+        reason: null,
+      });
+    });
+
+    it("leaves the sign-in's own 423 (an account locked after wrong passwords) to its page", () => {
+      auth.getToken.and.returnValue('token');
+      const error = refuse('/auth/login', { message: 'Account locked for 15 minutes.' });
+
+      expect(error?.status).toBe(423);
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(pendingTenantBlock()).toBeNull();
+    });
+
+    it("a support session on such an account: said on the page, the super-admin's session stays", () => {
+      auth.getToken.and.returnValue('support-token');
+      impersonation.isActive.and.returnValue(true);
+      const said = spyOn(toast, 'error');
+
+      refuse('/dashboard/summary', suspended);
+
+      expect(said).toHaveBeenCalledOnceWith('LOGIN.FACILITY_SUSPENDED_REASON');
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(pendingTenantBlock()).toBeNull();
+    });
   });
 
   describe("the session's screen is locked on the server (session_locked, r81 D4262)", () => {

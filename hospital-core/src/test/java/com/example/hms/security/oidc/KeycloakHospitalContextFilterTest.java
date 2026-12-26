@@ -165,6 +165,46 @@ class KeycloakHospitalContextFilterTest {
         filter.doFilter(new MockHttpServletRequest(), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(423);
+        // QA PC-2 (r123): the refusal says what it is, for the portal to show.
+        assertThat(response.getContentAsString())
+            .contains("\"error\":\"tenant_blocked\"").contains("\"code\":\"TENANT_BLOCKED\"");
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    @DisplayName("QA PC-2: the 423 names the caller's suspended hospital and the reason it was suspended for")
+    @SuppressWarnings("unchecked")
+    void theLifecycleRefusalNamesTheSuspendedHospital() throws Exception {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        com.example.hms.repository.HospitalRepository.LifecycleNotice row =
+            mock(com.example.hms.repository.HospitalRepository.LifecycleNotice.class);
+        when(row.getName()).thenReturn("Centre Test");
+        when(row.getLifecycleState()).thenReturn(com.example.hms.enums.HospitalLifecycleState.SUSPENDED);
+        when(row.getSuspensionReason()).thenReturn("Inspection en cours");
+        when(hospitalRepository.findLifecycleNoticeById(HOSPITAL_A)).thenReturn(Optional.of(row));
+        ObjectProvider<com.example.hms.repository.HospitalRepository> repositoryProvider = mock(ObjectProvider.class);
+        when(repositoryProvider.getIfAvailable()).thenReturn(hospitalRepository);
+        ObjectProvider<CrossTenantReadAudit> auditProvider = mock(ObjectProvider.class);
+        when(auditProvider.getIfAvailable()).thenReturn(audit);
+        ActingScopeResolver actingScopeResolver = new ActingScopeResolver(assignments, assignmentRepository, auditProvider);
+        KeycloakHospitalContextFilter naming = new KeycloakHospitalContextFilter(
+            new KeycloakHospitalContextResolver(userRepository, actingScopeResolver),
+            actingScopeResolver, idleSessionGate,
+            new TenantLifecycleGate(organizationLifecycle, hospitalLifecycle, repositoryProvider), userRepository);
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        when(hospitalLifecycle.getBlockedHospitalIds()).thenReturn(Set.of(HOSPITAL_A));
+        signIn(List.of("ROLE_DOCTOR"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        naming.doFilter(new MockHttpServletRequest(), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(423);
+        assertThat(response.getContentAsString())
+            .contains("\"code\":\"HOSPITAL_SUSPENDED\"")
+            .contains("\"facilityName\":\"Centre Test\"")
+            .contains("\"reason\":\"Inspection en cours\"");
         verify(chain, never()).doFilter(any(), any());
     }
 

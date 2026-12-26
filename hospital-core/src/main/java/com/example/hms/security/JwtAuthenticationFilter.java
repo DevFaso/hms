@@ -357,7 +357,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
             HospitalContextHolder.clear();
             ImpersonationContextHolder.clear();
-            HospitalScopeResponses.writeTenantBlocked(response);
+            HospitalScopeResponses.writeTenantBlocked(response, tenantLifecycleGate.noticeFor(context));
             return false;
         }
 
