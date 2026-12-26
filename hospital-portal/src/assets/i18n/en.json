@@ -2547,6 +2547,7 @@
       "CROSS_TENANT_READ": "Super-admin read across all hospitals: {{view}} ({{rows}} rows)",
       "CROSS_HOSPITAL_READ_LAB": "Lab order of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Lab result of another hospital read by the performing laboratory",
+      "CROSS_HOSPITAL_READ_REGISTRATIONS": "Other hospitals that register the patient, named in this hospital’s list of patients registered at several hospitals",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies recorded at another hospital read while dispensing",
       "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "An order of another hospital was shown by the medicine check",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Weight recorded at another hospital read while dispensing",
@@ -3005,7 +3006,9 @@
       "STORYBOARD": "patient overview",
       "ULTRASOUND_ORDER": "ultrasound order",
       "VITAL_SIGNS": "vital signs",
-      "OBSTETRIC_RECORD": "obstetric record"
+      "OBSTETRIC_RECORD": "obstetric record",
+      "FAMILY_HISTORY": "family history",
+      "SOCIAL_HISTORY": "social history"
     },
     "CROSS_HOSPITAL_PURPOSE": {
       "TO_OPEN_A_LABOUR_EPISODE": ", to open a labour episode"
