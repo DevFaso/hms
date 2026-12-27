@@ -388,27 +388,6 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (taken) {
             throw new BusinessException("appointment.status.slotRebooked");
         }
-        requireNoLeaveToTakeTheTimeBack(appointment, newStatus);
-    }
-
-    /**
-     * A cancelled or missed visit that takes its time back (a status that holds the slot again) is new work for
-     * the clinician: refused when that time is still ahead and inside their approved leave. A time already gone
-     * is not asked about, so a missed visit can still be marked for rebooking.
-     */
-    private void requireNoLeaveToTakeTheTimeBack(Appointment appointment, AppointmentStatus newStatus) {
-        if (newStatus == null || AppointmentStatus.holdsSlot(appointment.getStatus()) || !newStatus.holdsSlot()
-                || appointment.getStaff() == null || appointment.getHospital() == null
-                || appointment.getAppointmentDate() == null || appointment.getStartTime() == null
-                || appointment.getEndTime() == null) {
-            return;
-        }
-        LocalDateTime start = LocalDateTime.of(appointment.getAppointmentDate(), appointment.getStartTime());
-        if (isAlreadyPast(start, appointment.getHospital())) {
-            return;
-        }
-        slotPolicy.requireNotOnApprovedLeave(appointment.getStaff(), appointment.getHospital().getId(), start,
-            LocalDateTime.of(appointment.getAppointmentDate(), appointment.getEndTime()), "status");
     }
 
     /**
@@ -993,8 +972,6 @@ public class AppointmentServiceImpl implements AppointmentService {
             // Nor is a visit moved into the clinician's approved leave (one already inside it stays as it is).
             slotPolicy.requireNotOnApprovedLeave(staff, hospital.getId(), requestedStart, requestedEnd, FIELD_STAFF_ID);
             requireStaffScheduledForEdit(staff, request, requestedStart, locale);
-        } else {
-            requireNoLeaveToTakeTheTimeBack(existing, request.getStatus());
         }
         requireNoConflictForEdit(id, existing, staff, request, requestedStart, requestedEnd, locale);
         // QA D1429: a move outside a published free slot needs its reason, and a move

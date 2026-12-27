@@ -352,28 +352,39 @@ public class AppointmentSlotPolicy {
         LocalDateTime now = LocalDateTime.now(clock);
         java.util.Set<UUID> departments = new java.util.HashSet<>();
         java.util.List<Object[]> spans = slotRepository.findPatientOpenSlotSpans(hospitalId, notBefore, now);
-        for (Object[] span : spans == null ? java.util.List.<Object[]>of() : spans) {
+        if (spans == null) {
+            return departments;
+        }
+        for (Object[] span : spans) {
             UUID departmentId = (UUID) span[0];
-            UUID staffId = (UUID) span[1];
-            LocalDateTime first = (LocalDateTime) span[2];
-            LocalDateTime last = (LocalDateTime) span[3];
-            if (departmentId == null || departments.contains(departmentId)) {
-                continue;
-            }
-            // No approved leave of this clinician touches the span (the usual case): their slots stand.
-            java.util.List<com.example.hms.model.StaffLeaveRequest> leaves = leaveRepository == null || first == null
-                || last == null ? java.util.List.of() : com.example.hms.service.support.ApprovedLeave.touching(
-                    leaveRepository, staffId, hospitalId, first.toLocalDate(), last.toLocalDate());
-            if (leaves.isEmpty() || slotRepository.searchOpen(hospitalId, departmentId, staffId, null,
-                    first.toLocalDate(), last.toLocalDate(), notBefore, now,
-                    org.springframework.data.domain.Pageable.unpaged()).stream()
-                .filter(AppointmentSlotPolicy::patientMayBook)
-                .anyMatch(s -> !com.example.hms.service.support.ApprovedLeave.covers(
-                    leaves, s.getStartAt(), s.getEndAt()))) {
+            if (departmentId != null && !departments.contains(departmentId) && hasSlotOutsideLeave(
+                    hospitalId, departmentId, (UUID) span[1], (LocalDateTime) span[2], (LocalDateTime) span[3],
+                    notBefore, now)) {
                 departments.add(departmentId);
             }
         }
         return departments;
+    }
+
+    /**
+     * Whether the clinician still has, in this department, a slot a patient may take between {@code first} and
+     * {@code last} that is not inside their approved leave. No approved leave touches the span in the usual
+     * case, and the slots are then not read at all.
+     */
+    private boolean hasSlotOutsideLeave(UUID hospitalId, UUID departmentId, UUID staffId, LocalDateTime first,
+                                        LocalDateTime last, LocalDateTime notBefore, LocalDateTime now) {
+        if (leaveRepository == null || first == null || last == null) {
+            return true;
+        }
+        java.util.List<com.example.hms.model.StaffLeaveRequest> leaves = com.example.hms.service.support.ApprovedLeave
+            .touching(leaveRepository, staffId, hospitalId, first.toLocalDate(), last.toLocalDate());
+        if (leaves.isEmpty()) {
+            return true;
+        }
+        return slotRepository.searchOpen(hospitalId, departmentId, staffId, null, first.toLocalDate(),
+                last.toLocalDate(), notBefore, now, org.springframework.data.domain.Pageable.unpaged()).stream()
+            .filter(AppointmentSlotPolicy::patientMayBook)
+            .anyMatch(s -> !com.example.hms.service.support.ApprovedLeave.covers(leaves, s.getStartAt(), s.getEndAt()));
     }
 
     /**

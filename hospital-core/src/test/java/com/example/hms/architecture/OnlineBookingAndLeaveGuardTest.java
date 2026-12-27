@@ -39,12 +39,15 @@ class OnlineBookingAndLeaveGuardTest {
     @Test
     void everyPatientReadOfTheSlotsAsksWhetherAPatientMayBookThem() {
         String policy = SourceScan.stripComments(read(MAIN.resolve("service/scheduling/AppointmentSlotPolicy.java")));
-        for (String method : List.of("requirePublishedFreeSlot", "offerableAt", "openOn", "departmentsWithOpenSlots")) {
+        for (String method : List.of("requirePublishedFreeSlot", "offerableAt", "openOn", "hasSlotOutsideLeave")) {
             assertThat(SourceScan.methodBody(policy, method))
                 .as("AppointmentSlotPolicy.%s is a patient's read: it keeps to slots a patient may book", method)
                 .isNotNull().contains("patientMayBook");
         }
-        assertThat(SourceScan.methodBody(policy, "departmentsWithOpenSlots")).contains("findPatientOpenSlotSpans(");
+        // The departments with something to book: the patient query, then the leave over each clinician's slots.
+        assertThat(SourceScan.methodBody(policy, "departmentsWithOpenSlots"))
+            .contains("findPatientOpenSlotSpans(", "hasSlotOutsideLeave(");
+        assertThat(SourceScan.methodBody(policy, "hasSlotOutsideLeave")).contains("ApprovedLeave.covers(");
     }
 
     @Test
@@ -129,9 +132,11 @@ class OnlineBookingAndLeaveGuardTest {
     @Test
     void everyMoveOfAVisitReadsTheApprovedLeave() {
         String desk = SourceScan.stripComments(read(MAIN.resolve("service/AppointmentServiceImpl.java")));
-        // The booking, the move, and a cancelled or missed visit taking its time back.
-        assertThat(count(desk, "slotPolicy.requireNotOnApprovedLeave(")).isGreaterThanOrEqualTo(3);
-        assertThat(SourceScan.methodBody(desk, "requireFreedSlotStillFree")).contains("requireNoLeaveToTakeTheTimeBack(");
+        // The booking and the move. (No status brings a visit back to a time still ahead: a cancelled visit is
+        // final, and a missed one is past.)
+        assertThat(SourceScan.methodBody(desk, "requireClinicianFreeForBooking"))
+            .contains("slotPolicy.requireNotOnApprovedLeave(");
+        assertThat(SourceScan.methodBody(desk, "updateAppointment")).contains("slotPolicy.requireNotOnApprovedLeave(");
         assertThat(SourceScan.methodBody(desk, "bookingTimeRefusal")).contains("slotPolicy.onApprovedLeave(");
         String portal = SourceScan.stripComments(read(MAIN.resolve("service/impl/PatientPortalServiceImpl.java")));
         assertThat(SourceScan.methodBody(portal, "rescheduleMyAppointment")).contains("requirePublishedFreeSlot(");
@@ -185,14 +190,6 @@ class OnlineBookingAndLeaveGuardTest {
         }
         int open = SourceScan.indexOfOutsideLiterals(src, '{', Math.max(start, 0));
         return src.substring(open, SourceScan.closingBrace(src, open) + 1);
-    }
-
-    private static int count(String src, String token) {
-        int n = 0;
-        for (int at = src.indexOf(token); at >= 0; at = src.indexOf(token, at + 1)) {
-            n++;
-        }
-        return n;
     }
 
     private static List<Path> javaFiles() {
