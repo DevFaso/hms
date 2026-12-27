@@ -1655,6 +1655,7 @@ describe('PrescriptionsComponent — signing', () => {
       (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
     ).toBeNull();
     component.submitForm();
+    expect(TestBed.inject(ToastService).success).toHaveBeenCalledWith('PRESCRIPTIONS.CANCELLED_OK');
     expect(prescriptionService.update).toHaveBeenCalledWith('original', {
       patientId: 'p1',
       medicationName: 'Original medicine',

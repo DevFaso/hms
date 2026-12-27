@@ -10080,6 +10080,8 @@
     }
   },
   "PRESCRIPTIONS": {
+    "CANCELLED_OK": "Prescription annulée",
+    "STOPPED_OK": "Prescription interrompue",
     "ALLERGY_STOPPED": "Arrêté après revue d’allergie",
     "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistr\u00e9es.",
     "QUEUE_DIFFERENCE": "Ce total regroupe les ordonnances signées et routées. La file de dispensation utilise d’autres critères : elle inclut certaines demandes à traiter et exclut certaines ordonnances de séjour terminé.",
