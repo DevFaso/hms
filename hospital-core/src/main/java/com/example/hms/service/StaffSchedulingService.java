@@ -72,8 +72,18 @@ public interface StaffSchedulingService {
      * still in that state: one decided since the caller was shown it is refused, so nobody withdraws an approved
      * leave believing they cancel a pending request.
      */
+    default StaffLeaveResponseDTO cancelLeave(UUID leaveId, com.example.hms.enums.StaffLeaveStatus expectedStatus,
+                                              Locale locale) {
+        return cancelLeave(leaveId, expectedStatus, null, locale);
+    }
+
+    /**
+     * As above and, with {@code expectedKind}, only when the cancellation is still the act the caller confirmed
+     * (cancel the request, cancel the approved leave, or end it early) on the server's date: a leave that started
+     * since it was shown is not cancelled whole by someone who confirmed something else, nor the reverse.
+     */
     StaffLeaveResponseDTO cancelLeave(UUID leaveId, com.example.hms.enums.StaffLeaveStatus expectedStatus,
-                                      Locale locale);
+                                      com.example.hms.enums.StaffLeaveCancellationKind expectedKind, Locale locale);
 
     List<StaffLeaveResponseDTO> findLeaves(UUID hospitalId,
                                            UUID departmentId,

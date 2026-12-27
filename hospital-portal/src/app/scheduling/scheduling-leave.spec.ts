@@ -152,9 +152,19 @@ describe('SchedulingComponent: leave requests', () => {
   describe('deciding', () => {
     it('offers Approve and Refuse only on a request the server lets this reader decide', async () => {
       await open([
-        leave({ id: 'mine-to-decide', canDecide: true, canCancel: true }),
+        leave({
+          id: 'mine-to-decide',
+          canDecide: true,
+          canCancel: true,
+          cancellationKind: 'CANCEL_REQUEST',
+        }),
         leave({ id: 'not-mine', staffName: 'Kofi Mensah' }),
-        leave({ id: 'cancel-only', staffName: 'Efua Boateng', canCancel: true }),
+        leave({
+          id: 'cancel-only',
+          staffName: 'Efua Boateng',
+          canCancel: true,
+          cancellationKind: 'CANCEL_REQUEST',
+        }),
       ]);
 
       expect(all('leave-approve').length).toBe(1);
@@ -167,9 +177,17 @@ describe('SchedulingComponent: leave requests', () => {
     });
 
     it('approves after a confirmation, with the note, and shows the row as the server answers it', async () => {
-      await open([leave({ canDecide: true, canCancel: true })]);
+      await open([leave({ canDecide: true, canCancel: true, cancellationKind: 'CANCEL_REQUEST' })]);
       scheduling.decideLeave.and.returnValue(
-        of(leave({ status: 'APPROVED', canDecide: false, canCancel: true, managerNote: 'Enjoy' })),
+        of(
+          leave({
+            status: 'APPROVED',
+            canDecide: false,
+            canCancel: true,
+            cancellationKind: 'CANCEL_APPROVED',
+            managerNote: 'Enjoy',
+          }),
+        ),
       );
 
       press('leave-approve');
@@ -210,7 +228,7 @@ describe('SchedulingComponent: leave requests', () => {
     });
 
     it('backing out of the confirmation changes nothing', async () => {
-      await open([leave({ canDecide: true, canCancel: true })]);
+      await open([leave({ canDecide: true, canCancel: true, cancellationKind: 'CANCEL_REQUEST' })]);
 
       press('leave-refuse');
       component.closeLeaveAction();
@@ -252,7 +270,7 @@ describe('SchedulingComponent: leave requests', () => {
     });
 
     it('a failure with no reason falls back to the page message', async () => {
-      await open([leave({ canCancel: true })]);
+      await open([leave({ canCancel: true, cancellationKind: 'CANCEL_REQUEST' })]);
       scheduling.cancelLeave.and.returnValue(
         throwError(() => new HttpErrorResponse({ status: 500 })),
       );
@@ -266,7 +284,7 @@ describe('SchedulingComponent: leave requests', () => {
 
   describe('cancelling', () => {
     it('cancels a pending request after a confirmation, with no word about slots', async () => {
-      await open([leave({ canCancel: true })]);
+      await open([leave({ canCancel: true, cancellationKind: 'CANCEL_REQUEST' })]);
       scheduling.cancelLeave.and.returnValue(of(leave({ status: 'CANCELLED' })));
 
       press('leave-cancel');
@@ -277,13 +295,15 @@ describe('SchedulingComponent: leave requests', () => {
       press('leave-action-confirm');
 
       // The state it was shown in goes with it: the server refuses one decided meanwhile.
-      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'PENDING');
+      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'PENDING', 'CANCEL_REQUEST');
       expect(toast.success).toHaveBeenCalledWith('SCHEDULING.LEAVE.TOAST.REQUEST_CANCELLED');
       expect(component.leaves()[0].status).toBe('CANCELLED');
     });
 
     it('cancelling an approved leave says when its slots reopen, before and after', async () => {
-      await open([leave({ status: 'APPROVED', canCancel: true })]);
+      await open([
+        leave({ status: 'APPROVED', canCancel: true, cancellationKind: 'CANCEL_APPROVED' }),
+      ]);
       scheduling.cancelLeave.and.returnValue(of(leave({ status: 'CANCELLED' })));
 
       press('leave-cancel');
@@ -297,18 +317,21 @@ describe('SchedulingComponent: leave requests', () => {
       );
     });
 
-    it('an approved leave under way is ended, as the server does it', async () => {
+    it('an approved leave under way is ended, as the server says it: not as the PC date would', async () => {
+      // Review of #1870: by this PC's date the leave has not started (2099), so the page used to offer
+      // « cancel the leave ». The server, on its own date, says it is under way.
       await open([
         leave({
           status: 'APPROVED',
-          startDate: '2000-01-01',
-          endDate: '2099-01-01',
+          startDate: '2099-09-01',
+          endDate: '2099-09-05',
           canCancel: true,
+          cancellationKind: 'END_EARLY',
         }),
       ]);
       // The server keeps it approved and shortens it.
       scheduling.cancelLeave.and.returnValue(
-        of(leave({ status: 'APPROVED', startDate: '2000-01-01', endDate: '2000-01-02' })),
+        of(leave({ status: 'APPROVED', startDate: '2099-09-01', endDate: '2099-09-02' })),
       );
 
       expect(button('leave-cancel')?.textContent).toContain('SCHEDULING.LEAVE.ACTION.END_EARLY');
@@ -316,9 +339,85 @@ describe('SchedulingComponent: leave requests', () => {
       expect(el().textContent).toContain('SCHEDULING.LEAVE.CONFIRM.END_EARLY_TITLE');
       press('leave-action-confirm');
 
-      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'APPROVED');
+      // The act confirmed goes with it: the server refuses when it would do another.
+      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'APPROVED', 'END_EARLY');
       expect(toast.success).toHaveBeenCalledWith(
         'SCHEDULING.LEAVE.TOAST.LEAVE_ENDED SCHEDULING.LEAVE.SLOTS_REOPEN',
+      );
+    });
+
+    it('an approved leave the server says has not started is cancelled, whatever the PC date', async () => {
+      // By this PC's date the leave started long ago (2000): the page used to offer « end early ».
+      await open([
+        leave({
+          status: 'APPROVED',
+          startDate: '2000-01-01',
+          endDate: '2099-01-01',
+          canCancel: true,
+          cancellationKind: 'CANCEL_APPROVED',
+        }),
+      ]);
+      scheduling.cancelLeave.and.returnValue(of(leave({ status: 'CANCELLED' })));
+
+      expect(button('leave-cancel')?.textContent).toContain(
+        'SCHEDULING.LEAVE.ACTION.CANCEL_APPROVED',
+      );
+      press('leave-cancel');
+      expect(el().textContent).toContain('SCHEDULING.LEAVE.CONFIRM.CANCEL_APPROVED_TITLE');
+      press('leave-action-confirm');
+
+      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'APPROVED', 'CANCEL_APPROVED');
+    });
+
+    it('a cancellation whose kind the server did not name is not offered, nor asked', async () => {
+      // An older server, or a leave it will not cancel: the page does not work the kind out itself.
+      await open([leave({ status: 'APPROVED', startDate: '2000-01-01', canCancel: true })]);
+
+      expect(button('leave-cancel')).toBeNull();
+      expect(el().querySelector('.leave-actions')).toBeNull();
+      component.askLeaveAction('END_EARLY', component.leaves()[0]);
+      component.askLeaveAction('CANCEL_APPROVED', component.leaves()[0]);
+      expect(component.leaveAction()).toBeNull();
+    });
+
+    it('another kind than the one the server named is not asked', async () => {
+      await open([
+        leave({ status: 'APPROVED', canCancel: true, cancellationKind: 'CANCEL_APPROVED' }),
+      ]);
+
+      component.askLeaveAction('END_EARLY', component.leaves()[0]);
+
+      expect(component.leaveAction()).toBeNull();
+    });
+
+    it('a kind the server no longer accepts is said in its words, and the list is read again', async () => {
+      await open([leave({ status: 'APPROVED', canCancel: true, cancellationKind: 'END_EARLY' })]);
+      scheduling.cancelLeave.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: 'This leave is no longer in the state shown when you confirmed.' },
+            }),
+        ),
+      );
+      scheduling.listLeaves.calls.reset();
+      // What the server answers now: the leave has not started on its date.
+      scheduling.listLeaves.and.returnValue(
+        of([leave({ status: 'APPROVED', canCancel: true, cancellationKind: 'CANCEL_APPROVED' })]),
+      );
+
+      press('leave-cancel');
+      press('leave-action-confirm');
+      fixture.detectChanges();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'This leave is no longer in the state shown when you confirmed.',
+      );
+      expect(scheduling.listLeaves).toHaveBeenCalledTimes(1);
+      expect(component.leaveAction()).toBeNull();
+      expect(button('leave-cancel')?.textContent).toContain(
+        'SCHEDULING.LEAVE.ACTION.CANCEL_APPROVED',
       );
     });
 
@@ -533,7 +632,7 @@ describe('SchedulingComponent: leave requests', () => {
 
     it('the desk and the laboratory see their own requests, and ask for their own leave', async () => {
       await open(
-        [leave({ staffId: OWN_STAFF, canCancel: true })],
+        [leave({ staffId: OWN_STAFF, canCancel: true, cancellationKind: 'CANCEL_REQUEST' })],
         {
           canManageSchedules: false,
           canRequestLeave: true,
