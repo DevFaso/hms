@@ -109,12 +109,12 @@ class StaffSchedulingServiceImplTest {
         // D117: a leave request starting in a month sat outside the 14-day
         // shift window, so the admin never saw it to decide on it.
         UUID hospitalId = UUID.randomUUID();
-        when(leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaveRepository.findTouchingAtHospital(any(), any(), any()))
             .thenReturn(Collections.emptyList());
 
         service.findLeaves(hospitalId, null, null, null, null, Locale.ENGLISH);
 
-        verify(leaveRepository).findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+        verify(leaveRepository).findTouchingAtHospital(
             hospitalId, TODAY.minusDays(31), TODAY.plusDays(366));
     }
 
@@ -908,6 +908,10 @@ class StaffSchedulingServiceImplTest {
             com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
 
         assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
+        // Review of #1870: the request's row is locked before its state is read.
+        org.mockito.InOrder rowFirst = org.mockito.Mockito.inOrder(leaveRepository);
+        rowFirst.verify(leaveRepository).findLockedById(leave.getId());
+        rowFirst.verify(leaveRepository).findDetailedById(leave.getId());
         // Review of #1829: read under the lock a shift being completed holds, never before it.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, shiftRepository);
         order.verify(staffRepository).findLockedById(leave.getStaff().getId());
@@ -996,9 +1000,14 @@ class StaffSchedulingServiceImplTest {
         lenient().when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, requester, TODAY.plusDays(2), TODAY.plusDays(5));
 
-        assertThatThrownBy(() -> service.cancelLeave(leave.getId(), com.example.hms.enums.StaffLeaveStatus.PENDING,
+        UUID leaveId = leave.getId();
+        assertThatThrownBy(() -> service.cancelLeave(leaveId, com.example.hms.enums.StaffLeaveStatus.PENDING,
                 Locale.ENGLISH))
             .isInstanceOf(BusinessRuleException.class);
+        // The row is locked before its state is read: a decision made at the same moment is read, not overwritten.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository);
+        order.verify(leaveRepository).findLockedById(leaveId);
+        order.verify(leaveRepository).findDetailedById(leaveId);
         assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
         verify(leaveRepository, never()).save(any());
 

@@ -104,7 +104,7 @@ class StaffLeaveActionsTest {
             .startDate(LocalDate.now().plusDays(7)).endDate(LocalDate.now().plusDays(9))
             .requestedBy(filer).build();
         leave.setId(UUID.randomUUID());
-        when(leaves.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaves.findTouchingAtHospital(any(), any(), any()))
             .thenReturn(List.of(leave));
         when(leaves.findDetailedById(leave.getId())).thenReturn(Optional.of(leave));
         when(leaves.save(any(StaffLeaveRequest.class))).thenAnswer(call -> call.getArgument(0));

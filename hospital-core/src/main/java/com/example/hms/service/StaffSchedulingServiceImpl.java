@@ -401,7 +401,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffLeaveResponseDTO decideLeave(UUID leaveId, StaffLeaveDecisionDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveDecisionPermissions(leave, effectiveLocale);
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING) {
@@ -438,7 +438,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveCancellationPermissions(leave, effectiveLocale);
         // Review of #1870: the caller confirmed cancelling a request in the state they were shown. One decided
         // meanwhile is another act (an approved leave has cancelled shifts and closed slots): refused, to be re-read.
@@ -484,24 +484,24 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         List<StaffLeaveRequest> leaves;
         if (staffId != null) {
             UUID person = roleValidator.getCurrentUserId();
-            leaves = leaveRepository.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingOfStaff(
                     staffId, range.start(), range.end()).stream()
                 .filter(leave -> readableOnAPersonsPlanning(person, leave.getStaff(), leave.getHospital()))
                 .toList();
         } else if (departmentId != null) {
-            leaves = leaveRepository.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingInDepartment(
                     departmentId, range.start(), range.end()).stream()
                 .filter(leave -> hospitalInScope(leave.getHospital()))
                 .toList();
         } else if (hospitalId != null) {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 hospitalId, range.start(), range.end());
         } else if (roleValidator.isSuperAdminFromAuth()
                 && ActingScopeResolver.currentScope() instanceof ActingScope.Global) {
-            leaves = leaveRepository.findByStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAnywhere(
                 range.start(), range.end());
         } else {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
         LeaveReader reader = leaveReader();
@@ -686,6 +686,15 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return shiftRepository.findDetailedById(id)
             .filter(shift -> hospitalInScope(shift.getHospital()))
             .orElseThrow(() -> ResourceNotFoundException.inLocale(locale, "schedule.shift.notFound"));
+    }
+
+    /**
+     * Review of #1870: the request, its row locked first. A decision and a cancellation made at once are taken one
+     * after the other, and the second reads the state the first left (its own check then refuses it).
+     */
+    private StaffLeaveRequest loadLeaveForWrite(UUID id, Locale locale) {
+        leaveRepository.findLockedById(id);
+        return loadLeave(id, locale);
     }
 
     private StaffLeaveRequest loadLeave(UUID id, Locale locale) {
