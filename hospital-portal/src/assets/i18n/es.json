@@ -11504,6 +11504,13 @@
     "CURRENT_HINT_GENERIC": "La contraseña temporal que se le entregó"
   },
   "SETTINGS_HUB": {
+    "VISIT_FORMS": "Cuestionarios de preadmisión",
+    "FORM_TITLE": "Título del cuestionario",
+    "QUESTIONS": "Escriba de 1 a 30 preguntas, una por línea, de hasta 500 caracteres cada una.",
+    "PUBLISH_FORM": "Publicar para todos los servicios",
+    "RETIRE_FORM": "Retirar el cuestionario",
+    "RETIRE_CONFIRM": "¿Dejar de ofrecer este cuestionario?",
+    "FORM_FAILURE": "No se pudo completar la solicitud del cuestionario. Vuelva a intentarlo.",
     "ACCOUNT_DESC": "Actualice su nombre, datos de contacto, foto y otra información personal.",
     "ACCOUNT_TITLE": "Cuenta y perfil",
     "ACTIVITY_DESC": "Revise los inicios de sesión recientes y los eventos de seguridad de su cuenta.",

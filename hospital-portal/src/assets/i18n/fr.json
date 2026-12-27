@@ -11504,6 +11504,13 @@
     "CURRENT_HINT_GENERIC": "Le mot de passe temporaire qui vous a été remis"
   },
   "SETTINGS_HUB": {
+    "VISIT_FORMS": "Questionnaires de préadmission",
+    "FORM_TITLE": "Titre du questionnaire",
+    "QUESTIONS": "Saisissez de 1 à 30 questions, une par ligne, de 500 caractères maximum chacune.",
+    "PUBLISH_FORM": "Publier pour tous les services",
+    "RETIRE_FORM": "Retirer le questionnaire",
+    "RETIRE_CONFIRM": "Ne plus proposer ce questionnaire ?",
+    "FORM_FAILURE": "Impossible de traiter la demande concernant le questionnaire. Réessayez.",
     "ACCOUNT_DESC": "Mettez à jour votre nom, vos coordonnées, votre photo et vos autres informations personnelles.",
     "ACCOUNT_TITLE": "Compte et profil",
     "ACTIVITY_DESC": "Consultez les connexions récentes et les événements de sécurité de votre compte.",
