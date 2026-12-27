@@ -3270,8 +3270,13 @@ class TransfusionServiceImplTest {
         when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
             .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
         service.createRequest(routine);
-
         verify(notices).emergencyRequested(any(TransfusionRequest.class));
+
+        var urgent = anEmergencyRequest().urgency(TransfusionUrgency.URGENT).build();
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        service.createRequest(urgent);
+        verify(notices, org.mockito.Mockito.times(2)).emergencyRequested(any(TransfusionRequest.class));
     }
 
     @Test
