@@ -258,7 +258,9 @@ describe('LabResultsComponent', () => {
     const row = { ...component.results()[0], resultUnit: '', expectedResult: 'Negative' };
     expect(component.showMissingUnit({ ...row, resultValue: 'Positive' })).toBeFalse();
     expect(component.showMissingUnit({ ...row, resultValue: '1.5' })).toBeTrue();
-    expect(component.showMissingUnit({ ...row, resultValue: '1.5', resultUnit: 'g/L' })).toBeFalse();
+    expect(
+      component.showMissingUnit({ ...row, resultValue: '1.5', resultUnit: 'g/L' }),
+    ).toBeFalse();
   });
 
   it('renders evolution from the actual unwrapped detail response', () => {
@@ -1933,7 +1935,9 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
 
         expect(component.orders().map((o) => o.id)).toEqual(['o-tdr']);
         expect(component.canCorrect({ released: true } as never)).toBeFalse();
-        expect(component.canCorrect({ released: true, labTestPointOfCare: true } as never)).toBeTrue();
+        expect(
+          component.canCorrect({ released: true, labTestPointOfCare: true } as never),
+        ).toBeTrue();
         const host = fixture.nativeElement as HTMLElement;
         expect(host.querySelector('[data-testid="lr-bedside-only"]')).not.toBeNull();
       });

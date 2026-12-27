@@ -479,7 +479,9 @@
               } @else {
                 <span class="field-value"
                   >{{ r.resultValue | labValue }}
-                  {{ showMissingUnit(r) ? ('LAB_RESULTS.UNIT_UNKNOWN' | translate) : r.resultUnit }}</span
+                  {{
+                    showMissingUnit(r) ? ('LAB_RESULTS.UNIT_UNKNOWN' | translate) : r.resultUnit
+                  }}</span
                 >
               }
               @if (detailPreviousText(); as prev) {
