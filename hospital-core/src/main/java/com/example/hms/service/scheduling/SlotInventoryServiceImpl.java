@@ -270,18 +270,19 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
 
                     LocalDateTime startAt = date.atStartOfDay().plusSeconds(second);
                     LocalDateTime endAt = startAt.plusMinutes(template.getSlotMinutes());
-                    boolean onLeave = com.example.hms.service.support.ApprovedLeave.covers(leaves, startAt, endAt);
                     // Idempotent, and the same check the unique index enforces:
                     // one clinician cannot be in two places at one moment.
                     java.util.Optional<AppointmentSlot> existing =
                         slotRepository.findFirstByStaff_IdAndStartAt(staffId, startAt);
                     if (existing.isPresent()) {
                         AppointmentSlot slot = existing.get();
+                        // Review of #1864, round 2: a slot that exists is judged on its own times, never on the
+                        // template's (after a change of length they differ: a leave from 09:15 closed 09:00-09:15).
+                        boolean onLeave = com.example.hms.service.support.ApprovedLeave.covers(
+                            leaves, slot.getStartAt(), slot.getEndAt());
                         if (onLeave && closesForLeave(slot)) {
                             // Published before the leave was approved: no longer on sale.
-                            slot.setStatus(SlotStatus.BLOCKED);
-                            slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
-                            slotRepository.save(slot);
+                            closeForLeave(slot);
                             closed++;
                         } else if (!onLeave && (reopensAfter(slot, template,
                                 com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON)
@@ -297,7 +298,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                         }
                         continue;
                     }
-                    if (onLeave) {
+                    if (com.example.hms.service.support.ApprovedLeave.covers(leaves, startAt, endAt)) {
                         withheld++;
                         continue;
                     }
@@ -349,10 +350,45 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             && slot.getStartAt().plusMinutes(template.getSlotMinutes()).equals(slot.getEndAt());
     }
 
-    /** A free, never-booked slot still ahead: the only kind an approved leave closes. */
+    /**
+     * A free, never-booked slot still ahead: the only kind an approved leave closes. A hold that has run out is
+     * free (review of #1864, round 2: it is offered again without waiting for the reclaim sweep).
+     */
     private boolean closesForLeave(AppointmentSlot slot) {
-        return slot.getStatus() == SlotStatus.OPEN && slot.getAppointment() == null
+        return slot.isOfferable(LocalDateTime.now(clock)) && slot.getAppointment() == null
             && slot.getStartAt() != null && slot.getStartAt().isAfter(hospitalNow(slot));
+    }
+
+    private void closeForLeave(AppointmentSlot slot) {
+        clearHold(slot);
+        slot.setStatus(SlotStatus.BLOCKED);
+        slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+        slotRepository.save(slot);
+    }
+
+    /** Whether the slot's practitioner is on approved leave over the slot's own time. */
+    private boolean onApprovedLeave(AppointmentSlot slot) {
+        Staff staff = slot.getStaff();
+        return staff != null && staff.getId() != null && leaveRepository != null
+            && slot.getStartAt() != null && slot.getEndAt() != null
+            && com.example.hms.service.support.ApprovedLeave.covers(
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staff.getId(),
+                    slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
+                slot.getStartAt(), slot.getEndAt());
+    }
+
+    /**
+     * A hold given up or run out: the slot is free again, unless its practitioner is on approved leave over it
+     * (review of #1864, round 2), in which case it is closed as the leave's other free slots were.
+     */
+    private void freeAfterHold(AppointmentSlot slot) {
+        clearHold(slot);
+        if (onApprovedLeave(slot)) {
+            slot.setStatus(SlotStatus.BLOCKED);
+            slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+        } else {
+            slot.setStatus(SlotStatus.OPEN);
+        }
     }
 
     private LocalDateTime hospitalNow(AppointmentSlot slot) {
@@ -363,7 +399,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /** Whether the practitioner already has a slot, of any state, over part of this time. */
     private static boolean overlapsAny(List<AppointmentSlot> sameDay, LocalDateTime startAt, LocalDateTime endAt) {
         return sameDay.stream().anyMatch(slot -> slot.getStartAt() != null && slot.getEndAt() != null
-            && slot.getStartAt().isBefore(endAt) && startAt.isBefore(slot.getEndAt()));
+            && AppointmentSlotRules.overlaps(slot.getStartAt(), slot.getEndAt(), startAt, endAt));
     }
 
     @Override
@@ -375,7 +411,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         // The server's day less one: every slot that may still be ahead at the practitioner's hospital.
         LocalDateTime since = LocalDateTime.now(clock).minusDays(1);
         List<AppointmentSlot> free = slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
-            staffId, since, java.util.Set.of(SlotStatus.OPEN));
+            staffId, since, java.util.Set.of(SlotStatus.OPEN, SlotStatus.HELD));
         if (free == null || free.isEmpty()) {
             return 0;
         }
@@ -385,9 +421,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         for (AppointmentSlot slot : free) {
             if (closesForLeave(slot)
                 && com.example.hms.service.support.ApprovedLeave.covers(leaves, slot.getStartAt(), slot.getEndAt())) {
-                slot.setStatus(SlotStatus.BLOCKED);
-                slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
-                slotRepository.save(slot);
+                closeForLeave(slot);
                 closed++;
             }
         }
@@ -399,13 +433,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
 
     /** Refuses a slot whose practitioner is on approved leave over its time (held just before the approval). */
     private void requireNotOnLeave(AppointmentSlot slot) {
-        Staff staff = slot.getStaff();
-        if (staff == null || staff.getId() == null || leaveRepository == null) {
-            return;
-        }
-        if (com.example.hms.service.support.ApprovedLeave.covers(com.example.hms.service.support.ApprovedLeave.touching(
-                leaveRepository, staff.getId(), slot.getSlotDate(), slot.getSlotDate()),
-            slot.getStartAt(), slot.getEndAt())) {
+        if (onApprovedLeave(slot)) {
             throw new BusinessException(SLOT_UNAVAILABLE);
         }
     }
@@ -579,8 +607,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             // pointing at it. Cancelling the appointment is the way back.
             throw new BusinessException("slot.booked.release");
         }
-        clearHold(slot);
-        slot.setStatus(SlotStatus.OPEN);
+        freeAfterHold(slot);
         return toDto(slotRepository.save(slot));
     }
 
@@ -617,8 +644,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         List<AppointmentSlot> expired =
             slotRepository.findByStatusAndHeldUntilBefore(SlotStatus.HELD, LocalDateTime.now(clock));
         for (AppointmentSlot slot : expired) {
-            clearHold(slot);
-            slot.setStatus(SlotStatus.OPEN);
+            freeAfterHold(slot);
             slotRepository.save(slot);
         }
         if (!expired.isEmpty()) {

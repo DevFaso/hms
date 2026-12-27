@@ -60,7 +60,7 @@ public final class ApprovedLeave {
                 LocalDateTime from = fullDay ? day.atStartOfDay() : day.atTime(leave.getStartTime());
                 LocalDateTime until = fullDay ? day.plusDays(1).atStartOfDay()
                     : StaffShiftRepository.shiftEnd(day, leave.getStartTime(), leave.getEndTime());
-                if (from.isBefore(end) && start.isBefore(until)) {
+                if (com.example.hms.service.AppointmentSlotRules.overlaps(from, until, start, end)) {
                     return true;
                 }
             }

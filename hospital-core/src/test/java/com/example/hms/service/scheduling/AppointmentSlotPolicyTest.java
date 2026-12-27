@@ -190,6 +190,25 @@ class AppointmentSlotPolicyTest {
     }
 
     @Test
+    void aFreeSlotInsideAnApprovedLeaveIsNotFreeForAPatient() {
+        // Review of #1864, round 2: a hold that ran out after the leave closed the other slots.
+        LocalDateTime start = LocalDateTime.of(FRIDAY, LocalTime.of(10, 20));
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                com.example.hms.model.StaffLeaveRequest.builder()
+                    .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(FRIDAY).endDate(FRIDAY).build()));
+        policy.setLeaveRepository(leaves);
+        for (AppointmentSlot slot : List.of(publishedSlot(start, SlotStatus.OPEN, null),
+                publishedSlot(start, SlotStatus.HELD, LocalDateTime.now(CLOCK).minusMinutes(5)))) {
+            when(slotRepository.findFirstByStaff_IdAndStartAt(staffId, start)).thenReturn(Optional.of(slot));
+            assertThatThrownBy(() -> policy.requirePublishedFreeSlot(staffId, start, hospitalId, departmentId))
+                .hasFieldOrPropertyWithValue("messageKey", "portal.booking.slotNotFree");
+        }
+    }
+
+    @Test
     void d1093_anOpenSlotOrARunOutHoldIsTaken() {
         LocalDateTime start = LocalDateTime.of(FRIDAY, LocalTime.of(10, 20));
         AppointmentSlot open = publishedSlot(start, SlotStatus.OPEN, null);

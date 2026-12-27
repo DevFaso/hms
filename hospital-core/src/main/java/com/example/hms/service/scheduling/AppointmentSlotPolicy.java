@@ -50,6 +50,26 @@ public class AppointmentSlotPolicy {
     private final SessionTemplateRepository templateRepository;
     private final Clock clock;
 
+    /** Approved leave, read for a patient's own booking. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLeaveRepository(com.example.hms.repository.StaffLeaveRequestRepository leaveRepository) {
+        this.leaveRepository = leaveRepository;
+    }
+
+    /**
+     * Review of #1864, round 2: a slot whose practitioner is on approved leave over it is not free for a patient,
+     * whatever its state says (a hold that ran out after the leave closed the others).
+     */
+    private boolean onApprovedLeave(UUID staffId, AppointmentSlot slot) {
+        return leaveRepository != null && staffId != null && slot.getStartAt() != null && slot.getEndAt() != null
+            && com.example.hms.service.support.ApprovedLeave.covers(
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId,
+                    slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
+                slot.getStartAt(), slot.getEndAt());
+    }
+
     /**
      * When a visit with {@code staffId} starting at {@code start} on {@code date}
      * ends, by the slot rules: the generated slot that starts then, else the
@@ -117,7 +137,7 @@ public class AppointmentSlotPolicy {
         if (slot == null || !isOf(slot, hospitalId, departmentId)) {
             throw new com.example.hms.exception.FieldBusinessException(com.example.hms.service.AppointmentSlotRules.BOOKED_TIME_FIELD, "portal.booking.notAPublishedSlot");
         }
-        if (!slot.isOfferable(LocalDateTime.now(clock))) {
+        if (!slot.isOfferable(LocalDateTime.now(clock)) || onApprovedLeave(staffId, slot)) {
             throw new com.example.hms.exception.FieldBusinessException(com.example.hms.service.AppointmentSlotRules.BOOKED_TIME_FIELD, "portal.booking.slotNotFree");
         }
         return slot;
