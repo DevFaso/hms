@@ -292,6 +292,11 @@
   color: #b91c1c;
   font-size: 0.875rem;
   margin-bottom: 1.5rem;
+
+  // A long message wraps; the icon keeps its size instead of shrinking to a dot.
+  svg {
+    flex-shrink: 0;
+  }
 }
 
 .success-banner {

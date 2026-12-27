@@ -59,5 +59,31 @@ class PatientRecipientVerificationGuardTest {
         assertThat(self.split(java.util.regex.Pattern.quote("portal.resolvePatientId(auth)"), -1)).hasSize(4);
         assertThat(self).doesNotContain("@PathVariable UUID patientId", "@RequestParam UUID patientId");
     }
-
+    /** A contact proved on the account is proved on the holder's own record, by the one class that may say so. */
+    @Test void selfVerificationOfAnAccountContactReachesTheHoldersOwnRecordOnly() throws Exception {
+        String phone = Files.readString(MAIN.resolve("service/OwnAccountPhoneService.java"));
+        assertThat(phone.split(java.util.regex.Pattern.quote("recipientProof.phoneProven(id, target)"), -1)).hasSize(3);
+        // Inside the REQUIRES_NEW writes: the address, its proof and the record's proof commit together.
+        assertThat(Files.readString(MAIN.resolve("service/EmailChangeWrites.java")))
+            .contains("proveOnOwnRecord(userId, email);", "proveOnOwnRecord(userId, user.getEmail());",
+                "recipientProof.emailProven(userId, email)",
+                // A constraint failure of the proof is not an address collision for the caller.
+                "catch (org.springframework.dao.DataIntegrityViolationException notTheAddress)");
+        assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java"))).doesNotContain("recipientProof");
+        String proof = Files.readString(MAIN.resolve("service/notification/OwnContactRecipientProof.java"));
+        // The audit row is written in the proof's own transaction, never after it and never best-effort.
+        assertThat(proof).contains("audit.logRequiredEvent(").doesNotContain("afterCommit", "audit.logEvent(");
+        assertThat(proof).contains("patients.findIdsByUserId(accountId)", "patients.lockByIdUnscoped(id)",
+            "ownedBy(patient, accountId)", "samePhone(patient.getPhoneNumberPrimary(), provenPhone)");
+        // It proves a contact; it never moves one, and reads no consent or channel choice.
+        assertThat(proof).doesNotContain(".setPhoneNumberPrimary(", ".setEmail(", "ConsentRepository", "PreferenceRepository");
+        try (var files = Files.walk(MAIN)) {
+            var writers = files.filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> {
+                    try { return Files.readString(path).contains(".setVerifiedSmsRecipient("); }
+                    catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                }).map(path -> path.getFileName().toString()).sorted().toList();
+            assertThat(writers).containsExactly("OwnContactRecipientProof.java", "PatientRecipientChallengeService.java");
+        }
+    }
 }

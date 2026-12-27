@@ -910,6 +910,20 @@ describe('Login — split-screen page', () => {
     expect(el.querySelector('[data-testid="have-a-code-link"]')).not.toBeNull();
   });
 
+  it('keeps the warning icon its full size beside a long error message', () => {
+    const el = render();
+    document.body.appendChild(el);
+    el.style.width = '280px';
+    fixture.componentInstance.error =
+      'Votre compte est temporairement verrouillé après plusieurs tentatives infructueuses. ' +
+      'Réessayez dans quinze minutes ou utilisez le lien de réinitialisation du mot de passe.';
+    fixture.detectChanges();
+    const icon = el.querySelector<SVGElement>('.error-banner svg')!;
+    expect(getComputedStyle(icon).flexShrink).toBe('0');
+    expect(icon.getBoundingClientRect().width).toBeCloseTo(20, 0);
+    el.remove();
+  });
+
   it('keeps « forgot password » visible beside the remember checkbox', () => {
     const el = render();
     expect(el.querySelector('.form-options .remember-me')).not.toBeNull();
