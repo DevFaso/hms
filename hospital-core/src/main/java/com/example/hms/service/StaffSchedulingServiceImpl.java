@@ -87,6 +87,14 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      */
     private final Clock clock;
 
+    /** Closes the free slots inside an approved leave. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.service.scheduling.SlotInventoryService slotInventoryService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSlotInventoryService(com.example.hms.service.scheduling.SlotInventoryService slotInventoryService) {
+        this.slotInventoryService = slotInventoryService;
+    }
+
     @Override
     @Transactional
     public StaffShiftResponseDTO scheduleShift(StaffShiftRequestDTO dto, Locale locale) {
@@ -416,6 +424,12 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
 
         StaffLeaveRequest saved = leaveRepository.save(leave);
+        if (newStatus == StaffLeaveStatus.APPROVED && slotInventoryService != null) {
+            // The free slots already published inside the leave are no longer on sale (the query that reads the
+            // leave flushes this approval first).
+            leaveRepository.flush();
+            slotInventoryService.closeForApprovedLeave(saved.getStaff().getId(), saved.getHospital().getId());
+        }
         log.info("[leave] decision leaveId={} status={}", leaveId, newStatus);
         return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
     }

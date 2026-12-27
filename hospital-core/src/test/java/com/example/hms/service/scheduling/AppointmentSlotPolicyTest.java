@@ -190,6 +190,45 @@ class AppointmentSlotPolicyTest {
     }
 
     @Test
+    void aFreeSlotInsideAnApprovedLeaveIsNotFreeForAPatient() {
+        // Review of #1864, round 2: a hold that ran out after the leave closed the other slots.
+        LocalDateTime start = LocalDateTime.of(FRIDAY, LocalTime.of(10, 20));
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                com.example.hms.model.StaffLeaveRequest.builder().hospital(publishedSlot(start, SlotStatus.OPEN, null).getHospital())
+                    .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(FRIDAY).endDate(FRIDAY).build()));
+        policy.setLeaveRepository(leaves);
+        for (AppointmentSlot slot : List.of(publishedSlot(start, SlotStatus.OPEN, null),
+                publishedSlot(start, SlotStatus.HELD, LocalDateTime.now(CLOCK).minusMinutes(5)))) {
+            when(slotRepository.findFirstByStaff_IdAndStartAt(staffId, start)).thenReturn(Optional.of(slot));
+            assertThatThrownBy(() -> policy.requirePublishedFreeSlot(staffId, start, hospitalId, departmentId))
+                .hasFieldOrPropertyWithValue("messageKey", "portal.booking.slotNotFree");
+            // Nor is it the slot a checkout follow-up picks.
+            when(slotRepository.findByStaff_IdAndSlotDate(staffId, FRIDAY)).thenReturn(List.of(slot));
+            assertThat(policy.firstFreePublished(staffId, hospitalId, FRIDAY, s -> true).slot()).isNull();
+            // Nor a free slot for the desk: booking it needs the overbooking reason.
+            assertThatThrownBy(() -> policy.overbookReasonOffSlot(staffId, start, hospitalId, null))
+                .hasFieldOrPropertyWithValue("messageKey", "appointment.overbook.reasonRequired");
+            assertThat(policy.overbookReasonOffSlot(staffId, start, hospitalId, " urgent ")).isEqualTo("urgent");
+            // Nor offered in the patient's lists.
+            com.example.hms.model.Staff clinician = new com.example.hms.model.Staff();
+            clinician.setId(staffId);
+            slot.setStaff(clinician);
+            when(slotRepository.findByDepartment_IdAndStartAt(departmentId, start)).thenReturn(List.of(slot));
+            assertThat(policy.offerableAt(departmentId, start)).isEmpty();
+            when(slotRepository.searchOpen(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(slot));
+            assertThat(policy.openOn(hospitalId, departmentId, staffId, FRIDAY, start.minusHours(1))).isEmpty();
+        }
+    }
+
+    @Test
     void d1093_anOpenSlotOrARunOutHoldIsTaken() {
         LocalDateTime start = LocalDateTime.of(FRIDAY, LocalTime.of(10, 20));
         AppointmentSlot open = publishedSlot(start, SlotStatus.OPEN, null);

@@ -50,6 +50,54 @@ public class AppointmentSlotPolicy {
     private final SessionTemplateRepository templateRepository;
     private final Clock clock;
 
+    /** Approved leave, read for a patient's own booking. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLeaveRepository(com.example.hms.repository.StaffLeaveRequestRepository leaveRepository) {
+        this.leaveRepository = leaveRepository;
+    }
+
+    /**
+     * Review of #1864, round 2: a slot whose practitioner is on approved leave over it is not free for a patient,
+     * whatever its state says (a hold that ran out after the leave closed the others).
+     */
+    private boolean onApprovedLeave(UUID staffId, AppointmentSlot slot) {
+        return slot.getHospital() != null
+            && onApprovedLeave(staffId, slot.getHospital().getId(), slot.getStartAt(), slot.getEndAt());
+    }
+
+    /**
+     * Whether the clinician is on approved leave at {@code hospitalId} over part of {@code start}..{@code end}:
+     * the one question every path that proposes a time for them asks (a published slot, or a checkout
+     * follow-up's placeholder time on a day with none).
+     */
+    public boolean onApprovedLeave(UUID staffId, UUID hospitalId, LocalDateTime start, LocalDateTime end) {
+        return leaveRepository != null && staffId != null && hospitalId != null && start != null && end != null
+            && com.example.hms.service.support.ApprovedLeave.covers(
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId,
+                    hospitalId, start.toLocalDate(), end.toLocalDate()),
+                start, end);
+    }
+
+    /** A slot offered to nobody: its clinician is on approved leave over it (asked once per clinician and day). */
+    private java.util.function.Predicate<AppointmentSlot> notOnApprovedLeave() {
+        java.util.Map<String, Boolean> asked = new java.util.HashMap<>();
+        return slot -> {
+            if (leaveRepository == null || slot.getStaff() == null || slot.getStaff().getId() == null
+                    || slot.getHospital() == null || slot.getStartAt() == null || slot.getEndAt() == null) {
+                return true;
+            }
+            UUID staffId = slot.getStaff().getId();
+            // Whether any approved leave touches the day at all; only then is each slot asked about.
+            boolean leaveThatDay = asked.computeIfAbsent(staffId + "|" + slot.getHospital().getId() + "|"
+                + slot.getStartAt().toLocalDate(), k -> !com.example.hms.service.support.ApprovedLeave.touching(
+                    leaveRepository, staffId, slot.getHospital().getId(), slot.getStartAt().toLocalDate(),
+                    slot.getEndAt().toLocalDate()).isEmpty());
+            return !leaveThatDay || !onApprovedLeave(staffId, slot);
+        };
+    }
+
     /**
      * When a visit with {@code staffId} starting at {@code start} on {@code date}
      * ends, by the slot rules: the generated slot that starts then, else the
@@ -117,7 +165,7 @@ public class AppointmentSlotPolicy {
         if (slot == null || !isOf(slot, hospitalId, departmentId)) {
             throw new com.example.hms.exception.FieldBusinessException(com.example.hms.service.AppointmentSlotRules.BOOKED_TIME_FIELD, "portal.booking.notAPublishedSlot");
         }
-        if (!slot.isOfferable(LocalDateTime.now(clock))) {
+        if (!slot.isOfferable(LocalDateTime.now(clock)) || onApprovedLeave(staffId, slot)) {
             throw new com.example.hms.exception.FieldBusinessException(com.example.hms.service.AppointmentSlotRules.BOOKED_TIME_FIELD, "portal.booking.slotNotFree");
         }
         return slot;
@@ -154,6 +202,8 @@ public class AppointmentSlotPolicy {
     public static final String CLOSED_SLOT_NO_REASON_KEY = "appointment.overbook.slotClosedNoReason";
     /** Closed by a deactivation and not reopened since: the stored reason is a code, never shown as text. */
     public static final String CLOSED_SLOT_BY_DEACTIVATION_KEY = "appointment.overbook.slotClosedByDeactivation";
+    /** Closed because the practitioner is on approved leave: the stored reason is a code, never shown as text. */
+    public static final String CLOSED_SLOT_BY_LEAVE_KEY = "appointment.overbook.slotClosedByLeave";
 
     /** The message a staff reader gets about a closed slot: its key and arguments. */
     public record ClosedSlotNotice(String messageKey, String reason) {
@@ -191,6 +241,9 @@ public class AppointmentSlotPolicy {
         if (com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
             return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_DEACTIVATION_KEY, null));
         }
+        if (com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_LEAVE_KEY, null));
+        }
         return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_KEY, reason.trim()));
     }
 
@@ -207,7 +260,10 @@ public class AppointmentSlotPolicy {
     private boolean isPublishedFreeSlot(UUID staffId, LocalDateTime start, UUID hospitalId) {
         AppointmentSlot slot = staffId == null || start == null ? null
             : slotRepository.findFirstByStaff_IdAndStartAt(staffId, start).orElse(null);
-        return slot != null && isOf(slot, hospitalId, null) && slot.isOfferable(LocalDateTime.now(clock));
+        // Review of #1864: a slot inside the clinician's approved leave is not a free one, whatever its state says
+        // (a hold that ran out after the leave closed the others): the desk needs its overbooking reason.
+        return slot != null && isOf(slot, hospitalId, null) && slot.isOfferable(LocalDateTime.now(clock))
+            && !onApprovedLeave(staffId, slot);
     }
 
     private static boolean isOf(AppointmentSlot slot, UUID hospitalId, UUID departmentId) {
@@ -230,6 +286,7 @@ public class AppointmentSlotPolicy {
         LocalDateTime now = LocalDateTime.now(clock);
         return slotRepository.findByDepartment_IdAndStartAt(departmentId, start).stream()
             .filter(s -> s.getStaff() != null && s.isOfferable(now))
+            .filter(notOnApprovedLeave())
             .toList();
     }
 
@@ -243,8 +300,10 @@ public class AppointmentSlotPolicy {
         // QA D1390 (D1347 class): the whole day. A cut at 200 BEFORE the
         // caller's filters (clinician booked over, patient booking window)
         // could hide bookable slots behind unbookable ones.
+        // Review of #1864: never a slot inside its clinician's approved leave.
         return slotRepository.searchOpen(hospitalId, departmentId, staffId, null, date, date,
-            notBefore, LocalDateTime.now(clock), org.springframework.data.domain.Pageable.unpaged());
+                notBefore, LocalDateTime.now(clock), org.springframework.data.domain.Pageable.unpaged())
+            .stream().filter(notOnApprovedLeave()).toList();
     }
 
     /**
@@ -297,7 +356,9 @@ public class AppointmentSlotPolicy {
             .toList();
         LocalDateTime now = LocalDateTime.now(clock);
         AppointmentSlot pick = published.stream()
-            .filter(s -> s.isOfferable(now) && s.getStartAt().isAfter(now) && free.test(s))
+            // Review of #1864: nor a slot inside the clinician's approved leave, whatever its state says.
+            .filter(s -> s.isOfferable(now) && s.getStartAt().isAfter(now) && free.test(s)
+                && !onApprovedLeave(staffId, s))
             .findFirst()
             .orElse(null);
         return new PublishedPick(!published.isEmpty(), pick);

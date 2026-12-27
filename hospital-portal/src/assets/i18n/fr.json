@@ -2410,6 +2410,7 @@
       "DOSE_LIMIT": "limites de dose"
     },
     "DESC": {
+      "SLOTS_GENERATED_NIGHTLY": "Créneaux de rendez-vous générés par la tâche nocturne",
       "PARTNER_SMS_CONSENT_RECORDED": "Consentement à l’envoi par SMS à une pharmacie partenaire enregistré",
       "UPLOAD_REFUSED_MALWARE_SCAN": "Envoi de fichier refusé par l’analyse antivirus",
       "PRICE_LIST_ITEM_CREATED": "Article de grille {{item}} créé avec le prix {{version}}",
@@ -7904,6 +7905,8 @@
       "DURATION_NOTE": "La durée de votre rendez-vous est fixée par les créneaux de la clinique.",
       "CHOOSE_SLOT": "Choisir un créneau",
       "NO_SLOTS": "Aucun créneau libre ce jour-là. Choisissez une autre date ou un autre soignant.",
+      "NO_SLOTS_CALL": "Si aucune date ne convient, appelez le {{phone}}.",
+      "NO_SLOTS_CONTACT": "Si aucune date ne convient, contactez l’établissement.",
       "SLOTS_FAILED": "Les créneaux libres n’ont pas pu être chargés. Réessayez."
     },
     "MEDICATIONS": {

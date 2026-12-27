@@ -3227,7 +3227,10 @@ public class EncounterServiceImpl implements EncounterService {
             java.time.LocalDateTime start = java.time.LocalDateTime.of(date, t);
             java.time.LocalTime endTime = slotPolicy.endFor(staffId, date, t);
             java.time.LocalDateTime end = java.time.LocalDateTime.of(date, endTime);
-            if (!AppointmentSlotRules.overlapsHeldSlot(sameDay, null, start, end) && notHeld(staffId, start, end)) {
+            // Review of #1864: never a time inside the clinician's approved leave; a day wholly inside it is
+            // full, and the follow-up stays a recall.
+            if (!AppointmentSlotRules.overlapsHeldSlot(sameDay, null, start, end) && notHeld(staffId, start, end)
+                    && !slotPolicy.onApprovedLeave(staffId, hospitalId, start, end)) {
                 return new FollowUpSlot(t, endTime, null);
             }
         }

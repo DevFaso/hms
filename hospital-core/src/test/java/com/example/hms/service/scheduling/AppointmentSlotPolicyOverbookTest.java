@@ -158,6 +158,17 @@ class AppointmentSlotPolicyOverbookTest {
     }
 
     @Test
+    @DisplayName("a slot closed for an approved leave says so in the reader's language, never the stored code")
+    void aSlotClosedForLeaveSaysSo() {
+        closedSlot(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON, HOSPITAL);
+
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).hasValueSatisfying(notice -> {
+            assertThat(notice.messageKey()).isEqualTo(AppointmentSlotPolicy.CLOSED_SLOT_BY_LEAVE_KEY);
+            assertThat(notice.arguments()).isEmpty();
+        });
+    }
+
+    @Test
     @DisplayName("R115-P3-06: the decision stands: with a reason, staff still overbook a slot closed by hand")
     void aClosedSlotIsStillOverbookedWithAReason() {
         closedSlot("Department meeting", HOSPITAL);

@@ -853,6 +853,42 @@ class StaffSchedulingServiceImplTest {
         assertThat(over.getEndDate()).isEqualTo(TODAY.minusDays(2));
     }
 
+    /** An approved leave takes the practitioner's free slots off sale at once; a refused one touches none. */
+    @Test
+    void approvingALeaveClosesTheFreeSlotsInsideIt() {
+        UUID here = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(actor);
+        when(roleValidator.isHospitalAdmin(any(), eq(here))).thenReturn(true);
+        when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
+        when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.service.scheduling.SlotInventoryService slots =
+            org.mockito.Mockito.mock(com.example.hms.service.scheduling.SlotInventoryService.class);
+        service.setSlotInventoryService(slots);
+
+        com.example.hms.model.StaffLeaveRequest refused = approvedLeave(here, buildUser(UUID.randomUUID(), "a@example.com"),
+            TODAY, TODAY.plusDays(2));
+        refused.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        refused.setStaff(buildStaff(UUID.randomUUID(), here));
+        service.decideLeave(refused.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.REJECTED, null), Locale.ENGLISH);
+        verify(slots, never()).closeForApprovedLeave(any(), any());
+
+        com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, buildUser(UUID.randomUUID(), "b@example.com"),
+            TODAY, TODAY.plusDays(2));
+        leave.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        leave.setStaff(buildStaff(UUID.randomUUID(), here));
+        service.decideLeave(leave.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
+
+        // After the approval is written (and flushed): the slot query must read it as approved.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository, slots);
+        order.verify(leaveRepository).flush();
+        // Review of #1864: at the leave's own hospital only.
+        order.verify(slots).closeForApprovedLeave(leave.getStaff().getId(), here);
+    }
+
     /** Review of #1820: the record has moved to another hospital since the leave was asked here. */
     @Test
     void approvingTheLeaveOfARecordThatHasMovedTakesThisHospitalsShiftsOnly() {

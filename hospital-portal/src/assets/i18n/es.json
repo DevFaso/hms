@@ -2412,6 +2412,7 @@
       "DOSE_LIMIT": "límites de dosis"
     },
     "DESC": {
+      "SLOTS_GENERATED_NIGHTLY": "Franjas de cita generadas por la tarea nocturna",
       "PARTNER_SMS_CONSENT_RECORDED": "Consentimiento para el envío por SMS a una farmacia asociada registrado",
       "UPLOAD_REFUSED_MALWARE_SCAN": "Envío de archivo rechazado por el análisis antivirus",
       "PRICE_LIST_ITEM_CREATED": "Artículo de la lista de precios {{item}} creado con el precio {{version}}",
@@ -7904,6 +7905,8 @@
       "DURATION_NOTE": "La duración de su cita la fijan los turnos de la clínica.",
       "CHOOSE_SLOT": "Elegir una franja",
       "NO_SLOTS": "No hay horarios libres ese día. Elija otra fecha u otro profesional.",
+      "NO_SLOTS_CALL": "Si ninguna fecha le conviene, llame al {{phone}}.",
+      "NO_SLOTS_CONTACT": "Si ninguna fecha le conviene, contacte con el establecimiento.",
       "SLOTS_FAILED": "No se pudieron cargar los horarios libres. Inténtelo de nuevo."
     },
     "MEDICATIONS": {

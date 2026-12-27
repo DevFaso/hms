@@ -28,6 +28,39 @@ public interface SlotInventoryService {
      */
     SlotGenerationResultDTO generate(LocalDate from, LocalDate to);
 
+    /**
+     * The nightly rolling horizon for ONE hospital, with no signed-in caller: from today at the hospital (its own
+     * calendar day) over {@code horizonDays} days, through exactly the generation {@link #generate} runs (the same
+     * practitioner checks, the same lock, the same idempotence: a slot that exists, closed by hand or not, stays
+     * as it is).
+     *
+     * <p>Only for the scheduled job: the hospital is the argument, never a request's context, so no controller
+     * may reach this. In its own transaction, so one hospital that fails rolls back alone.
+     *
+     * @return what was done, or empty when the hospital is not operating (switched off, suspended or archived,
+     *     or its organisation is) and nothing was generated
+     */
+    java.util.Optional<SlotGenerationResultDTO> generateRollingHorizon(UUID hospitalId, int horizonDays);
+
+    /**
+     * Closes the practitioner's free slots still ahead at {@code hospitalId} that fall inside an approved leave there (called when a leave is
+     * approved; generation does the same for the days it covers, and reopens them once the leave no longer
+     * covers them). Booked and held slots, and slots closed by hand, are left as they are.
+     *
+     * @return how many slots were closed
+     */
+    int closeForApprovedLeave(UUID staffId, UUID hospitalId);
+
+    /**
+     * Whether the slot's practitioner is on approved leave, at the slot's hospital, over the slot's own time. For
+     * callers that free a held slot themselves: such a slot is closed, not put back on sale. Not tenant-scoped:
+     * the caller already holds the slot.
+     */
+    boolean coveredByApprovedLeave(com.example.hms.model.scheduling.AppointmentSlot slot);
+
+    /** The longest window one generation covers, in days after its first day. */
+    int MAX_GENERATION_DAYS = 180;
+
     /** The open-slot search this model exists to make possible. */
     List<AppointmentSlotDTO> searchOpen(UUID departmentId, UUID staffId, UUID visitTypeId,
                                         LocalDate from, LocalDate to, int limit);

@@ -119,7 +119,7 @@ class ActivePractitionerGuardCoverageTest {
 
     /** Writes that name no practitioner in their body but give practitioners work: they must still ask. */
     private static final String ALSO_GUARDED = """
-        SlotInventory#generate | SlotInventoryServiceImpl#generate
+        SlotInventory#generate | SlotInventoryServiceImpl#materialise
         SlotInventory#hold | SlotInventoryServiceImpl#hold
         SlotInventory#book | SlotInventoryServiceImpl#book
         SessionTemplate#reactivate | SessionTemplateServiceImpl#reactivate

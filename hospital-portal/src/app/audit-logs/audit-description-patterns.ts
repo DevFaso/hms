@@ -643,6 +643,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['hospital'],
   },
   {
+    key: 'AUDIT.DESC.SLOTS_GENERATED_NIGHTLY',
+    re: /^Scheduled slot generation$/,
+  },
+  {
     key: 'AUDIT.DESC.TENANT_ARCHIVE_PACKAGED',
     re: /^Tenant archive packaged \+ encrypted for organization (\S+) at (\S+) \((.*)\)$/,
     params: ['org', 'path', 'details'],
