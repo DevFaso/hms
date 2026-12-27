@@ -122,6 +122,7 @@ class StaffDeactivationEffectsTest {
         com.example.hms.model.StaffAvailability written = com.example.hms.model.StaffAvailability.builder()
             .date(shift.getShiftDate()).availableFrom(LocalTime.of(7, 0)).availableTo(LocalTime.of(15, 0))
             .writtenForShift(true).build();
+        written.setId(UUID.randomUUID());
         when(dayRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), hospital.getId(), shift.getShiftDate()))
             .thenReturn(java.util.Optional.of(written));
         // After the cancellation, no shift is left on that day.
@@ -137,10 +138,12 @@ class StaffDeactivationEffectsTest {
         // A day the hospital entered itself: left as it is.
         com.example.hms.model.StaffAvailability own = com.example.hms.model.StaffAvailability.builder()
             .date(shift.getShiftDate()).availableFrom(LocalTime.of(7, 0)).availableTo(LocalTime.of(15, 0)).build();
+        own.setId(UUID.randomUUID());
+        org.mockito.Mockito.clearInvocations(dayRepository);
         when(dayRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), hospital.getId(), shift.getShiftDate()))
             .thenReturn(java.util.Optional.of(own));
         effects.apply(staff);
-        verify(dayRepository, never()).delete(own);
+        verify(dayRepository, never()).delete(any(com.example.hms.model.StaffAvailability.class));
         verify(dayRepository, never()).save(any());
     }
 

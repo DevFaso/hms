@@ -223,7 +223,9 @@ class StaffShiftDayRecordTest {
         assertHours(DAY, 7, 19);
         // Still held to them: a shift outside the hospital's own hours is refused.
         assertThatThrownBy(() -> service.updateShift(morning.getId(), request(DAY, 6, 10), Locale.ENGLISH))
-            .hasMessageContaining("schedule.shift.availability.start");
+            // The message source of this test answers the key itself.
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class)
+            .hasMessage("schedule.shift.availability.start");
 
         service.updateShift(morning.getId(), request(DAY.plusDays(1), 9, 13), Locale.ENGLISH);
         assertHours(DAY, 7, 19);
