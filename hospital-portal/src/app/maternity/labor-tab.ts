@@ -395,6 +395,12 @@ export class LaborTabComponent {
   episodes = signal<LaborEpisodeResponse[]>([]);
   episodesLoading = signal(false);
   entries = signal<PartographEntryResponse[]>([]);
+  readonly recentLiquor = computed(
+    () =>
+      this.entries()
+        .filter((e) => !!e.liquorColour)
+        .sort((a, b) => b.observationTime.localeCompare(a.observationTime))[0]?.liquorColour,
+  );
   delivery = signal<DeliveryRecordResponse | null>(null);
   saving = signal(false);
 

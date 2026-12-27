@@ -382,7 +382,10 @@
             P{{ episode.para }}
           }
         }
-        @if (episode.membraneStatus) {
+        @if (recentLiquor(); as colour) {
+          · {{ 'LABOR.LIQUOR' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ 'LABOR.LIQUOR_' + colour | translate }}
+        } @else if (episode.membraneStatus) {
           · {{ 'LABOR.MEMBRANE_' + episode.membraneStatus | translate }}
         }
         @if (episode.activePhaseStartAt) {
