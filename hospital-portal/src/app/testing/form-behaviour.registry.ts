@@ -32,7 +32,6 @@ import { MyEducationComponent } from '../patient-portal/my-education/my-educatio
 import { MyFamilyAccessComponent } from '../patient-portal/my-family-access/my-family-access.component';
 import { RecordRightsComponent } from '../patient-portal/my-records/record-rights.component';
 import { MyScreeningsComponent } from '../patient-portal/my-screenings/my-screenings.component';
-import { MySharingComponent } from '../patient-portal/my-sharing/my-sharing.component';
 import { AdvanceDirectivesTabComponent } from '../patients/advance-directives/advance-directives-tab.component';
 import { BpaPanelComponent } from '../patients/bpa-panel/bpa-panel.component';
 import { BreakGlassBannerComponent } from '../patients/break-glass-banner/break-glass-banner.component';
@@ -244,11 +243,6 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'MyScreeningsComponent',
     file: 'patient-portal/my-screenings/my-screenings.component',
     type: MyScreeningsComponent,
-  },
-  {
-    name: 'MySharingComponent',
-    file: 'patient-portal/my-sharing/my-sharing.component',
-    type: MySharingComponent,
   },
   {
     name: 'AdvanceDirectivesTabComponent',
