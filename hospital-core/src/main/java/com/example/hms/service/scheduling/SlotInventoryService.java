@@ -43,13 +43,20 @@ public interface SlotInventoryService {
     java.util.Optional<SlotGenerationResultDTO> generateRollingHorizon(UUID hospitalId, int horizonDays);
 
     /**
-     * Closes the practitioner's free slots still ahead that fall inside an approved leave (called when a leave is
+     * Closes the practitioner's free slots still ahead at {@code hospitalId} that fall inside an approved leave there (called when a leave is
      * approved; generation does the same for the days it covers, and reopens them once the leave no longer
      * covers them). Booked and held slots, and slots closed by hand, are left as they are.
      *
      * @return how many slots were closed
      */
-    int closeForApprovedLeave(UUID staffId);
+    int closeForApprovedLeave(UUID staffId, UUID hospitalId);
+
+    /**
+     * Whether the slot's practitioner is on approved leave, at the slot's hospital, over the slot's own time. For
+     * callers that free a held slot themselves: such a slot is closed, not put back on sale. Not tenant-scoped:
+     * the caller already holds the slot.
+     */
+    boolean coveredByApprovedLeave(com.example.hms.model.scheduling.AppointmentSlot slot);
 
     /** The longest window one generation covers, in days after its first day. */
     int MAX_GENERATION_DAYS = 180;

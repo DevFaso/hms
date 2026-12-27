@@ -698,6 +698,7 @@ class SlotInventoryServiceImplTest {
             mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
         com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()
             .status(com.example.hms.enums.StaffLeaveStatus.APPROVED)
+            .hospital(hospital)
             .startDate(slot.getStartAt().toLocalDate()).endDate(slot.getStartAt().toLocalDate()).build();
         when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(leave));
         service.setLeaveRepository(leaves);
@@ -724,6 +725,31 @@ class SlotInventoryServiceImplTest {
         assertThatThrownBy(() -> service.hold(open.getId(), 10))
             .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("messageKey", "slot.unavailable");
         assertThat(open.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: a leave approved at another hospital closes and withholds nothing here")
+    void aLeaveOfAnotherHospitalTouchesNothingHere() {
+        Hospital other = Hospital.builder().name("Other").code("OTH").build();
+        other.setId(UUID.randomUUID());
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
+            com.example.hms.model.StaffLeaveRequest.builder().hospital(other)
+                .status(com.example.hms.enums.StaffLeaveStatus.APPROVED)
+                .startDate(MONDAY.minusDays(30)).endDate(MONDAY.plusDays(30)).build()));
+        service.setLeaveRepository(leaves);
+        AppointmentSlot open = openSlot();
+        when(slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(any(), any(), any()))
+            .thenReturn(List.of(open));
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(6);
+        assertThat(service.closeForApprovedLeave(staff.getId(), hospitalId)).isZero();
+        assertThat(service.coveredByApprovedLeave(open)).isFalse();
+        assertThat(open.getStatus()).isEqualTo(SlotStatus.OPEN);
+        // And a slot of another hospital is never closed from here, even by a leave of this one.
+        open.setHospital(other);
+        assertThat(service.closeForApprovedLeave(staff.getId(), hospitalId)).isZero();
     }
 
     @Test
@@ -765,6 +791,7 @@ class SlotInventoryServiceImplTest {
             mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
         when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
             com.example.hms.model.StaffLeaveRequest.builder()
+                .hospital(hospital)
                 .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(MONDAY).endDate(MONDAY)
                 .startTime(LocalTime.of(9, 15)).endTime(LocalTime.of(12, 0)).build()));
         service.setLeaveRepository(leaves);

@@ -33,15 +33,24 @@ public final class ApprovedLeave {
     private ApprovedLeave() {
     }
 
-    /** The practitioner's approved leaves that touch the days {@code from}..{@code to} (or the day before). */
-    public static List<StaffLeaveRequest> touching(StaffLeaveRequestRepository leaves, UUID staffId,
+    /**
+     * The practitioner's approved leaves at {@code hospitalId} that touch the days {@code from}..{@code to} (or
+     * the day before). Review of #1864: a leave belongs to the hospital it was asked at. A staff record moved to
+     * another hospital keeps its id, and a leave approved at the old one closes nothing at the new one.
+     */
+    public static List<StaffLeaveRequest> touching(StaffLeaveRequestRepository leaves, UUID staffId, UUID hospitalId,
                                                    LocalDate from, LocalDate to) {
-        if (leaves == null || staffId == null || from == null || to == null) {
+        if (leaves == null || staffId == null || hospitalId == null || from == null || to == null) {
             return List.of();
         }
         // A day back: a part-day leave that runs past midnight reaches into the first day.
         List<StaffLeaveRequest> found = leaves.findOverlapping(staffId, from.minusDays(1), to, APPROVED);
-        return found == null ? List.of() : found;
+        if (found == null) {
+            return List.of();
+        }
+        return found.stream()
+            .filter(leave -> leave.getHospital() != null && hospitalId.equals(leave.getHospital().getId()))
+            .toList();
     }
 
     /** Whether any of these leaves holds part of {@code start}..{@code end}. */

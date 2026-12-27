@@ -310,7 +310,7 @@ class NightlySlotGenerationDataTest {
         StaffLeaveRequest leave = leave(template.getStaff(), leaveDay, leaveDay, null, null, StaffLeaveStatus.APPROVED);
 
         // At the approval itself, without waiting for the night.
-        assertThat(service.closeForApprovedLeave(template.getStaff().getId())).isEqualTo(1);
+        assertThat(service.closeForApprovedLeave(template.getStaff().getId(), hospital.getId())).isEqualTo(1);
         AppointmentSlot closed = slotRepository.findById(ofTheDay.get(1).getId()).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(SlotStatus.BLOCKED);
         assertThat(closed.getBlockedReason()).isEqualTo(ApprovedLeave.BLOCKED_REASON);

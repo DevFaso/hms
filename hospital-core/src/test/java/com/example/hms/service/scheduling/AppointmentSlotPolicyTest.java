@@ -197,7 +197,7 @@ class AppointmentSlotPolicyTest {
             org.mockito.Mockito.mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
         when(leaves.findOverlapping(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
-                com.example.hms.model.StaffLeaveRequest.builder()
+                com.example.hms.model.StaffLeaveRequest.builder().hospital(publishedSlot(start, SlotStatus.OPEN, null).getHospital())
                     .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(FRIDAY).endDate(FRIDAY).build()));
         policy.setLeaveRepository(leaves);
         for (AppointmentSlot slot : List.of(publishedSlot(start, SlotStatus.OPEN, null),
@@ -205,6 +205,9 @@ class AppointmentSlotPolicyTest {
             when(slotRepository.findFirstByStaff_IdAndStartAt(staffId, start)).thenReturn(Optional.of(slot));
             assertThatThrownBy(() -> policy.requirePublishedFreeSlot(staffId, start, hospitalId, departmentId))
                 .hasFieldOrPropertyWithValue("messageKey", "portal.booking.slotNotFree");
+            // Nor is it the slot a checkout follow-up picks.
+            when(slotRepository.findByStaff_IdAndSlotDate(staffId, FRIDAY)).thenReturn(List.of(slot));
+            assertThat(policy.firstFreePublished(staffId, hospitalId, FRIDAY, s -> true).slot()).isNull();
         }
     }
 

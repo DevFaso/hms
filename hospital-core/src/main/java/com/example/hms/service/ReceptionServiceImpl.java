@@ -1342,9 +1342,13 @@ public class ReceptionServiceImpl implements ReceptionService {
             // on sale when an offer of it lapses.
             boolean practitionerGone = !com.example.hms.service.support.ActivePractitionerGuard
                 .servesAt(slot.getStaff(), slot.getHospital());
-            slot.setStatus(practitionerGone ? SlotStatus.BLOCKED : SlotStatus.OPEN);
+            // Review of #1864: nor one inside the practitioner's approved leave (an offer held before the approval).
+            boolean onLeave = !practitionerGone && slotInventoryService.coveredByApprovedLeave(slot);
+            slot.setStatus(practitionerGone || onLeave ? SlotStatus.BLOCKED : SlotStatus.OPEN);
             if (practitionerGone) {
                 slot.setBlockedReason(StaffDeactivationEffects.BLOCKED_REASON);
+            } else if (onLeave) {
+                slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
             }
             slotRepo.save(slot);
         }

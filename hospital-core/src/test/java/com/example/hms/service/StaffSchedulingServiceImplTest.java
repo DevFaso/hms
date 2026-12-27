@@ -873,7 +873,7 @@ class StaffSchedulingServiceImplTest {
         refused.setStaff(buildStaff(UUID.randomUUID(), here));
         service.decideLeave(refused.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
             com.example.hms.enums.StaffLeaveStatus.REJECTED, null), Locale.ENGLISH);
-        verify(slots, never()).closeForApprovedLeave(any());
+        verify(slots, never()).closeForApprovedLeave(any(), any());
 
         com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, buildUser(UUID.randomUUID(), "b@example.com"),
             TODAY, TODAY.plusDays(2));
@@ -885,7 +885,8 @@ class StaffSchedulingServiceImplTest {
         // After the approval is written (and flushed): the slot query must read it as approved.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository, slots);
         order.verify(leaveRepository).flush();
-        order.verify(slots).closeForApprovedLeave(leave.getStaff().getId());
+        // Review of #1864: at the leave's own hospital only.
+        order.verify(slots).closeForApprovedLeave(leave.getStaff().getId(), here);
     }
 
     /** Review of #1820: the record has moved to another hospital since the leave was asked here. */

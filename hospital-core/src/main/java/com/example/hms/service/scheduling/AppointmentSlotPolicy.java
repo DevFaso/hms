@@ -63,10 +63,11 @@ public class AppointmentSlotPolicy {
      * whatever its state says (a hold that ran out after the leave closed the others).
      */
     private boolean onApprovedLeave(UUID staffId, AppointmentSlot slot) {
-        return leaveRepository != null && staffId != null && slot.getStartAt() != null && slot.getEndAt() != null
+        return leaveRepository != null && staffId != null && slot.getHospital() != null
+            && slot.getStartAt() != null && slot.getEndAt() != null
             && com.example.hms.service.support.ApprovedLeave.covers(
                 com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId,
-                    slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
+                    slot.getHospital().getId(), slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
                 slot.getStartAt(), slot.getEndAt());
     }
 
@@ -322,7 +323,9 @@ public class AppointmentSlotPolicy {
             .toList();
         LocalDateTime now = LocalDateTime.now(clock);
         AppointmentSlot pick = published.stream()
-            .filter(s -> s.isOfferable(now) && s.getStartAt().isAfter(now) && free.test(s))
+            // Review of #1864: nor a slot inside the clinician's approved leave, whatever its state says.
+            .filter(s -> s.isOfferable(now) && s.getStartAt().isAfter(now) && free.test(s)
+                && !onApprovedLeave(staffId, s))
             .findFirst()
             .orElse(null);
         return new PublishedPick(!published.isEmpty(), pick);

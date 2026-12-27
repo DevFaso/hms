@@ -428,7 +428,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             // The free slots already published inside the leave are no longer on sale (the query that reads the
             // leave flushes this approval first).
             leaveRepository.flush();
-            slotInventoryService.closeForApprovedLeave(saved.getStaff().getId());
+            slotInventoryService.closeForApprovedLeave(saved.getStaff().getId(), saved.getHospital().getId());
         }
         log.info("[leave] decision leaveId={} status={}", leaveId, newStatus);
         return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));

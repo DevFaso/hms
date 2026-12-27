@@ -253,7 +253,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             }
             // An approved leave of this practitioner: nothing is put on sale inside it.
             List<com.example.hms.model.StaffLeaveRequest> leaves =
-                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, start, end);
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, hospitalId, start, end);
             boolean used = false;
             for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
                 if (!template.appliesOn(date)) {
@@ -369,12 +369,18 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /** Whether the slot's practitioner is on approved leave over the slot's own time. */
     private boolean onApprovedLeave(AppointmentSlot slot) {
         Staff staff = slot.getStaff();
-        return staff != null && staff.getId() != null && leaveRepository != null
+        return staff != null && staff.getId() != null && leaveRepository != null && slot.getHospital() != null
             && slot.getStartAt() != null && slot.getEndAt() != null
             && com.example.hms.service.support.ApprovedLeave.covers(
                 com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staff.getId(),
-                    slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
+                    slot.getHospital().getId(), slot.getStartAt().toLocalDate(), slot.getEndAt().toLocalDate()),
                 slot.getStartAt(), slot.getEndAt());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean coveredByApprovedLeave(AppointmentSlot slot) {
+        return slot != null && onApprovedLeave(slot);
     }
 
     /**
@@ -404,19 +410,25 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
 
     @Override
     @Transactional
-    public int closeForApprovedLeave(UUID staffId) {
-        if (staffId == null || leaveRepository == null) {
+    public int closeForApprovedLeave(UUID staffId, UUID hospitalId) {
+        if (staffId == null || hospitalId == null || leaveRepository == null) {
             return 0;
         }
         // The server's day less one: every slot that may still be ahead at the practitioner's hospital.
         LocalDateTime since = LocalDateTime.now(clock).minusDays(1);
-        List<AppointmentSlot> free = slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
-            staffId, since, java.util.Set.of(SlotStatus.OPEN, SlotStatus.HELD));
-        if (free == null || free.isEmpty()) {
+        // Review of #1864: this hospital's slots only (a record moved elsewhere keeps its id).
+        List<AppointmentSlot> free = Objects.requireNonNullElse(
+                slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+                    staffId, since, java.util.Set.of(SlotStatus.OPEN, SlotStatus.HELD)), List.<AppointmentSlot>of())
+            .stream()
+            .filter(slot -> slot.getHospital() != null && hospitalId.equals(slot.getHospital().getId()))
+            .toList();
+        if (free.isEmpty()) {
             return 0;
         }
         List<com.example.hms.model.StaffLeaveRequest> leaves = com.example.hms.service.support.ApprovedLeave.touching(
-            leaveRepository, staffId, since.toLocalDate(), free.get(free.size() - 1).getStartAt().toLocalDate());
+            leaveRepository, staffId, hospitalId, since.toLocalDate(),
+            free.get(free.size() - 1).getStartAt().toLocalDate());
         int closed = 0;
         for (AppointmentSlot slot : free) {
             if (closesForLeave(slot)

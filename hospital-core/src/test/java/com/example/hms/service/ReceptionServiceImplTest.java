@@ -2067,6 +2067,26 @@ class ReceptionServiceImplTest {
             verify(entry).setOfferedSlot(null);
             verify(entry).setOfferExpiresAt(null);
         }
+
+        @Test
+        @DisplayName("review of #1864: declining an offer held before a leave was approved closes the slot, never reopens it")
+        void aDeclinedOfferInsideAnApprovedLeaveClosesTheSlot() {
+            UUID waitlistId = UUID.randomUUID();
+            AppointmentWaitlist entry = waitingEntry(waitlistId);
+            AppointmentSlot slot = offerSlot(LocalDateTime.now().plusDays(3));
+            slot.setStatus(SlotStatus.HELD);
+            slot.setHeldUntil(LocalDateTime.now().plusHours(10));
+            when(entry.getStatus()).thenReturn("OFFERED");
+            when(entry.getOfferedSlot()).thenReturn(slot);
+            when(slotInventoryService.coveredByApprovedLeave(slot)).thenReturn(true);
+
+            service.declineWaitlistOffer(waitlistId, hospitalId);
+
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getBlockedReason())
+                .isEqualTo(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+            assertThat(slot.getHeldUntil()).isNull();
+        }
     }
 
     @Nested
