@@ -163,7 +163,14 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
                         staffId, date, a.getAvailableFrom(), a.getAvailableTo());
                     return false;
                 }
-                boolean ok = !time.isBefore(a.getAvailableFrom()) && !time.isAfter(a.getAvailableTo());
+                // Review of #1869 (Rex): hours that end at or before they start run past midnight (the day a night
+                // shift writes, 22:00-06:00). Compared as two clock times, no time of the day was ever inside
+                // them and the whole day was refused. On their date they hold from their start; the hours after
+                // midnight fall on the next date, so a time before this date's hours start is still inside the
+                // night that began the day before.
+                boolean ok = time.isBefore(a.getAvailableFrom())
+                    ? insideTheNightBefore(staffId, servedHospitalId, date, time)
+                    : runsPastMidnight(a) || !time.isAfter(a.getAvailableTo());
                 if (!ok) {
                     log.info("Staff {} not available at {} (available {}-{})",
                         staffId, time, a.getAvailableFrom(), a.getAvailableTo());
@@ -177,6 +184,20 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
                 log.info("No availability record found for staff {} on {} — treating as available (open schedule)", staffId, date);
                 return true;
             });
+    }
+
+    /** Hours that end at or before they start: they run into the next date. */
+    private static boolean runsPastMidnight(StaffAvailability day) {
+        return !day.getAvailableTo().isAfter(day.getAvailableFrom());
+    }
+
+    /** Whether {@code time} of {@code date} is inside hours this hospital entered for the day before, past midnight. */
+    private boolean insideTheNightBefore(UUID staffId, UUID servedHospitalId, LocalDate date, LocalTime time) {
+        return availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date.minusDays(1))
+            .filter(before -> !before.isDayOff() && before.getAvailableFrom() != null
+                && before.getAvailableTo() != null && runsPastMidnight(before))
+            .map(before -> !time.isAfter(before.getAvailableTo()))
+            .orElse(false);
     }
 
 }

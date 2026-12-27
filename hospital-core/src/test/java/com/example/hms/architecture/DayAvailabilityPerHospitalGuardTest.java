@@ -97,6 +97,9 @@ class DayAvailabilityPerHospitalGuardTest {
         // Whether the person is available: the day of the hospital whose leave was just read.
         assertThat(SourceScan.methodBody(availability, "availableAt"))
             .contains("findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date)");
+        // And the night that began the day before, at the same hospital.
+        assertThat(SourceScan.methodBody(availability, "insideTheNightBefore"))
+            .contains("findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date.minusDays(1))");
 
         String scheduling = SourceScan.stripComments(read(MAIN.resolve("service/StaffSchedulingServiceImpl.java")));
         String shiftCheck = SourceScan.methodBody(scheduling, "ensureAvailabilityCoversShift");

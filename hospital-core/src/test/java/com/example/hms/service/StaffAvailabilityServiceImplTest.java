@@ -535,6 +535,60 @@ class StaffAvailabilityServiceImplTest {
         assertThat(service.isStaffAvailable(staffId, day.atTime(15, 0))).isFalse();
     }
 
+    /** Review of #1869 (Rex): the day a night shift writes for the hospital a staff record moved to (22:00-06:00). */
+    @Test
+    void hoursThatRunPastMidnight_holdFromTheirStart_andNotBeforeIt() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        UUID left = UUID.randomUUID();
+        StaffAvailability nightThere = new StaffAvailability();
+        nightThere.setAvailableFrom(LocalTime.of(22, 0));
+        nightThere.setAvailableTo(LocalTime.of(6, 0));
+        StaffAvailability nightHere = new StaffAvailability();
+        nightHere.setHospital(hospital);
+        nightHere.setAvailableFrom(LocalTime.of(22, 0));
+        nightHere.setAvailableTo(LocalTime.of(6, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        org.mockito.Mockito.lenient()
+            .when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, left, day))
+            .thenReturn(Optional.of(nightThere));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(nightHere));
+        // The day before has no record here, the day after has the same night.
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.minusDays(1)))
+            .thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.plusDays(1)))
+            .thenReturn(Optional.of(nightHere));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(22, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(23, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(21, 59))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isFalse();
+        // No night began the day before: 05:00 of this date is before these hours start.
+        assertThat(service.isStaffAvailable(staffId, day.atTime(5, 0))).isFalse();
+        // The hours after midnight fall on the next date: inside the night that began this date, until its end.
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(5, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(6, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(6, 1))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(23, 0))).isTrue();
+    }
+
+    @Test
+    void theMorningBeforeDayHours_isNotOpenedByADayRecordOfTheDayBefore() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        StaffAvailability office = new StaffAvailability();
+        office.setHospital(hospital);
+        office.setAvailableFrom(LocalTime.of(9, 0));
+        office.setAvailableTo(LocalTime.of(17, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(office));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.minusDays(1)))
+            .thenReturn(Optional.of(office));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(8, 0))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(9, 0))).isTrue();
+    }
+
     @Test
     void create_aDayTheHospitalLeftEntered_doesNotStopThisHospitalEnteringItsOwn() {
         StaffAvailabilityRequestDTO dto = buildDto(true);
