@@ -65,11 +65,11 @@ public class SuperAdminCredentialLifecycleController {
 
     @PutMapping("/{userId}/recovery")
     @PreAuthorize("hasAuthority('ROLE_SUPER_ADMIN')")
-    @Operation(summary = "Upsert recovery contacts for a user")
+    @Operation(summary = "Recovery contact updates are unavailable")
     public ResponseEntity<List<UserRecoveryContactDTO>> upsertRecoveryContacts(
         @PathVariable UUID userId,
         @Valid @RequestBody List<UserRecoveryContactRequestDTO> payload
     ) {
-        return ResponseEntity.ok(userCredentialLifecycleService.upsertRecoveryContacts(userId, payload));
+        return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).build();
     }
 }
