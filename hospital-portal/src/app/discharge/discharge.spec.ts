@@ -330,6 +330,11 @@ describe('DischargeComponent — encounter picker label', () => {
     expect(cmp.canFinalizeSummary(own)).toBeTrue();
 
     cmp.openFinalize(own);
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="finalize-patient"]')
+        ?.textContent,
+    ).toContain(own.patientName);
     expect(cmp.showFinalizeModal()).toBeTrue();
     cmp.finalizeSignature = 'Dr Moi';
     cmp.submitFinalize();
