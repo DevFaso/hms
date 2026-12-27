@@ -252,6 +252,15 @@ describe('LabResultsComponent', () => {
     }
   }
 
+  it('leaves a qualitative answer unitless but keeps a missing unit visible for a number', () => {
+    fixture.detectChanges();
+    flushInit();
+    const row = { ...component.results()[0], resultUnit: '', expectedResult: 'Negative' };
+    expect(component.showMissingUnit({ ...row, resultValue: 'Positive' })).toBeFalse();
+    expect(component.showMissingUnit({ ...row, resultValue: '1.5' })).toBeTrue();
+    expect(component.showMissingUnit({ ...row, resultValue: '1.5', resultUnit: 'g/L' })).toBeFalse();
+  });
+
   it('renders evolution from the actual unwrapped detail response', () => {
     fixture.detectChanges();
     flushInit();

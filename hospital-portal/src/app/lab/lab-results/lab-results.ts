@@ -215,6 +215,11 @@ export class LabResultsComponent implements OnInit {
    * r44: the two lines under the value, "Précédent : 1,32 g/L le 12 nov." and
    * "Variation : -0,27 g/L" (or why the change is not given).
    */
+  showMissingUnit(result: LabResultResponse): boolean {
+    if (result.resultUnit?.trim()) return false;
+    return !result.expectedResult?.trim() || /\d/.test(result.resultValue ?? '');
+  }
+
   detailPreviousText = computed(() => {
     const r = this.selectedResult();
     const prev = this.detailPrevious();
