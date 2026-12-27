@@ -35,9 +35,7 @@ describe('Dhis2AdminPageComponent', () => {
 
   beforeEach(() => {
     dhis2 = jasmine.createSpyObj('Dhis2Service', ['getFacilityConfig', 'upsertFacilityConfig']);
-    dhis2.getFacilityConfig.and.returnValue(
-      throwError(() => new HttpErrorResponse({ status: 404 })),
-    );
+    dhis2.getFacilityConfig.and.returnValue(of(null));
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
       imports: [Dhis2AdminPageComponent, TranslateTestingModule.forRoot()],

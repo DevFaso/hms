@@ -2,7 +2,6 @@ package com.example.hms.controller.integration;
 
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.exception.BusinessException;
-import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.payload.dto.integration.Dhis2DataElementMappingRequestDTO;
 import com.example.hms.payload.dto.integration.Dhis2DataElementMappingResponseDTO;
 import com.example.hms.payload.dto.integration.Dhis2FacilityConfigRequestDTO;
@@ -52,8 +51,7 @@ public class Dhis2AdminController {
         }
         return configService.getFacilityConfig(hospitalId)
             .map(ResponseEntity::ok)
-            // QA r111 P3-14: no technical hospital id in the admin's message.
-            .orElseThrow(() -> new ResourceNotFoundException("dhis2.facilityConfig.notFound"));
+            .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PutMapping("/facility")
