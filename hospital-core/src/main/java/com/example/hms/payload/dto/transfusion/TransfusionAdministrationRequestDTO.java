@@ -72,7 +72,6 @@ public class TransfusionAdministrationRequestDTO {
      */
     @DecimalMin(value = VitalSignLimits.TEMPERATURE_MIN_C, message = "{vitals.temperature.range}")
     @DecimalMax(value = VitalSignLimits.TEMPERATURE_MAX_C, message = "{vitals.temperature.range}")
-    @jakarta.validation.constraints.Digits(integer = 3, fraction = 1, message = "{vitals.temperature.precision}")
     private java.math.BigDecimal baselineTemperatureCelsius;
 
     @Min(VitalSignLimits.HEART_RATE_MIN)

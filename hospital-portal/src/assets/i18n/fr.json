@@ -384,8 +384,8 @@
     "ACTIVE_EPISODE": "Travail en cours",
     "FOREIGN": {
       "ORIGIN": "Travail en cours à {{hospital}}, lecture seule ici",
-      "HINT": "Ce travail est suivi par l’hôpital où il a été ouvert. Un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours.",
-      "HINT_ARRIVAL": "Ce travail est suivi par l’hôpital où il a été ouvert. Un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours. Si elle est arrivée ici sans transmission, choisissez « Arrivée sans transmission »."
+      "HINT": "Ce travail est suivi par l’hôpital où il a été ouvert. Vous pouvez l’admettre ici pour d’autres soins ; un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours.",
+      "HINT_ARRIVAL": "Ce travail est suivi par l’hôpital où il a été ouvert. Vous pouvez l’admettre ici pour d’autres soins ; un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours. Si elle est arrivée ici sans transmission, choisissez « Arrivée sans transmission »."
     },
     "ACTIVE_PHASE_SINCE": "Phase active depuis",
     "ADMITTED": "Admise",
@@ -14130,7 +14130,6 @@
     "READ_ONLY_ELSEWHERE": "Enregistré à {{hospital}} : modifiable dans cet hôpital uniquement."
   },
   "MATERNITY": {
-    "SUM_CANCELLED": "Annulées",
     "WORKLIST_COUNT_HELP": "Nombre dans la liste pour l’hôpital et la patiente sélectionnés. — indique un chargement ou un nombre indisponible. La recherche textuelle ne modifie pas ces nombres.",
     "NETWORK_HELP": "Sélectionnez un hôpital pour les antécédents, les orientations et les listes de soins maternels.",
     "FOREIGN_RECORDED_AT": "Enregistré à {{hospital}}, lecture seule ici",
@@ -14440,7 +14439,6 @@
     "OPEN_IMAGING": "Consulter les demandes d’imagerie"
   },
   "BIRTH_PLAN": {
-    "DISCARD_EDIT": "Abandonner les modifications non enregistrées du projet de naissance ?",
     "TITLE": "Plan de naissance",
     "NEW": "Nouveau plan de naissance",
     "EDIT": "Modifier le plan",
@@ -15573,9 +15571,6 @@
     "GENERATED_REOPENED_ONE": "{{count}} créneau fermé par une désactivation est de nouveau réservable."
   },
   "TRANSFUSION": {
-    "TEMPERATURE_PRECISION": "Saisissez la température avec une décimale au maximum.",
-    "CHART_MISSING_LAB_KNOWN": "Non renseigné au dossier, déterminé au laboratoire",
-    "ISSUE_CHECK": "Délivrer la poche {{unit}} ({{group}}) à {{patient}} ?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positif pour un patient à risque : cette délivrance exige le médecin ou le directeur du laboratoire nommé ci-dessus, différent de vous. Indiquez comment la prescription a été donnée ; elle est contresignée sous {{hours}} h, et le biologiste la revoit.",
       "BASIS_BIOLOGIST_AUTHORITY": "Sur l’autorité du directeur du laboratoire",
@@ -15967,12 +15962,12 @@
     "REACTION_HYPOTENSIVE": "Hypotensive",
     "REACTION_OTHER": "Autre",
     "REQUEST_STATUS_REQUESTED": "Demandée",
-    "REQUEST_STATUS_CROSSMATCHED": "Épreuve de compatibilité enregistrée",
+    "REQUEST_STATUS_CROSSMATCHED": "Compatibilité validée",
     "REQUEST_STATUS_ISSUED": "Délivrée",
     "REQUEST_STATUS_COMPLETED": "Terminée",
     "REQUEST_STATUS_CANCELLED": "Annulée",
     "UNIT_STATUS_AVAILABLE": "Disponible",
-    "UNIT_STATUS_CROSSMATCHED": "Épreuve de compatibilité enregistrée",
+    "UNIT_STATUS_CROSSMATCHED": "Compatibilité validée",
     "UNIT_STATUS_ISSUED": "Délivrée",
     "UNIT_STATUS_TRANSFUSED": "Transfusée",
     "UNIT_STATUS_RETURNED": "Retournée",

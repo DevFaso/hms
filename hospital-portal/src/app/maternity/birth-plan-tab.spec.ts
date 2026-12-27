@@ -1,4 +1,3 @@
-import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -101,16 +100,6 @@ describe('BirthPlanTabComponent', () => {
         LOAD_ERROR: 'Chargement impossible',
       },
     });
-  });
-
-  it('keeps edited wishes when the user declines to discard them', async () => {
-    create(['ROLE_MIDWIFE']);
-    const component = fixture.componentInstance;
-    component.openCreatePlan();
-    component.planForm.additionalWishes = 'Test';
-    spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
-    await component.requestPlanClose();
-    expect(component.showPlanModal()).toBeTrue();
   });
 
   it('r101 follow-up: a filter tab or a page never reads while the plan form shows a day the field refuses; a re-read after a change still does', () => {

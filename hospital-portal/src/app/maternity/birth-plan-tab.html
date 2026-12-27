@@ -307,8 +307,8 @@
   <div
     class="modal-backdrop"
     tabindex="-1"
-    (click)="requestPlanClose()"
-    (keydown.escape)="requestPlanClose()"
+    (click)="closePlanModal()"
+    (keydown.escape)="closePlanModal()"
   >
     <div
       class="modal modal-lg"
@@ -317,7 +317,7 @@
       aria-modal="true"
       tabindex="-1"
       (click)="$event.stopPropagation()"
-      (keydown.escape)="requestPlanClose(); $event.stopPropagation()"
+      (keydown.escape)="closePlanModal(); $event.stopPropagation()"
       appModalDialog
     >
       <div class="modal-header">
@@ -326,7 +326,7 @@
         </h2>
         <button
           class="modal-close"
-          (click)="requestPlanClose()"
+          (click)="closePlanModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           data-date-guard="allow"
         >
@@ -502,7 +502,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="requestPlanClose()" data-date-guard="allow">
+        <button class="btn-secondary" (click)="closePlanModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

@@ -1,4 +1,3 @@
-import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { catchError, map, of, switchMap } from 'rxjs';
 import { worklistCounts } from './worklist-counts';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -304,7 +303,6 @@ export class BirthPlanTabComponent implements OnInit {
     this.listInputs = this.emptyListInputs();
     this.editingPlanId.set(null);
     this.planPatient.set(null);
-    this.planSnapshot = JSON.stringify([this.planForm, this.listInputs]);
     this.showPlanModal.set(true);
     this.planScope.opened();
   }
@@ -339,25 +337,8 @@ export class BirthPlanTabComponent implements OnInit {
           } as PatientResponse)
         : null,
     );
-    this.planSnapshot = JSON.stringify([this.planForm, this.listInputs]);
     this.showPlanModal.set(true);
     this.planScope.opened();
-  }
-
-  private planSnapshot = '';
-
-  private readonly discardPlan = inject(ConfirmService);
-
-  async requestPlanClose(): Promise<void> {
-    const form = this.planForm;
-    const state = JSON.stringify([form, this.listInputs]);
-    if (
-      state !== this.planSnapshot &&
-      !(await this.discardPlan.ask({ titleKey: 'BIRTH_PLAN.DISCARD_EDIT' }))
-    )
-      return;
-    if (this.planForm === form && JSON.stringify([form, this.listInputs]) === state)
-      this.closePlanModal();
   }
 
   closePlanModal(): void {

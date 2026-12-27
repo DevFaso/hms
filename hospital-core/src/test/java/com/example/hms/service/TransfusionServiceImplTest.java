@@ -1595,7 +1595,6 @@ class TransfusionServiceImplTest {
     @Test
     void completingTheLastOutstandingUnitCompletesTheRequest() {
         TransfusionAdministration admin = inProgress();
-        admin.getRequest().setUnitsRequested(1);
         BloodUnit unitOnRequest = admin.getBloodUnit();
         // After completion the unit is TRANSFUSED, so nothing is outstanding.
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
@@ -1610,27 +1609,6 @@ class TransfusionServiceImplTest {
         // QA r115: a finished transfusion is handed to billing, for a request no visit bills.
         verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
             com.example.hms.service.billing.BillableOrderType.TRANSFUSION, admin.getRequest().getId(), hospitalId));
-    }
-
-    @Test
-    void completingOneOfTwoUnitsKeepsTheRequestOpen() {
-        TransfusionAdministration admin = inProgress();
-        admin.getRequest().setUnitsRequested(2);
-        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
-            .thenReturn(List.of(admin.getBloodUnit()));
-        service.completeAdministration(admin.getId(), 300);
-        assertThat(admin.getRequest().isTerminal()).isFalse();
-    }
-
-    @Test
-    void returningTheOnlyIssuedBagRestoresTheOpenRequest() {
-        BloodUnit bag = issuedBagOfACancelledRequest();
-        TransfusionRequest parent = bag.getRequest();
-        parent.setStatus(TransfusionRequestStatus.ISSUED);
-        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(parent.getId())).thenReturn(List.of(bag));
-        service.recordUnitReturn(bag.getId(), returned(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK,
-            true, true, null));
-        assertThat(parent.getStatus()).isEqualTo(TransfusionRequestStatus.REQUESTED);
     }
 
     @Test
@@ -1943,7 +1921,6 @@ class TransfusionServiceImplTest {
     @Test
     void stoppingDiscardsTheOpenedBagAndClosesARequestWithNothingLeft_CX008() {
         TransfusionAdministration running = running();
-        running.getRequest().setUnitsRequested(1);
 
         service.stopAdministration(running.getId(), "  Voie veineuse perdue  ");
 
@@ -1980,7 +1957,6 @@ class TransfusionServiceImplTest {
     @Test
     void aReactionStopsQuarantinesAndClosesTheRequest_CX008() {
         TransfusionAdministration running = running();
-        running.getRequest().setUnitsRequested(1);
         when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
 
         service.recordReaction(running.getId(), reactionNow());
@@ -3294,13 +3270,8 @@ class TransfusionServiceImplTest {
         when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
             .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
         service.createRequest(routine);
-        verify(notices).emergencyRequested(any(TransfusionRequest.class));
 
-        var urgent = anEmergencyRequest().urgency(TransfusionUrgency.URGENT).build();
-        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
-            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
-        service.createRequest(urgent);
-        verify(notices, org.mockito.Mockito.times(2)).emergencyRequested(any(TransfusionRequest.class));
+        verify(notices).emergencyRequested(any(TransfusionRequest.class));
     }
 
     @Test
@@ -3695,10 +3666,6 @@ class TransfusionServiceImplTest {
             assertThat(validator.validate(slips)).extracting(violation -> violation.getPropertyPath().toString())
                 .containsExactlyInAnyOrder("baselineTemperatureCelsius", "baselineHeartRateBpm", "baselineSpo2Percent",
                     "bloodPressureOrdered");
-            none.setBaselineTemperatureCelsius(new java.math.BigDecimal("37.25"));
-            assertThat(validator.validate(none)).extracting(v -> v.getPropertyPath().toString())
-                .containsExactly("baselineTemperatureCelsius");
-            none.setBaselineTemperatureCelsius(null);
             assertThat(validator.validate(none)).isEmpty();
         }
     }

@@ -330,10 +330,6 @@ public class NewbornAssessmentServiceImpl implements NewbornAssessmentService {
             }
             urgentDetected |= finding.severity() == NewbornAlertSeverity.URGENT;
         }
-        if (assessment.isEscalationRecommended() && !urgentDetected) {
-            String code = "ESCALATION_REQUESTED";
-            alerts.add(buildAlert(NewbornAlertType.GENERAL, NewbornAlertSeverity.URGENT, code, alertText(code), code));
-        }
         alerts.forEach(assessment::addAlert);
         if (urgentDetected) {
             assessment.markEscalationRecommended();

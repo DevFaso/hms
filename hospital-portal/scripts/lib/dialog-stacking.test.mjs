@@ -253,10 +253,6 @@ const NESTED_DIALOGS = new Map([
     SPEC_SHAPES,
   ],
   [
-    'src/app/transfusion/transfusion.html::div.detail-panel[transfusion-panel-1-title] => app-confirm-dialog[TRANSFUSION.ISSUE]',
-    'src/app/transfusion/transfusion-r117.spec.ts',
-  ],
-  [
     'src/app/transfusion/transfusion.html::div.detail-panel[transfusion-panel-1-title] => app-confirm-dialog[TRANSFUSION.ADMIN_COMPLETE_TITLE]',
     SPEC_SHAPES,
   ],

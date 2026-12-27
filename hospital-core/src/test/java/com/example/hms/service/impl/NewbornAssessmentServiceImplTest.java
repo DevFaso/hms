@@ -184,16 +184,6 @@ class NewbornAssessmentServiceImplTest {
     }
 
     @Test
-    void anExplicitEscalationCreatesAnAlertEvenWithStableReadings() {
-        var request = NewbornAssessmentRequestDTO.builder().hospitalId(hospitalId)
-            .apgarOneMinute(8).apgarFiveMinute(9).temperatureCelsius(36.9).heartRateBpm(140)
-            .respirationsPerMin(48).oxygenSaturationPercent(95).glucoseMgDl(60)
-            .escalationRecommended(true).build();
-        var response = service.recordAssessment(patientId, request, recorderId);
-        assertTrue(response.getAlerts().size() == 1);
-    }
-
-    @Test
     void recordAssessmentStableDoesNotTriggerAlert() {
         NewbornAssessmentRequestDTO request = NewbornAssessmentRequestDTO.builder()
             .hospitalId(hospitalId)

@@ -196,13 +196,9 @@ class TransfusionEmergencyReleasePostgresIT {
     }
 
     private TransfusionRequestResponseDTO emergencyRequest() {
-        return emergencyRequest(2);
-    }
-
-    private TransfusionRequestResponseDTO emergencyRequest(int units) {
         actingAs(doctorUser);
         TransfusionRequestResponseDTO request = service.createRequest(TransfusionRequestRequestDTO.builder()
-            .patientId(patient).productType(BloodProductType.PACKED_RED_CELLS).unitsRequested(units)
+            .patientId(patient).productType(BloodProductType.PACKED_RED_CELLS).unitsRequested(2)
             .indication("Haemorrhage").urgency(TransfusionUrgency.EMERGENCY).build());
         actingAs(techUser);
         return request;
@@ -748,7 +744,7 @@ class TransfusionEmergencyReleasePostgresIT {
     @Test
     @DisplayName("gap 1: a result after the bag finished is recorded on the closed request, moves nothing, tells the requester and the nurse; a late compatible one cannot then replace it")
     void aResultAfterTheBagFinished() {
-        TransfusionRequestResponseDTO request = emergencyRequest(1);
+        TransfusionRequestResponseDTO request = emergencyRequest();
         UUID requestId = request.getId();
         UUID bagId = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
         service.issueUnit(requestId, bagId);

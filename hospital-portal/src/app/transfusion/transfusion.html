@@ -558,10 +558,7 @@
                   req.patientDeclaredBloodType
                     ? ('TRANSFUSION.DECLARED_VALUE'
                       | translate: { group: req.patientDeclaredBloodType })
-                    : ((req.patientAboGroup && req.patientRhFactor
-                        ? 'TRANSFUSION.CHART_MISSING_LAB_KNOWN'
-                        : 'PATIENT_SAFETY.NOT_DOCUMENTED'
-                      ) | translate)
+                    : ('PATIENT_SAFETY.NOT_DOCUMENTED' | translate)
                 }}
               </span>
             </div>
@@ -1002,11 +999,11 @@
                               </button>
                             }
                           } @else {
-                            @if (canLab && req.patientName && u.status === 'CROSSMATCHED') {
+                            @if (canLab && u.status === 'CROSSMATCHED') {
                               <button
                                 class="action-link"
                                 data-testid="issue-unit"
-                                (click)="askIssue(u)"
+                                (click)="issueUnit(u)"
                               >
                                 {{ 'TRANSFUSION.ISSUE' | translate }}
                               </button>
@@ -1078,10 +1075,7 @@
                 selectedPatient()!.bloodType
                   ? ('TRANSFUSION.DECLARED_VALUE'
                     | translate: { group: selectedPatient()!.bloodType })
-                  : ((patientGroup()
-                      ? 'TRANSFUSION.CHART_MISSING_LAB_KNOWN'
-                      : 'PATIENT_SAFETY.NOT_DOCUMENTED'
-                    ) | translate)
+                  : ('PATIENT_SAFETY.NOT_DOCUMENTED' | translate)
               }}
             </p>
             @if (
@@ -1111,7 +1105,7 @@
                 >
                 <span
                   >{{ 'TRANSFUSION.SCREEN' | translate }}{{ 'COMMON.COLON' | translate }}
-                  {{ 'TRANSFUSION.SCREEN_' + g.antibodyScreen | translate }}</span
+                  {{ g.antibodyScreen }}</span
                 >
                 @if (!g.screenCurrent) {
                   <span class="warn-inline">{{ 'TRANSFUSION.SCREEN_LAPSED' | translate }}</span>
@@ -1349,9 +1343,6 @@
           </button>
         </div>
         <div class="modal-body">
-          @if (!groupNeedsPatient() && groupPatientName()) {
-            <strong data-testid="group-patient">{{ groupPatientName() }}</strong>
-          }
           @if (groupNeedsPatient()) {
             <label for="grp-patient">{{ 'PATIENTS.PATIENT_NAME' | translate }} *</label>
             <app-patient-picker
@@ -2467,11 +2458,9 @@
             @if (hangVitalsInvalid()) {
               <p class="field-error" role="alert" data-testid="hang-vitals-invalid">
                 {{
-                  (temperatureTooPrecise()
-                    ? 'TRANSFUSION.TEMPERATURE_PRECISION'
-                    : hangPressureSwapped() && hangVitalsOutOfBounds().length === 0
-                      ? 'TRANSFUSION.BASELINE_VITALS.PRESSURE_SWAPPED'
-                      : 'TRANSFUSION.BASELINE_VITALS.OUT_OF_BOUNDS'
+                  (hangPressureSwapped() && hangVitalsOutOfBounds().length === 0
+                    ? 'TRANSFUSION.BASELINE_VITALS.PRESSURE_SWAPPED'
+                    : 'TRANSFUSION.BASELINE_VITALS.OUT_OF_BOUNDS'
                   ) | translate
                 }}
               </p>
@@ -2794,21 +2783,6 @@
   />
 }
 <!-- QA CX-008: both of these end the transfusion, so each asks first. -->
-@if (issuing(); as pending) {
-  <app-confirm-dialog
-    data-testid="confirm-issue"
-    titleKey="TRANSFUSION.ISSUE"
-    messageKey="TRANSFUSION.ISSUE_CHECK"
-    confirmKey="TRANSFUSION.ISSUE"
-    [params]="{
-      patient: pending.patient,
-      unit: pending.unit.unitNumber,
-      group: labGroupCode(pending.unit.aboGroup, pending.unit.rhFactor),
-    }"
-    (confirmed)="confirmIssue()"
-    (cancelled)="issuing.set(null)"
-  />
-}
 @if (addUnitPrompt(); as prompt) {
   <!-- QA D3906: a bag beyond the units requested goes out only on this deliberate step. -->
   <app-confirm-dialog

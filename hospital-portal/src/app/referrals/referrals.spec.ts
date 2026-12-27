@@ -158,14 +158,9 @@ describe('ReferralsComponent', () => {
       fixture.detectChanges();
       flushInitRequests();
       component.loading.set(false);
-      component.filtered.set([
-        { id: 'r-1', status: 'SUBMITTED', createdAt: '2026-11-23T12:00:00' } as any,
-      ]);
+      component.filtered.set([{ id: 'r-1', status: 'SUBMITTED' } as any]);
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
-      expect(el.querySelector('.data-row')?.textContent)
-        .withContext('creation date in list')
-        .toContain('2026');
       expect(el.querySelector('.action-link.delete')).toBeNull();
       expect(el.querySelector('.action-link.acknowledge')).toBeNull();
       expect(el.querySelector('.action-link.reject')).toBeNull();

@@ -238,7 +238,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     /** QA R117: an emergency request that is answered (a bag out, or cancelled) waits on nobody any more. */
     private void emergencyAnswered(TransfusionRequest request) {
-        if (bloodBankNotices != null && (request.isEmergency() || request.getUrgency() == TransfusionUrgency.URGENT)) {
+        if (bloodBankNotices != null && request.isEmergency()) {
             bloodBankNotices.emergencyAnswered(request.getId());
         }
     }
@@ -685,7 +685,7 @@ public class TransfusionServiceImpl implements TransfusionService {
             log.warn("EMERGENCY transfusion request {} raised with no type and screen on file; "
                 + "only group O red cells can be released", saved.getId());
         }
-        if ((emergency || urgency == TransfusionUrgency.URGENT) && bloodBankNotices != null) {
+        if (emergency && bloodBankNotices != null) {
             notifySafely(() -> bloodBankNotices.emergencyRequested(saved), saved.getId());
         }
         return toDetail(saved);
@@ -911,11 +911,6 @@ public class TransfusionServiceImpl implements TransfusionService {
             .map(com.example.hms.mapper.TransfusionMapper::userName).orElse(null));
         unit.setReturnNote(note);
         BloodUnit saved = unitRepository.save(unit);
-        TransfusionRequest parent = saved.getRequest();
-        if (parent != null && !parent.isTerminal() && parent.getStatus() == TransfusionRequestStatus.ISSUED
-                && outcome != com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED) {
-            completeRequestIfDone(parent);
-        }
         // The « bag to recover » task is done: the laboratory has recorded what became of the bag.
         inBasketService.removeOpenItemsForReference(saved.getId(), UNIT_REFERENCE_TYPE);
         return mapper.toDto(saved);
@@ -2572,13 +2567,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         List<BloodUnit> units = unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId());
         boolean anyOutstanding = units.stream().anyMatch(u ->
             u.getStatus() == BloodUnitStatus.CROSSMATCHED || u.getStatus() == BloodUnitStatus.ISSUED);
-        int requested = Objects.requireNonNullElse(request.getUnitsRequested(), 1);
-        long accounted = units.stream().filter(this::reachedThePatientSide).count();
-        if (accounted == 0 && request.getStatus() == TransfusionRequestStatus.ISSUED) {
-            request.setStatus(anyOutstanding ? TransfusionRequestStatus.CROSSMATCHED : TransfusionRequestStatus.REQUESTED);
-            requestRepository.save(request);
-        }
-        if (accounted >= Math.max(1, requested) && !anyOutstanding) {
+        if (!units.isEmpty() && !anyOutstanding) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
             if (eventPublisher != null && request.getHospital() != null) {
