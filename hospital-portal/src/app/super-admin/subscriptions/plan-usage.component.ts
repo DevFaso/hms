@@ -84,6 +84,9 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                   @for (use of hospital.outOfPlan; track use.module; let last = $last) {
                     <span class="pu-module"
                       >{{ moduleName(use) }}
+                      <span class="pu-meta" data-testid="module-uses">
+                        {{ 'PLATFORM_SETUP.PLAN_USE.USAGE' | translate }} {{ use.uses }}
+                      </span>
                       @if (use.lastUsedAt) {
                         <span class="pu-meta"
                           >({{

@@ -18458,6 +18458,7 @@
       "OVER_SEATS": "Limite de licences dépassée",
       "ENDS": "Fin le {{date}}",
       "OUT_OF_PLAN": "Hors plan, accès maintenu",
+      "USAGE": "Nombre d’utilisations",
       "LAST_USE": "dernière utilisation hors plan le {{date}}",
       "WITHIN": "Dans les limites du plan",
       "NONE": "Aucune organisation n’a de plan en cours.",

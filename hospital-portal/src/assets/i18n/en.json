@@ -18458,6 +18458,7 @@
       "OVER_SEATS": "Seat limit exceeded",
       "ENDS": "Ends on {{date}}",
       "OUT_OF_PLAN": "Outside the plan, access kept",
+      "USAGE": "Usage count",
       "LAST_USE": "last used outside the plan on {{date}}",
       "WITHIN": "Within the plan",
       "NONE": "No organization has an active plan.",
