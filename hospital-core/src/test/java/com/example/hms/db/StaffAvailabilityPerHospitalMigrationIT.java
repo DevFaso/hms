@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * V791 on a real PostgreSQL: a day record (day off, or working hours) is unique per hospital, staff record and
  * date. Two hospitals each hold their own record of one staff record's day; one hospital never holds two.
  *
- * <p>The full changelog is applied first (V791 included). The tests that need rows from before the key remove it,
+ * <p>The full changelog is applied first (V791 included), and the key it left is read at once, before the file is
+ * run by hand: a changeSet Liquibase skipped is seen. The tests that need rows from before the key remove it,
  * plant their rows and run the V791 file again, as a deploy would.
  */
 @Testcontainers
@@ -52,6 +53,9 @@ class StaffAvailabilityPerHospitalMigrationIT {
     private static final String OTHER_STAFF = "55555555-0000-0000-0000-000000000002";
     private static final String DAY = "2031-03-10";
 
+    /** The key's definition as the changelog alone left it; null when the changelog did not create it. */
+    private static String keyAfterTheChangelog;
+
     @BeforeAll
     static void migrate() throws Exception {
         try (Connection conn = newConnection()) {
@@ -62,10 +66,14 @@ class StaffAvailabilityPerHospitalMigrationIT {
                 liquibase.update("");
             }
         }
+        // Read before any test runs the file itself (each one restores the key that way).
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            keyAfterTheChangelog = keyDefinition(stmt);
+        }
     }
 
     @BeforeEach
-    void startWithoutRows() throws Exception {
+    void startWithoutRowsAndWithTheKey() throws Exception {
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
             stmt.execute("DELETE FROM hospital.staff_availability");
             stmt.execute("DROP TABLE IF EXISTS " + KEPT_ASIDE);
@@ -74,13 +82,10 @@ class StaffAvailabilityPerHospitalMigrationIT {
     }
 
     @Test
-    void theChangelogAloneCreatesTheKeyOnHospitalStaffAndDate() throws Exception {
-        try (Connection conn = newConnection(); Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT indexdef FROM pg_indexes WHERE schemaname = 'hospital' "
-                 + "AND tablename = 'staff_availability' AND indexname = '" + KEY + "'")) {
-            assertThat(rs.next()).as("the unique key exists").isTrue();
-            assertThat(rs.getString(1)).contains("UNIQUE", "(hospital_id, staff_id, date)");
-        }
+    void theChangelogAloneCreatesTheKeyOnHospitalStaffAndDate() {
+        assertThat(keyAfterTheChangelog).as("the unique key exists once Liquibase has run, V791 not run by hand")
+            .isNotNull()
+            .contains("UNIQUE", "(hospital_id, staff_id, date)");
     }
 
     @Test
@@ -182,6 +187,13 @@ class StaffAvailabilityPerHospitalMigrationIT {
                 + updatedAt + "')");
         } finally {
             stmt.execute("SET session_replication_role = origin");
+        }
+    }
+
+    private static String keyDefinition(Statement stmt) throws SQLException {
+        try (ResultSet rs = stmt.executeQuery("SELECT indexdef FROM pg_indexes WHERE schemaname = 'hospital' "
+                + "AND tablename = 'staff_availability' AND indexname = '" + KEY + "'")) {
+            return rs.next() ? rs.getString(1) : null;
         }
     }
 
