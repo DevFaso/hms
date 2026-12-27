@@ -176,6 +176,7 @@ describe('IntegrationHealthComponent', () => {
       '[data-testid="integration-status-eligibility"]',
     ) as HTMLElement;
     // The pill reads the « no history » status (the raw value: no translations are loaded here), never FAILING.
+    expect(host.querySelector('[data-test="row-actions-eligibility"] button')).toBeNull();
     expect(pill.textContent?.trim()).toBe('NO_HISTORY');
     expect(pill.style.color).not.toContain('239, 68, 68'); // not the failing red
   });

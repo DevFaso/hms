@@ -648,6 +648,7 @@
     }
   },
   "SUPER_ADMIN": {
+    "CLINICAL_PINNED": "Selected hospital. The test catalogue covers the whole network.",
     "TITLE": "Super-Admin Control Tower",
     "SUBTITLE": "Cross-tenant operations and platform health at a glance",
     "AS_OF": "As of",

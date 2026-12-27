@@ -648,6 +648,7 @@
     }
   },
   "SUPER_ADMIN": {
+    "CLINICAL_PINNED": "Hôpital sélectionné. Le catalogue des analyses couvre tout le réseau.",
     "TITLE": "Tour de contrôle du super-administrateur",
     "SUBTITLE": "Vue d’ensemble des établissements et état de la plateforme",
     "AS_OF": "Au",
