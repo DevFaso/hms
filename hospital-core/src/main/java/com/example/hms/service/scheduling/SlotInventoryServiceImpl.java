@@ -74,12 +74,19 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     }
 
 
-    /**
-     * How far ahead one call may materialise. A rolling horizon is the intended
-     * operating mode; an unbounded range would let one request generate years of
-     * rows and lock the table doing it.
+    /*
+     * MAX_GENERATION_DAYS (the interface's): how far ahead one call may materialise. A rolling horizon is the
+     * intended operating mode; an unbounded range would let one request generate years of rows and lock the
+     * table doing it.
      */
-    private static final int MAX_GENERATION_DAYS = 180;
+
+    /** The nightly generation reads the hospital it is given. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.repository.HospitalRepository hospitalRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setHospitalRepository(com.example.hms.repository.HospitalRepository hospitalRepository) {
+        this.hospitalRepository = hospitalRepository;
+    }
 
     private static final int MAX_SEARCH_RESULTS = 200;
 
@@ -159,6 +166,55 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             throw new FieldBusinessException("to", "slot.generation.tooLong", MAX_GENERATION_DAYS);
         }
 
+        SlotGenerationResultDTO result = materialise(hospitalId, start, end);
+
+        // QA r111 P3-06: the journal says how many slots were made and how many already existed, over which days;
+        // a run that made none reads as such, not as « Création : Créneau ».
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("slotsCreated", result.getSlotsCreated());
+        details.put("skippedExisting", result.getSkippedExisting());
+        details.put("slotsReopened", result.getSlotsReopened());
+        details.put("templatesApplied", result.getTemplatesApplied());
+        details.put("from", start.toString());
+        details.put("to", end.toString());
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, (UUID) null, null, details);
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public java.util.Optional<SlotGenerationResultDTO> generateRollingHorizon(UUID hospitalId, int horizonDays) {
+        if (hospitalId == null || hospitalRepository == null) {
+            return java.util.Optional.empty();
+        }
+        com.example.hms.model.Hospital hospital = hospitalRepository.findById(hospitalId).orElse(null);
+        // Read again here, in the transaction that generates: a hospital suspended since the job listed it
+        // gets nothing.
+        if (!operating(hospital)) {
+            return java.util.Optional.empty();
+        }
+        // Today at the hospital, not on the server: a clinic ahead of UTC is already in its next day.
+        LocalDate start = com.example.hms.utility.HospitalCalendar.today(hospital, clock);
+        LocalDate end = start.plusDays(Math.clamp(horizonDays, 1, MAX_GENERATION_DAYS));
+        return java.util.Optional.of(materialise(hospitalId, start, end));
+    }
+
+    /** Switched on, in the ACTIVE lifecycle state, and so is its organisation when it has one. */
+    private static boolean operating(com.example.hms.model.Hospital hospital) {
+        if (hospital == null || !hospital.isActive()
+            || hospital.getLifecycleState() != com.example.hms.enums.HospitalLifecycleState.ACTIVE) {
+            return false;
+        }
+        com.example.hms.model.Organization organization = hospital.getOrganization();
+        return organization == null || (organization.isActive()
+            && organization.getLifecycleState() == com.example.hms.enums.OrganizationLifecycleState.ACTIVE);
+    }
+
+    /**
+     * The one generation, for the hospital and window its caller has settled: the signed-in admin's own hospital
+     * ({@link #generate}) or the one the nightly job was given ({@link #generateRollingHorizon}).
+     */
+    private SlotGenerationResultDTO materialise(UUID hospitalId, LocalDate start, LocalDate end) {
         // Locked one practitioner at a time, always in the same order, so two runs never wait on each other.
         List<SessionTemplate> templates = templateRepository.findByHospital_IdAndActiveTrue(hospitalId).stream()
             .sorted(java.util.Comparator.comparing((SessionTemplate t) -> String.valueOf(t.getStaff().getId()))
@@ -214,17 +270,6 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
 
         log.info("Slot generation for hospital {}: {} template(s), {} created, {} reopened, {} already present",
             hospitalId, applied, created, reopened, skipped);
-
-        // QA r111 P3-06: the journal says how many slots were made and how many already existed, over which days;
-        // a run that made none reads as such, not as « Création : Créneau ».
-        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
-        details.put("slotsCreated", created);
-        details.put("skippedExisting", skipped);
-        details.put("slotsReopened", reopened);
-        details.put("templatesApplied", applied);
-        details.put("from", start.toString());
-        details.put("to", end.toString());
-        com.example.hms.security.audit.WriteAuditDetail.describe(null, (UUID) null, null, details);
 
         return SlotGenerationResultDTO.builder()
             .from(start).to(end)

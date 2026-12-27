@@ -141,7 +141,10 @@ class PractitionerCheckUnderLockGuardTest {
 
         String slots = SourceScan.stripComments(Files.readString(
             SERVICE.resolve("scheduling/SlotInventoryServiceImpl.java"), StandardCharsets.UTF_8));
-        assertThat(SourceScan.methodBody(slots, "generate")).contains("stillGenerates(template)");
+        // The « Générer » button and the nightly job share one generation, and it holds the re-check.
+        assertThat(SourceScan.methodBody(slots, "generate")).contains("materialise(hospitalId, start, end)");
+        assertThat(SourceScan.methodBody(slots, "generateRollingHorizon")).contains("materialise(hospitalId, start, end)");
+        assertThat(SourceScan.methodBody(slots, "materialise")).contains("stillGenerates(template)");
         assertThat(SourceScan.methodBody(slots, "stillGenerates"))
             .as("generation re-checks the practitioner and the template under the lock (review of #1732)")
             .contains("findLockedById(").contains("isActivePractitionerNow(")

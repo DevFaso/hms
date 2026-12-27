@@ -202,6 +202,81 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: the hospital is the argument, never the caller's context, and the window starts on the hospital's own day")
+    void rollingHorizonTakesTheHospitalGivenOnItsOwnCalendarDay() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        // NOW is Monday 09:00 on the server; ten hours behind it is still Sunday 23:00 at the hospital.
+        java.time.ZoneOffset server = ZoneId.systemDefault().getRules()
+            .getOffset(NOW.atZone(ZoneId.systemDefault()).toInstant());
+        hospital.setTimeZone(java.time.ZoneOffset.ofTotalSeconds(server.getTotalSeconds() - 10 * 3600).getId());
+
+        SlotGenerationResultDTO result = service.generateRollingHorizon(hospitalId, 1).orElseThrow();
+
+        assertThat(result.getFrom()).isEqualTo(NOW.toLocalDate().minusDays(1));
+        assertThat(result.getTo()).isEqualTo(NOW.toLocalDate());
+        assertThat(result.getSlotsCreated()).isEqualTo(6);
+        verify(templateRepository).findByHospital_IdAndActiveTrue(hospitalId);
+        verify(roleValidator, never()).requireActiveHospitalId();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: a suspended or switched-off hospital, or an unknown one, generates nothing")
+    void rollingHorizonGeneratesNothingForAHospitalThatDoesNotOperate() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        hospital.setLifecycleState(com.example.hms.enums.HospitalLifecycleState.SUSPENDED);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        hospital.setLifecycleState(com.example.hms.enums.HospitalLifecycleState.ACTIVE);
+        hospital.setActive(false);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        hospital.setActive(true);
+        com.example.hms.model.Organization organization = new com.example.hms.model.Organization();
+        organization.setLifecycleState(com.example.hms.enums.OrganizationLifecycleState.SUSPENDED);
+        hospital.setOrganization(organization);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        assertThat(service.generateRollingHorizon(UUID.randomUUID(), 28)).isEmpty();
+        assertThat(service.generateRollingHorizon(null, 28)).isEmpty();
+        verify(templateRepository, never()).findByHospital_IdAndActiveTrue(any());
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: a slot closed by hand, booked or held is left exactly as it is")
+    void rollingHorizonLeavesExistingSlotsAlone() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        java.util.List<AppointmentSlot> seen = new java.util.ArrayList<>();
+        SlotStatus[] states = {SlotStatus.BLOCKED, SlotStatus.BOOKED, SlotStatus.HELD};
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            SlotStatus status = states[seen.size() % states.length];
+            AppointmentSlot slot = existingSlot(i.getArgument(1), status,
+                status == SlotStatus.BLOCKED ? "Congé" : null);
+            seen.add(slot);
+            return Optional.of(slot);
+        });
+
+        // NOW is a Monday: seven days on covers two Monday sessions of six slots.
+        SlotGenerationResultDTO result = service.generateRollingHorizon(hospitalId, 7).orElseThrow();
+
+        assertThat(result.getSlotsCreated()).isZero();
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(12);
+        assertThat(seen).hasSize(12).noneMatch(slot -> slot.getStatus() == SlotStatus.OPEN);
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
     void generateSkipsDaysTheTemplateDoesNotCover() {
         // Tuesday: a Monday template must produce nothing.
         SlotGenerationResultDTO result = service.generate(MONDAY.plusDays(1), MONDAY.plusDays(1));

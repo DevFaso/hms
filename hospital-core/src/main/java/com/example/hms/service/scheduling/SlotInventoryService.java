@@ -28,6 +28,23 @@ public interface SlotInventoryService {
      */
     SlotGenerationResultDTO generate(LocalDate from, LocalDate to);
 
+    /**
+     * The nightly rolling horizon for ONE hospital, with no signed-in caller: from today at the hospital (its own
+     * calendar day) over {@code horizonDays} days, through exactly the generation {@link #generate} runs (the same
+     * practitioner checks, the same lock, the same idempotence: a slot that exists, closed by hand or not, stays
+     * as it is).
+     *
+     * <p>Only for the scheduled job: the hospital is the argument, never a request's context, so no controller
+     * may reach this. In its own transaction, so one hospital that fails rolls back alone.
+     *
+     * @return what was done, or empty when the hospital is not operating (switched off, suspended or archived,
+     *     or its organisation is) and nothing was generated
+     */
+    java.util.Optional<SlotGenerationResultDTO> generateRollingHorizon(UUID hospitalId, int horizonDays);
+
+    /** The longest window one generation covers, in days after its first day. */
+    int MAX_GENERATION_DAYS = 180;
+
     /** The open-slot search this model exists to make possible. */
     List<AppointmentSlotDTO> searchOpen(UUID departmentId, UUID staffId, UUID visitTypeId,
                                         LocalDate from, LocalDate to, int limit);

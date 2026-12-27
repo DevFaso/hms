@@ -25,6 +25,19 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
     long countInUseByHospital(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
                               @org.springframework.data.repository.query.Param("today") java.time.LocalDate today);
 
+    /**
+     * The nightly slot generation: the hospitals that operate (switched on, lifecycle ACTIVE, and their
+     * organisation too when they have one) and have a template still in use on {@code since}. Ids only, in a
+     * stable order: each hospital is then read and generated in its own transaction.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT h.id FROM SessionTemplate t JOIN t.hospital h "
+        + "LEFT JOIN h.organization o WHERE t.active = true AND (t.effectiveTo IS NULL OR t.effectiveTo >= :since) "
+        + "AND h.active = true AND h.lifecycleState = com.example.hms.enums.HospitalLifecycleState.ACTIVE "
+        + "AND (o IS NULL OR (o.active = true "
+        + "AND o.lifecycleState = com.example.hms.enums.OrganizationLifecycleState.ACTIVE)) ORDER BY h.id")
+    List<UUID> findOperatingHospitalIdsWithTemplatesInUse(
+        @org.springframework.data.repository.query.Param("since") java.time.LocalDate since);
+
     List<SessionTemplate> findByStaff_IdAndActiveTrue(UUID staffId);
 
     /**
