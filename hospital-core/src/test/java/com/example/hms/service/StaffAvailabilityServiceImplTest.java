@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -432,5 +433,42 @@ class StaffAvailabilityServiceImplTest {
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
         verify(leaveRepository).findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(),
             any(), org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED)));
+    }
+
+    // ── The availability endpoint's answer: a record of the hospital the request acts at ─────────────────
+
+    private static void actingAt(UUID hospital) {
+        com.example.hms.security.context.HospitalContextHolder.setContext(com.example.hms.security.context
+            .HospitalContext.builder().principalUserId(UUID.randomUUID()).build().actingAt(hospital));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+    }
+
+    @Test
+    void isStaffAvailableAtActingHospital_aRecordOfAnotherHospitalAnswersAsAnUnknownOne() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
+
+        actingAt(UUID.randomUUID());
+        assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isFalse();
+        // An id no record has: the same answer.
+        assertThat(service.isStaffAvailableAtActingHospital(UUID.randomUUID(), day.atTime(10, 0))).isFalse();
+        // Neither the record nor its schedule or leave was read.
+        verify(staffRepository, never()).existsByIdAndActiveTrue(any());
+        verifyNoInteractions(availabilityRepository, leaveRepository);
+    }
+
+    @Test
+    void isStaffAvailableAtActingHospital_aRecordOfTheActingHospitalIsAnswered() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+
+        actingAt(hospitalId);
+        assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
     }
 }

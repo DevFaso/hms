@@ -98,6 +98,18 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
     }
 
     @Override
+    public boolean isStaffAvailableAtActingHospital(UUID staffId, LocalDateTime appointmentDateTime) {
+        // Asked first, so a request with no hospital scope is answered the same whatever the id.
+        UUID acting = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        java.util.List<Object[]> served = staffRepository.findHospitalIdAndUserIdById(staffId);
+        UUID servedHospitalId = served == null || served.isEmpty() ? null : (UUID) served.get(0)[0];
+        if (servedHospitalId == null || (acting != null && !acting.equals(servedHospitalId))) {
+            return false;
+        }
+        return isStaffAvailable(staffId, appointmentDateTime);
+    }
+
+    @Override
     public boolean isStaffAvailable(UUID staffId, LocalDateTime appointmentDateTime) {
         if (!staffRepository.existsByIdAndActiveTrue(staffId)) {
             log.warn("Staff not found or inactive: {}", staffId);

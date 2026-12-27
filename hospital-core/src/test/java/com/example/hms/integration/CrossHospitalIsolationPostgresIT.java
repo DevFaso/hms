@@ -332,10 +332,6 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "GET /departments/active-minimal/{hospitalId} with hospital A in the path returns A's departments "
                 + "(id, name, phone, e-mail) to B's staff; it should refuse a hospital the caller does not hold "
                 + "(403, as the ?hospitalId= reads do)", StaffRole.DOCTOR, StaffRole.NURSE);
-        known(KNOWN_LEAKS, "GET /availability/check?staffId=A's",
-            "GET /availability/check?staffId= answers 200 true for A's staff row and false for an unknown id, so "
-                + "B reads which staff ids exist at A and when they are free; it should answer an id outside the "
-                + "acting hospital as it answers an unknown id");
         known(KNOWN_ORACLES, "GET /hospitals/organization/{organizationId}",
             "GET /hospitals/organization/{organizationId} answers 200 [] for A's organisation but 404 for an "
                 + "unknown id, so B learns which organisation ids exist; it should answer the unknown id's 404",
