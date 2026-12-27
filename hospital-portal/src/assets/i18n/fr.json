@@ -1136,7 +1136,7 @@
     "FIELD": {
       "RETENTION": "Rétention (jours)",
       "RETENTION_PLACEHOLDER": "ex. 365",
-      "RETENTION_HELP": "Laisser vide pour utiliser la politique de rétention globale.",
+      "RETENTION_HELP": "À titre indicatif. Cette valeur ne modifie pas la durée de conservation des données.",
       "EXPORT": "Format d’export par défaut",
       "EXPORT_PLACEHOLDER": "ex. GDPR_PORTABILITY",
       "EXPORT_HELP": "Laisser vide pour utiliser le format d’export par défaut global.",
