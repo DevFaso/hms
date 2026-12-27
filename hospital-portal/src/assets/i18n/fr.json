@@ -5701,6 +5701,8 @@
     "OP_LT": "inférieure à",
     "OP_GTE": "supérieure ou égale à",
     "OP_GT": "supérieure à",
+    "RULE_OFF": "Règle réflexe désactivée",
+    "RULE_ON": "Règle réflexe activée",
     "QUALITATIVE_CHOICES": "Choix du r\u00e9sultat qualitatif",
     "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examin\u00e9es avec la d\u00e9finition du test.",
     "PLATFORM_DEFINITION": "Commune à tous les établissements",

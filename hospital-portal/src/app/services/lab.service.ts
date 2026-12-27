@@ -1224,7 +1224,10 @@ export class LabService {
       .pipe(map((res) => res.data));
   }
 
-  updateReflexRule(id: string, req: LabReflexRuleRequest): Observable<LabReflexRule> {
+  updateReflexRule(
+    id: string,
+    req: LabReflexRuleRequest | Pick<LabReflexRuleRequest, 'active'>,
+  ): Observable<LabReflexRule> {
     return this.http
       .put<ApiWrapper<LabReflexRule>>(`/lab-reflex-rules/${id}`, req)
       .pipe(map((res) => res.data));

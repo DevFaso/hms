@@ -5701,6 +5701,8 @@
     "OP_LT": "inferior a",
     "OP_GTE": "mayor o igual a",
     "OP_GT": "superior a",
+    "RULE_OFF": "Regla refleja desactivada",
+    "RULE_ON": "Regla refleja activada",
     "QUALITATIVE_CHOICES": "Opciones de resultado cualitativo",
     "QUALITATIVE_CHOICES_HINT": "Una opci\u00f3n por l\u00ednea. Los cambios se revisan con la definici\u00f3n de la prueba.",
     "PLATFORM_DEFINITION": "Común a todos los establecimientos",

@@ -5701,6 +5701,8 @@
     "OP_LT": "less than",
     "OP_GTE": "at least",
     "OP_GT": "greater than",
+    "RULE_OFF": "Reflex rule disabled",
+    "RULE_ON": "Reflex rule enabled",
     "QUALITATIVE_CHOICES": "Qualitative result choices",
     "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",

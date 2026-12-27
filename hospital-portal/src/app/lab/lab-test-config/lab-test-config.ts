@@ -838,18 +838,17 @@ export class LabTestConfigComponent implements OnInit {
   }
 
   toggleReflexRule(rule: LabReflexRule): void {
-    this.labService
-      .updateReflexRule(rule.id, {
-        triggerTestDefinitionId: rule.triggerTestDefinitionId,
-        reflexTestDefinitionId: rule.reflexTestDefinitionId,
-        condition: rule.condition,
-        active: !rule.active,
-        description: rule.description ?? undefined,
-      })
-      .subscribe({
-        next: () => this.loadReflexRules(),
-        error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
-      });
+    this.labService.updateReflexRule(rule.id, { active: !rule.active }).subscribe({
+      next: (saved) => {
+        this.toast.success(
+          this.translate.instant(
+            saved.active ? 'LAB_TEST_CONFIG.RULE_ON' : 'LAB_TEST_CONFIG.RULE_OFF',
+          ),
+        );
+        this.loadReflexRules();
+      },
+      error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
+    });
   }
 
   describeCondition(rule: LabReflexRule): string {

@@ -44,6 +44,7 @@ class LabAuditKeyContractTest {
         Map.entry(LAB_SPECIMEN_RECOLLECTED, REASON),
         Map.entry(LAB_SPECIMEN_RECEIVED, REASON),
         Map.entry(LAB_SPECIMEN_REJECTED, REASON),
+        Map.entry(LAB_RULE_UPDATED, Map.of("active", true)),
         Map.entry(LAB_POC_CHANGED, Map.of("testCode", "TEST", "from", false, "to", true)),
         Map.entry(LAB_SENSITIVITY_CHANGED, Map.of("testCode", "TEST", "from", "null", "to", "GENETIC")),
         Map.entry(LAB_SENSITIVITY_RECOMMENDATION_APPLIED, Map.of("testCode", "TEST", "from", "null",
