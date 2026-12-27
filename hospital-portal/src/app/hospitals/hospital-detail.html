@@ -212,8 +212,11 @@
 
           @if (needsReason(state.kind)) {
             <label class="field">
-              <span>{{ 'HOSPITAL_LIFECYCLE.DIALOG.REASON' | translate }}</span>
+              <span>{{ 'HOSPITAL_LIFECYCLE.DIALOG.REASON' | translate }} *</span>
               <textarea
+                id="hospital-action-reason"
+                required
+                minlength="5"
                 rows="3"
                 [ngModel]="state.reason"
                 (ngModelChange)="patchDialog('reason', $event)"
@@ -272,6 +275,7 @@
               data-test="dialog-confirm"
               [disabled]="state.busy"
               [appSubmitGuard]="!isReasonValid(state) || !isPurgeDateValid(state)"
+              [submitGuardFields]="['hospital-action-reason']"
               (click)="submitDialog()"
             >
               @if (state.busy) {

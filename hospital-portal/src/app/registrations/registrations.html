@@ -203,8 +203,6 @@
               <th scope="col">{{ 'REGISTRATIONS.PATIENT' | translate }}</th>
               <th scope="col">{{ 'REGISTRATIONS.MRN' | translate }}</th>
               <th scope="col">{{ 'REGISTRATIONS.STAY_STATUS' | translate }}</th>
-              <th scope="col">{{ 'REGISTRATIONS.LOCATION' | translate }}</th>
-              <th scope="col">{{ 'REGISTRATIONS.PHYSICIAN' | translate }}</th>
               <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
               @if (canManage) {
                 <th scope="col" class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
@@ -237,13 +235,6 @@
                     <span class="muted">—</span>
                   }
                 </td>
-                <td>
-                  {{ r.currentRoom || '—' }}
-                  @if (r.currentBed) {
-                    / {{ r.currentBed }}
-                  }
-                </td>
-                <td>{{ r.attendingPhysicianName || '—' }}</td>
                 <td>
                   @if (r.active) {
                     <span class="status-badge status-completed">{{
@@ -459,20 +450,6 @@
             ></textarea>
           </div>
         }
-        <div class="form-row">
-          <div class="field">
-            <label for="reg-room">{{ 'REGISTRATIONS.ROOM' | translate }}</label>
-            <input id="reg-room" type="text" [(ngModel)]="form.currentRoom" />
-          </div>
-          <div class="field">
-            <label for="reg-bed">{{ 'REGISTRATIONS.BED' | translate }}</label>
-            <input id="reg-bed" type="text" [(ngModel)]="form.currentBed" />
-          </div>
-        </div>
-        <div class="field">
-          <label for="reg-physician">{{ 'REGISTRATIONS.PHYSICIAN' | translate }}</label>
-          <input id="reg-physician" type="text" [(ngModel)]="form.attendingPhysicianName" />
-        </div>
         @if (!frontDeskOnly) {
           <div class="field">
             <label for="reg-note">{{ 'REGISTRATIONS.DISCHARGE_NOTE' | translate }}</label>

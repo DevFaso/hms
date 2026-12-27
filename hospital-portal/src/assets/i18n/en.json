@@ -813,7 +813,7 @@
       "FROM_DATE": "From",
       "TO_DATE": "To",
       "ANY": "Any",
-      "TENANT_REGION": "Tenant region"
+      "TENANT_REGION": "Organization region"
     },
     "EXPORT": {
       "CSV": "Export CSV",
@@ -1135,7 +1135,7 @@
     "FIELD": {
       "RETENTION": "Retention (days)",
       "RETENTION_PLACEHOLDER": "e.g. 365",
-      "RETENTION_HELP": "Leave empty to fall back to the global retention policy.",
+      "RETENTION_HELP": "For information only. This value does not change how long data is kept.",
       "EXPORT": "Default export format",
       "EXPORT_PLACEHOLDER": "e.g. GDPR_PORTABILITY",
       "EXPORT_HELP": "Leave empty to fall back to the global export-format default.",
@@ -1316,6 +1316,7 @@
     }
   },
   "INTEGRATION_MESSAGES": {
+    "SENDER_UNAVAILABLE": "Unknown sender",
     "TITLE": "Integration message log",
     "SUBTITLE": "Review partner messages and failures. This page records an event in the log; it does not resend the message to the partner.",
     "DLQ_BADGE": "{{ count }} failed messages to handle",
@@ -4651,9 +4652,9 @@
     "BACK_TO_LIST": "Back to Departments",
     "CODE": "Code",
     "CODE_HINT": "Uppercase letters, digits, - and _ only",
-    "BED_CAPACITY": "Bed capacity",
+    "BED_CAPACITY": "Bed capacity (for information only)",
     "NAMES_PER_LANGUAGE": "Names per language",
-    "NAMES_PER_LANGUAGE_HINT": "Leave a language blank to keep its current name.",
+    "NAMES_PER_LANGUAGE_HINT": "These names are stored for reference. Leave a language blank to keep its current name.",
     "NAME_IN_EN": "Name in English",
     "NAME_IN_ES": "Name in Spanish",
     "NAME_IN_FR": "Name in French",
@@ -14752,7 +14753,7 @@
         "UNKNOWN": "delivery not confirmed"
       },
       "REASON": {
-        "RECIPIENT_NOT_ALLOWED": "number not allowed on this server",
+        "RECIPIENT_NOT_ALLOWED": "Number not allowed on this server",
         "NO_CONTACT": "no contact on file",
         "MOCK_CHANNEL": "SMS sending is switched off on this server",
         "TRANSPORT_NOT_CONFIGURED": "sending is not set up on this server",
@@ -19549,6 +19550,7 @@
     "INCOMPLETE": "Read both statements to the patient and attest their agreement first."
   },
   "KEY_RING": {
+    "CONFIRM_TITLE_ONE": "Re-encrypt up to one value with the active key?",
     "TITLE": "Encryption key ring",
     "SUBTITLE": "Check which keys the stored data uses and move values to the active key.",
     "RING_FIELD": "Field encryption ring",
