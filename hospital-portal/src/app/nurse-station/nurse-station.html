@@ -612,16 +612,30 @@
                       <td class="action-cell">
                         <div class="cell-box row-actions">
                           @if (canRecordDose(m)) {
-                            @if (canDocumentCare()) {
-                              <button
-                                class="action-btn action-give"
-                                (click)="administerMedication(m.id)"
-                                [disabled]="actionInProgress() === m.id"
-                                [title]="'NURSE.ADMINISTER' | translate"
+                            @if (m.requiresPharmacistVerification && !m.pharmacistVerified) {
+                              <span
+                                class="status-badge status-early"
+                                [title]="
+                                  (m.strengthConflict
+                                    ? 'EMAR.PHARMACIST_BLOCKED_STRENGTH'
+                                    : 'EMAR.PHARMACIST_BLOCKED_BODY'
+                                  ) | translate
+                                "
                               >
-                                <span class="material-symbols-outlined">check_circle</span>
-                                {{ 'NURSE.GIVE' | translate }}
-                              </button>
+                                {{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}
+                              </span>
+                            } @else {
+                              @if (canDocumentCare()) {
+                                <button
+                                  class="action-btn action-give"
+                                  (click)="administerMedication(m.id)"
+                                  [disabled]="actionInProgress() === m.id"
+                                  [title]="'NURSE.ADMINISTER' | translate"
+                                >
+                                  <span class="material-symbols-outlined">check_circle</span>
+                                  {{ 'NURSE.GIVE' | translate }}
+                                </button>
+                              }
                             }
                             @if (canDocumentCare()) {
                               <button
