@@ -29,6 +29,18 @@ public final class ShiftDayRecord {
     }
 
     /**
+     * Whether a shift of {@code date} that is not cancelled runs into the next day up to {@code at} or later. The
+     * record's two clock times describe less than 24 hours, so when the day's shifts reach further its end is
+     * shortened; the shifts say where the night really ends.
+     */
+    public static boolean nightReaches(StaffShiftRepository shifts, UUID staffId, UUID hospitalId, LocalDate date,
+                                       LocalDateTime at) {
+        List<StaffShift> live = shifts.findLiveShiftsOfDay(staffId, hospitalId, date);
+        return live != null && live.stream().anyMatch(shift ->
+            !StaffShiftRepository.shiftEnd(date, shift.getStartTime(), shift.getEndTime()).isBefore(at));
+    }
+
+    /**
      * Brings the day record the rota wrote for {@code date} in line with the shifts of that hospital, staff
      * record and date that are not cancelled. Called after the shift write, in its transaction and under the
      * staff row lock it holds.
@@ -63,7 +75,8 @@ public final class ShiftDayRecord {
         }
         // Hours are two clock times, the end read as the next day when it is not after the start: they describe
         // less than 24 hours. Shifts that together reach further (06:00-14:00 and 20:00-10:00) hold the day
-        // from its first start for a minute less than 24 hours; the rest belongs to the next day's record.
+        // from its first start for a minute less than 24 hours; the morning after is answered from the shifts
+        // themselves ({@link #nightReaches}), up to the night's real end.
         LocalTime to = until.isBefore(date.atTime(from).plusDays(1)) ? until.toLocalTime() : from.minusMinutes(1);
         if (!from.equals(day.getAvailableFrom()) || !to.equals(day.getAvailableTo())) {
             day.setAvailableFrom(from);

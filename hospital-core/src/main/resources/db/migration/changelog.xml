@@ -4847,12 +4847,11 @@
         <sqlFile path="V791__staff_availability_unique_per_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
-    <!-- V792: marks the day records (working hours) the rota wrote for a shift, so they follow the shifts left on
-         their day and a day the hospital entered is never touched. Existing rows are marked only when certainly
-         written by the rota; those still held by a cancelled shift are kept aside and removed.
-         splitStatements=false: the file is one DO block. -->
+    <!-- V792: a marker for the day records (working hours) the rota writes for a shift, so they follow the shifts
+         left on their day and a day the hospital entered is never touched. Schema only: every existing row stays
+         unmarked (treated as the hospital's own), none is removed. -->
     <changeSet id="V792-staff-availability-written-for-shift" author="hms-team" runOnChange="false">
         <sqlFile path="V792__staff_availability_written_for_shift.sql" relativeToChangelogFile="true"
-                 splitStatements="false" stripComments="false"/>
+                 splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>

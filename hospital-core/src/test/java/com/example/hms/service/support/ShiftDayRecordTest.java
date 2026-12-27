@@ -139,6 +139,20 @@ class ShiftDayRecordTest {
     }
 
     @Test
+    @DisplayName("review of #1872: the morning after is inside the night up to the shift's real end, not the shortened one")
+    void theNightReachesItsRealEnd() {
+        left(shift(6, 14), shift(20, 10));
+
+        assertThat(ShiftDayRecord.nightReaches(shifts, STAFF, HOSPITAL, DAY, DAY.plusDays(1).atTime(8, 0))).isTrue();
+        assertThat(ShiftDayRecord.nightReaches(shifts, STAFF, HOSPITAL, DAY, DAY.plusDays(1).atTime(10, 0))).isTrue();
+        assertThat(ShiftDayRecord.nightReaches(shifts, STAFF, HOSPITAL, DAY, DAY.plusDays(1).atTime(10, 1))).isFalse();
+
+        // Day shifts only: nothing reaches the next day.
+        left(shift(8, 12), shift(14, 18));
+        assertThat(ShiftDayRecord.nightReaches(shifts, STAFF, HOSPITAL, DAY, DAY.plusDays(1).atTime(0, 30))).isFalse();
+    }
+
+    @Test
     @DisplayName("hours already those of the shifts: nothing is written")
     void unchangedHoursAreNotSaved() {
         entered(LocalTime.of(8, 0), LocalTime.of(16, 0), true);

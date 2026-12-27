@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -127,6 +128,10 @@ class ShiftDayRecordGuardTest {
             .as("a day the hospital entered is left before anything is removed or changed")
             .isLessThan(body.indexOf("days.delete("))
             .isLessThan(body.indexOf("days.save("));
+        // The morning after a night is answered from the shifts when the rota wrote the day before.
+        String availability = SourceScan.stripComments(read(MAIN.resolve("service/StaffAvailabilityServiceImpl.java")));
+        assertThat(SourceScan.methodBody(availability, "insideTheNightBefore"))
+            .contains("before.isWrittenForShift()", "ShiftDayRecord.nightReaches(");
         // A shift is not held to the hours the rota wrote for another shift of the day.
         String scheduling = SourceScan.stripComments(read(MAIN.resolve("service/StaffSchedulingServiceImpl.java")));
         assertThat(SourceScan.methodBody(scheduling, "ensureAvailabilityCoversShift"))
@@ -134,20 +139,14 @@ class ShiftDayRecordGuardTest {
     }
 
     @Test
-    void theMarkerIsInTheDatabaseAndExistingRowsAreMarkedOnlyWhenCertain() {
+    void theMarkerIsInTheDatabaseAndNoExistingRowIsMarkedOrRemoved() {
         String sql = read(MIGRATIONS.resolve("V792__staff_availability_written_for_shift.sql"));
-        assertThat(sql).contains(
-            "ADD COLUMN IF NOT EXISTS written_for_shift BOOLEAN NOT NULL DEFAULT FALSE",
-            // Marked only beside the shift that was created with it, with the same hours.
-            "AND s.start_time = a.available_from",
-            "AND s.end_time = a.available_to",
-            "AND s.created_at < a.created_at + INTERVAL '5 seconds'",
-            // What is removed is kept aside first.
-            "INSERT INTO hospital.staff_availability_v792_removed");
-        // One DO block: split on ';' it would not run.
-        assertThat(read(MIGRATIONS.resolve("changelog.xml")).replaceAll("\\s+", " "))
-            .contains("<sqlFile path=\"V792__staff_availability_written_for_shift.sql\" "
-                + "relativeToChangelogFile=\"true\" splitStatements=\"false\"");
+        assertThat(sql).contains("ADD COLUMN IF NOT EXISTS written_for_shift BOOLEAN NOT NULL DEFAULT FALSE");
+        // Review of #1872 (Rex): no existing row is marked and none removed. Nothing stored tells a record the
+        // rota wrote from hours the hospital entered and then planned a shift on; one wrongly marked would be
+        // removed with its shift. The statements of the file (comments apart) only add the column.
+        String statements = sql.replaceAll("(?m)^\\s*--.*$", "").toUpperCase(Locale.ROOT);
+        assertThat(statements).doesNotContain("UPDATE ", "DELETE ", "INSERT ", "TRUE");
         // And registered as a changeSet of the changelog itself, not as text inside one of its comments.
         org.w3c.dom.NodeList files;
         try {

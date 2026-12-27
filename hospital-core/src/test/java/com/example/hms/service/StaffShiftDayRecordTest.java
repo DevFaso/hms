@@ -143,6 +143,8 @@ class StaffShiftDayRecordTest {
         // The day records of this hospital and staff record, one per date.
         when(dayRepository.findByStaff_IdAndHospital_IdAndDate(eq(staff.getId()), eq(hospital.getId()), any()))
             .thenAnswer(i -> Optional.ofNullable(days.get(i.<LocalDate>getArgument(2))));
+        when(dayRepository.existsByStaff_IdAndHospital_IdAndDate(eq(staff.getId()), eq(hospital.getId()), any()))
+            .thenAnswer(i -> days.containsKey(i.<LocalDate>getArgument(2)));
         when(dayRepository.save(any(StaffAvailability.class))).thenAnswer(i -> {
             StaffAvailability day = i.getArgument(0);
             days.put(day.getDate(), day);
@@ -199,6 +201,29 @@ class StaffShiftDayRecordTest {
         service.updateShiftStatus(night.getId(), new StaffShiftStatusUpdateDTO(StaffShiftStatus.SCHEDULED, null),
             Locale.ENGLISH);
         assertHours(DAY, 22, 6);
+    }
+
+    @Test
+    @DisplayName("review of #1872: a cancelled shift recorded as worked holds its day again, never over the hospital's own")
+    void aCancelledShiftRecordedAsWorkedHoldsItsDayAgain() {
+        StaffShift morning = plan(DAY, 8, 12);
+        cancel(morning);
+        assertThat(days).doesNotContainKey(DAY);
+
+        service.updateShiftStatus(morning.getId(), new StaffShiftStatusUpdateDTO(StaffShiftStatus.COMPLETED, null),
+            Locale.ENGLISH);
+
+        assertHours(DAY, 8, 12);
+        assertThat(days.get(DAY).isWrittenForShift()).isTrue();
+
+        // The hospital entered the day after the cancellation: its record is the day's.
+        StaffShift other = plan(DAY.plusDays(1), 8, 12);
+        cancel(other);
+        StaffAvailability own = theHospitalEntered(DAY.plusDays(1), null, null);
+        service.updateShiftStatus(other.getId(), new StaffShiftStatusUpdateDTO(StaffShiftStatus.COMPLETED, null),
+            Locale.ENGLISH);
+        assertThat(days.get(DAY.plusDays(1))).isSameAs(own);
+        assertThat(own.isDayOff()).isTrue();
     }
 
     @Test
