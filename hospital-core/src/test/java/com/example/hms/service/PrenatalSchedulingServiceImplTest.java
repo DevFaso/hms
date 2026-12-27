@@ -78,6 +78,8 @@ class PrenatalSchedulingServiceImplTest {
     private com.example.hms.repository.MaternalHistoryRepository maternalHistoryRepository;
     @Mock
     private com.example.hms.repository.HighRiskPregnancyCarePlanRepository carePlanRepository;
+    @Mock
+    private com.example.hms.repository.EncounterRepository encounterRepository;
 
     private PrenatalSchedulingServiceImpl service;
     private static final String SCHEDULER_USERNAME = "scheduler";
@@ -103,7 +105,8 @@ class PrenatalSchedulingServiceImplTest {
             deliveryRecordRepository,
             laborEpisodeRepository,
             maternalHistoryRepository,
-            carePlanRepository
+            carePlanRepository,
+            encounterRepository
         );
         // The patient in these fixtures states no language: the resolver
         // answers the fallback, which is what production does too.
@@ -291,6 +294,27 @@ class PrenatalSchedulingServiceImplTest {
             .containsExactly(prenatal.getId());
     }
 
+    /** QA r125 I-02: a walk-in antenatal visit, seen and checked out, is a contact held: « 1, next: 2 ». */
+    @Test
+    void aWalkInAntenatalVisitHeldIsAContact() {
+        LocalDate lmp = LocalDate.of(2023, 10, 16);
+        com.example.hms.model.Encounter walkIn = new com.example.hms.model.Encounter();
+        walkIn.setEncounterType(com.example.hms.enums.EncounterType.CONSULTATION);
+        walkIn.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
+        walkIn.setEncounterDate(java.time.LocalDateTime.of(2024, 3, 28, 9, 15));
+        walkIn.setDeskChiefComplaint("CPN");
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(appointmentRepository.findByHospital_IdAndPatient_Id(hospitalId, patientId)).thenReturn(List.of());
+        when(encounterRepository.findHeldVisitsSince(patientId, hospitalId, lmp.atStartOfDay()))
+            .thenReturn(List.of(walkIn));
+
+        PrenatalScheduleResponseDTO response = service.generateSchedule(PrenatalScheduleRequestDTO.builder()
+            .patientId(patientId).hospitalId(hospitalId).lastMenstrualPeriodDate(lmp).build(), Locale.US, SCHEDULER_USERNAME);
+
+        assertThat(response.getCompletedContacts()).isEqualTo(1);
+    }
+
     /** QA D519: a midwife's appointment counts even with no reason or maternity department. */
     @Test
     void aMidwifeAppointmentCountsAsAPrenatalVisit() {
@@ -314,7 +338,7 @@ class PrenatalSchedulingServiceImplTest {
             appointmentService, notificationService,
             Clock.fixed(Instant.parse("2024-04-07T10:00:00Z"), ZoneId.of("UTC")),
             TestMessageSources.bundles(), deliveryRecordRepository, laborEpisodeRepository,
-            maternalHistoryRepository, carePlanRepository);
+            maternalHistoryRepository, carePlanRepository, encounterRepository);
         when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(appointmentRepository.findByHospital_IdAndPatient_Id(hospitalId, patientId)).thenReturn(List.of());
