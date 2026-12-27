@@ -118,16 +118,14 @@ class OtherHospitalOrdersTest {
     }
 
     @Test
-    void thisHospitalsOwnOrderIsNamedFirstAndTheSharedMatchIsAudited() {
+    void thisHospitalsOwnOrderIsNamedFirstAndReachesNoOtherRecord() {
         when(prescriptions.findByPatient_IdAndHospital_Id(PATIENT, HERE))
             .thenReturn(List.of(order("Paracétamol 500 mg", HERE, 1, null)));
         sentElsewhere(order("Paracétamol 500 mg", ELSEWHERE, 0, null));
 
-        assertThat(propose("Paracétamol 500 mg", null)).satisfiesExactly(
-            local -> assertThat(local.detail()).doesNotContain("another hospital"),
-            shared -> assertThat(shared.detail()).contains("another hospital"));
-        verify(recorder).recordReach(PATIENT, HERE, DOCTOR, null, Map.of(ELSEWHERE.toString(), 1L),
-            OtherHospitalOrders.REACH_DESCRIPTION);
+        assertThat(propose("Paracétamol 500 mg", null)).singleElement()
+            .satisfies(card -> assertThat(card.detail()).doesNotContain("another hospital"));
+        verify(recorder, never()).recordReach(any(), any(), any(), any(), anyMap(), any());
     }
 
     /** Each hospital has its own codes: the other order's is read in the catalogue that wrote it. */

@@ -86,7 +86,6 @@ export interface StoryboardCodeStatus {
 }
 
 export interface PatientStoryboard {
-  isolationPrecautions?: import('./isolation.service').IsolationPrecautionType[];
   patient: StoryboardPatientHeader;
   allergies: StoryboardAllergy[];
   problems: StoryboardProblem[];

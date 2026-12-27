@@ -30,9 +30,6 @@
   @if (loadError() && !loading()) {
     <p class="refill-list__state error" data-testid="refill-list-error">
       {{ 'REFILLS.LOAD_ERROR' | translate }}
-      <button class="btn-secondary" type="button" (click)="loadRefills()">
-        {{ 'COMMON.RETRY' | translate }}
-      </button>
     </p>
   }
   @if (!loading() && !loadError() && refills().length === 0) {

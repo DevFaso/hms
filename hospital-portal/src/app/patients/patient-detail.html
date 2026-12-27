@@ -860,9 +860,6 @@
         <div class="vitals-grid">
           @for (v of vitals(); track v.id) {
             <div class="vital-card">
-              @if (v.hospitalName) {
-                <strong>{{ v.hospitalName }}</strong>
-              }
               <div class="vital-header">
                 <span class="vital-date">{{ v.recordedAt | serverTime | dateTime }}</span>
                 <span class="vital-by"

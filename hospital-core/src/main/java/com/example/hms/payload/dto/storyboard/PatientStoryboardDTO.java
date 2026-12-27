@@ -32,7 +32,6 @@ public class PatientStoryboardDTO {
 
     private PatientHeaderDTO patient;
     private List<AllergySummaryDTO> allergies;
-    private List<com.example.hms.enums.IsolationPrecautionType> isolationPrecautions;
     /** QA D504: the patient opted out of sharing and other hospitals' allergy rows are withheld here. */
     private boolean allergiesWithheld;
 

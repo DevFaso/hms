@@ -432,9 +432,6 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   /* MAR action state */
   actionInProgress = signal<string | null>(null);
-  readonly promptTask = computed(() =>
-    this.medications().find((m) => m.id === this.reasonPrompt()?.taskId),
-  );
   reasonPrompt = signal<{ taskId: string; action: 'GIVEN' | 'HELD' | 'REFUSED' } | null>(null);
   reasonText = signal('');
 

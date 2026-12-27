@@ -118,25 +118,25 @@ describe('MySharingComponent', () => {
     expect(el('opt-out-revoke')).toBeNull();
   });
 
-  it('confirms opting out without requesting a reason and shows the new state', () => {
+  it('asks for a reason, then opts out with the stated reason and shows the new state', () => {
     fixture.detectChanges();
 
     el('opt-out-enable')!.click();
     fixture.detectChanges();
     expect(el('opt-out-form')).not.toBeNull();
 
-    expect(fixture.nativeElement.querySelector('#opt-out-reason')).toBeNull();
+    component.optOutReason = '  Je préfère  ';
     el('opt-out-confirm')!.click();
     fixture.detectChanges();
 
-    expect(portal.optOutOfSharing).toHaveBeenCalledOnceWith('p-1', null);
+    expect(portal.optOutOfSharing).toHaveBeenCalledOnceWith('p-1', 'Je préfère');
     expect(component.optedOut()).toBeTrue();
     expect(el('opt-out-form')).toBeNull();
     expect(el('opt-out-revoke')).not.toBeNull();
     expect(mockToast.success).toHaveBeenCalledWith('PORTAL.SHARING.OPT_OUT.SAVED_ON');
   });
 
-  it('sends no reason when confirming directly', () => {
+  it('sends no reason when the patient leaves it blank', () => {
     fixture.detectChanges();
     component.openOptOutForm();
     component.confirmOptOut();

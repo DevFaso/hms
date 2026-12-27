@@ -1468,11 +1468,7 @@ export class PrescriptionsComponent implements OnInit {
         this.load();
         if (session !== this.formSession) return;
         this.saving.set(false);
-        this.toast.success(
-          this.translate.instant(
-            body.status === 'CANCELLED' ? 'PRESCRIPTIONS.CANCELLED_OK' : 'PRESCRIPTIONS.STOPPED_OK',
-          ),
-        );
+        this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
         this.closeModal();
       },
       error: (err: unknown) => {

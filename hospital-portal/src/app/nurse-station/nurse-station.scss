@@ -375,15 +375,6 @@
 td.action-cell {
   display: table-cell;
 }
-td.action-cell > .cell-box:has(.status-badge) {
-  flex-wrap: wrap;
-
-  .status-badge {
-    white-space: normal;
-    max-width: 12rem;
-  }
-}
-
 td.action-cell > .cell-box {
   display: flex;
   gap: 0.35rem;

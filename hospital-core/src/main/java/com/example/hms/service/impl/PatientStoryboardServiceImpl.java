@@ -61,22 +61,6 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         Set.of(AllergySeverity.SEVERE, AllergySeverity.LIFE_THREATENING);
 
     private final PatientChartAccess patientChartAccess;
-    private com.example.hms.repository.IsolationPrecautionRepository precautions;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    void setPrecautions(com.example.hms.repository.IsolationPrecautionRepository repository) {
-        this.precautions = repository;
-    }
-
-    private List<com.example.hms.enums.IsolationPrecautionType> activePrecautions(UUID patientId, UUID hospitalId) {
-        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (hospitalId == null || auth == null || !com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(
-                auth, Set.of("ROLE_DOCTOR", "ROLE_NURSE", "ROLE_MIDWIFE"))) return List.of();
-        return precautions.findActiveForPatient(patientId).stream()
-            .filter(row -> row.getHospital() != null && hospitalId.equals(row.getHospital().getId()))
-            .map(com.example.hms.model.IsolationPrecaution::getPrecautionType)
-            .distinct().sorted().toList();
-    }
     private final PatientAllergyRepository allergyRepository;
     private final PatientProblemRepository problemRepository;
     private final EncounterRepository encounterRepository;
@@ -199,7 +183,6 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         return PatientStoryboardDTO.builder()
             .patient(buildHeader(patient, hospitalId, release, requesterUserId))
             .allergies(allergies)
-            .isolationPrecautions(release ? List.of() : activePrecautions(patientId, hospitalId))
             // QA D504 (round 2): the list above is narrowed by the patient's opt-out; say so.
             .allergiesWithheld(!release && com.example.hms.service.allergy.AllergySharingVisibility.foreignRowsWithheld(
                 allergyRepository, recordAccessPolicy, requesterUserId, patientId, hospitalId))

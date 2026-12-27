@@ -885,8 +885,7 @@ class PatientEducationServiceImplTest {
             .warningSignsDiscussed(true)
             .build();
 
-        UUID accountId = UUID.randomUUID();
-        when(staffRepository.findByUserIdAndHospitalId(accountId, hospitalId)).thenReturn(Optional.of(staff));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
         encounter.setHospital(hospital);
         when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
@@ -898,7 +897,7 @@ class PatientEducationServiceImplTest {
         });
 
         // When
-        VisitEducationDocumentationResponseDTO result = service.documentVisitEducation(accountId, requestDTO, hospitalId);
+        VisitEducationDocumentationResponseDTO result = service.documentVisitEducation(staffId, requestDTO, hospitalId);
 
         // Then
         assertThat(result).isNotNull();

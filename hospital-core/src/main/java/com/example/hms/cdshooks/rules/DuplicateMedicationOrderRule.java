@@ -67,13 +67,12 @@ public class DuplicateMedicationOrderRule implements CdsRule {
         return repeated(context);
     }
 
-    /** All matches, keeping the original hospital order within each priority. */
+    /** The first order the proposed one repeats, this hospital's before another's; empty when none. */
     private static List<Prescription> repeated(CdsRuleContext context) {
         String proposedRx = context.proposedRxnormCode();
         String proposedName = context.proposedMedicationNameLower();
         if (proposedRx == null && proposedName.isEmpty()) return List.of();
 
-        List<Prescription> matches = new java.util.ArrayList<>();
         LocalDateTime cutoff = LocalDateTime.now().minus(LOOKBACK);
         for (int i = 0; i < context.activePrescriptions().size(); i++) {
             Prescription existing = context.activePrescriptions().get(i);
@@ -85,15 +84,10 @@ public class DuplicateMedicationOrderRule implements CdsRule {
                 : null;
             if (matches(proposedRx, existingRx, proposedName, existing.getMedicationName())
                     || sameDrug(context, existing)) {
-                matches.add(existing);
+                return List.of(existing);
             }
         }
-        matches.sort(java.util.Comparator.comparingInt(order -> order.getStatus() == null ? 1 :
-            switch (order.getStatus()) {
-                case DRAFT, PENDING_SIGNATURE -> 1;
-                default -> 0;
-            }));
-        return matches;
+        return List.of();
     }
 
     private static boolean matches(String proposedRx, String existingRx,
@@ -103,7 +97,6 @@ public class DuplicateMedicationOrderRule implements CdsRule {
         }
         if (proposedNameLower.isEmpty() || existingName == null) return false;
         String existingLower = existingName.trim().toLowerCase(Locale.ROOT);
-        if (existingLower.isEmpty()) return false;
         return existingLower.contains(proposedNameLower)
             || proposedNameLower.contains(existingLower);
     }

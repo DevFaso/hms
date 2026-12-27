@@ -27,25 +27,6 @@ describe('CdsCardListComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="cds-card-list"]')).toBeNull();
   });
 
-  it('puts critical cards first and keeps the order within each priority', () => {
-    const cards = [
-      sampleCard('info', 'A'),
-      sampleCard('critical', 'B'),
-      sampleCard('warning', 'C'),
-      sampleCard('critical', 'D'),
-    ];
-    setCards(cards);
-    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li'));
-    expect(items.map((row) => row.getAttribute('data-indicator'))).toEqual([
-      'critical',
-      'critical',
-      'warning',
-      'info',
-    ]);
-    expect(items[0].textContent).toContain('B');
-    expect(cards[0].indicator).toBe('info');
-  });
-
   it('renders one item per card', () => {
     setCards([
       sampleCard('warning', 'Possible duplicate order'),

@@ -131,10 +131,7 @@
                       'CHART.VERIF_' + a.verificationStatus | translate
                     }}</span>
                   } @else {
-                    {{
-                      (a.active === false ? 'CHART.ALLERGY_INACTIVE' : 'CHART.ALLERGY_ACTIVE')
-                        | translate
-                    }}
+                    {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
                   }
                   <!-- Review of #1833: said on the row, so nobody expects an alert from it. -->
                   @if (a.active === false || a.countsAsCurrent === false) {
@@ -701,7 +698,7 @@
                 <!-- QA D1423: a deactivated allergy stays in the history, marked as such. -->
                 @if (e.category === 'ALLERGY' && e.metadata?.active === false) {
                   <span class="provenance-badge" data-testid="timeline-allergy-inactive">{{
-                    'CHART.ALLERGY_INACTIVE' | translate
+                    'COMMON.INACTIVE' | translate
                   }}</span>
                 } @else if (
                   e.category === 'ALLERGY' &&

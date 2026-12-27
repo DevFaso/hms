@@ -612,30 +612,16 @@
                       <td class="action-cell">
                         <div class="cell-box row-actions">
                           @if (canRecordDose(m)) {
-                            @if (m.requiresPharmacistVerification && !m.pharmacistVerified) {
-                              <span
-                                class="status-badge status-early"
-                                [title]="
-                                  (m.strengthConflict
-                                    ? 'EMAR.PHARMACIST_BLOCKED_STRENGTH'
-                                    : 'EMAR.PHARMACIST_BLOCKED_BODY'
-                                  ) | translate
-                                "
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-give"
+                                (click)="administerMedication(m.id)"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.ADMINISTER' | translate"
                               >
-                                {{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}
-                              </span>
-                            } @else {
-                              @if (canDocumentCare()) {
-                                <button
-                                  class="action-btn action-give"
-                                  (click)="administerMedication(m.id)"
-                                  [disabled]="actionInProgress() === m.id"
-                                  [title]="'NURSE.ADMINISTER' | translate"
-                                >
-                                  <span class="material-symbols-outlined">check_circle</span>
-                                  {{ 'NURSE.GIVE' | translate }}
-                                </button>
-                              }
+                                <span class="material-symbols-outlined">check_circle</span>
+                                {{ 'NURSE.GIVE' | translate }}
+                              </button>
                             }
                             @if (canDocumentCare()) {
                               <button
@@ -1605,11 +1591,6 @@
         {{ reasonActionLabelKey() | translate }}
         {{ 'NURSE.MEDICATION' | translate }}
       </h3>
-      @if (promptTask(); as task) {
-        <p data-testid="dose-context">
-          <strong>{{ task.patientName }}</strong> · {{ task.medication }} · {{ task.dose }}
-        </p>
-      }
       @if (reasonPrompt()?.action === 'GIVEN') {
         @if (promptAdvisories().length) {
           <div role="alert" data-testid="give-prompt-advisory">

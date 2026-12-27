@@ -398,18 +398,9 @@ export class EmarComponent implements OnInit, OnDestroy {
       });
   }
 
-  private clearDoseRefusals(): void {
-    this.earlyDose.set(null);
-    this.earlyDoseError.set(null);
-    this.givenBeforeHold.set(null);
-    this.givenBeforeAt.set('');
-    this.givenBeforeError.set(null);
-    this.allergyHold.set(null);
-  }
-
   protected selectTask(task: NurseMedicationTask): void {
     this.orderGoneNotice.set(null);
-    this.clearDoseRefusals();
+    this.earlyDose.set(null);
     this.activeTask.set(task);
     this.patientScan.set('');
     this.medicationScan.set('');
@@ -444,7 +435,7 @@ export class EmarComponent implements OnInit, OnDestroy {
 
   protected closeTask(): void {
     this.activeTask.set(null);
-    this.clearDoseRefusals();
+    this.earlyDose.set(null);
     this.verification.set(null);
     this.stopScanner();
   }
@@ -655,6 +646,11 @@ export class EmarComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (recorded) => {
           this.administerInFlight.set(false);
+          this.earlyDose.set(null);
+          this.givenBeforeHold.set(null);
+          this.allergyHold.set(null);
+          this.earlyDoseError.set(null);
+          this.givenBeforeError.set(null);
           this.toast.success(
             this.translate.instant('EMAR.TOAST.RECORDED', {
               status: this.translate.instant(`EMAR.ADMIN_STATUS.${status}`),
@@ -664,17 +660,11 @@ export class EmarComponent implements OnInit, OnDestroy {
           for (const card of recorded?.cdsAdvisories ?? []) {
             if (card.indicator === 'warning') this.toast.warning(card.summary);
           }
-          if (this.activeTask()?.id === taskId) this.closeTask();
+          this.closeTask();
           this.loadTasks();
         },
         error: (err: HttpErrorResponse) => {
           this.administerInFlight.set(false);
-          if (this.activeTask()?.id !== taskId) {
-            this.toast.error(
-              this.serverReason(err) ?? this.translate.instant('EMAR.TOAST.ADMINISTER_FAILED'),
-            );
-            return;
-          }
           // QA D1563 / Policy 4: held for the prescriber's review: show the card and who was notified.
           const allergy = allergyHoldRefusal(err);
           if (allergy) {

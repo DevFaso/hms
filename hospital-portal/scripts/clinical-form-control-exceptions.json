@@ -1251,6 +1251,11 @@
     "evidence": [".screen-field select"],
     "control": "my-screen-language"
   },
+  "src/app/patient-portal/my-sharing/my-sharing.component.html::textarea::451effab0827f2d53d81::0": {
+    "reason": "Existing module-specific control styling supplies padding via .opt-out-form textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".opt-out-form textarea"],
+    "control": "opt-out-reason"
+  },
   "src/app/patient-tracker/patient-tracker.component.html::input::e7778a31965bb5fc29b3::0": {
     "reason": "Existing module-specific control styling supplies padding via .board-search input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".board-search input"],

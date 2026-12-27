@@ -182,7 +182,7 @@
             @for (p of proxies(); track p.id) {
               <tr>
                 <td>
-                  <strong>{{ p.proxyDisplayName || p.proxyUsername }}</strong>
+                  <strong>{{ p.proxyUsername }}</strong>
                 </td>
                 <td>
                   <span class="badge">{{ p.relationship | enumLabel: 'relationship' }}</span>
@@ -264,7 +264,7 @@
             @for (p of endedProxies(); track p.id) {
               <tr [attr.data-testid]="'ended-proxy-' + p.id">
                 <td>
-                  <strong>{{ p.proxyDisplayName || p.proxyUsername }}</strong>
+                  <strong>{{ p.proxyUsername }}</strong>
                 </td>
                 <td>
                   <span class="badge">{{ p.relationship | enumLabel: 'relationship' }}</span>

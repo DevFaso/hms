@@ -1593,13 +1593,8 @@
               </div>
             </div>
             <div class="field">
-              <label for="rx-status"
-                >{{ 'COMMON.STATUS' | translate }}
-                @if (editingSigned()) {
-                  <span aria-hidden="true">*</span>
-                }
-              </label>
-              <select id="rx-status" [required]="editingSigned()" [(ngModel)]="form.status">
+              <label for="rx-status">{{ 'COMMON.STATUS' | translate }}</label>
+              <select id="rx-status" [(ngModel)]="form.status">
                 @if (editingSigned()) {
                   <option [ngValue]="undefined" disabled>
                     {{ 'PRESCRIPTIONS.CHOOSE_WITHDRAWAL' | translate }}
@@ -1837,12 +1832,7 @@
                   (form.forceOverride && !form.overrideReason?.trim()) ||
                   signedWithdrawalIncomplete()
             "
-            [submitGuardFields]="[
-              'rx-medName',
-              'cds-override-reason',
-              'rx-status',
-              'rx-withdrawalReason',
-            ]"
+            [submitGuardFields]="['rx-medName', 'cds-override-reason', 'rx-withdrawalReason']"
           >
             {{
               saving()

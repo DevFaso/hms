@@ -133,7 +133,7 @@ export class RefillApprovalListComponent implements OnInit {
     this.loadRefills();
   }
 
-  protected loadRefills(): void {
+  private loadRefills(): void {
     this.loading.set(true);
     this.loadError.set(false);
     const status = this.activeFilter();
