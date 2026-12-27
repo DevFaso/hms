@@ -1804,6 +1804,7 @@ describe('PrescriptionsComponent — signing', () => {
         .toBeTrue();
     }
     expect(el.querySelector('.chip-clear')).toBeNull();
+    expect((el.querySelector('#rx-status') as HTMLSelectElement).required).toBeTrue();
     const choices = Array.from(
       (el.querySelector('#rx-status') as HTMLSelectElement).options,
     ).filter((o) => !o.disabled);

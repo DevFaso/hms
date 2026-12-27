@@ -10335,7 +10335,7 @@
       "TITLE": "Check the route before signing"
     },
     "SIGNED_EDIT_HINT": "This prescription is signed: it can only be cancelled or discontinued, with a reason. To change anything else, write a new prescription.",
-    "CHOOSE_WITHDRAWAL": "Choose Cancelled or Discontinued",
+    "CHOOSE_WITHDRAWAL": "Choose status",
     "WITHDRAWAL_REASON": "Reason for withdrawal",
     "ROUTES": {
       "PO": "Oral (PO)",

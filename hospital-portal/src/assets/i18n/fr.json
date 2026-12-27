@@ -10335,7 +10335,7 @@
       "TITLE": "Contrôlez la voie avant de signer"
     },
     "SIGNED_EDIT_HINT": "Cette ordonnance est signée : elle peut seulement être annulée ou interrompue, avec un motif. Pour modifier autre chose, rédigez une nouvelle ordonnance.",
-    "CHOOSE_WITHDRAWAL": "Choisissez « Annulée » ou « Interrompue »",
+    "CHOOSE_WITHDRAWAL": "Choisir le statut",
     "WITHDRAWAL_REASON": "Motif du retrait",
     "ROUTES": {
       "PO": "Orale (PO)",
