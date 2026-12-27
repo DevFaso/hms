@@ -5697,6 +5697,12 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "RULE_OFF": "Reflex rule disabled",
+    "RULE_ON": "Reflex rule enabled",
+    "OP_LTE": "at most",
+    "OP_LT": "less than",
+    "OP_GTE": "at least",
+    "OP_GT": "greater than",
     "QUALITATIVE_CHOICES": "Qualitative result choices",
     "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",
@@ -15163,6 +15169,7 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "Finalize the report for {{patient}}, specimen {{specimen}}?",
     "ORDERS_NONE_OPEN": "No open culture order with a collected specimen. A culture report needs an open order of a test configured as a culture, with its specimen recorded.",
     "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture, with a collected specimen, are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
@@ -19259,8 +19266,8 @@
     "UNACKNOWLEDGED_FOR": "not acknowledged for {{minutes}} min at that time",
     "STEPS": "Steps taken",
     "STEPS_UNKNOWN": "Not recorded for this source",
-    "STEP_COVER": "covering clinician told",
-    "STEP_LEAD": "chief medical officer told",
+    "STEP_COVER": "covering clinician stage",
+    "STEP_LEAD": "chief physician stage",
     "STEP_INCIDENT": "incident opened",
     "REMINDERS_ONE": "{{count}} reminder since",
     "REMINDERS_MANY": "{{count}} reminders since",

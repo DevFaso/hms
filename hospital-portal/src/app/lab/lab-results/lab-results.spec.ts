@@ -839,7 +839,11 @@ describe('LabResultsComponent', () => {
     expect(component.editing()).toBeTrue();
     expect(component.editingId()).toBe('result-1');
     expect(component.form.workflowVersion).toBe(5);
-    expect(component.form.resultValue).toBe('5.2');
+    expect(component.form.resultValue).toBe('5,2');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="edit-return-reason"]').textContent,
+    ).toContain('Verify units');
   });
 
   it('should close modal', () => {

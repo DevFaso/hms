@@ -5697,6 +5697,12 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "RULE_OFF": "Regla refleja desactivada",
+    "RULE_ON": "Regla refleja activada",
+    "OP_LTE": "menor o igual a",
+    "OP_LT": "inferior a",
+    "OP_GTE": "mayor o igual a",
+    "OP_GT": "superior a",
     "QUALITATIVE_CHOICES": "Opciones de resultado cualitativo",
     "QUALITATIVE_CHOICES_HINT": "Una opci\u00f3n por l\u00ednea. Los cambios se revisan con la definici\u00f3n de la prueba.",
     "PLATFORM_DEFINITION": "Común a todos los establecimientos",
@@ -15163,6 +15169,7 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "¿Finalizar el informe de {{patient}}, muestra {{specimen}}?",
     "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta con muestra tomada. Un informe de cultivo necesita una orden abierta de una prueba configurada como cultivo, con su muestra registrada.",
     "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo, con la muestra tomada.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
@@ -19259,8 +19266,8 @@
     "UNACKNOWLEDGED_FOR": "sin confirmar desde hacía {{minutes}} min en ese momento",
     "STEPS": "Pasos dados",
     "STEPS_UNKNOWN": "No registrados para este origen",
-    "STEP_COVER": "médico de cobertura avisado",
-    "STEP_LEAD": "jefe médico avisado",
+    "STEP_COVER": "etapa del profesional de guardia",
+    "STEP_LEAD": "etapa del jefe médico",
     "STEP_INCIDENT": "incidente abierto",
     "REMINDERS_ONE": "{{count}} recordatorio desde entonces",
     "REMINDERS_MANY": "{{count}} recordatorios desde entonces",

@@ -733,6 +733,19 @@
             <small class="field-hint">{{ 'LAB.PERFORMING_LAB_HINT' | translate }}</small>
           </div>
         </div>
+        @for (def of orderableTestDefs(); track def.id) {
+          @if (
+            def.preparationInstructions &&
+            (def.id === form.labTestDefinitionId || additionalTestIds().includes(def.id))
+          ) {
+            <p class="field-hint" data-testid="test-preparation">
+              <strong
+                >{{ def.testName }} · {{ 'LAB_TEST_CONFIG.PREP_INSTRUCTIONS' | translate }}</strong
+              >
+              {{ def.preparationInstructions }}
+            </p>
+          }
+        }
         <div class="form-row">
           <div class="field">
             <label for="lab-testDef">{{ 'LAB.LAB_TEST' | translate }} *</label>

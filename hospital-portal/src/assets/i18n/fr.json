@@ -5697,6 +5697,12 @@
     "STAFF_COUNT_OTHER": "{{count}} membres du personnel"
   },
   "LAB_TEST_CONFIG": {
+    "RULE_OFF": "Règle réflexe désactivée",
+    "RULE_ON": "Règle réflexe activée",
+    "OP_LTE": "inférieure ou égale à",
+    "OP_LT": "inférieure à",
+    "OP_GTE": "supérieure ou égale à",
+    "OP_GT": "supérieure à",
     "QUALITATIVE_CHOICES": "Choix du r\u00e9sultat qualitatif",
     "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examin\u00e9es avec la d\u00e9finition du test.",
     "PLATFORM_DEFINITION": "Commune à tous les établissements",
@@ -15163,6 +15169,7 @@
     "LATE_ENTRY": "saisie tardive"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "Finaliser le compte rendu pour {{patient}}, prélèvement {{specimen}} ?",
     "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte et prélevée. Un rapport de culture demande une demande ouverte d’un examen configuré en culture, dont le prélèvement est enregistré.",
     "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes et prélevées d’un examen configuré en culture sont proposées.",
     "OTHER_REPORTS_EARLIER_MANY": "Cette demande a aussi des comptes rendus plus anciens :",
@@ -19259,8 +19266,8 @@
     "UNACKNOWLEDGED_FOR": "non acquittée depuis {{minutes}} min à ce moment",
     "STEPS": "Étapes franchies",
     "STEPS_UNKNOWN": "Non enregistrées pour cette source",
-    "STEP_COVER": "clinicien de couverture prévenu",
-    "STEP_LEAD": "médecin-chef prévenu",
+    "STEP_COVER": "étape du clinicien de couverture",
+    "STEP_LEAD": "étape du médecin-chef",
     "STEP_INCIDENT": "incident ouvert",
     "REMINDERS_ONE": "{{count}} rappel depuis",
     "REMINDERS_MANY": "{{count}} rappels depuis",

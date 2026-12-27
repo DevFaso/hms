@@ -197,6 +197,14 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
+  it('clears the request for another sample after receipt of a replacement', () => {
+    const rejected = { id: 'first', status: 'REJECTED' } as LabSpecimen;
+    component.detailSpecimens.set([rejected]);
+    expect(component.rejectedDetailSpecimens()).toEqual([rejected]);
+    component.detailSpecimens.set([rejected, { id: 'next', status: 'RECEIVED' } as LabSpecimen]);
+    expect(component.rejectedDetailSpecimens()).toEqual([]);
+  });
+
   it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', async () => {
     await setup(['ROLE_LAB_SCIENTIST'], []);
     const el = fixture.nativeElement as HTMLElement;

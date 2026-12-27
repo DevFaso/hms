@@ -77,6 +77,10 @@ public class LabResultMapper {
             .hospitalName(context.hospitalName())
             .performingHospitalId(context.performingHospitalId())
             .orderedByName(context.orderedByName())
+            .labTestPointOfCare(result.getLabOrder() != null && Hibernate.isInitialized(result.getLabOrder())
+                && result.getLabOrder().getLabTestDefinition() != null
+                && Hibernate.isInitialized(result.getLabOrder().getLabTestDefinition())
+                && result.getLabOrder().getLabTestDefinition().isPointOfCare())
             .labTestName(context.labTestName() != null || !definitionMissing(result.getLabOrder())
                 ? context.labTestName()
                 : com.example.hms.utility.MessageUtil.resolveOrRaw(LabOrderMapper.DELETED_TEST_LABEL))
