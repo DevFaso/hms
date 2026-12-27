@@ -274,7 +274,8 @@ public class ProScreeningEscalationService {
 
     private String usernameOf(PanelAssignment assignment) {
         Staff staff = assignment.getProviderStaff();
-        User user = staff != null ? staff.getUser() : null;
+        // A panel provider whose record, account or role was switched off is nobody to tell: the role holders are.
+        User user = com.example.hms.service.support.ActivePractitionerGuard.isActive(staff) ? staff.getUser() : null;
         return user != null ? user.getUsername() : null;
     }
 
