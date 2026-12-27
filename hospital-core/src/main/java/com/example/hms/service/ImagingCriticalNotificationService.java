@@ -264,19 +264,13 @@ public class ImagingCriticalNotificationService {
             CriticalResultEscalationLadder.Step step = CriticalResultEscalationLadder.Step.COVER;
             Set<String> chain = escalationRecipients(report, step);
             NotificationText message = buildMessage(report, true);
-            for (String recipient : chain) {
-                NotificationText sent = noticeFor(recipient, null, step, false, message);
-                notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
-            }
+            notifyChain(chain, null, step, false, message);
             if (chain.isEmpty()) {
                 log.error("Critical imaging finding on report {} has no orderer and no covering clinician to tell",
                     report.getId());
                 return;
             }
-            if (staffNotices != null) {
-                fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
-                    chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
-            }
+            fileInBasketOfCover(report, chain);
             ladder.smsAfterCommit(chain, smsInitials(report), report.getId());
             // The first step is taken: the sweep goes on from the next one.
             report.setCriticalEscalationLevel((short) 1);
@@ -424,6 +418,28 @@ public class ImagingCriticalNotificationService {
             message.args());
     }
 
+    /** The In-Basket item of the covering clinicians told at T0; the accounts are read apart from the caller's transaction. */
+    private void fileInBasketOfCover(ImagingReport report, Set<String> chain) {
+        if (staffNotices == null) {
+            return;
+        }
+        List<User> readers = new java.util.ArrayList<>();
+        List<String> names = chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList();
+        // A failed read files nothing and undoes nothing.
+        isolatedReads.attempt("clinicians covering a critical imaging finding",
+            () -> readers.addAll(userRepository.findByUsernameInIgnoreCase(names)));
+        fileInBasket(report, readers);
+    }
+
+    /** The bell of everyone a step tells, each with the notice of that step. */
+    private void notifyChain(Set<String> chain, String prescriber, CriticalResultEscalationLadder.Step step,
+                             boolean unresolved, NotificationText message) {
+        for (String recipient : chain) {
+            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
+            notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
+        }
+    }
+
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
             if (staffNotices != null) {
@@ -451,10 +467,7 @@ public class ImagingCriticalNotificationService {
 
         Set<String> chain = escalationRecipients(report, step);
         String prescriber = resolveOrderingUsername(report);
-        for (String recipient : chain) {
-            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
-            notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
-        }
+        notifyChain(chain, prescriber, step, unresolved, message);
         if (!chain.isEmpty() && staffNotices != null) {
             fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
                 chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
