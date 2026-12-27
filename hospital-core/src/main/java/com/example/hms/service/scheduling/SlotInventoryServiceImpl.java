@@ -280,7 +280,10 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                         // template's (after a change of length they differ: a leave from 09:15 closed 09:00-09:15).
                         boolean onLeave = com.example.hms.service.support.ApprovedLeave.covers(
                             leaves, slot.getStartAt(), slot.getEndAt());
-                        if (onLeave && closesForLeave(slot)) {
+                        // Review of #1864: the practitioner's slot at that minute may be another hospital's (a
+                        // record moved here keeps its id): this hospital's generation never changes it.
+                        boolean here = slot.getHospital() != null && hospitalId.equals(slot.getHospital().getId());
+                        if (here && onLeave && closesForLeave(slot)) {
                             // Published before the leave was approved: no longer on sale.
                             closeForLeave(slot);
                             closed++;

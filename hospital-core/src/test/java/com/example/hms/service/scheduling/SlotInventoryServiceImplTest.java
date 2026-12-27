@@ -753,6 +753,40 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: generation here never closes or reopens the practitioner's slot at another hospital")
+    void generationNeverChangesAnotherHospitalsSlot() {
+        Hospital other = Hospital.builder().name("Other").code("OTH").build();
+        other.setId(UUID.randomUUID());
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
+            com.example.hms.model.StaffLeaveRequest.builder().hospital(hospital)
+                .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(MONDAY).endDate(MONDAY).build()));
+        service.setLeaveRepository(leaves);
+        java.util.List<AppointmentSlot> elsewhere = new java.util.ArrayList<>();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            // Free slots the record left at its former hospital, and one a leave closed there.
+            AppointmentSlot slot = existingSlot(i.getArgument(1),
+                elsewhere.isEmpty() ? SlotStatus.BLOCKED : SlotStatus.OPEN,
+                elsewhere.isEmpty() ? com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON : null);
+            slot.setHospital(other);
+            elsewhere.add(slot);
+            return Optional.of(slot);
+        });
+
+        SlotGenerationResultDTO onLeave = service.generate(MONDAY, MONDAY);
+
+        assertThat(onLeave.getClosedForLeave()).isZero();
+        assertThat(elsewhere).hasSize(6);
+        assertThat(elsewhere.subList(1, 6)).allSatisfy(slot -> assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN));
+
+        // With the leave over, the slot closed at the other hospital is not reopened from here either.
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of());
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsReopened()).isZero();
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("review of #1864, round 2: a hold released or run out inside an approved leave closes the slot, never reopens it")
     void aHoldEndingInsideAnApprovedLeaveClosesTheSlot() {
         AppointmentSlot released = openSlot();
