@@ -31,6 +31,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -394,7 +396,7 @@ class StaffAvailabilityServiceImplTest {
         onLeave(approvedLeave(day, null, null, hospital));
 
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isFalse();
-        org.mockito.Mockito.verifyNoInteractions(availabilityRepository);
+        verifyNoInteractions(availabilityRepository);
     }
 
     @Test
@@ -428,7 +430,7 @@ class StaffAvailabilityServiceImplTest {
 
         // A pending or refused request is never read: the query is asked for APPROVED alone.
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
-        org.mockito.Mockito.verify(leaveRepository).findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(),
+        verify(leaveRepository).findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(),
             any(), org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED)));
     }
 }

@@ -166,11 +166,24 @@ class OnlineBookingAndLeaveGuardTest {
 
     @Test
     void theScanSeesABuilderWithNoLeaveRead() {
-        String src = "class X {\n    void book() {\n        repo.save(Appointment.builder().build());\n    }\n"
-            + "    void checked() {\n        slotPolicy.requireNotOnApprovedLeave(a, b, c, d, e);\n"
-            + "        repo.save(Appointment.builder().build());\n    }\n"
-            + "    void viaHelper() {\n        guard();\n        repo.save(new Appointment());\n    }\n"
-            + "    private void guard() {\n        if (slotPolicy.onApprovedLeave(a, b, c, d)) { return; }\n    }\n}\n";
+        String src = """
+            class X {
+                void book() {
+                    repo.save(Appointment.builder().build());
+                }
+                void checked() {
+                    slotPolicy.requireNotOnApprovedLeave(a, b, c, d, e);
+                    repo.save(Appointment.builder().build());
+                }
+                void viaHelper() {
+                    guard();
+                    repo.save(new Appointment());
+                }
+                private void guard() {
+                    if (slotPolicy.onApprovedLeave(a, b, c, d)) { return; }
+                }
+            }
+            """;
         assertThat(readsTheLeave(src, enclosingMethod(src, src.indexOf("Appointment.builder(")))).isFalse();
         assertThat(readsTheLeave(src, enclosingMethod(src, src.lastIndexOf("Appointment.builder(")))).isTrue();
         assertThat(readsTheLeave(src, enclosingMethod(src, src.indexOf("new Appointment(")))).isTrue();
@@ -202,7 +215,7 @@ class OnlineBookingAndLeaveGuardTest {
     /** The body of the method (declared at class level, four spaces in) around {@code index}. */
     private static String enclosingMethod(String src, int index) {
         java.util.regex.Matcher m = java.util.regex.Pattern
-            .compile("\\n    (?:public|private|protected|static|void|[A-Z])[^\\n;=]*\\(").matcher(src);
+            .compile("\\n    (?:public|private|protected|static|void|[A-Z])[^\\n;=(]*+\\(").matcher(src);
         int start = -1;
         while (m.find() && m.start() < index) {
             start = m.start();

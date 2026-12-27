@@ -618,7 +618,7 @@ class AppointmentBookingSlotRuleTest {
     @Test
     @DisplayName("approved leave: the desk is refused inside it, and an overbooking reason changes nothing")
     void theDeskDoesNotOverbookIntoAnApprovedLeave() {
-        org.mockito.Mockito.doThrow(new FieldBusinessException("appointmentDate",
+        doThrow(new FieldBusinessException("appointmentDate",
                 AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY, "Dr Leave"))
             .when(slotPolicy).requireNotOnApprovedLeave(eq(staff), eq(hospital.getId()), eq(START),
                 eq(START.plusMinutes(30)), any());

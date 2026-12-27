@@ -37,6 +37,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -880,7 +881,7 @@ class AppointmentStatusTransitionTest {
         com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
         edit.setAppointmentDate(LocalDate.now().plusDays(14));
         edit.setOverbookReason("Urgence signalée");
-        org.mockito.Mockito.doThrow(new com.example.hms.exception.FieldBusinessException("staffId",
+        doThrow(new com.example.hms.exception.FieldBusinessException("staffId",
                 com.example.hms.service.scheduling.AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY, "Dr Leave"))
             .when(slotPolicy).requireNotOnApprovedLeave(org.mockito.ArgumentMatchers.eq(appointment.getStaff()),
                 org.mockito.ArgumentMatchers.eq(hospital.getId()),

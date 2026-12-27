@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -425,9 +427,9 @@ class AppointmentSlotPolicyTest {
         assertThatCode(() -> policy.requireNotOnApprovedLeave(clinician, UUID.randomUUID(), FRIDAY.atTime(14, 0),
             FRIDAY.atTime(14, 30), "appointmentDate")).doesNotThrowAnyException();
         // Only APPROVED leaves are asked for.
-        verify(leaves, org.mockito.Mockito.atLeastOnce()).findOverlapping(any(), any(), any(),
+        verify(leaves, atLeastOnce()).findOverlapping(any(), any(), any(),
             org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED)));
-        verify(leaves, org.mockito.Mockito.never()).findOverlapping(any(), any(), any(),
+        verify(leaves, never()).findOverlapping(any(), any(), any(),
             org.mockito.ArgumentMatchers.argThat(statuses -> statuses.size() != 1));
     }
 }
