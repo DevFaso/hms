@@ -1954,6 +1954,7 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Indicaciones de cuidados",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Trasladada en trabajo de parto a {{hospital}}",
       "LEFT": "Se fue en trabajo de parto a {{hospital}}, sin traspaso",
@@ -11504,6 +11505,13 @@
     "CURRENT_HINT_GENERIC": "La contraseña temporal que se le entregó"
   },
   "SETTINGS_HUB": {
+    "FORM_FAILURE": "No se pudo completar la solicitud del cuestionario. Vuelva a intentarlo.",
+    "RETIRE_CONFIRM": "¿Dejar de ofrecer este cuestionario?",
+    "RETIRE_FORM": "Retirar el cuestionario",
+    "PUBLISH_FORM": "Publicar para todos los servicios",
+    "QUESTIONS": "Escriba de 1 a 30 preguntas, una por línea, de hasta 500 caracteres cada una.",
+    "FORM_TITLE": "Título del cuestionario",
+    "VISIT_FORMS": "Cuestionarios de preadmisión",
     "ACCOUNT_DESC": "Actualice su nombre, datos de contacto, foto y otra información personal.",
     "ACCOUNT_TITLE": "Cuenta y perfil",
     "ACTIVITY_DESC": "Revise los inicios de sesión recientes y los eventos de seguridad de su cuenta.",
@@ -12469,6 +12477,7 @@
     "FOLLOW_UP_KIND": "Seguimiento"
   },
   "CHART": {
+    "UPDATE_NO_RECIPIENT": "Actualización guardada. No había otro miembro del equipo asistencial a quien avisar.",
     "ALLERGIES_WITHHELD": "Las alergias registradas en otros hospitales no se muestran: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
     "RECORDS_WITHHELD": "Los registros de otros hospitales (problemas, medicamentos, laboratorio, signos vitales, notas, consultas, imágenes) no se muestran: este paciente rechazó compartir su historial. Estas listas pueden estar incompletas.",
     "LIST_WITHHELD": "Los registros de otros hospitales están ocultos: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",

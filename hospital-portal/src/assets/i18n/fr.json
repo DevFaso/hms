@@ -1954,6 +1954,7 @@
     "TOAST_RELEASE_FAILED": "Le renouvellement n’a pas pu être libéré."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Consignes de soins",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Transférée en travail vers l’établissement {{hospital}}",
       "LEFT": "Partie en travail à {{hospital}}, sans transmission",
@@ -11504,6 +11505,13 @@
     "CURRENT_HINT_GENERIC": "Le mot de passe temporaire qui vous a été remis"
   },
   "SETTINGS_HUB": {
+    "FORM_FAILURE": "Impossible de traiter la demande concernant le questionnaire. Réessayez.",
+    "RETIRE_CONFIRM": "Ne plus proposer ce questionnaire ?",
+    "RETIRE_FORM": "Retirer le questionnaire",
+    "PUBLISH_FORM": "Publier pour tous les services",
+    "QUESTIONS": "Saisissez de 1 à 30 questions, une par ligne, de 500 caractères maximum chacune.",
+    "FORM_TITLE": "Titre du questionnaire",
+    "VISIT_FORMS": "Questionnaires de préadmission",
     "ACCOUNT_DESC": "Mettez à jour votre nom, vos coordonnées, votre photo et vos autres informations personnelles.",
     "ACCOUNT_TITLE": "Compte et profil",
     "ACTIVITY_DESC": "Consultez les connexions récentes et les événements de sécurité de votre compte.",
@@ -12469,6 +12477,7 @@
     "FOLLOW_UP_KIND": "Suivi"
   },
   "CHART": {
+    "UPDATE_NO_RECIPIENT": "Mise à jour enregistrée. Aucun autre membre de l’équipe soignante à prévenir.",
     "ALLERGIES_WITHHELD": "Les allergies enregistrées dans d’autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",
     "RECORDS_WITHHELD": "Les données des autres hôpitaux (problèmes, médicaments, examens, constantes, notes, consultations, imagerie) ne sont pas affichées : ce patient a refusé le partage de son dossier. Ces listes peuvent être incomplètes.",
     "LIST_WITHHELD": "Les données des autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",

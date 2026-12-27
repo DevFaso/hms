@@ -1954,6 +1954,7 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Care instructions",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Transferred in labour to {{hospital}}",
       "LEFT": "Left in labour for {{hospital}}, without a handover",
@@ -11504,6 +11505,13 @@
     "CURRENT_HINT_GENERIC": "The temporary password you were given"
   },
   "SETTINGS_HUB": {
+    "FORM_FAILURE": "Could not complete the questionnaire request. Try again.",
+    "RETIRE_CONFIRM": "Stop offering this questionnaire?",
+    "RETIRE_FORM": "Retire questionnaire",
+    "PUBLISH_FORM": "Publish for all departments",
+    "QUESTIONS": "Enter 1 to 30 questions, one per line, up to 500 characters each.",
+    "FORM_TITLE": "Questionnaire title",
+    "VISIT_FORMS": "Pre-check-in questionnaires",
     "ACCOUNT_DESC": "Update your name, contact details, photo, and other personal information.",
     "ACCOUNT_TITLE": "Account & Profile",
     "ACTIVITY_DESC": "Review recent sign-ins and security events on your account.",
@@ -12469,6 +12477,7 @@
     "FOLLOW_UP_KIND": "Follow-up"
   },
   "CHART": {
+    "UPDATE_NO_RECIPIENT": "Update saved. No other care team member was available to notify.",
     "ALLERGIES_WITHHELD": "Allergies recorded at other hospitals are withheld: this patient has opted out of record sharing. This list may be incomplete.",
     "RECORDS_WITHHELD": "Records from other hospitals (problems, medications, labs, vitals, notes, encounters, imaging) are withheld: this patient has opted out of record sharing. These lists may be incomplete.",
     "LIST_WITHHELD": "Records from other hospitals are withheld: this patient has opted out of record sharing. This list may be incomplete.",

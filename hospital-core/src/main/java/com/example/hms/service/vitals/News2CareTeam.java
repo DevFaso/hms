@@ -120,6 +120,18 @@ public class News2CareTeam {
         return onShift.isEmpty() ? new LinkedHashSet<>(nurses) : onShift;
     }
 
+    /** Routine chart changes stay with the current stay, with no hospital-wide fallback. */
+    public Set<String> chartReaders(UUID hospitalId, UUID patientId) {
+        Set<String> readers = new LinkedHashSet<>();
+        openStay(patientId, hospitalId).ifPresent(stay -> {
+            String doctor = activeUsername(stay.getAttendingPhysician());
+            if (doctor == null) doctor = activeUsername(stay.getAdmittingProvider());
+            if (doctor != null) readers.add(doctor);
+            readers.addAll(departmentNurses(hospitalId, departmentIdOf(stay)));
+        });
+        return readers;
+    }
+
     private Optional<Admission> openStay(UUID patientId, UUID hospitalId) {
         if (patientId == null || hospitalId == null) {
             return Optional.empty();
@@ -140,7 +152,7 @@ public class News2CareTeam {
     }
 
     /** The doctors on call now at the hospital; nobody when the rota is empty. */
-    private Set<String> onCallDoctors(UUID hospitalId) {
+    public Set<String> onCallDoctors(UUID hospitalId) {
         Set<String> doctors = new LinkedHashSet<>();
         for (String role : DOCTOR_ROLES) {
             doctors.addAll(staffRepository.findActiveUsernamesByHospitalAndRole(hospitalId, role));

@@ -1090,6 +1090,8 @@ export const routes: Routes = [
       },
       {
         path: 'notification-settings',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_PATIENT'] },
         loadComponent: () =>
           import('./notifications/notification-settings').then(
             (m) => m.NotificationSettingsComponent,

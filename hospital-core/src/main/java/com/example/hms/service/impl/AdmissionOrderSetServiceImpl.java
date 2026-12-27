@@ -258,6 +258,7 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
         List<UUID> imagingOrderIds = new ArrayList<>();
         var advisories = new ArrayList<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard>();
         int skipped = 0;
+        List<Map<String, Object>> instructions = new ArrayList<>();
 
         List<Map<String, Object>> items = orderSet.getOrderItems() == null
             ? List.of() : orderSet.getOrderItems();
@@ -273,6 +274,14 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
                 case MEDICATION -> prescriptionIds.add(result.createdId());
                 case LAB        -> labOrderIds.add(result.createdId());
                 case IMAGING    -> imagingOrderIds.add(result.createdId());
+                case INSTRUCTION -> {
+                    Map<String, Object> instruction = new java.util.LinkedHashMap<>(item);
+                    instruction.put("orderType", item.get("orderType").toString().toUpperCase(Locale.ROOT));
+                    instruction.put("sourceOrderSetId", orderSet.getId().toString());
+                    instruction.put("sourceOrderSetVersion", orderSet.getVersion());
+                    instruction.put("orderingStaffId", request.orderingStaffId());
+                    instructions.add(instruction);
+                }
                 case SKIPPED    -> { skipped++;
                     logger.debug("orderset {} skipped item: {}", orderSet.getId(), result.skipReason());
                 }
@@ -280,6 +289,12 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
             if (!result.cdsAdvisories().isEmpty()) advisories.addAll(result.cdsAdvisories());
         }
 
+        if (!instructions.isEmpty()) {
+            List<Map<String, Object>> orders = new ArrayList<>();
+            if (admission.getCustomOrders() != null) orders.addAll(admission.getCustomOrders());
+            orders.addAll(instructions);
+            admission.setCustomOrders(orders);
+        }
         admission.applyOrderSet(orderSet);
         admissionRepository.save(admission);
 
@@ -292,6 +307,7 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
             List.copyOf(prescriptionIds),
             List.copyOf(labOrderIds),
             List.copyOf(imagingOrderIds),
+            instructions.size(),
             skipped,
             List.copyOf(advisories)
         );

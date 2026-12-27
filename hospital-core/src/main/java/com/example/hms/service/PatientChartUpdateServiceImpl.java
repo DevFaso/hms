@@ -41,6 +41,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PatientChartUpdateServiceImpl implements PatientChartUpdateService {
+    private com.example.hms.service.notification.ClinicalWorkNotices workNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setWorkNotices(com.example.hms.service.notification.ClinicalWorkNotices notices) {
+        this.workNotices = notices;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_HOSPITAL_ID = "hospitalId";
 
@@ -142,6 +149,9 @@ public class PatientChartUpdateServiceImpl implements PatientChartUpdateService 
             .build();
 
         PatientChartUpdate saved = patientChartUpdateRepository.save(update);
+        if (saved.isNotifyCareTeam() && workNotices != null) {
+            saved.setNotifyCareTeam(workNotices.chartUpdated(patientId, effectiveHospitalId, staff, saved.getId()));
+        }
         log.info("Saved chart update version {} for patient {} in hospital {}", nextVersion, patientId, effectiveHospitalId);
         return patientChartUpdateMapper.toResponseDto(saved);
     }

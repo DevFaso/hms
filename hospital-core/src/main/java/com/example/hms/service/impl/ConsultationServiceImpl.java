@@ -63,6 +63,13 @@ import com.example.hms.service.recordaccess.BreakGlassGate;
 @RequiredArgsConstructor
 @Transactional
 public class ConsultationServiceImpl implements ConsultationService {
+    private com.example.hms.service.notification.ClinicalWorkNotices workNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setWorkNotices(com.example.hms.service.notification.ClinicalWorkNotices notices) {
+        this.workNotices = notices;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_CONSULTANT_ID = "consultantId";
 
@@ -168,6 +175,9 @@ public class ConsultationServiceImpl implements ConsultationService {
             .build();
 
         Consultation saved = consultationRepository.save(consultation);
+        if (workNotices != null) {
+            workNotices.requested(saved.getUrgency(), consultant, hospital.getId(), saved.getId());
+        }
         log.info("Created consultation ID {} for patient {} requesting {} specialty", 
             saved.getId(), patient.getId(), request.getSpecialtyRequested());
 

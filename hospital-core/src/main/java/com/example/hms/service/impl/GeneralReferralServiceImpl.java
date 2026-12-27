@@ -53,6 +53,13 @@ import java.util.Set;
 @lombok.extern.slf4j.Slf4j
 @Transactional(readOnly = true)
 public class GeneralReferralServiceImpl implements GeneralReferralService {
+    private com.example.hms.service.notification.ClinicalWorkNotices workNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setWorkNotices(com.example.hms.service.notification.ClinicalWorkNotices notices) {
+        this.workNotices = notices;
+    }
+
 
     /**
      * V312: the booking confirmation SMS, queued in the patient notification
@@ -204,6 +211,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.SUBMIT, before, null);
         auditStep(referral, "SUBMIT", before);
+        if (workNotices != null) workNotices.submitted(referral);
         return toResponse(referral);
     }
 
@@ -295,6 +303,10 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                 referral.getId(), provider != null, department != null, hospital != null,
                 provider != null && provider.getAssignment() != null);
             return null;
+        }
+
+        if (!department.isActive()) {
+            throw new com.example.hms.exception.FieldBusinessException("targetDepartmentId", "appointment.department.inactive");
         }
 
         // QA D1013 (sibling): the same overlap rule as every booking path. A
@@ -408,6 +420,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.REJECT, before, request.getReason());
         auditStep(referral, "REJECT", before);
+        if (workNotices != null) workNotices.rejected(referral);
         return toResponse(referral);
     }
 

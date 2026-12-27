@@ -7,8 +7,8 @@ import { CdsCard } from '../shared/cds-card/cds-card.model';
 /**
  * Order item types recognized by the backend dispatcher
  * ({@code OrderSetItemDispatcher}). MEDICATION/LAB/IMAGING fan out into
- * orders on apply; DIET/ACTIVITY/MONITORING are captured as encounter notes
- * in v0 (deferred fan-out). Any other value is silently skipped on apply,
+ * orders on apply; DIET/ACTIVITY/MONITORING are stored on the admission.
+ * Any other value is silently skipped on apply,
  * so the editor must constrain to this list.
  */
 export type OrderItemType = 'MEDICATION' | 'LAB' | 'IMAGING' | 'DIET' | 'ACTIVITY' | 'MONITORING';
@@ -115,6 +115,7 @@ export interface AppliedOrderSetSummary {
   prescriptionIds: string[];
   labOrderIds: string[];
   imagingOrderIds: string[];
+  instructionCount?: number;
   skippedItemCount: number;
   cdsAdvisories: CdsCard[];
 }
@@ -183,7 +184,10 @@ export class OrderSetService {
 /** QA D1439: the orders an apply created, counted the same on the panel and in the toast. */
 export function appliedOrderCount(summary: AppliedOrderSetSummary): number {
   return (
-    summary.prescriptionIds.length + summary.labOrderIds.length + summary.imagingOrderIds.length
+    summary.prescriptionIds.length +
+    summary.labOrderIds.length +
+    summary.imagingOrderIds.length +
+    (summary.instructionCount ?? 0)
   );
 }
 
