@@ -648,6 +648,7 @@
     }
   },
   "SUPER_ADMIN": {
+    "CLINICAL_PINNED": "Hospital seleccionado. El catálogo de análisis abarca toda la red.",
     "TITLE": "Torre de control del superadministrador",
     "SUBTITLE": "Operaciones multi-inquilino y estado de la plataforma de un vistazo",
     "AS_OF": "Al",
