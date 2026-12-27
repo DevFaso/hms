@@ -16318,7 +16318,7 @@
     "MEDICATION_SCAN_PLACEHOLDER": "Barcode",
     "OVERRIDE_REASON_LABEL": "Override reason (required to proceed past failed rights)",
     "PATIENT_SCAN_PLACEHOLDER": "Wristband",
-    "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
+    "PHARMACIST_BLOCKED_BODY": "A pharmacist must verify this order before you can record a dose as given. You can still record a held or refused dose.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
     "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
     "STRENGTH_CHECK_AGAIN": "This dose could not be read again. Make the bedside check again before giving it.",

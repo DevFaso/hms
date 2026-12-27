@@ -748,6 +748,32 @@ describe('NurseStationComponent — two-tier polling', () => {
       return fixture.nativeElement as HTMLElement;
     }
 
+    it('keeps Hold available while a controlled dose awaits verification', () => {
+      const held = rows.map((r) =>
+        r.id === 'm3'
+          ? {
+              ...r,
+              earlyDose: true,
+              controlledSubstance: true,
+              requiresPharmacistVerification: true,
+              pharmacistVerified: false,
+            }
+          : r,
+      );
+      nurseServiceSpy.getMedicationMAR.and.returnValue(
+        of(held as unknown as NurseMedicationTask[]),
+      );
+      component.refresh();
+      component.activeSection.set('medications');
+      component['pendingLoads'].set(0);
+      fixture.detectChanges();
+      const row = (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="med-early-dose-m3"]')!
+        .closest('tr')!;
+      expect(row.querySelector('.action-give')).toBeNull();
+      expect(row.querySelector('.action-hold')).not.toBeNull();
+    });
+
     it('only a dose that can be recorded now offers Give, Hold and Refuse', () => {
       const el = render();
       const actionCells = Array.from(el.querySelectorAll('tr.data-row td.action-cell'));
