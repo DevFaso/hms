@@ -1826,6 +1826,16 @@ export class TransfusionComponent implements OnInit {
    * redone and nothing is offered on it. A bag released since the mark keeps its bedside start, as the server
    * allows it. Both facts are read from the server, never recomputed here.
    */
+  requestNeedsRepeat(): boolean {
+    const request = this.selectedRequest();
+    return (
+      request?.status === 'CROSSMATCHED' &&
+      !!request.units?.some(
+        (unit) => unit.status === 'CROSSMATCHED' && this.crossmatchBlocks(unit.id),
+      )
+    );
+  }
+
   crossmatchBlocks(unitId: string): boolean {
     const crossmatch = this.crossmatchFor(unitId);
     return !!crossmatch?.invalidatedAt && !crossmatch.releasedSinceInvalidation;
