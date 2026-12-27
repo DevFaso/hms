@@ -814,7 +814,7 @@
       "FROM_DATE": "From",
       "TO_DATE": "To",
       "ANY": "Any",
-      "TENANT_REGION": "Tenant region"
+      "TENANT_REGION": "Organization region"
     },
     "EXPORT": {
       "CSV": "Export CSV",
