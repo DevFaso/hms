@@ -5697,6 +5697,10 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "OP_LTE": "at most",
+    "OP_LT": "less than",
+    "OP_GTE": "at least",
+    "OP_GT": "greater than",
     "QUALITATIVE_CHOICES": "Qualitative result choices",
     "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",

@@ -864,15 +864,33 @@ export class LabTestConfigComponent implements OnInit {
       }
       if (cond.thresholdOperator) {
         // Review of #975: a value that is not a number is shown as stored, never as "NaN".
+        const operators: Record<string, string> = {
+          '>': 'LAB_TEST_CONFIG.OP_GT',
+          '>=': 'LAB_TEST_CONFIG.OP_GTE',
+          '<': 'LAB_TEST_CONFIG.OP_LT',
+          '<=': 'LAB_TEST_CONFIG.OP_LTE',
+          GT: 'LAB_TEST_CONFIG.OP_GT',
+          GTE: 'LAB_TEST_CONFIG.OP_GTE',
+          LT: 'LAB_TEST_CONFIG.OP_LT',
+          LTE: 'LAB_TEST_CONFIG.OP_LTE',
+        };
+        if (!Object.hasOwn(operators, cond.thresholdOperator)) return rule.condition ?? '—';
         const threshold = Number(cond.thresholdValue);
         return this.translate.instant('LAB_TEST_CONFIG.REFLEX_CONDITION_THRESHOLD', {
-          operator: cond.thresholdOperator,
+          operator: this.translate.instant(operators[cond.thresholdOperator]),
           value:
             cond.thresholdValue !== null &&
             cond.thresholdValue !== undefined &&
             cond.thresholdValue !== '' &&
             Number.isFinite(threshold)
-              ? new Intl.NumberFormat(currentLocale()).format(threshold)
+              ? [
+                  new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 20 }).format(
+                    threshold,
+                  ),
+                  this.definitions().find((d) => d.id === rule.triggerTestDefinitionId)?.unit,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
               : String(cond.thresholdValue ?? ''),
         });
       }
