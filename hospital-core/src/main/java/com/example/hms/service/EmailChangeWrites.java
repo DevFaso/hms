@@ -60,7 +60,7 @@ public class EmailChangeWrites {
         userRepository.saveAndFlush(user);
         resetTokenRepository.deleteByUser_IdAndConsumedAtIsNull(userId);
         // In this transaction: the address and the proof on the holder's own record commit together or not at all.
-        recipientProof.emailProven(userId, email);
+        proveOnOwnRecord(userId, email);
     }
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void verifyCurrentEmail(UUID userId, String email) {
@@ -74,7 +74,22 @@ public class EmailChangeWrites {
         // The holder read the code at this address: their own record that carries it is proved too, in this
         // same transaction. A failure here undoes the account's proof as well and reaches the caller, whose
         // transaction then keeps the code usable for another try.
-        recipientProof.emailProven(userId, user.getEmail());
+        proveOnOwnRecord(userId, user.getEmail());
+    }
+
+    /**
+     * The account's own write was flushed before this, so an address taken by another account has already
+     * surfaced. A constraint failure from here on is about the record's proof or its audit row, never about
+     * the address: it leaves as a plain failure, so the caller does not answer "address taken" and its
+     * transaction rolls back with the code still usable.
+     */
+    private void proveOnOwnRecord(UUID userId, String email) {
+        try {
+            recipientProof.emailProven(userId, email);
+            userRepository.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException notTheAddress) {
+            throw new IllegalStateException("recipientVerification.auditMissing", notTheAddress);
+        }
     }
 
 }

@@ -3,6 +3,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../testing/form-refusal-behaviour';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -379,6 +380,51 @@ describe('LoginPreferencesComponent', () => {
       expect(text('login-phone-sent')).toBe('');
       expect(el.querySelector('#login-choice-phone-code')).toBeNull();
       expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    });
+
+    it('goes back to asking for a new SMS code when the server fails while confirming', async () => {
+      const { fixture, el, settle, text } = await render({ phone: 'UNVERIFIED' });
+      service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));
+      service.confirmPhone.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 500 })),
+      );
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      fixture.componentInstance.phoneCode = '654321';
+      await settle();
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-confirm"]')!.click();
+      await settle();
+      // The code was read once by the server: typing it again could only be refused.
+      expect(fixture.componentInstance.phoneChallenge).toBeNull();
+      expect(el.querySelector('#login-choice-phone-code')).toBeNull();
+      expect(text('login-phone-sent')).toBe('');
+      const alert = el.querySelector('[data-testid="login-phone-code-spent"]')!;
+      expect(alert.getAttribute('role')).toBe('alert');
+      expect(alert.textContent?.trim()).toBe('LOGIN_CHOICES.PHONE_CODE_SPENT');
+      expect(text('login-phone-verify')).toBe('LOGIN_CHOICES.SEND_PHONE_CODE');
+      // A new request clears the warning and uses the new challenge.
+      service.requestPhone.and.returnValue(of({ challengeId: 'challenge-2' }));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      expect(el.querySelector('[data-testid="login-phone-code-spent"]')).toBeNull();
+      expect(fixture.componentInstance.phoneChallenge).toBe('challenge-2');
+    });
+
+    it('keeps the code step when the server refuses the typed SMS code', async () => {
+      const { fixture, el, settle } = await render({ phone: 'UNVERIFIED' });
+      service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));
+      service.confirmPhone.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 400 })),
+      );
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      fixture.componentInstance.phoneCode = '000000';
+      await settle();
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-confirm"]')!.click();
+      await settle();
+      expect(fixture.componentInstance.phoneChallenge).toBe('challenge-1');
+      expect(el.querySelector('[data-testid="login-phone-code-spent"]')).toBeNull();
+      expect(el.querySelector('#login-choice-phone-code')).not.toBeNull();
     });
 
     it('sends the code the patient typed with the challenge of the SMS', async () => {

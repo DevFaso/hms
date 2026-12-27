@@ -67,6 +67,20 @@ class EmailChangeWritesTest {
     }
 
     @Test
+    void aConstraintFailureOfTheRecordsProofIsNeverReportedAsATakenAddress() {
+        User user = new User(); user.setId(userId); user.setEmail("current@example.com");
+        when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(recipientProof.emailProven(any(), any())).thenThrow(new DataIntegrityViolationException("audit row"));
+        // The caller turns a DataIntegrityViolationException into "address taken" and keeps the spent code:
+        // only the account's own flushed write may leave as one.
+        assertThatThrownBy(() -> writes.verifyCurrentEmail(userId, "current@example.com"))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> writes.applyEmail(userId, "new@example.com"))
+            .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void currentContactProofNeverEnablesLoginOrReplacesTheContact() {
         User user = new User(); user.setId(userId); user.setEmail("current@example.com");
         when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));

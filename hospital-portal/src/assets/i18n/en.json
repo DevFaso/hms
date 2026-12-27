@@ -150,6 +150,7 @@
     "EMAIL_CODE_SENT": "Code sent to {{destination}}. Enter it below.",
     "EMAIL_CODE_SENT_ACCOUNT": "Code sent to the e-mail address of your account. Enter it below.",
     "EMAIL_CODE_NOT_SENT": "The code could not be sent by e-mail: nothing went out. Try again in a few minutes; if the problem continues, ask reception.",
+    "PHONE_CODE_SPENT": "The verification could not be completed. Request a new code: the one you received may no longer work.",
     "EMAIL_CODE_UNCONFIRMED": "The e-mail with the code is not confirmed as sent. If you receive it, enter it below; otherwise choose “Cancel” and ask for a new code.",
     "PHONE_CODE_SENT": "Code sent by SMS to the number ending in {{digits}}. Enter it below.",
     "PHONE_CODE_SENT_ACCOUNT": "Code sent by SMS to the phone number of your account. Enter it below.",

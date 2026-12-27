@@ -65,7 +65,10 @@ class PatientRecipientVerificationGuardTest {
         assertThat(phone.split(java.util.regex.Pattern.quote("recipientProof.phoneProven(id, target)"), -1)).hasSize(3);
         // Inside the REQUIRES_NEW writes: the address, its proof and the record's proof commit together.
         assertThat(Files.readString(MAIN.resolve("service/EmailChangeWrites.java")))
-            .contains("recipientProof.emailProven(userId, email)", "recipientProof.emailProven(userId, user.getEmail())");
+            .contains("proveOnOwnRecord(userId, email);", "proveOnOwnRecord(userId, user.getEmail());",
+                "recipientProof.emailProven(userId, email)",
+                // A constraint failure of the proof is not an address collision for the caller.
+                "catch (org.springframework.dao.DataIntegrityViolationException notTheAddress)");
         assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java"))).doesNotContain("recipientProof");
         String proof = Files.readString(MAIN.resolve("service/notification/OwnContactRecipientProof.java"));
         // The audit row is written in the proof's own transaction, never after it and never best-effort.

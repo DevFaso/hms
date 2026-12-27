@@ -150,6 +150,7 @@
     "EMAIL_CODE_SENT": "Código enviado a {{destination}}. Introdúcelo a continuación.",
     "EMAIL_CODE_SENT_ACCOUNT": "Código enviado al correo electrónico de tu cuenta. Introdúcelo a continuación.",
     "EMAIL_CODE_NOT_SENT": "No se pudo enviar el código por correo electrónico: no ha salido nada. Inténtalo de nuevo en unos minutos; si el problema continúa, pregunta en recepción.",
+    "PHONE_CODE_SPENT": "No se pudo completar la verificación. Solicita un código nuevo: el que recibiste puede dejar de funcionar.",
     "EMAIL_CODE_UNCONFIRMED": "El envío del código por correo electrónico no está confirmado. Si lo recibes, introdúcelo a continuación; si no, elige «Cancelar» y pide un código nuevo.",
     "PHONE_CODE_SENT": "Código enviado por SMS al número que termina en {{digits}}. Introdúcelo a continuación.",
     "PHONE_CODE_SENT_ACCOUNT": "Código enviado por SMS al número de teléfono de tu cuenta. Introdúcelo a continuación.",

@@ -3,6 +3,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { refusedFieldReasons } from '../shared/refusal-reason';
 import { AuthService } from '../auth/auth.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -280,6 +281,11 @@ export function phoneEnding(raw: string | null | undefined): string | null {
                 }
               }
             </p>
+            @if (phoneCodeSpent()) {
+              <p role="alert" data-testid="login-phone-code-spent">
+                {{ 'LOGIN_CHOICES.PHONE_CODE_SPENT' | translate }}
+              </p>
+            }
             @if (!phoneChallenge) {
               <p data-testid="login-phone-destination">
                 @if (phoneEnding(); as digits) {
@@ -394,6 +400,8 @@ export class LoginPreferencesComponent implements OnInit {
   emailUnconfirmed = false;
   /** The server answered 200 and said the code mail did not leave: no code step, the patient is told. */
   readonly emailNotSent = signal(false);
+  /** The server failed while confirming: the code may be spent, so a new one is asked for. */
+  readonly phoneCodeSpent = signal(false);
   phoneChallenge: string | null = null;
   /** What the server said of the SMS when it could not confirm the send; shown in place of "code sent". */
   phoneDelivery: string | null = null;
@@ -426,6 +434,7 @@ export class LoginPreferencesComponent implements OnInit {
       this.phoneChallenge = null;
       this.phoneDelivery = null;
       this.phoneCode = '';
+      this.phoneCodeSpent.set(false);
       this.focusSoon('login-choice-sms-send');
     }
   }
@@ -466,8 +475,18 @@ export class LoginPreferencesComponent implements OnInit {
   async verifyPhone(): Promise<void> {
     await this.run(
       async () => {
+        this.phoneCodeSpent.set(false);
         if (this.phoneChallenge) {
-          await firstValueFrom(this.service.confirmPhone(this.phoneChallenge, this.phoneCode));
+          try {
+            await firstValueFrom(this.service.confirmPhone(this.phoneChallenge, this.phoneCode));
+          } catch (err) {
+            if (!(err instanceof HttpErrorResponse) || err.status < 500) throw err;
+            // A code is read once: after a server failure the same code would only be refused as
+            // already used. Back to the send step, where a fresh one is asked for.
+            this.restartVerification('PHONE');
+            this.phoneCodeSpent.set(true);
+            return;
+          }
           this.phoneCode = '';
           this.phoneChallenge = null;
           this.phoneDelivery = null;
