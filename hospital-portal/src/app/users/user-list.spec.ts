@@ -639,6 +639,19 @@ describe('UserListComponent create modal as a hospital admin (QA D189, D195)', (
     fixture.detectChanges();
   });
 
+  it('offers local staff including administrators in the hospital role filter', () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('#userRoleFilter') as HTMLSelectElement;
+    expect(Array.from(select.options, (option) => option.value)).toEqual([
+      '',
+      'HOSPITAL_ADMIN',
+      'NURSE',
+      'RECEPTIONIST',
+      'ADMIN',
+    ]);
+  });
+
   it('offers staff roles only: no super-admin, admin or patient', () => {
     expect(component.grantableRoles().map((r) => r.code)).toEqual([
       'ROLE_NURSE',
