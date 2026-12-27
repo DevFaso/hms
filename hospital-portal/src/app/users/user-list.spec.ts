@@ -389,10 +389,17 @@ describe('UserListComponent registration', () => {
     component.applyFilter();
     fixture.detectChanges();
     expect(component.reactivationHref(retired)).toBeNull();
-    const choice = fixture.nativeElement.querySelector('[data-testid="user-recovery-options"]');
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector(
+      '[data-testid="user-recovery-options"]',
+    );
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    trigger.click();
+    fixture.detectChanges();
+    // The choices open in an overlay above the table, not inside the row.
+    const choice = document.querySelector('[data-testid="user-recovery-menu"]');
     expect(choice?.textContent).toContain('Hospital A');
     expect(choice?.textContent).toContain('Hospital B');
-    expect(choice?.querySelectorAll('a').length).toBe(2);
+    expect(choice?.querySelectorAll('a[role="menuitem"]').length).toBe(2);
     expect(users.update).not.toHaveBeenCalled();
   });
 
@@ -1098,17 +1105,42 @@ describe('UserListComponent — two-step verification reset', () => {
   const el = (selector: string): HTMLElement | null =>
     (fixture.nativeElement as HTMLElement).querySelector(selector);
 
+  /** The row menu renders in an overlay on the document, outside the component's element. */
+  const menuItem = (): HTMLButtonElement | null =>
+    document.querySelector('[data-testid="mfa-reset-u9"]');
+
+  function openMenu(): HTMLElement {
+    const trigger = el('[data-testid="user-actions-u9"]')!;
+    trigger.click();
+    fixture.detectChanges();
+    return trigger;
+  }
+
   function open(): void {
-    (el('[data-testid="mfa-reset-u9"]') as HTMLButtonElement).click();
+    openMenu();
+    menuItem()!.click();
     fixture.detectChanges();
   }
 
   it('offers the reset on a colleague, never on the signed-in account', () => {
-    expect(el('[data-testid="mfa-reset-u9"]')).not.toBeNull();
-    expect(el('[data-testid="mfa-reset-me"]')).toBeNull();
-    const reset = el('[data-testid="mfa-reset-u9"]')!;
-    expect(reset.closest('details')?.querySelector('summary')).not.toBeNull();
+    expect(el('[data-testid="user-actions-u9"]')).not.toBeNull();
+    expect(el('[data-testid="user-actions-me"]')).toBeNull();
+    expect(el('details')).toBeNull();
+    expect(menuItem()).toBeNull();
+    const trigger = openMenu();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const reset = menuItem()!;
+    expect(reset.getAttribute('role')).toBe('menuitem');
+    expect(reset.closest('[role="menu"]')).not.toBeNull();
     expect(reset.querySelectorAll('span').length).toBeGreaterThan(1);
+  });
+
+  it('closes the menu once the reset is chosen', () => {
+    open();
+    expect(el('[data-testid="mfa-reset-dialog"]')).not.toBeNull();
+    expect(menuItem()).toBeNull();
+    expect(el('[data-testid="user-actions-u9"]')!.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('an empty reason is refused on its field, and nothing is sent', () => {

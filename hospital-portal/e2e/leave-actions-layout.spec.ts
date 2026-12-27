@@ -37,7 +37,11 @@ function leave(id: string, overrides: Record<string, unknown>): Record<string, u
 }
 
 const LEAVES = [
-  leave('00000000-0000-0000-0000-0000000000a1', { canDecide: true, canCancel: true }),
+  leave('00000000-0000-0000-0000-0000000000a1', {
+    canDecide: true,
+    canCancel: true,
+    cancellationKind: 'CANCEL_REQUEST',
+  }),
   leave('00000000-0000-0000-0000-0000000000a2', {
     status: 'APPROVED',
     leaveType: 'TRAINING',
@@ -46,6 +50,7 @@ const LEAVES = [
     reviewedByName: 'Compaoré-Zongo Abdoul Rasmané',
     managerNote: LONG_NOTE,
     canCancel: true,
+    cancellationKind: 'CANCEL_APPROVED',
   }),
   leave('00000000-0000-0000-0000-0000000000a3', {
     status: 'REJECTED',
@@ -55,8 +60,13 @@ const LEAVES = [
   }),
 ];
 
-async function openPlanning(page: Page, baseURL: string, width: number): Promise<void> {
-  await page.setViewportSize({ width, height: 1000 });
+async function openPlanning(
+  page: Page,
+  baseURL: string,
+  width: number,
+  height = 1000,
+): Promise<void> {
+  await page.setViewportSize({ width, height });
   await signInAs(page, 'ROLE_HOSPITAL_ADMIN', baseURL);
   await installLocalIconFonts(page);
   await page.route('**/api/staff/scheduling/capabilities', (route) =>
@@ -95,6 +105,36 @@ async function expectInside(outer: Locator, inner: Locator, what: string): Promi
     expect(box!.x, `${what}: left edge`).toBeGreaterThanOrEqual(frame!.x - 0.5);
     expect(box!.x + box!.width, `${what}: right edge`).toBeLessThanOrEqual(
       frame!.x + frame!.width + 0.5,
+    );
+  }
+}
+
+/**
+ * The dialog is whole on screen: its title and its close button are not above the top edge, and its last
+ * command is not under the bottom one (it scrolls inside itself when it is taller than the screen allows).
+ */
+async function expectDialogOnScreen(page: Page, dialog: Locator, what: string): Promise<void> {
+  await expect(dialog).toBeVisible();
+  // The opening animation has ended.
+  await page.waitForTimeout(350);
+  const viewport = page.viewportSize()!;
+  const frame = await dialog.boundingBox();
+  expect(frame, `${what}: the dialog is rendered`).not.toBeNull();
+  expect(frame!.y, `${what}: top edge of the dialog`).toBeGreaterThanOrEqual(0);
+  expect(frame!.y + frame!.height, `${what}: bottom edge of the dialog`).toBeLessThanOrEqual(
+    viewport.height,
+  );
+  expect(frame!.x, `${what}: left edge of the dialog`).toBeGreaterThanOrEqual(0);
+  expect(frame!.x + frame!.width, `${what}: right edge of the dialog`).toBeLessThanOrEqual(
+    viewport.width,
+  );
+  await dialog.evaluate((el) => el.scrollTo(0, 0));
+  for (const part of ['.modal-title', '.modal-close']) {
+    const box = await dialog.locator(part).first().boundingBox();
+    expect(box, `${what}: ${part} is rendered`).not.toBeNull();
+    expect(box!.y, `${what}: ${part} is not above the screen`).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height, `${what}: ${part} is on screen`).toBeLessThanOrEqual(
+      viewport.height,
     );
   }
 }
@@ -198,5 +238,50 @@ for (const width of suiteWidths([390, 1440])) {
     }
     await expectNoSidewaysScroll(page);
     await capture('leave-request-form');
+  });
+}
+
+/**
+ * QA: on a laptop screen the planning dialogs opened with their title and close button above the top edge
+ * (about 60 px at 1366×768, more once a refused submit had added its messages). The widths above use a
+ * 1000 px tall window, where the fault did not show.
+ */
+for (const [width, height] of [
+  [1366, 768],
+  [1440, 900],
+] as const) {
+  test(`the planning dialogs open whole on screen at ${width}x${height}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openPlanning(page, baseURL!, width, height);
+
+    // The leave request form, as opened and after a refused submit (its messages make it taller).
+    await page.getByTestId('leave-request-open').click();
+    const form = page.locator('dialog.modal-panel[aria-labelledby="leave-modal-title"]');
+    await expectDialogOnScreen(page, form, 'leave request');
+    await form.locator('.leave-for input[type="radio"]').nth(1).check();
+    await form.locator('.toggle-switch').first().click();
+    await page.getByTestId('leave-request-submit').click();
+    await expectDialogOnScreen(page, form, 'leave request after a refused submit');
+    await form.locator('.modal-close').click();
+    await expect(form).toHaveCount(0);
+
+    // The confirmation of a decision.
+    await page.getByTestId('leave-approve').click();
+    const confirm = page.locator('dialog.modal-panel--confirm');
+    await expectDialogOnScreen(page, confirm, 'confirmation');
+    await confirm.locator('.modal-close').click();
+    await expect(confirm).toHaveCount(0);
+
+    // The bulk scheduling dialog and the single-shift one (the same panel).
+    await page.locator('.tabs .tab').first().click();
+    const shifts = page.locator('dialog.modal-panel[aria-labelledby="bulk-modal-title"]');
+    await page.locator('.page-actions .btn-ghost').click();
+    await expectDialogOnScreen(page, shifts, 'bulk scheduling');
+    await shifts.locator('.modal-close').click();
+    await expect(shifts).toHaveCount(0);
+    await page.locator('.page-actions .btn-primary').click();
+    await expectDialogOnScreen(page, shifts, 'single shift');
   });
 }
