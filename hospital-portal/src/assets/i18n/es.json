@@ -14130,6 +14130,7 @@
     "READ_ONLY_ELSEWHERE": "Registrado en {{hospital}}: solo se puede modificar allí."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Canceladas",
     "WORKLIST_COUNT_HELP": "Cantidad de la lista del hospital y del paciente seleccionados. — indica que está cargando o no está disponible. La búsqueda de texto no cambia estas cantidades.",
     "NETWORK_HELP": "Seleccione un hospital para antecedentes, derivaciones y listas de atención materna.",
     "FOREIGN_RECORDED_AT": "Registrado en {{hospital}}, solo lectura aquí",
@@ -14439,6 +14440,7 @@
     "OPEN_IMAGING": "Consultar las solicitudes de imagenología"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "¿Descartar los cambios sin guardar del plan de parto?",
     "TITLE": "Plan de parto",
     "NEW": "Nuevo plan de parto",
     "EDIT": "Editar plan",
@@ -15571,6 +15573,8 @@
     "GENERATED_REOPENED_ONE": "{{count}} espacio cerrado por una desactivación vuelve a estar disponible."
   },
   "TRANSFUSION": {
+    "CHART_MISSING_LAB_KNOWN": "Sin registrar en la historia, determinado en el laboratorio",
+    "ISSUE_CHECK": "¿Entregar la unidad {{unit}} ({{group}}) a {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positivo para un paciente de riesgo: esta entrega exige el médico o el director del laboratorio indicado arriba, distinto de usted. Indique cómo se dio la orden; se contrafirma en {{hours}} h y el biólogo la revisa.",
       "BASIS_BIOLOGIST_AUTHORITY": "Bajo la autoridad del director del laboratorio",
@@ -15962,12 +15966,12 @@
     "REACTION_HYPOTENSIVE": "Hipotensiva",
     "REACTION_OTHER": "Otra",
     "REQUEST_STATUS_REQUESTED": "Solicitada",
-    "REQUEST_STATUS_CROSSMATCHED": "Con prueba cruzada",
+    "REQUEST_STATUS_CROSSMATCHED": "Prueba cruzada registrada",
     "REQUEST_STATUS_ISSUED": "Entregada",
     "REQUEST_STATUS_COMPLETED": "Completada",
     "REQUEST_STATUS_CANCELLED": "Cancelada",
     "UNIT_STATUS_AVAILABLE": "Disponible",
-    "UNIT_STATUS_CROSSMATCHED": "Con prueba cruzada",
+    "UNIT_STATUS_CROSSMATCHED": "Prueba cruzada registrada",
     "UNIT_STATUS_ISSUED": "Entregada",
     "UNIT_STATUS_TRANSFUSED": "Transfundida",
     "UNIT_STATUS_RETURNED": "Devuelta",

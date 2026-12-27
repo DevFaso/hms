@@ -1,3 +1,4 @@
+import { personName } from '../shared/pipes/person-name.pipe';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import {
@@ -376,6 +377,7 @@ export class TransfusionComponent implements OnInit {
   showGroupModal = signal(false);
   groupSubmitting = signal(false);
   groupForm = this.emptyGroupForm();
+  groupPatientName = signal('');
   groupNeedsPatient = signal(false);
   groupPickerPatient = signal<PatientResponse | null>(null);
   /** QA r70 D3221: the chart's (declared) group of the patient being typed; a cross-check, never a default. */
@@ -750,6 +752,8 @@ export class TransfusionComponent implements OnInit {
   /* ── Type and screen ── */
 
   openGroupModal(): void {
+    const patient = this.selectedPatient();
+    this.groupPatientName.set(patient ? personName(patient) : '');
     this.resetGroupFor(this.selectedPatient()?.id ?? '', this.selectedPatient()?.bloodType);
     this.showGroupModal.set(true);
   }
@@ -760,6 +764,7 @@ export class TransfusionComponent implements OnInit {
    * screens that request's patient, whichever patient the request form last held.
    */
   openGroupModalForRequest(request: TransfusionRequestResponse): void {
+    this.groupPatientName.set(request.patientName ?? '');
     this.resetGroupFor(request.patientId, request.patientDeclaredBloodType);
     this.showGroupModal.set(true);
   }
@@ -1511,6 +1516,38 @@ export class TransfusionComponent implements OnInit {
           this.refreshEmergencyOptions(request);
         },
       });
+  }
+
+  readonly issuing = signal<{ requestId: string; unit: BloodUnitResponse; patient: string } | null>(
+    null,
+  );
+
+  askIssue(unit: BloodUnitResponse): void {
+    const request = this.selectedRequest();
+    if (!request || !request.patientName || this.crossmatchBlocks(unit.id)) return;
+    this.issuing.set({ requestId: request.id, unit, patient: request.patientName });
+  }
+
+  confirmIssue(): void {
+    const pending = this.issuing();
+    this.issuing.set(null);
+    const request = this.selectedRequest();
+    if (
+      !pending ||
+      !request ||
+      request.id !== pending.requestId ||
+      request.patientName !== pending.patient
+    )
+      return;
+    const unit = request.units.find((u) => u.id === pending.unit.id);
+    if (
+      unit?.status === 'CROSSMATCHED' &&
+      unit.aboGroup === pending.unit.aboGroup &&
+      unit.rhFactor === pending.unit.rhFactor &&
+      unit.unitNumber === pending.unit.unitNumber &&
+      !this.crossmatchBlocks(unit.id)
+    )
+      this.issueUnit(unit);
   }
 
   issueUnit(unit: BloodUnitResponse, additionalUnit = false): void {

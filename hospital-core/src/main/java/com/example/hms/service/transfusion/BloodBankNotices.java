@@ -81,8 +81,10 @@ public class BloodBankNotices {
             return;
         }
         Patient patient = request.getPatient();
+        boolean urgent = request.getUrgency() == com.example.hms.enums.TransfusionUrgency.URGENT;
         delivery.afterCommit(new Notice(hospitalId, EMERGENCY_REFERENCE_TYPE, request.getId(), InBasketItemType.TASK,
-            InBasketPriority.URGENT, EMERGENCY_TITLE_KEY, EMERGENCY_BODY_KEY,
+            InBasketPriority.URGENT, urgent ? "transfusion.urgentRequest.inBasketTitle" : EMERGENCY_TITLE_KEY,
+            urgent ? "transfusion.urgentRequest.inBasketBody" : EMERGENCY_BODY_KEY,
             List.of(nameOf(patient), Objects.requireNonNullElse(request.getUnitsRequested(), 1)),
             about(patient, request.getEncounter())), holders(hospitalId, BLOOD_BANK_ROLE_CODES));
     }

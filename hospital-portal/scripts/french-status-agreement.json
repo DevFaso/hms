@@ -129,7 +129,7 @@
     "NURSE.COMPLETED_PREFIX": "Terminée le",
     "NURSE.STAT": "Immédiate (STAT)",
     "LAB_RESULTS.RELEASED_LIST": "Résultats validés",
-    "TRANSFUSION.REQUEST_STATUS_CROSSMATCHED": "Compatibilité validée",
-    "TRANSFUSION.UNIT_STATUS_CROSSMATCHED": "Compatibilité validée"
+    "TRANSFUSION.REQUEST_STATUS_CROSSMATCHED": "Épreuve de compatibilité enregistrée",
+    "TRANSFUSION.UNIT_STATUS_CROSSMATCHED": "Épreuve de compatibilité enregistrée"
   }
 }

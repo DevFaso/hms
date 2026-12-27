@@ -641,6 +641,17 @@ export class PostpartumTabComponent {
     return schedule.phase ? `POSTPARTUM.PHASE_${schedule.phase}` : 'POSTPARTUM.PHASE_UNKNOWN';
   }
 
+  private reportSaved(
+    key: string,
+    alerts?: readonly { severity: string; message: string }[] | null,
+  ): void {
+    const saved = this.translate.instant(key);
+    if (!alerts?.length) return this.toast.success(saved);
+    const summary = [saved, ...alerts.map((a) => a.message)].join(' • ');
+    if (hasUrgentAlert(alerts)) this.toast.error(summary);
+    else this.toast.info(summary);
+  }
+
   alertClass(severity: string): string {
     switch (severity) {
       case 'URGENT':
@@ -736,17 +747,13 @@ export class PostpartumTabComponent {
       .subscribe({
         next: (created) =>
           settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
-            this.toast.success(this.translate.instant('POSTPARTUM.OBSERVATION_SAVED'));
+            this.reportSaved('POSTPARTUM.OBSERVATION_SAVED', created.alerts);
             this.closeObservation();
             if (created.schedule) this.schedule.set(created.schedule);
             this.observations.update((list) => [created, ...list]);
             // Third review of #1809: a read still on its way was asked before the save and would put
             // the list back as it was: it is asked again.
             if (this.observationsLoading() || this.scheduleReadPending) this.load();
-            for (const alert of created.alerts ?? []) {
-              if (alert.severity === 'URGENT') this.toast.error(alert.message);
-              else this.toast.info(alert.message);
-            }
           }),
         error: (err: unknown) =>
           settle('failed', () => {
@@ -855,15 +862,11 @@ export class PostpartumTabComponent {
       .subscribe({
         next: (created) =>
           settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
-            this.toast.success(this.translate.instant('POSTPARTUM.ASSESSMENT_SAVED'));
+            this.reportSaved('POSTPARTUM.ASSESSMENT_SAVED', created.alerts);
             this.closeAssessment();
             this.assessments.update((list) => [created, ...list]);
             // A read still on its way was asked before the save: asked again (third review of #1809).
             if (this.assessmentsLoading()) this.load();
-            for (const alert of created.alerts ?? []) {
-              if (alert.severity === 'URGENT') this.toast.error(alert.message);
-              else this.toast.info(alert.message);
-            }
           }),
         error: (err: unknown) =>
           settle('failed', () => {

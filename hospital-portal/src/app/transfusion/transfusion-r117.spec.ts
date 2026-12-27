@@ -1,3 +1,4 @@
+import { mouseClick } from '../testing/mouse-click';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -208,6 +209,10 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     tx.getRequest.calls.reset();
 
     button('issue-unit')?.click();
+    fixture.detectChanges();
+    expect(tx.issueUnit).not.toHaveBeenCalled();
+    expect(q('confirm-issue')).not.toBeNull();
+    mouseClick(button('confirm-dialog-confirm')!);
     fixture.detectChanges();
 
     expect(toast.error).toHaveBeenCalledWith('La poche UNIT-A1 ne peut pas être délivrée.');

@@ -14130,6 +14130,7 @@
     "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Cancelled",
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",
     "NETWORK_HELP": "Select a hospital for maternal histories, referrals and maternity worklists.",
     "FOREIGN_RECORDED_AT": "Recorded at {{hospital}}, read only here",
@@ -14439,6 +14440,7 @@
     "OPEN_IMAGING": "View imaging requests"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Discard unsaved changes to the birth plan?",
     "TITLE": "Birth plan",
     "NEW": "New birth plan",
     "EDIT": "Edit birth plan",
@@ -15571,6 +15573,8 @@
     "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
+    "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
+    "ISSUE_CHECK": "Issue unit {{unit}} ({{group}}) to {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positive for a patient at risk: this release needs the doctor or laboratory director named above, who is not you. Say how the order was given; it is countersigned within {{hours}} h, and the biologist reviews it.",
       "BASIS_BIOLOGIST_AUTHORITY": "On the laboratory director’s authority",
@@ -15962,12 +15966,12 @@
     "REACTION_HYPOTENSIVE": "Hypotensive",
     "REACTION_OTHER": "Other",
     "REQUEST_STATUS_REQUESTED": "Requested",
-    "REQUEST_STATUS_CROSSMATCHED": "Crossmatched",
+    "REQUEST_STATUS_CROSSMATCHED": "Crossmatch recorded",
     "REQUEST_STATUS_ISSUED": "Issued",
     "REQUEST_STATUS_COMPLETED": "Completed",
     "REQUEST_STATUS_CANCELLED": "Cancelled",
     "UNIT_STATUS_AVAILABLE": "Available",
-    "UNIT_STATUS_CROSSMATCHED": "Crossmatched",
+    "UNIT_STATUS_CROSSMATCHED": "Crossmatch recorded",
     "UNIT_STATUS_ISSUED": "Issued",
     "UNIT_STATUS_TRANSFUSED": "Transfused",
     "UNIT_STATUS_RETURNED": "Returned",
