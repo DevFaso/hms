@@ -234,9 +234,12 @@ public class ImagingCriticalNotificationService {
             String username = resolveOrderingUsername(report);
             if (username == null) {
                 // An externally ingested study can carry no resolvable ordering
-                // user. Stamp anyway so the sweep does not spin on the row.
-                log.warn("Critical imaging report {} has no resolvable ordering user; skipping notification",
+                // user, and an orderer may no longer work here. Nobody answers at T0: the covering clinician
+                // is told now, as for a critical laboratory result, not at the ladder's first delay. Stamped
+                // anyway so the sweep does not spin on the row.
+                log.warn("Critical imaging report {} has no ordering user to tell; the covering clinician is told",
                     report.getId());
+                tellTheCoverNowBestEffort(report);
             } else {
                 sendFirstAlertBestEffort(report, username);
             }
@@ -245,6 +248,42 @@ public class ImagingCriticalNotificationService {
         } catch (RuntimeException ex) {
             log.warn("Critical-imaging notification failed for report {}: {}",
                 report != null ? report.getId() : null, ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * The ladder's COVER step taken at T0, for a finding whose orderer cannot be told. A failure leaves the level
+     * as it was, so the sweep takes the step at its usual delay; the first-alert stamp is written either way.
+     */
+    private void tellTheCoverNowBestEffort(ImagingReport report) {
+        try {
+            UUID hospitalId = report.getHospital() != null ? report.getHospital().getId() : null;
+            if (ladder == null || hospitalId == null) {
+                return;
+            }
+            CriticalResultEscalationLadder.Step step = CriticalResultEscalationLadder.Step.COVER;
+            Set<String> chain = escalationRecipients(report, step);
+            NotificationText message = buildMessage(report, true);
+            for (String recipient : chain) {
+                NotificationText sent = noticeFor(recipient, null, step, false, message);
+                notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
+            }
+            if (chain.isEmpty()) {
+                log.error("Critical imaging finding on report {} has no orderer and no covering clinician to tell",
+                    report.getId());
+                return;
+            }
+            if (staffNotices != null) {
+                fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
+                    chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
+            }
+            ladder.smsAfterCommit(chain, smsInitials(report), report.getId());
+            // The first step is taken: the sweep goes on from the next one.
+            report.setCriticalEscalationLevel((short) 1);
+            report.setCriticalEscalatedAt(LocalDateTime.now(clock));
+        } catch (RuntimeException ex) {
+            log.warn("Critical imaging report {}: the covering clinician was not told at once ({}); the "
+                + "escalation sweep takes the step", report.getId(), ex.getClass().getSimpleName());
         }
     }
 

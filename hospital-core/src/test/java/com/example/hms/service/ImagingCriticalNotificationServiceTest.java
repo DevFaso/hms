@@ -603,12 +603,31 @@ class ImagingCriticalNotificationServiceTest {
 
         service.notifyIfCritical(report);
 
-        // Neither the In-Basket, the bell nor a text message: the ladder's covering clinician is told at its step.
+        // Neither the In-Basket, the bell nor a text message for them.
         verify(delivery, never()).afterCommit(any(), any(), any());
         verify(notificationService, never()).created(anyString(), anyString(), anyString());
         verify(smsService, never()).send(anyString(), anyString());
         // The finding is stamped all the same, so the escalation sweep owns it.
         assertThat(report.getCriticalNotifiedAt()).isNotNull();
+    }
+
+    @Test
+    void aFindingWhoseOrdererNoLongerWorksThereReachesTheCoveringClinicianAtOnce() {
+        inBasketWired(false);
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER, null))
+            .thenReturn(new java.util.LinkedHashSet<>(List.of("dr.cover")));
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        verify(notificationService).created(
+            anyString(), eq("dr.cover"), eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        verify(notificationService, never()).created(anyString(), eq("dr.ordering"), anyString());
+        verify(ladder).smsAfterCommit(eq(java.util.Set.of("dr.cover")), any(), eq(report.getId()));
+        // The first step is taken: the sweep goes on from the médecin-chef's.
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        assertThat(report.getCriticalEscalationLevel()).isEqualTo((short) 1);
+        assertThat(report.getCriticalEscalatedAt()).isNotNull();
     }
 
     @Test
