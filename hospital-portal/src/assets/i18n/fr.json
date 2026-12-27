@@ -15486,7 +15486,7 @@
     "VT_ADD": "Ajouter un type de consultation",
     "VT_ADD_TITLE": "Nouveau type de consultation",
     "VT_BOOKABLE": "Réservation en ligne",
-    "VT_BOOKABLE_HINT": "Laissez désactivé pour les types de consultation nécessitant un triage avant planification.",
+    "VT_BOOKABLE_HINT": "Désactivé, les créneaux de ce type ne sont pas proposés aux patients sur le portail ni dans l’application mobile ; l’accueil peut toujours les réserver. Laissez désactivé pour les types de consultation nécessitant un triage avant planification.",
     "VT_BOOKABLE_LABEL": "Les patients peuvent réserver ce type en ligne",
     "VT_CODE": "Code",
     "VT_DESCRIPTION": "Description",

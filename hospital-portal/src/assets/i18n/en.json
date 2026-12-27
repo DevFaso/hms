@@ -15486,7 +15486,7 @@
     "VT_ADD": "Add visit type",
     "VT_ADD_TITLE": "New visit type",
     "VT_BOOKABLE": "Online booking",
-    "VT_BOOKABLE_HINT": "Leave this off for visit types that need triage before scheduling.",
+    "VT_BOOKABLE_HINT": "When this is off, patients are not offered the slots of this type in the portal or the mobile app; the front desk can still book them. Leave it off for visit types that need triage before scheduling.",
     "VT_BOOKABLE_LABEL": "Patients can book this type online",
     "VT_CODE": "Code",
     "VT_DESCRIPTION": "Description",

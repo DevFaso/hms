@@ -37,6 +37,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -871,6 +872,44 @@ class AppointmentStatusTransitionTest {
         order.verify(staffRepository).isActivePractitionerNow(staffId);
         verify(appointmentRepository, never()).saveAndFlush(any());
         org.assertj.core.api.Assertions.assertThat(appointment.getAppointmentDate()).isEqualTo(LocalDate.now().plusDays(7));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("approved leave: a visit is not moved into it, whatever the overbooking reason")
+    void aVisitIsNotMovedIntoAnApprovedLeave() {
+        givenAppointment(AppointmentStatus.SCHEDULED, LocalDate.now().plusDays(7));
+        com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
+        edit.setAppointmentDate(LocalDate.now().plusDays(14));
+        edit.setOverbookReason("Urgence signalée");
+        doThrow(new com.example.hms.exception.FieldBusinessException("staffId",
+                com.example.hms.service.scheduling.AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY, "Dr Leave"))
+            .when(slotPolicy).requireNotOnApprovedLeave(org.mockito.ArgumentMatchers.eq(appointment.getStaff()),
+                org.mockito.ArgumentMatchers.eq(hospital.getId()),
+                org.mockito.ArgumentMatchers.eq(edit.getAppointmentDate().atTime(edit.getStartTime())), any(), any());
+
+        assertThatThrownBy(() ->
+            appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b"))
+            .hasFieldOrPropertyWithValue("messageKey",
+                com.example.hms.service.scheduling.AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY);
+        verify(slotPolicy, never()).overbookReasonOffSlot(any(), any(), any(), any());
+        verify(appointmentRepository, never()).saveAndFlush(any());
+        org.assertj.core.api.Assertions.assertThat(appointment.getAppointmentDate()).isEqualTo(LocalDate.now().plusDays(7));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("approved leave: a visit already inside it is still edited in place, and the leave is not asked")
+    void aVisitAlreadyInsideALeaveIsEditedInPlace() {
+        givenAppointment(AppointmentStatus.SCHEDULED, LocalDate.now().plusDays(7));
+        com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
+        edit.setNotes("Patient prévenu (FICTIF)");
+        ReflectionTestUtils.setField(appointmentService, "entityManager",
+            mock(jakarta.persistence.EntityManager.class));
+        when(appointmentRepository.saveAndFlush(any())).thenReturn(appointment);
+
+        appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b");
+
+        verify(slotPolicy, never()).requireNotOnApprovedLeave(any(), any(), any(), any(), any());
+        verify(appointmentRepository).saveAndFlush(appointment);
     }
 
     @Test
