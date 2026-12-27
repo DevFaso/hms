@@ -1817,7 +1817,18 @@ describe('NurseStationComponent — two-tier polling', () => {
   describe('QA round 2 (D78, D130)', () => {
     it('D78: Give asks for an override reason and sends it as overrideReason', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-1', patientName: 'Test', medication: 'Item', dose: 'unit' },
+      ] as never);
       component.administerMedication('rx-1');
+      fixture.detectChanges();
+      const context = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dose-context"]',
+      );
+      expect(context?.textContent).toContain('Test');
+      expect(context?.textContent).toContain('Item');
+      expect(context?.textContent).toContain('unit');
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(component.reasonPrompt()).toEqual({ taskId: 'rx-1', action: 'GIVEN' });
 
