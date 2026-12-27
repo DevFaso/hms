@@ -87,6 +87,9 @@ const SILENT_403_PATTERNS = [
   // Review of #1415 (F1): a refused nursing-notes read (403 since D5002) is reported in the
   // chart's own panel (« n'ont pas pu être chargées ») — the page stays.
   /\/nurse\/notes(\?|$|\/)/,
+  // The visit screen asks whether an insurance eligibility check can be offered. A role the
+  // server keeps off that answer keeps its visit: the action simply stays hidden.
+  /\/eligibility\/availability(\?|$)/,
 ];
 
 /**
