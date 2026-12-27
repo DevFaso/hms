@@ -203,9 +203,16 @@
                 </select>
               </div>
             </div>
-            @if (slotsLoaded() && openSlots().length === 0) {
+            <!-- A day with no slot also says whom to reach when no date works. Not under the notice
+                 above (the service has no slot at all), which already says so. -->
+            @if (slotsLoaded() && openSlots().length === 0 && !selectedDepartmentHasNoSlots()) {
               <p class="booking-hint" role="status" data-testid="booking-no-slots">
                 {{ 'PORTAL.APPOINTMENTS.NO_SLOTS' | translate }}
+                @if (selectedHospitalPhone(); as phone) {
+                  {{ 'PORTAL.APPOINTMENTS.NO_SLOTS_CALL' | translate: { phone: phone } }}
+                } @else {
+                  {{ 'PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT' | translate }}
+                }
               </p>
             }
             <!-- QA D1060: the clinic's slot length sets how long a visit lasts. -->
@@ -681,6 +688,7 @@
           @if (rescheduleSlotsLoaded() && rescheduleSlots().length === 0) {
             <p class="booking-hint" role="status" data-testid="reschedule-no-slots">
               {{ 'PORTAL.APPOINTMENTS.NO_SLOTS' | translate }}
+              {{ 'PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT' | translate }}
             </p>
           }
           <!-- QA D1060: the clinic's slot length sets how long a visit lasts. -->

@@ -836,6 +836,39 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     expect(component.rescheduleStartTime).toBe('');
   });
 
+  it('a day with no free slot keeps the per-day message and says to contact the hospital if no date works', () => {
+    portal.getRescheduleSlots.and.returnValue(of([]));
+    component.openReschedule(appt({ date: '2027-02-01' }));
+    fixture.detectChanges();
+
+    const notice = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="reschedule-no-slots"]',
+    )!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS');
+    expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT');
+  });
+
+  it('the reschedule dialog says nothing about missing slots while the day has one', () => {
+    portal.getRescheduleSlots.and.returnValue(
+      of([
+        {
+          slotId: 'x1',
+          staffId: 's1',
+          date: '2027-02-01',
+          startTime: '11:00:00',
+          endTime: '11:30:00',
+        },
+      ]),
+    );
+    component.openReschedule(appt({ date: '2027-02-01' }));
+    fixture.detectChanges();
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="reschedule-no-slots"]'),
+    ).toBeNull();
+  });
+
   it('QA D1227: an empty slot is refused on the field and sends nothing', () => {
     portal.getRescheduleSlots.and.returnValue(
       of([

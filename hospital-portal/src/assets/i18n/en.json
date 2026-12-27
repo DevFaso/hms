@@ -7942,6 +7942,8 @@
       "DURATION_NOTE": "The clinic's appointment slots set how long your visit lasts.",
       "CHOOSE_SLOT": "Choose a slot",
       "NO_SLOTS": "No free slot on this day. Choose another date or another clinician.",
+      "NO_SLOTS_CALL": "If no date works, call {{phone}}.",
+      "NO_SLOTS_CONTACT": "If no date works, contact the hospital.",
       "SLOTS_FAILED": "The free slots could not be loaded. Try again."
     },
     "MEDICATIONS": {
