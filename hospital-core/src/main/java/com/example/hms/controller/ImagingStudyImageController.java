@@ -104,8 +104,9 @@ public class ImagingStudyImageController {
     @PreAuthorize(WRITE_ROLES)
     @Operation(summary = "Remove a key image",
         description = "Its uploader or a radiologist, before the report it belongs to is signed.")
-    public ResponseEntity<Void> delete(@PathVariable UUID imageId) throws IOException {
-        imageService.delete(imageId);
+    public ResponseEntity<Void> delete(@PathVariable UUID imageId,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody WithdrawRequest request) throws IOException {
+        imageService.delete(imageId, request.reason());
         return ResponseEntity.noContent().build();
     }
 

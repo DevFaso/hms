@@ -295,8 +295,20 @@ public class ImagingStudyImageService {
 
     // ── Removal ──────────────────────────────────────────────────────────
 
+    private static String requireReason(String reason) {
+        String cleanReason = reason == null ? "" : reason.trim();
+        if (cleanReason.isEmpty()) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "imaging.image.withdrawReasonRequired");
+        }
+        if (cleanReason.length() > MAX_CAPTION_LENGTH) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "imaging.image.withdrawReasonTooLong",
+                MAX_CAPTION_LENGTH);
+        }
+        return cleanReason;
+    }
+
     @Transactional(rollbackFor = IOException.class)
-    public void delete(UUID imageId) throws IOException {
+    public void delete(UUID imageId, String reason) throws IOException {
         ImagingStudyImage image = imageRepository.findById(imageId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_IMAGE_NOT_FOUND, imageId));
         ImagingOrder order = image.getImagingOrder();
@@ -312,12 +324,13 @@ public class ImagingStudyImageService {
         if (!mayRemove(image)) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("imaging.image.removeNotAllowed"));
         }
+        String explanation = requireReason(reason);
         String key = image.getStorageKey();
         imageRepository.delete(image);
         imageRepository.flush();
         fileUploadService.deleteStoredFile(key, FileUploadService.IMAGING_IMAGES_PATH);
         audit(AuditEventType.IMAGING_IMAGE_DELETED, order, imageId,
-            "Imaging image " + imageId + " removed from imaging order " + order.getId());
+            "Imaging image " + imageId + " removed from imaging order " + order.getId(), explanation);
     }
 
     // ── Withdrawal and caption correction (QA D2464 / D2466, r64) ────────
@@ -334,14 +347,7 @@ public class ImagingStudyImageService {
         if (image.isWithdrawn()) {
             throw new ResourceNotFoundException(MSG_IMAGE_NOT_FOUND, imageId);
         }
-        String cleanReason = reason == null ? "" : reason.trim();
-        if (cleanReason.isEmpty()) {
-            throw new com.example.hms.exception.FieldBusinessException("reason", "imaging.image.withdrawReasonRequired");
-        }
-        if (cleanReason.length() > MAX_CAPTION_LENGTH) {
-            throw new com.example.hms.exception.FieldBusinessException("reason", "imaging.image.withdrawReasonTooLong",
-                MAX_CAPTION_LENGTH);
-        }
+        String cleanReason = requireReason(reason);
         List<ImagingReport> reports =
             reportRepository.findByImagingOrder_IdOrderByReportVersionDesc(image.getImagingOrder().getId());
         if (!locked(image, reports)) {
@@ -625,6 +631,10 @@ public class ImagingStudyImageService {
 
     /** Best effort, ids only: a failed audit write never fails the clinical action. */
     private void audit(AuditEventType type, ImagingOrder order, UUID imageId, String description) {
+        audit(type, order, imageId, description, null);
+    }
+
+    private void audit(AuditEventType type, ImagingOrder order, UUID imageId, String description, String reason) {
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
@@ -639,6 +649,7 @@ public class ImagingStudyImageService {
                 .entityType(AUDIT_ENTITY_TYPE)
                 .resourceId(Objects.toString(imageId, null))
                 .eventDescription(description)
+                .details(reason == null ? null : java.util.Map.of("reason", reason))
                 .status(AuditStatus.SUCCESS)
                 .build());
         } catch (RuntimeException ex) {
