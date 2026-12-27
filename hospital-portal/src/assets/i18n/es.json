@@ -10083,7 +10083,7 @@
   "PRESCRIPTIONS": {
     "ALLERGY_STOPPED": "Suspendido tras la revisión de alergias",
     "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
-    "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
+    "QUEUE_DIFFERENCE": "El total incluye borradores y prescripciones cerradas. La cola de dispensación excluye algunas prescripciones de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
     "FREQUENCY_CONFIRM": "Confirmo esta redacción: enfermería dará un motivo en cada dosis después de la primera. Un horario de la lista, o «Si es necesario (PRN)», se lo evitaría",
