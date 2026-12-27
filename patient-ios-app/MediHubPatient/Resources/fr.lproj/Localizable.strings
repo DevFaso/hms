@@ -475,7 +475,7 @@
 "urgent" = "Urgent";
 "education_answer" = "Réponse de votre équipe soignante";
 "awaiting_answer" = "En attente de la réponse de votre équipe soignante";
-"question_not_delivered" = "Cette question n’est pas parvenue à votre équipe soignante. Contactez directement l’établissement. En cas d’urgence, rendez-vous sur place ou appelez les services d’urgence.";
+"question_no_answer" = "Aucune réponse enregistrée. Pour obtenir une réponse, contactez directement l’établissement. En cas d’urgence, rendez-vous sur place ou appelez les services d’urgence.";
 "edu_status_not_started" = "Non commencé";
 "edu_status_in_progress" = "En cours";
 "edu_status_completed" = "Terminé";

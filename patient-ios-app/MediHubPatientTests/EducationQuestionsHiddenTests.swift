@@ -40,8 +40,8 @@ final class EducationQuestionsHiddenTests: XCTestCase {
         XCTAssertNil(vm.askError)
     }
 
-    func testAnUnansweredQuestionSaysItDidNotArriveAndWhatToDoWithNoPhoneNumber() throws {
-        XCTAssertTrue(try screenSource().contains { $0.contains("\"question_not_delivered\"") })
+    func testAnUnansweredQuestionSaysNoAnswerIsRecordedAndWhatToDoWithNoPhoneNumber() throws {
+        XCTAssertTrue(try screenSource().contains { $0.contains("\"question_no_answer\"") })
         let emergency = ["en": "emergency", "fr": "urgence", "es": "emergencia"]
         for (language, word) in emergency {
             // The app bundle, as StatusLabelLocalizationTests finds it.
@@ -50,8 +50,8 @@ final class EducationQuestionsHiddenTests: XCTestCase {
                     .compactMap { $0.path(forResource: language, ofType: "lproj") }.first,
                 language)
             let bundle = try XCTUnwrap(Bundle(path: path), language)
-            let text = bundle.localizedString(forKey: "question_not_delivered", value: nil, table: nil)
-            XCTAssertNotEqual(text, "question_not_delivered", "\(language): the key resolves")
+            let text = bundle.localizedString(forKey: "question_no_answer", value: nil, table: nil)
+            XCTAssertNotEqual(text, "question_no_answer", "\(language): the key resolves")
             XCTAssertTrue(text.contains(word), "\(language) names emergency care")
             XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), "\(language) carries no country-specific number")
         }

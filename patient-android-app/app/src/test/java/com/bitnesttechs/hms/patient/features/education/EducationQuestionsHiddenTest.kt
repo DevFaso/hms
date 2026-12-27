@@ -50,12 +50,12 @@ class EducationQuestionsHiddenTest {
     }
 
     @Test
-    fun `an unanswered question says it did not arrive and what to do, with no phone number`() {
-        assertTrue(source("EducationScreen.kt").contains("R.string.question_not_delivered"))
+    fun `an unanswered question says no answer is recorded and what to do, with no phone number`() {
+        assertTrue(source("EducationScreen.kt").contains("R.string.question_no_answer"))
         val emergency = mapOf("values" to "emergency", "values-fr" to "urgence", "values-es" to "emergencia")
         for ((qualifier, word) in emergency) {
-            val text = StringsXml.read(qualifier)["question_not_delivered"]
-            assertTrue("$qualifier: question_not_delivered", !text.isNullOrBlank())
+            val text = StringsXml.read(qualifier)["question_no_answer"]
+            assertTrue("$qualifier: question_no_answer", !text.isNullOrBlank())
             assertTrue("$qualifier names emergency care", text!!.contains(word))
             assertFalse("$qualifier carries no country-specific number", text.any { it.isDigit() })
         }

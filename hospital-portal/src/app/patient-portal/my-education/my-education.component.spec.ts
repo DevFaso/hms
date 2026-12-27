@@ -235,6 +235,16 @@ describe('MyEducationComponent', () => {
     });
   });
 
+  it('with asking offered, a failed read of the questions is said too, never shown as « none »', () => {
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    component.selectTab('questions');
+    fixture.detectChanges();
+    const dom = fixture.nativeElement as HTMLElement;
+    expect(dom.querySelector('[data-testid="edu-questions-failed"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+  });
+
   it('loads questions lazily, once, when the tab is opened', () => {
     portal.getMyEducationQuestions.and.returnValue(of([question]));
     fixture.detectChanges();
@@ -252,7 +262,7 @@ describe('MyEducationComponent', () => {
  * Owner decision 2026-12-26: a saved question reaches nobody (no notification, no in-basket
  * item, urgent or not), so asking is hidden until it does. Guard: with the app's own switch, no
  * control on the page can open the ask dialog or post a question, and what the patient already
- * asked stays readable with an honest label.
+ * asked stays readable with a neutral label (a question recorded by staff is listed here too).
  */
 describe('MyEducationComponent while asking is hidden (core/education-questions-ui.ts)', () => {
   let portal: jasmine.SpyObj<PatientPortalService>;
@@ -344,7 +354,55 @@ describe('MyEducationComponent while asking is hidden (core/education-questions-
     expect(host().querySelector('[data-testid="tab-assigned"]')).not.toBeNull();
   });
 
-  it('saved questions stay readable: what to do instead, an honest label, and any answer', () => {
+  it('a failed read of the history is said, with a retry: the tab is not hidden as if empty', () => {
+    const component = boot([]);
+    // boot() answered an empty list; start again with a read that fails.
+    TestBed.resetTestingModule();
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    const failed = fixture.componentInstance;
+    expect(component.questionsFailed()).toBeFalse();
+    expect(failed.questionsFailed()).toBeTrue();
+    const tab = host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]');
+    expect(tab).withContext('the tab stays: it is where the patient retries').not.toBeNull();
+
+    // Opening the tab reads again; still failing, the failure is said and nothing reads « none ».
+    tab!.click();
+    fixture.detectChanges();
+    const alert = host().querySelector('[data-testid="edu-questions-failed"]');
+    expect(alert?.getAttribute('role')).toBe('alert');
+    expect(alert?.textContent).toContain('PORTAL.EDUCATION.QUESTIONS_LOAD_FAILED');
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+
+    // The retry button reads again; the saved question and its answer come back.
+    portal.getMyEducationQuestions.and.returnValue(
+      of([saved({ isAnswered: true, answerText: 'Come in today.' })] as PatientEducationQuestion[]),
+    );
+    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    expect(failed.questionsFailed()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-questions-failed"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-list"]')?.textContent).toContain(
+      'Come in today.',
+    );
+  });
+
+  it('saved questions stay readable: what to do instead, a neutral label, and any answer', () => {
     const component = boot([
       saved(),
       saved({ id: 'q-2', isAnswered: true, answerText: 'Come in today.' }),
@@ -361,8 +419,8 @@ describe('MyEducationComponent while asking is hidden (core/education-questions-
     const list = host().querySelector('[data-testid="edu-questions-list"]')!;
     expect(list.textContent).toContain('Is this bleeding normal?');
     expect(list.textContent).toContain('Come in today.');
-    expect(list.textContent).toContain('PORTAL.EDUCATION.QUESTION_NOT_DELIVERED');
-    // Nobody is waiting on an answer that cannot come.
+    expect(list.textContent).toContain('PORTAL.EDUCATION.QUESTION_NO_ANSWER');
+    // No claim about delivery either way: staff may have recorded the question themselves.
     expect(list.textContent).not.toContain('PORTAL.EDUCATION.AWAITING_ANSWER');
   });
 });

@@ -517,7 +517,7 @@
     <string name="urgent">Urgent</string>
     <string name="education_answer">Réponse de votre équipe soignante</string>
     <string name="awaiting_answer">En attente de la réponse de votre équipe soignante</string>
-    <string name="question_not_delivered">Cette question n\'est pas parvenue à votre équipe soignante. Contactez directement l\'établissement. En cas d\'urgence, rendez-vous sur place ou appelez les services d\'urgence.</string>
+    <string name="question_no_answer">Aucune réponse enregistrée. Pour obtenir une réponse, contactez directement l\'établissement. En cas d\'urgence, rendez-vous sur place ou appelez les services d\'urgence.</string>
     <string name="edu_status_not_started">Non commencé</string>
     <string name="edu_status_in_progress">En cours</string>
     <string name="edu_status_completed">Terminé</string>

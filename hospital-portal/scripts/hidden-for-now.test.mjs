@@ -197,7 +197,7 @@ test('a patient can ask an education question nowhere outside the switch', () =>
 test('the patient is told what to do instead, in three languages, with no phone number', () => {
   for (const lang of ['en', 'fr', 'es']) {
     const education = JSON.parse(read(`src/assets/i18n/${lang}.json`)).PORTAL.EDUCATION;
-    for (const key of ['QUESTIONS_CLOSED', 'QUESTION_NOT_DELIVERED']) {
+    for (const key of ['QUESTIONS_CLOSED', 'QUESTION_NO_ANSWER']) {
       assert.ok(education[key], `${lang}: PORTAL.EDUCATION.${key}`);
       assert.doesNotMatch(education[key], /\d/, `${lang}: ${key} names no country-specific number`);
     }

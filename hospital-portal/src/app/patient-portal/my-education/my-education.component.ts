@@ -62,6 +62,12 @@ export class MyEducationComponent implements OnInit {
   questions = signal<PatientEducationQuestion[]>([]);
   loading = signal(true);
   questionsLoaded = signal(false);
+  /**
+   * Why the last read of the questions failed (the server's reason, else a generic sentence), or
+   * null. Said on the tab, with a retry; a failed read is never shown as « none ».
+   */
+  questionsFailure = signal<string | null>(null);
+  readonly questionsFailed = computed(() => this.questionsFailure() !== null);
   activeTab = signal<EducationTab>('assigned');
 
   /** Anything not yet finished — what the patient still needs to read. */
@@ -89,8 +95,14 @@ export class MyEducationComponent implements OnInit {
     if (!this.questionsUi) this.loadQuestions();
   }
 
-  /** The questions tab: always while asking is offered, else only when there is a history. */
-  readonly questionsTabShown = computed(() => this.questionsUi || this.questions().length > 0);
+  /**
+   * The questions tab: always while asking is offered; else when there is a history, or when
+   * the history could not be read (the tab is then the place to retry). Hidden only after a
+   * read that succeeded and found nothing.
+   */
+  readonly questionsTabShown = computed(
+    () => this.questionsUi || this.questions().length > 0 || this.questionsFailed(),
+  );
 
   private load(): void {
     this.loading.set(true);
@@ -108,14 +120,17 @@ export class MyEducationComponent implements OnInit {
     if (tab === 'questions' && !this.questionsLoaded()) this.loadQuestions();
   }
 
-  private loadQuestions(): void {
+  loadQuestions(): void {
+    this.questionsFailure.set(null);
     this.portal.getMyEducationQuestions().subscribe({
       next: (qs) => {
         this.questions.set(qs);
         this.questionsLoaded.set(true);
       },
-      // A failed read leaves the list empty; opening the tab reads it again.
-      error: () => undefined,
+      error: (err) =>
+        this.questionsFailure.set(
+          refusalReason(err) ?? this.translate.instant('PORTAL.EDUCATION.QUESTIONS_LOAD_FAILED'),
+        ),
     });
   }
 

@@ -270,9 +270,9 @@ private fun QuestionCard(q: EducationQuestionDto) {
                 Text(stringResource(R.string.education_answer), style = MaterialTheme.typography.labelLarge, color = SuccessGreen)
                 Text(q.answerText ?: "", style = MaterialTheme.typography.bodyMedium)
             } else {
-                // While asking is hidden, an unanswered question never reached the team: say so,
+                // While asking is hidden nobody is waiting on a question: say that no answer is recorded,
                 // and say what to do instead.
-                Text(stringResource(if (EducationQuestions.AVAILABLE) R.string.awaiting_answer else R.string.question_not_delivered),
+                Text(stringResource(if (EducationQuestions.AVAILABLE) R.string.awaiting_answer else R.string.question_no_answer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

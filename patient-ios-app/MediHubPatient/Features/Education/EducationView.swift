@@ -252,9 +252,9 @@ private struct EducationQuestionCard: View {
                 Text("education_answer".localized).font(.subheadline.weight(.semibold)).foregroundColor(.green)
                 Text(question.answerText ?? "").font(.body)
             } else {
-                // While asking is hidden, an unanswered question never reached the team: say so,
+                // While asking is hidden nobody is waiting on a question: say that no answer is recorded,
                 // and say what to do instead.
-                Text(EducationQuestions.available ? "awaiting_answer".localized : "question_not_delivered".localized)
+                Text(EducationQuestions.available ? "awaiting_answer".localized : "question_no_answer".localized)
                     .font(.caption).foregroundColor(.secondary)
             }
         }

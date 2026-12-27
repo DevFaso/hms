@@ -475,7 +475,7 @@
 "urgent" = "Urgente";
 "education_answer" = "Respuesta de su equipo de atención";
 "awaiting_answer" = "Esperando la respuesta de su equipo de atención";
-"question_not_delivered" = "Esta pregunta no llegó a su equipo de atención. Póngase en contacto directamente con el centro. Si es urgente, acuda al centro o llame a los servicios de emergencia.";
+"question_no_answer" = "No hay respuesta registrada. Para obtener una respuesta, póngase en contacto directamente con el centro. Si es urgente, acuda al centro o llame a los servicios de emergencia.";
 "edu_status_not_started" = "Sin comenzar";
 "edu_status_in_progress" = "En curso";
 "edu_status_completed" = "Completado";

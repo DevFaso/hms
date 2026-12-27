@@ -158,6 +158,22 @@ class HiddenForNowGuardTest {
         }
     }
 
+    @Test
+    @DisplayName("the purge refusal states no lifecycle state: it is made before the facility is read")
+    void thePurgeRefusalAssertsNoState() {
+        MessageSource bundles = TestMessageSources.bundles();
+        for (String key : List.of("hospital.lifecycle.purgeSchedulingUnavailable",
+                "organization.lifecycle.purgeSchedulingUnavailable")) {
+            for (Locale locale : LOCALES) {
+                // Another administrator may have restored the facility meanwhile: the text says only that
+                // scheduling is unavailable and that nothing changed.
+                assertThat(bundles.getMessage(key, null, locale).toLowerCase(locale))
+                    .as("%s in %s", key, locale)
+                    .doesNotContain("archiv", "restor", "restaur");
+            }
+        }
+    }
+
     private static List<Path> javaSources() throws IOException {
         try (Stream<Path> files = Files.walk(MAIN)) {
             return files.filter(f -> f.toString().endsWith(".java")).toList();
