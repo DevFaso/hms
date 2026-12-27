@@ -561,25 +561,38 @@ public class PatientRecordPdfService {
                 none(labels.get("pdf.record.none"));
                 return;
             }
+            // A section that mixes hospitals names the hospital of every row, the printing one included.
+            java.util.Set<UUID> hospitals = new java.util.HashSet<>();
+            for (T row : rows) {
+                if (row instanceof com.example.hms.payload.dto.SourceHospitalRow source && source.getHospitalId() != null) {
+                    hospitals.add(source.getHospitalId());
+                }
+            }
+            boolean mixed = hospitals.size() > 1;
             for (T row : rows) {
                 String rendered = render.apply(row);
-                if (rendered != null && !rendered.isBlank()) wrapped("• " + join(SEPARATOR, recordedAt(row), rendered));
+                if (rendered != null && !rendered.isBlank()) {
+                    wrapped("• " + join(SEPARATOR, recordedAt(row, mixed), rendered));
+                }
             }
         }
 
         /**
-         * QA J125-03: the hospital a row was recorded at, when it is not the one printing the copy. Every
-         * section goes through {@link #rows}, so a section of rows that follow the patient cannot be
-         * printed without it. A row whose hospital has no name on file still says it comes from elsewhere;
-         * with no printing hospital known, every row that names its hospital is labelled.
+         * QA J125-03: the hospital a row was recorded at, when it is not the one printing the copy, or
+         * when its section holds rows of more than one hospital ({@code mixed}). Every section goes
+         * through {@link #rows}, so a section of rows that follow the patient cannot be printed without
+         * it. A row whose hospital has no name on file still says it comes from elsewhere; with no
+         * printing hospital known, every row that names its hospital is labelled.
          */
-        private String recordedAt(Object row) {
+        private String recordedAt(Object row, boolean mixed) {
             if (!(row instanceof com.example.hms.payload.dto.SourceHospitalRow source)) return null;
             String name = source.getHospitalName() == null ? "" : source.getHospitalName().trim();
             if (source.getHospitalId() == null) {
                 return name.isEmpty() ? null : labels.get("pdf.record.row.recordedAt", name);
             }
-            if (source.getHospitalId().equals(readerHospitalId)) return null;
+            if (source.getHospitalId().equals(readerHospitalId)) {
+                return mixed && !name.isEmpty() ? labels.get("pdf.record.row.recordedAt", name) : null;
+            }
             return name.isEmpty() ? labels.get("pdf.record.row.recordedElsewhere")
                 : labels.get("pdf.record.row.recordedAt", name);
         }

@@ -48,7 +48,9 @@ test('every chart-review row names the hospital it was recorded at', () => {
         !body.includes('<app-source-hospital-chip') ||
         !body.includes(`[hospitalName]="${variable}.hospitalName"`) ||
         !body.includes(`[hospitalId]="${variable}.hospitalId"`) ||
-        !body.includes('[readerHospitalId]="c.hospitalId"'),
+        !body.includes('[readerHospitalId]="c.hospitalId"') ||
+        // QA r125: in a chart that mixes hospitals, the reader's own rows are named too.
+        !body.includes('[mixed]="mixed()"'),
     )
     .map(({ section }) => section);
   assert.deepEqual(missing, [], 'chart-review sections whose rows do not name their hospital');
@@ -77,9 +79,39 @@ test('QA J125-04: the current-medications summary names the hospital of each lin
   assert.ok(loop.includes('[hospitalName]="m.hospitalName"'), 'the line’s hospital name');
   assert.ok(loop.includes('[hospitalId]="m.hospitalId"'), 'the line’s hospital');
   assert.ok(loop.includes('[readerHospitalId]="readerHospitalId()"'), 'the reader’s hospital');
+  assert.ok(loop.includes('[mixed]="mixed()"'), 'the mixed-list rule');
   // The reader's hospital is the one the server answered for, never one the page assumed.
   const component = read(`${dir}active-medications-summary.component.ts`);
   assert.match(component, /readerHospitalId\.set\(chart\?\.hospitalId \?\? null\)/);
+});
+
+test('QA r125: the journey tables (visits, appointments) name the hospital of each row', () => {
+  // Owner report: a platform administrator saw visits of three hospitals in one table, none named.
+  const html = read('../src/app/patients/patient-detail.html');
+  const loops = [
+    { variable: 'enc', list: 'encounters()', mixed: 'encountersMixed()' },
+    { variable: 'appt', list: 'appointments()', mixed: 'appointmentsMixed()' },
+  ];
+  for (const { variable, list, mixed } of loops) {
+    const start = html.indexOf(`@for (${variable} of ${list};`);
+    assert.ok(start > 0, `the ${list} loop`);
+    const body = html.slice(start, html.indexOf('</tbody>', start));
+    assert.ok(body.includes('<app-source-hospital-chip'), `${list}: the chip`);
+    assert.ok(
+      body.includes(`[hospitalId]="${variable}.hospitalId"`),
+      `${list}: the row’s hospital`,
+    );
+    assert.ok(body.includes(`[hospitalName]="${variable}.hospitalName"`), `${list}: its name`);
+    assert.ok(body.includes('[readerHospitalId]="scopedHospitalId()"'), `${list}: the reader`);
+    assert.ok(body.includes(`[mixed]="${mixed}"`), `${list}: the mixed-list rule`);
+  }
+});
+
+test('QA r125: the chip does not need a reader hospital to name a row', () => {
+  // The chip used to require the reader's hospital: read at no single hospital (platform view),
+  // no row of any hospital was named. A named row is hidden only for the reader's own hospital.
+  const chip = read('../src/app/shared/source-hospital-chip/source-hospital-chip.component.ts');
+  assert.match(chip, /return this\.mixed\(\) \|\| !reader \|\| !id \|\| id !== reader;/);
 });
 
 test('the scanner sees a row without its hospital', () => {

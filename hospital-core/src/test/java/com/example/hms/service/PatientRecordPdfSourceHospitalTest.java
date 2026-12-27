@@ -43,8 +43,8 @@ class PatientRecordPdfSourceHospitalTest {
     }
 
     @Test
-    @DisplayName("a row of another hospital starts with that hospital; the printing hospital's own row is unchanged")
-    void aRowOfAnotherHospitalIsLabelled() throws Exception {
+    @DisplayName("in a section that mixes hospitals every row starts with its hospital, the printing one included")
+    void aSectionThatMixesHospitalsLabelsEveryRow() throws Exception {
         ChartReviewDTO chart = ChartReviewDTO.builder().hospitalId(HERE).medications(List.of(
             medication(HERE, "Clinique Ici", "Medicine-A"),
             medication(ELSEWHERE, "Clinique Ailleurs", "Medicine-B"))).build();
@@ -52,7 +52,29 @@ class PatientRecordPdfSourceHospitalTest {
         String[] out = lines(chart, printedAt(HERE), Locale.FRENCH);
 
         assertThat(lineOf(out, "Medicine-B")).startsWith("• Enregistré à Clinique Ailleurs · ");
-        assertThat(lineOf(out, "Medicine-A")).doesNotContain("Enregistré à").doesNotContain("Clinique Ici");
+        assertThat(lineOf(out, "Medicine-A")).startsWith("• Enregistré à Clinique Ici · ");
+    }
+
+    @Test
+    @DisplayName("a section of the printing hospital alone is printed as before, with no hospital on the rows")
+    void aSectionOfThePrintingHospitalAloneIsUnchanged() throws Exception {
+        ChartReviewDTO chart = ChartReviewDTO.builder().hospitalId(HERE).medications(List.of(
+            medication(HERE, "Clinique Ici", "Medicine-A"), medication(HERE, "Clinique Ici", "Medicine-C"))).build();
+
+        String[] out = lines(chart, printedAt(HERE), Locale.FRENCH);
+
+        assertThat(lineOf(out, "Medicine-A")).doesNotContain("Enregistré à");
+        assertThat(lineOf(out, "Medicine-C")).doesNotContain("Enregistré à");
+    }
+
+    @Test
+    @DisplayName("a section wholly of another hospital is labelled on every row")
+    void aSectionOfAnotherHospitalAloneIsLabelled() throws Exception {
+        ChartReviewDTO chart = ChartReviewDTO.builder().hospitalId(HERE).medications(List.of(
+            medication(ELSEWHERE, "Clinique Ailleurs", "Medicine-B"))).build();
+
+        assertThat(lineOf(lines(chart, printedAt(HERE), Locale.FRENCH), "Medicine-B"))
+            .startsWith("• Enregistré à Clinique Ailleurs · ");
     }
 
     @Test

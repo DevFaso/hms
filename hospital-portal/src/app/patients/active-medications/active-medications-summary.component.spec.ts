@@ -190,10 +190,34 @@ describe('active medications (QA R96-N5)', () => {
       const page = render(['ROLE_DOCTOR']);
       const rows = page.querySelectorAll('[data-testid="active-medication"]');
       expect(rows.length).toBe(2);
-      expect(rows[0].querySelector('[data-testid="source-hospital-chip"]')).toBeNull();
+      // The list mixes two hospitals: both lines are named, the reader's own included.
+      expect(rows[0].querySelector('[data-testid="source-hospital-chip"]')?.textContent).toContain(
+        'Clinique Ici',
+      );
       const chip = rows[1].querySelector('[data-testid="source-hospital-chip"]');
       expect(chip?.textContent).toContain('Clinique Ailleurs');
       expect(chip?.textContent).toContain('Enregistré à Clinique Ailleurs');
+    });
+
+    it('QA r125: lines of the reader’s hospital alone carry no hospital', () => {
+      service.getChartReview.and.returnValue(
+        of({
+          ...chart([med({ id: 'own', hospitalId: 'h1', hospitalName: 'Clinique Ici' })]),
+          hospitalId: 'h1',
+        }),
+      );
+      const page = render(['ROLE_DOCTOR']);
+      expect(page.querySelector('[data-testid="source-hospital-chip"]')).toBeNull();
+    });
+
+    it('QA r125: with no reader hospital (platform view), every line names its hospital', () => {
+      service.getChartReview.and.returnValue(
+        of(chart([med({ id: 'a', hospitalId: 'h2', hospitalName: 'Clinique Ailleurs' })])),
+      );
+      const page = render(['ROLE_DOCTOR']);
+      expect(page.querySelector('[data-testid="source-hospital-chip"]')?.textContent).toContain(
+        'Clinique Ailleurs',
+      );
     });
 
     it('QA R116-P5-04: an empty list never says « none » while other hospitals are withheld', () => {

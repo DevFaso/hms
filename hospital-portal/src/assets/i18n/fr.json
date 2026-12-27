@@ -1676,6 +1676,7 @@
       "SIGNED": "Signé par {{name}} le {{date}}"
     },
     "RECORDED_AT": "Enregistré à {{hospital}}",
+    "RECORDED_ELSEWHERE": "Enregistré dans un autre hôpital",
     "WITHHELD_EXPLANATION": "Valeur réservée au personnel clinique autorisé.",
     "ARIA_LABEL": "Visualiseur de revue de dossier en onglets",
     "TABS_ARIA": "Sections de la revue de dossier",

@@ -35,6 +35,7 @@
               [hospitalId]="m.hospitalId"
               [hospitalName]="m.hospitalName"
               [readerHospitalId]="readerHospitalId()"
+              [mixed]="mixed()"
             />
             @if (m.frequency) {
               <span class="active-medications__detail">{{ m.frequency | frequencyLabel }}</span>

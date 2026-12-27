@@ -18,6 +18,7 @@ import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { MedicationLinePipe } from '../../shared/pipes/medication-line.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { SourceHospitalChipComponent } from '../../shared/source-hospital-chip/source-hospital-chip.component';
+import { mixesHospitals } from '../../shared/source-hospital-chip/mixes-hospitals';
 import { CHART_REVIEW_VIEW_ROLES, isFrontDeskOnly } from '../patient-chart/chart-access';
 import { isActiveMedication } from './active-medications';
 import { HospitalDayService } from '../../shared/hospital-day.service';
@@ -31,7 +32,8 @@ const PAGE = 100;
  *
  * QA J125-04: the list follows the patient across hospitals, so a line prescribed at another
  * hospital names it (the chart review's own chip); the same medicine prescribed at three hospitals
- * read as three identical lines. `scripts/chart-row-source.test.mjs` keeps the chip on the list.
+ * read as three identical lines. When the lines come from more than one hospital, the reader's own
+ * are named too. `scripts/chart-row-source.test.mjs` keeps the chip on the list.
  *
  * Clinical content: shown to the roles that read the chart review, never to the front desk. The
  * component holds that rule itself, so a page that embeds it cannot show it more widely.
@@ -86,6 +88,8 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
   });
   /** QA J125-04: the hospital the chart review was read at; its own lines carry no hospital. */
   readonly readerHospitalId = signal<string | null>(null);
+  /** The lines shown come from more than one hospital: each names its own, the reader's included. */
+  readonly mixed = computed(() => mixesHospitals(this.medications()));
   /** The patient has more prescriptions than one page: older ones were not looked at. */
   readonly partial = signal(false);
 
