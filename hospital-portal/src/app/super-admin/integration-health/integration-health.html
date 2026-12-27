@@ -223,7 +223,11 @@
                               : '—'
                           }}
                           @if (org.lastErrorMessage) {
-                            <span class="last-error">{{ org.lastErrorMessage }}</span>
+                            <span class="last-error">{{
+                              org.lastErrorMessage === 'hl7.message.unreadable'
+                                ? ('PLATFORM_QA.REFUSED' | translate)
+                                : org.lastErrorMessage
+                            }}</span>
                           }
                         </td>
                         <td>{{ org.successCount24h }}</td>

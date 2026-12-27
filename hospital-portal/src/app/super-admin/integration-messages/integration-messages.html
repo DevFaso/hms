@@ -238,8 +238,9 @@
               </td>
               <td>{{ row.attemptCount }}</td>
               <td class="cell-error">
-                <span class="error-text" [title]="row.errorMessage || ''">{{
-                  row.messageType === 'ORU^R01 (REST)' && row.errorMessage
+                <span class="error-text">{{
+                  (row.messageType === 'ORU^R01 (REST)' && row.errorMessage) ||
+                  row.errorMessage === 'hl7.message.unreadable'
                     ? ('PLATFORM_QA.REFUSED' | translate)
                     : (row.errorMessage | dash)
                 }}</span>
@@ -379,7 +380,8 @@
           <dt>{{ 'INTEGRATION_MESSAGES.COL.ERROR' | translate }}</dt>
           <dd class="detail-error">
             {{
-              d.messageType === 'ORU^R01 (REST)' && d.errorMessage
+              (d.messageType === 'ORU^R01 (REST)' && d.errorMessage) ||
+              d.errorMessage === 'hl7.message.unreadable'
                 ? ('PLATFORM_QA.REFUSED' | translate)
                 : (d.errorMessage | dash)
             }}
@@ -417,7 +419,12 @@
                   {{ a.status | keyLabel: 'INTEGRATION_MESSAGES.STATUS.' }}
                 </span>
                 @if (a.errorMessage) {
-                  <span class="attempt-error">{{ a.errorMessage }}</span>
+                  <span class="attempt-error">{{
+                    a.errorMessage === 'hl7.message.unreadable' ||
+                    d.messageType === 'ORU^R01 (REST)'
+                      ? ('PLATFORM_QA.REFUSED' | translate)
+                      : a.errorMessage
+                  }}</span>
                 }
               </li>
             }
