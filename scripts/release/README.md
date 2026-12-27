@@ -8,6 +8,10 @@ python scripts/release/sync_record.py --sync-commit 6c434da7e --sync-number 10
 python -m unittest discover -s scripts/release -p "test_*.py" -v
 ```
 
+A sync merge subject is `Sync develop <commit> into main (sync #N)`, optionally
+followed by the single ` (#<PR>)` that GitHub's merge button appends. Any other
+suffix is not a sync and gets no record.
+
 The generator writes `docs/releases/<UTC-commit-date>-sync-N.md`. It requires the
 named develop commit to equal the sync's second parent and verifies that the sync
 is an ancestor of `origin/main`. Its first parent is the code rollback point.

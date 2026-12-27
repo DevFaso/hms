@@ -12,7 +12,8 @@ from urllib.parse import urlsplit, parse_qs, urlencode, unquote
 from email.utils import parsedate_to_datetime
 
 REPO = 'DevFaso/hms'
-SYNC = re.compile(r'Sync develop ([0-9a-f]{7,40}) into main \(sync #(\d+)\)')
+# GitHub's merge button appends the sync PR number; allow that one suffix only.
+SYNC = re.compile(r'Sync develop ([0-9a-f]{7,40}) into main \(sync #(\d+)\)(?: \(#[0-9]+\))?')
 PR = re.compile(r'^Merge pull request #(\d+) from ')
 MIGRATION = re.compile(r'^hospital-core/src/main/resources/db/migration/V\d+__[^/]+\.sql$')
 MIGRATION_ROOT = 'hospital-core/src/main/resources/db/migration/'

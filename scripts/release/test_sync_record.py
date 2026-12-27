@@ -61,6 +61,35 @@ class SyncRecordTest(unittest.TestCase):
             with self.subTest(ref=ref, number=number), self.assertRaises(ValueError):
                 m.inspect_sync(ref, number)
 
+    def amend_subject(self, subject):
+        self.git('commit', '--amend', '-m', subject)
+        amended = self.git('rev-parse', 'HEAD')
+        self.git('update-ref', 'refs/remotes/origin/main', amended)
+        return amended
+
+    def test_accepts_the_sync_subject_with_and_without_the_merge_button_pr_suffix(self):
+        base = f'Sync develop {self.develop[:9]} into main (sync #10)'
+        event = {'workflow_run': {'event': 'push', 'head_branch': 'main', 'head_sha': None}}
+        for subject in [base, base + ' (#1858)']:
+            with self.subTest(subject=subject):
+                sha = self.amend_subject(subject)
+                event['workflow_run']['head_sha'] = sha
+                self.assertEqual(m.inspect_sync(sha, 10)['number'], 10)
+                self.assertEqual(m.select_event('workflow_run', event), (sha, 10))
+                self.assertEqual(m.select_event('workflow_dispatch', {}, sha, '10', 'refs/heads/main'), (sha, 10))
+
+    def test_refuses_any_other_sync_subject_suffix(self):
+        base = f'Sync develop {self.develop[:9]} into main (sync #10)'
+        event = {'workflow_run': {'event': 'push', 'head_branch': 'main', 'head_sha': None}}
+        for suffix in [' (#1858) (#1859)', '(#1858)', '  (#1858)', ' (#)', ' (#18a)', ' (1858)', ' #1858',
+                       ' (#1858) extra', ' extra', ' (PR #1858)', ' [skip ci]']:
+            with self.subTest(suffix=suffix):
+                sha = self.amend_subject(base + suffix)
+                event['workflow_run']['head_sha'] = sha
+                self.assertIsNone(m.select_event('workflow_run', event))
+                with self.assertRaisesRegex(ValueError, 'two-parent main sync'):
+                    m.inspect_sync(sha, 10)
+
     def test_refuses_incorrect_develop_hash_in_sync_subject(self):
         self.git('commit', '--amend', '-m', f'Sync develop {self.previous[:9]} into main (sync #10)')
         amended = self.git('rev-parse', 'HEAD')
