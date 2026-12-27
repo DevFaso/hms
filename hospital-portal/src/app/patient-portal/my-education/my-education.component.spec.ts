@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { MyEducationComponent } from './my-education.component';
 import {
@@ -400,6 +400,130 @@ describe('MyEducationComponent while asking is hidden (core/education-questions-
     expect(host().querySelector('[data-testid="edu-questions-list"]')?.textContent).toContain(
       'Come in today.',
     );
+  });
+
+  /** A page whose first read of the history fails, with the questions tab opened. */
+  function bootFailedOnTab(): MyEducationComponent {
+    boot([]);
+    TestBed.resetTestingModule();
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]')!.click();
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  it('while a retry is pending the tab stays, and nothing says « none » or « failed »', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    const calls = portal.getMyEducationQuestions.calls.count();
+
+    host().querySelector<HTMLButtonElement>('[data-testid="edu-questions-failed"] button')!.click();
+    fixture.detectChanges();
+
+    expect(component.questionsLoading()).toBeTrue();
+    expect(host().querySelector('[data-testid="tab-questions"]'))
+      .withContext('the tab stays while the retry is pending')
+      .not.toBeNull();
+    expect(component.activeTab()).toBe('questions');
+    expect(
+      host().querySelector('[data-testid="edu-questions-loading"]')?.getAttribute('role'),
+    ).toBe('status');
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-failed"]')).toBeNull();
+
+    // A second click while pending starts no second read.
+    component.loadQuestions();
+    expect(portal.getMyEducationQuestions.calls.count()).toBe(calls + 1);
+
+    // The saved question arrives: it is listed, on the same tab.
+    pending.next([saved({ isAnswered: true, answerText: 'Come in today.' })]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(component.questionsLoading()).toBeFalse();
+    expect(component.questionsFailed()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-questions-loading"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-list"]')?.textContent).toContain(
+      'Come in today.',
+    );
+  });
+
+  it('a pending retry that fails again says so again, with the retry still offered', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    component.loadQuestions();
+    fixture.detectChanges();
+    pending.error(new Error('offline'));
+    fixture.detectChanges();
+    expect(component.questionsLoading()).toBeFalse();
+    expect(host().querySelector('[data-testid="tab-questions"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-failed"] button')).not.toBeNull();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+  });
+
+  it('a pending retry that finds nothing hides the tab and returns to Assigned', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    component.loadQuestions();
+    fixture.detectChanges();
+    expect(component.activeTab()).toBe('questions');
+
+    pending.next([]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="tab-questions"]')).toBeNull();
+    expect(component.activeTab()).toBe('assigned');
+    expect(
+      host().querySelector('[data-testid="tab-assigned"]')?.classList.contains('active'),
+    ).toBeTrue();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    expect(host().textContent).toContain('Warning signs in pregnancy');
+  });
+
+  it('the first read, while pending, shows no tab and never « none »', () => {
+    boot([]);
+    TestBed.resetTestingModule();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    pending.next([saved()]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="tab-questions"]')).not.toBeNull();
   });
 
   it('saved questions stay readable: what to do instead, a neutral label, and any answer', () => {

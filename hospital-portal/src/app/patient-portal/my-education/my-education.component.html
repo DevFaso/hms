@@ -179,7 +179,13 @@
           <span>{{ 'PORTAL.EDUCATION.QUESTIONS_CLOSED' | translate }}</span>
         </p>
       }
-      @if (questionsFailed()) {
+      @if (questionsLoading()) {
+        <!-- A read (or a retry) is pending: neither « failed » nor « none » is known yet. -->
+        <div class="portal-loading" role="status" data-testid="edu-questions-loading">
+          <div class="portal-spinner" aria-hidden="true"></div>
+          <span>{{ 'COMMON.LOADING' | translate }}</span>
+        </div>
+      } @else if (questionsFailed()) {
         <!-- A failed read is said, with a retry: never shown as « no questions ». -->
         <div class="portal-empty" role="alert" data-testid="edu-questions-failed">
           <span class="material-symbols-outlined" aria-hidden="true">error</span>
@@ -188,12 +194,13 @@
             {{ 'COMMON.RETRY' | translate }}
           </button>
         </div>
-      } @else if (!questions().length) {
+      } @else if (questionsLoaded() && !questions().length) {
+        <!-- « None » only on the evidence of a read that succeeded. -->
         <div class="portal-empty" data-testid="edu-no-questions">
           <span class="material-symbols-outlined">forum</span>
           <p>{{ 'PORTAL.EDUCATION.NO_QUESTIONS' | translate }}</p>
         </div>
-      } @else {
+      } @else if (questions().length) {
         <div class="portal-list" data-testid="edu-questions-list">
           @for (q of questions(); track q.id) {
             <div class="portal-list-item edu-question">

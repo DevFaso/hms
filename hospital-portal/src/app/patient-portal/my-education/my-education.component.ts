@@ -61,10 +61,14 @@ export class MyEducationComponent implements OnInit {
   items = signal<PatientEducationItem[]>([]);
   questions = signal<PatientEducationQuestion[]>([]);
   loading = signal(true);
+  /** True only after a read that succeeded: « none » is said on that evidence alone. */
   questionsLoaded = signal(false);
+  /** A read of the questions is under way (the first one, or a retry). */
+  questionsLoading = signal(false);
   /**
    * Why the last read of the questions failed (the server's reason, else a generic sentence), or
-   * null. Said on the tab, with a retry; a failed read is never shown as « none ».
+   * null. Said on the tab, with a retry; a failed read is never shown as « none ». It is kept
+   * while a retry is pending and cleared only by a read that succeeds, so the tab stays put.
    */
   questionsFailure = signal<string | null>(null);
   readonly questionsFailed = computed(() => this.questionsFailure() !== null);
@@ -97,8 +101,8 @@ export class MyEducationComponent implements OnInit {
 
   /**
    * The questions tab: always while asking is offered; else when there is a history, or when
-   * the history could not be read (the tab is then the place to retry). Hidden only after a
-   * read that succeeded and found nothing.
+   * the history could not be read (the tab is then the place to retry, and it stays while the
+   * retry is pending). Hidden only after a read that succeeded and found nothing.
    */
   readonly questionsTabShown = computed(
     () => this.questionsUi || this.questions().length > 0 || this.questionsFailed(),
@@ -121,16 +125,25 @@ export class MyEducationComponent implements OnInit {
   }
 
   loadQuestions(): void {
-    this.questionsFailure.set(null);
+    if (this.questionsLoading()) return;
+    this.questionsLoading.set(true);
     this.portal.getMyEducationQuestions().subscribe({
       next: (qs) => {
         this.questions.set(qs);
         this.questionsLoaded.set(true);
+        this.questionsFailure.set(null);
+        this.questionsLoading.set(false);
+        // A read that found nothing hides the tab: do not leave the patient on a tab that is gone.
+        if (this.activeTab() === 'questions' && !this.questionsTabShown()) {
+          this.activeTab.set('assigned');
+        }
       },
-      error: (err) =>
+      error: (err) => {
         this.questionsFailure.set(
           refusalReason(err) ?? this.translate.instant('PORTAL.EDUCATION.QUESTIONS_LOAD_FAILED'),
-        ),
+        );
+        this.questionsLoading.set(false);
+      },
     });
   }
 
