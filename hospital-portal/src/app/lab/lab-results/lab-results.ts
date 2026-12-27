@@ -578,7 +578,12 @@ export class LabResultsComponent implements OnInit {
 
   /** A released result that no correction has replaced yet. */
   canCorrect(r: LabResultResponse): boolean {
-    return this.canEnterResults() && !!r.released && !r.supersededByResultId;
+    return (
+      this.canEnterResults() &&
+      (!this.bedsideEntryOnly() || !!r.labTestPointOfCare) &&
+      !!r.released &&
+      !r.supersededByResultId
+    );
   }
 
   readonly corrections = computed(() => this.results().filter((r) => this.canResubmit(r)));

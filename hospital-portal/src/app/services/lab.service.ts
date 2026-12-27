@@ -85,6 +85,7 @@ export interface LabOrderResponse {
 }
 
 export interface LabResultResponse {
+  labTestPointOfCare?: boolean;
   id: string;
   labOrderId: string | null;
   labOrderCode: string;
