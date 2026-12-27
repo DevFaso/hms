@@ -89,8 +89,13 @@ class OnlineBookingAndLeaveGuardTest {
     @Test
     void whoeverAsksWhetherAClinicianIsAvailableIsToldOfTheirApprovedLeave() {
         String availability = SourceScan.stripComments(read(MAIN.resolve("service/StaffAvailabilityServiceImpl.java")));
-        assertThat(SourceScan.methodBody(availability, "isStaffAvailable"))
+        assertThat(SourceScan.methodBody(availability, "availableAt"))
             .contains("ApprovedLeave.covers(", "ApprovedLeave.touching(");
+        assertThat(SourceScan.methodBody(availability, "isStaffAvailable")).contains("availableAt(");
+        // The endpoint's answer reads the leave at the hospital it checked, never at one read a second time.
+        assertThat(SourceScan.methodBody(availability, "isStaffAvailableAtActingHospital"))
+            .contains("actingHospitalIdOrNullForGlobal()", "availableAt(staffId, servedHospitalId,")
+            .doesNotContain("isStaffAvailable(");
         // One reading of a leave (APPROVED only, part-day hours, the hospital it was asked at).
         String rule = read(MAIN.resolve("service/support/ApprovedLeave.java"));
         assertThat(rule).contains("Set.of(StaffLeaveStatus.APPROVED)", "hospitalId.equals(leave.getHospital().getId())");
@@ -193,7 +198,7 @@ class OnlineBookingAndLeaveGuardTest {
     private static boolean readsTheLeave(String src, String body) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         java.util.Deque<String> bodies = new java.util.ArrayDeque<>(List.of(body));
-        java.util.regex.Pattern call = java.util.regex.Pattern.compile("(?<![.\\w])(\\w+)\\(");
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("(?<![.\\w])(\\w++)\\(");
         while (!bodies.isEmpty()) {
             String next = bodies.pop();
             if (LEAVE_CHECKS.stream().anyMatch(next::contains)) {

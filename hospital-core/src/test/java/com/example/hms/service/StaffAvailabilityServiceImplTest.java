@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -470,5 +471,19 @@ class StaffAvailabilityServiceImplTest {
 
         actingAt(hospitalId);
         assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
+    }
+
+    @Test
+    void isStaffAvailableAtActingHospital_readsTheLeaveAtTheHospitalItChecked() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(leaveRepository.findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(), any(), any()))
+            .thenReturn(java.util.List.of(approvedLeave(day, null, null, hospital)));
+
+        actingAt(hospitalId);
+        assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isFalse();
+        // The record's hospital was read once: the one checked is the one the leave is read at.
+        verify(staffRepository, times(1)).findHospitalIdAndUserIdById(staffId);
     }
 }

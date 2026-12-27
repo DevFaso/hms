@@ -106,7 +106,10 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
         if (servedHospitalId == null || (acting != null && !acting.equals(servedHospitalId))) {
             return false;
         }
-        return isStaffAvailable(staffId, appointmentDateTime);
+        // Review of #1868: the hospital just checked is the one the leave is read at. It is not read a second
+        // time, so a record moved to another hospital meanwhile is never answered with that hospital's leave.
+        return staffRepository.existsByIdAndActiveTrue(staffId)
+            && availableAt(staffId, servedHospitalId, appointmentDateTime);
     }
 
     @Override
@@ -115,15 +118,25 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
             log.warn("Staff not found or inactive: {}", staffId);
             return false;
         }
-        LocalDate date = appointmentDateTime.toLocalDate();
-        LocalTime time = appointmentDateTime.toLocalTime();
-        // Approved leave is time off like a day off: nobody is available inside it, whoever asks (the desk, a
-        // patient, an off-slot or overbooked booking, a move). Read as the slot inventory reads it (ApprovedLeave):
-        // APPROVED only, a part-day leave holds its hours only, and a leave acts at the hospital it was asked at,
-        // which is the one the staff record serves (read as a pair of ids: no staff row is loaded for a yes or no).
+        // The hospital the record serves, read as a pair of ids: no staff row is loaded for a yes or a no.
         java.util.List<Object[]> served = leaveRepository == null ? null
             : staffRepository.findHospitalIdAndUserIdById(staffId);
-        UUID servedHospitalId = served == null || served.isEmpty() ? null : (UUID) served.get(0)[0];
+        return availableAt(staffId, served == null || served.isEmpty() ? null : (UUID) served.get(0)[0],
+            appointmentDateTime);
+    }
+
+    /**
+     * Whether an active staff record of {@code servedHospitalId} is available at that time: outside their approved
+     * leave there, and inside the day's hours when the day has a record.
+     *
+     * <p>Approved leave is time off like a day off: nobody is available inside it, whoever asks (the desk, a
+     * patient, an off-slot or overbooked booking, a move). Read as the slot inventory reads it
+     * ({@link com.example.hms.service.support.ApprovedLeave}): APPROVED only, a part-day leave holds its hours
+     * only, and a leave acts at the hospital it was asked at.
+     */
+    private boolean availableAt(UUID staffId, UUID servedHospitalId, LocalDateTime appointmentDateTime) {
+        LocalDate date = appointmentDateTime.toLocalDate();
+        LocalTime time = appointmentDateTime.toLocalTime();
         if (com.example.hms.service.support.ApprovedLeave.covers(
                 com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, servedHospitalId,
                     date, date),
