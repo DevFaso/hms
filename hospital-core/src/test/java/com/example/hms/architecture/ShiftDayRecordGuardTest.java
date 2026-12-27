@@ -148,6 +148,22 @@ class ShiftDayRecordGuardTest {
         assertThat(read(MIGRATIONS.resolve("changelog.xml")).replaceAll("\\s+", " "))
             .contains("<sqlFile path=\"V792__staff_availability_written_for_shift.sql\" "
                 + "relativeToChangelogFile=\"true\" splitStatements=\"false\"");
+        // And registered as a changeSet of the changelog itself, not as text inside one of its comments.
+        org.w3c.dom.NodeList files;
+        try {
+            javax.xml.parsers.DocumentBuilderFactory factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+            factory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            files = factory.newDocumentBuilder()
+                .parse(MIGRATIONS.resolve("changelog.xml").toFile()).getElementsByTagName("sqlFile");
+        } catch (Exception e) {
+            throw new IllegalStateException("changelog.xml does not parse", e);
+        }
+        List<String> registered = new ArrayList<>();
+        for (int i = 0; i < files.getLength(); i++) {
+            registered.add(((org.w3c.dom.Element) files.item(i)).getAttribute("path"));
+        }
+        assertThat(registered).contains("V792__staff_availability_written_for_shift.sql");
     }
 
     /** The name and body of the innermost method whose body holds {@code index}. */
