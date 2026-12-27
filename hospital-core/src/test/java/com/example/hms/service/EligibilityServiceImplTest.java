@@ -399,6 +399,103 @@ class EligibilityServiceImplTest {
         }
 
         @Test
+        @DisplayName("no provider registered (the default): refused in the caller's language, nothing read, stored, audited or recorded")
+        void noProviderRegisteredRefusesBeforeAnything() {
+            service = new EligibilityServiceImpl(
+                checkRepository, patientRepository, hospitalRepository,
+                patientInsuranceRepository, userRepository, auditService,
+                List.of(), fixedClock, healthRecorder, registrationGuard
+            );
+
+            for (EligibilityCheckType type : EligibilityCheckType.values()) {
+                EligibilityCheckRequestDTO request = baseRequest(EligibilityScheme.MUTUELLE_BF, type, "RAMU-001");
+                request.setServiceCode("CT-HEAD");
+                for (java.util.Locale locale : List.of(java.util.Locale.ENGLISH, java.util.Locale.FRENCH,
+                        java.util.Locale.forLanguageTag("es"))) {
+                    org.springframework.context.i18n.LocaleContextHolder.setLocale(locale);
+                    try {
+                        assertThatThrownBy(() -> service.submit(request))
+                            .isInstanceOf(BusinessException.class)
+                            .hasMessage(com.example.hms.i18n.TestMessageSources.bundles()
+                                .getMessage("eligibility.provider.none", null, locale))
+                            .extracting("messageKey").isEqualTo("eligibility.provider.none");
+                    } finally {
+                        org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+                    }
+                }
+            }
+            org.mockito.Mockito.verifyNoInteractions(checkRepository, patientRepository, hospitalRepository,
+                patientInsuranceRepository, auditService, healthRecorder);
+        }
+
+        @Test
+        @DisplayName("the refusal names the insurer in English, French and Spanish, and no scheme code")
+        void theRefusalIsWordedInThreeLanguages() {
+            var bundles = com.example.hms.i18n.TestMessageSources.bundles();
+            assertThat(bundles.getMessage("eligibility.provider.none", null, java.util.Locale.ENGLISH))
+                .startsWith("No insurer is connected").doesNotContain("{0}");
+            assertThat(bundles.getMessage("eligibility.provider.none", null, java.util.Locale.FRENCH))
+                .startsWith("Aucun assureur n’est connecté").doesNotContain("{0}");
+            assertThat(bundles.getMessage("eligibility.provider.none", null, java.util.Locale.forLanguageTag("es")))
+                .startsWith("Ninguna aseguradora está conectada").doesNotContain("{0}");
+        }
+
+        @Test
+        @DisplayName("availability: nothing by default; the simulation is available but never an insurer")
+        void availabilityTellsClientsWhetherToOfferTheCheck() {
+            EligibilityServiceImpl none = new EligibilityServiceImpl(
+                checkRepository, patientRepository, hospitalRepository,
+                patientInsuranceRepository, userRepository, auditService,
+                List.of(), fixedClock, healthRecorder, registrationGuard);
+            assertThat(none.availability().available()).isFalse();
+            assertThat(none.availability().simulated()).isTrue();
+
+            // setUp's service runs on the simulation alone.
+            assertThat(service.availability().available()).isTrue();
+            assertThat(service.availability().simulated()).isTrue();
+
+            EligibilityProvider insurer = new EligibilityProvider() {
+                @Override public boolean supports(EligibilityScheme scheme) { return true; }
+                @Override public EligibilityProviderResult checkCoverage(EligibilityProviderRequest r) {
+                    throw new IllegalStateException("must not call");
+                }
+                @Override public EligibilityProviderResult requestPriorAuth(EligibilityProviderRequest r) {
+                    throw new IllegalStateException("must not call");
+                }
+            };
+            EligibilityServiceImpl connected = new EligibilityServiceImpl(
+                checkRepository, patientRepository, hospitalRepository,
+                patientInsuranceRepository, userRepository, auditService,
+                List.of(insurer, stubProvider), fixedClock, healthRecorder, registrationGuard);
+            assertThat(connected.availability().available()).isTrue();
+            assertThat(connected.availability().simulated()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a stored check, made-up authorisation number included, is returned as not verified with the insurer")
+        void aStoredCheckIsNotVerifiedWithTheInsurer() {
+            UUID checkId = UUID.randomUUID();
+            com.example.hms.model.insurance.EligibilityCheck stored =
+                com.example.hms.model.insurance.EligibilityCheck.builder()
+                    .patient(patient).hospital(hospital)
+                    .scheme(EligibilityScheme.NHIS_GH).checkType(EligibilityCheckType.PRIOR_AUTH)
+                    .status(EligibilityStatus.ELIGIBLE).responseCode("APPROVED")
+                    .priorAuthNumber("PA-1A2B3C").build();
+            stored.setId(checkId);
+            when(checkRepository.findFirstByPatient_IdAndSchemeAndCheckTypeOrderByRequestedAtDesc(
+                patientId, EligibilityScheme.NHIS_GH, EligibilityCheckType.PRIOR_AUTH)).thenReturn(Optional.of(stored));
+            when(checkRepository.findByPatient_IdOrderByRequestedAtDesc(org.mockito.ArgumentMatchers.eq(patientId),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(stored)));
+
+            assertThat(service.findLatestForPatient(patientId, null, EligibilityScheme.NHIS_GH,
+                EligibilityCheckType.PRIOR_AUTH)).get()
+                .extracting(EligibilityResponseDTO::isVerifiedWithInsurer).isEqualTo(false);
+            assertThat(service.listByPatient(patientId, null, org.springframework.data.domain.Pageable.unpaged())
+                .getContent()).extracting(EligibilityResponseDTO::isVerifiedWithInsurer).containsExactly(false);
+        }
+
+        @Test
         @DisplayName("no provider matches the requested scheme throws BusinessException")
         void noProviderMatches() {
             EligibilityProvider noneMatch = new EligibilityProvider() {

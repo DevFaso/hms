@@ -6,7 +6,6 @@ import {
   EventEmitter,
   Input,
   OnChanges,
-  OnInit,
   Output,
   inject,
   signal,
@@ -32,7 +31,9 @@ interface SchemeOption {
 }
 
 /**
- * Real-time eligibility / prior-auth dialog (P1 #12 follow-up #4 — item 4).
+ * Eligibility / prior-auth dialog (P1 #12 follow-up #4 — item 4). Opened only
+ * when the server says a check can be run; while no insurer is connected it
+ * says so, and every result that is not an insurer's answer is labelled.
  *
  * Picks the public-payer scheme, member id, and (for prior-auth) service code,
  * runs the synchronous round-trip, and renders the persisted response inline.
@@ -54,7 +55,7 @@ interface SchemeOption {
   styleUrl: './eligibility-check-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
+export class EligibilityCheckDialogComponent implements OnChanges {
   private readonly eligibilityService = inject(EligibilityService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -62,6 +63,8 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
   @Input() open = false;
   @Input() patientId: string | null = null;
   @Input() hospitalId: string | null = null;
+  /** No insurer is connected: the answers come from the server's simulation. */
+  @Input() simulated = true;
   @Output() readonly closed = new EventEmitter<void>();
 
   /**
@@ -89,23 +92,50 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
   readonly running = signal(false);
   readonly latest = signal<EligibilityResponse | null>(null);
 
-  ngOnInit(): void {
-    this.refreshLatest();
+  /**
+   * The read whose answer may still be shown. Every new read, and every change of
+   * patient, takes a new number: an answer that comes back for an older one (another
+   * patient, another scheme or type) is dropped instead of being shown.
+   */
+  private latestRead = 0;
+  /** The patient the fields and the result on screen belong to. */
+  private shownFor: string | null = null;
+
+  // Every input is bound by the host, so this runs before the first render and on each change.
+  ngOnChanges(): void {
+    this.followPatient();
   }
 
-  ngOnChanges(): void {
+  /**
+   * One patient's member id, service code and saved result are never shown for
+   * another: a change of patient empties them before anything is read again, and
+   * nothing is read while the dialog is closed.
+   */
+  private followPatient(): void {
+    if (this.shownFor !== this.patientId) {
+      this.shownFor = this.patientId;
+      this.latestRead++;
+      this.latest.set(null);
+      this.memberId.set('');
+      this.serviceCode.set('');
+      this.running.set(false);
+    }
     if (this.open && this.patientId) {
       this.refreshLatest();
     }
   }
 
   refreshLatest(): void {
-    if (!this.patientId) return;
-    this.eligibilityService
-      .latestForPatient(this.patientId, this.scheme(), this.checkType())
-      .subscribe({
-        next: (resp) => this.latest.set(resp),
-      });
+    const patientId = this.patientId;
+    if (!patientId || !this.open) return;
+    const read = ++this.latestRead;
+    this.eligibilityService.latestForPatient(patientId, this.scheme(), this.checkType()).subscribe({
+      next: (resp) => {
+        if (read !== this.latestRead || patientId !== this.patientId) return;
+        // The answer itself must be this patient's.
+        this.latest.set(resp && resp.patientId === patientId ? resp : null);
+      },
+    });
   }
 
   onSchemeChange(value: EligibilityScheme): void {
@@ -128,8 +158,9 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
     if (!this.memberId().trim()) return;
     if (this.checkType() === 'PRIOR_AUTH' && !this.serviceCode().trim()) return;
     this.running.set(true);
+    const patientId = this.patientId;
     const payload = {
-      patientId: this.patientId,
+      patientId,
       hospitalId: this.hospitalId,
       scheme: this.scheme(),
       checkType: this.checkType(),
@@ -142,23 +173,38 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
         : this.eligibilityService.checkCoverage(payload);
     op.subscribe({
       next: (resp) => {
+        // The visit changed while the check ran: its result is the other patient's, not shown here.
+        if (patientId !== this.patientId) return;
+        // A saved result still on its way is not shown over the one this run returned.
+        this.latestRead++;
         this.latest.set(resp);
         this.running.set(false);
-        this.toast.success(
-          resp.status === 'ELIGIBLE'
-            ? this.translate.instant('ENCOUNTERS.ELIGIBILITY.COVERAGE_ACTIVE')
-            : this.translate.instant('ENCOUNTERS.ELIGIBILITY.RESULT', {
-                status: this.translate.instant(`PORTAL.ENUM.STATUS.${resp.status}`),
-              }),
-        );
+        if (this.isVerified(resp)) {
+          this.toast.success(
+            resp.status === 'ELIGIBLE'
+              ? this.translate.instant('ENCOUNTERS.ELIGIBILITY.COVERAGE_ACTIVE')
+              : this.translate.instant('ENCOUNTERS.ELIGIBILITY.RESULT', {
+                  status: this.translate.instant(`PORTAL.ENUM.STATUS.${resp.status}`),
+                }),
+          );
+        } else {
+          // Recorded, but never announced as an insurer's answer ("Coverage active").
+          this.toast.info(this.translate.instant('ENCOUNTERS.ELIGIBILITY.NOT_VERIFIED_TOAST'));
+        }
       },
       error: (err: unknown) => {
+        if (patientId !== this.patientId) return;
         this.running.set(false);
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('ENCOUNTERS.ELIGIBILITY.CHECK_FAILED'),
         );
       },
     });
+  }
+
+  /** Only an explicit true from the server counts as an insurer's answer. */
+  isVerified(result: EligibilityResponse): boolean {
+    return result.verifiedWithInsurer === true;
   }
 
   statusClass(status: EligibilityResponse['status']): string {

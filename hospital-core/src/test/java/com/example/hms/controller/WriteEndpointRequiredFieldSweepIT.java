@@ -355,6 +355,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /auth/reset-password", "state: the sample token is no live reset link"),
         // Scorecard K4: the activation link carries its token alone; a sample token names no live link.
         Map.entry("POST /auth/verify-email", "state: the sample token is no live activation link"),
+        // No insurer connector exists and the simulated one is off unless a server property turns it on: once
+        // the fields are valid, the check is refused as a whole (one translated 400), not on a field.
+        Map.entry("POST /eligibility/check", "state: no insurer is connected (the simulated connector is off)"),
+        Map.entry("POST /eligibility/prior-auth", "state: no insurer is connected (the simulated connector is off)"),
         Map.entry("POST /high-risk-care-plans", "role: the sweep's caller is not obstetric clinical staff"),
         // QA D4803 (r82): the desk path is a minor's; the sweep's sample patient is an adult.
         Map.entry("POST /patients/{patientId}/guardian-access/holder-code", "state: the sample patient is an adult"),

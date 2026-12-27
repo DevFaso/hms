@@ -52,6 +52,11 @@ import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EncounterNoteFormComponent } from './encounter-note-form/encounter-note-form.component';
 import { EligibilityCheckDialogComponent } from './eligibility-check-dialog/eligibility-check-dialog.component';
+import {
+  ELIGIBILITY_UNAVAILABLE,
+  EligibilityAvailability,
+  EligibilityService,
+} from '../services/eligibility.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { CheckoutDialogComponent } from '../checkout/checkout-dialog/checkout-dialog.component';
@@ -121,6 +126,7 @@ import { isRecordAbsent } from '../shared/load-failure';
 })
 export class EncountersComponent implements OnInit {
   private readonly encounterService = inject(EncounterService);
+  private readonly eligibilityService = inject(EligibilityService);
   /** Review of #1729: another visit lets the previous visit's certificate download go. */
   private readonly documentContext = inject(DocumentContextService);
   /** The visit whose documents this page last asked for: a close and reopen of it is no change. */
@@ -334,6 +340,8 @@ export class EncountersComponent implements OnInit {
   showNoteForm = signal(false);
   savingNote = signal(false);
   showEligibilityDialog = signal(false);
+  /** Whether the server can answer an eligibility check; the action is hidden until it says so. */
+  readonly eligibilityAvailability = signal<EligibilityAvailability>(ELIGIBILITY_UNAVAILABLE);
 
   /* Note history + addendums */
   noteHistory = signal<NoteHistoryView[]>([]);
@@ -490,6 +498,9 @@ export class EncountersComponent implements OnInit {
     this.scopeUrl.applyUrlScopeSync(this.route);
 
     this.loadEncounters();
+    this.eligibilityService
+      .availability()
+      .subscribe((availability) => this.eligibilityAvailability.set(availability));
 
     // D96: /encounters/:id (the worklist "start" and deep links) opens that
     // encounter's detail instead of falling through to the wildcard route.
@@ -1206,6 +1217,7 @@ export class EncountersComponent implements OnInit {
    */
   openEligibilityDialog(): void {
     if (!this.capabilities.canWrite('patientRecordWrite')) return;
+    if (!this.eligibilityAvailability().available) return;
     this.showEligibilityDialog.set(true);
   }
 

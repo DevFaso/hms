@@ -13,6 +13,7 @@ import com.example.hms.model.PatientInsurance;
 import com.example.hms.model.User;
 import com.example.hms.model.insurance.EligibilityCheck;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.payload.dto.insurance.EligibilityAvailabilityDTO;
 import com.example.hms.payload.dto.insurance.EligibilityCheckRequestDTO;
 import com.example.hms.payload.dto.insurance.EligibilityResponseDTO;
 import com.example.hms.repository.EligibilityCheckRepository;
@@ -42,10 +43,16 @@ import java.util.UUID;
  *
  * <p>Resolution order: the first {@link EligibilityProvider} bean whose
  * {@link EligibilityProvider#supports(EligibilityScheme)} returns {@code true}
- * for the requested scheme wins. The
- * {@link com.example.hms.service.integration.eligibility.StubEligibilityProvider}
- * matches everything, so it acts as the default fallback when no scheme-specific
- * connector is registered.
+ * for the requested scheme wins. No connector to a real insurer exists yet, and the
+ * simulation ({@link com.example.hms.service.integration.eligibility.StubEligibilityProvider})
+ * is registered only on an explicit server property: by default the list is empty
+ * and every new check is refused.
+ *
+ * <p>No stored check is an insurer's answer: every one of them was produced by the
+ * simulation, and the table does not record which provider answered. Each is
+ * therefore returned as not verified with the insurer ({@link #VERIFIED_WITH_INSURER}).
+ * {@code SimulatedEligibilityConnectorGuardTest} fails when a second provider is
+ * added, so that the provenance is stored per check before any is shown as verified.
  */
 @Service
 @Slf4j
@@ -84,12 +91,28 @@ public class EligibilityServiceImpl implements EligibilityService {
         this.patientRegistrationGuard = patientRegistrationGuard;
     }
 
+    /**
+     * What every stored check answers to "was this verified with the insurer?".
+     * No insurer connector exists, so the answer is no for all of them.
+     */
+    static final boolean VERIFIED_WITH_INSURER = false;
+
+    @Override
+    public EligibilityAvailabilityDTO availability() {
+        boolean available = providers != null && !providers.isEmpty();
+        boolean simulated = providers == null || providers.stream().allMatch(EligibilityProvider::isSimulated);
+        return new EligibilityAvailabilityDTO(available, simulated);
+    }
+
     @Override
     @Transactional
     public EligibilityResponseDTO submit(EligibilityCheckRequestDTO request) {
         if (request == null) {
             throw new BusinessException("eligibility.request.required");
         }
+        // Nothing can answer: refuse before reading or storing anything, so no made-up
+        // answer is ever recorded as an insurer's.
+        EligibilityProvider provider = providerFor(request.getScheme());
         Patient patient = patientRepository.findById(request.getPatientId())
             .orElseThrow(() -> new ResourceNotFoundException("patient.notFound", request.getPatientId()));
         Hospital hospital = hospitalRepository.findClinicalById(request.getHospitalId())
@@ -109,11 +132,6 @@ public class EligibilityServiceImpl implements EligibilityService {
                 throw new com.example.hms.exception.FieldBusinessException("patientId", "eligibility.insurance.otherPatient");
             }
         }
-        EligibilityProvider provider = providers.stream()
-            .filter(p -> p.supports(request.getScheme()))
-            .findFirst()
-            .orElseThrow(() -> new BusinessException("eligibility.provider.none", request.getScheme()));
-
         LocalDateTime requestedAt = LocalDateTime.now(clock);
         User caller = currentUserOrNull();
 
@@ -160,6 +178,17 @@ public class EligibilityServiceImpl implements EligibilityService {
         recordIntegrationHealth(hospital, saved.getStatus(), result);
         emitAudit(caller, hospital, patient, saved);
         return toDto(saved);
+    }
+
+    private EligibilityProvider providerFor(EligibilityScheme scheme) {
+        if (providers != null) {
+            for (EligibilityProvider candidate : providers) {
+                if (candidate.supports(scheme)) {
+                    return candidate;
+                }
+            }
+        }
+        throw new BusinessException("eligibility.provider.none");
     }
 
     private void recordIntegrationHealth(Hospital hospital,
@@ -305,6 +334,7 @@ public class EligibilityServiceImpl implements EligibilityService {
             .priorAuthNumber(check.getPriorAuthNumber())
             .validUntil(check.getValidUntil())
             .errorMessage(check.getErrorMessage())
+            .verifiedWithInsurer(VERIFIED_WITH_INSURER)
             .requestedByUserId(check.getRequestedBy() != null ? check.getRequestedBy().getId() : null)
             .build();
     }

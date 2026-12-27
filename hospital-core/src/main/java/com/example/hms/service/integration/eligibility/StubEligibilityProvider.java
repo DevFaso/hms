@@ -2,6 +2,7 @@ package com.example.hms.service.integration.eligibility;
 
 import com.example.hms.enums.EligibilityScheme;
 import com.example.hms.enums.EligibilityStatus;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -11,7 +12,14 @@ import java.time.LocalDate;
 import java.util.Set;
 
 /**
- * Deterministic stub implementation that handles every {@link EligibilityScheme}
+ * A simulation, not an insurer: it answers "eligible" and makes up approval
+ * numbers. It is registered only when the server property
+ * {@value #ENABLED_PROPERTY} is {@code true}; the property is absent from
+ * every shipped configuration (development included), so no environment runs
+ * it unless an operator sets it on purpose
+ * ({@code SimulatedEligibilityConnectorGuardTest}). Unit tests build it by hand.
+ *
+ * <p>Deterministic stub implementation that handles every {@link EligibilityScheme}
  * at low priority. {@link Order} = {@code LOWEST_PRECEDENCE} pins the resolution
  * order so a real partner-API connector registered with default precedence wins
  * for its scheme — Spring's {@code List<EligibilityProvider>} injection respects
@@ -28,8 +36,12 @@ import java.util.Set;
  * real connector in P1 #12 follow-up #4.
  */
 @Component
+@ConditionalOnProperty(name = StubEligibilityProvider.ENABLED_PROPERTY, havingValue = "true")
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class StubEligibilityProvider implements EligibilityProvider {
+
+    /** The opt-in server property. Off unless set to {@code true}. */
+    public static final String ENABLED_PROPERTY = "app.eligibility.simulated-provider.enabled";
 
     /** Default copay currency by scheme — only used when the stub returns ELIGIBLE. */
     private static final java.util.Map<EligibilityScheme, String> CURRENCY_BY_SCHEME = java.util.Map.of(
@@ -50,6 +62,11 @@ public class StubEligibilityProvider implements EligibilityProvider {
     @Override
     public boolean supports(EligibilityScheme scheme) {
         return scheme != null;
+    }
+
+    @Override
+    public boolean isSimulated() {
+        return true;
     }
 
     @Override

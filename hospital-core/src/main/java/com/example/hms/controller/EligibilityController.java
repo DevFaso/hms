@@ -5,6 +5,7 @@ import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.enums.EligibilityCheckType;
 import com.example.hms.enums.EligibilityScheme;
+import com.example.hms.payload.dto.insurance.EligibilityAvailabilityDTO;
 import com.example.hms.payload.dto.insurance.EligibilityCheckRequestDTO;
 import com.example.hms.payload.dto.insurance.EligibilityResponseDTO;
 import com.example.hms.service.EligibilityService;
@@ -35,9 +36,8 @@ import java.util.UUID;
 @RequestMapping("/eligibility")
 @RequiredArgsConstructor
 @Tag(name = "Eligibility & Prior-Auth",
-     description = "Real-time coverage and prior-authorization checks against West-African public payers "
-                 + "(NHIS, NHIA, CNAMGS, mutuelle) and generic private payers. Each call is persisted as an "
-                 + "EligibilityCheck row and emits a PATIENT_ACCESS audit event.")
+     description = "Coverage and prior-authorization checks. No insurer is connected yet: new checks are "
+                 + "refused unless a provider is registered, and stored results are not verified with the insurer.")
 @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.NONE,
     reason = "insurance eligibility: administrative")
 public class EligibilityController {
@@ -48,14 +48,21 @@ public class EligibilityController {
     private final EligibilityService eligibilityService;
     private final ControllerAuthUtils authUtils;
 
+    @GetMapping("/availability")
+    @Operation(summary = "Whether an eligibility check can be run",
+               description = "Clients offer the check only when available is true. simulated is true while no "
+                           + "insurer is connected.")
+    @PreAuthorize(CLINICAL_ROLES)
+    public ResponseEntity<EligibilityAvailabilityDTO> availability() {
+        return ResponseEntity.ok(eligibilityService.availability());
+    }
+
     @PostMapping("/check")
     @Operation(summary = "Run a coverage / member-status check",
-               description = "Synchronous round-trip to the configured EligibilityProvider for the requested "
-                           + "scheme. Persists the result and returns it. The provider implementation is a "
-                           + "deterministic stub today (P1 #12 follow-up #4) — replace with the real partner "
-                           + "connector when the integration agreement closes.")
+               description = "Synchronous round-trip to the EligibilityProvider registered for the requested "
+                           + "scheme. Persists the result and returns it. Refused when no provider is registered.")
     @ApiResponse(responseCode = "201", description = "Eligibility check persisted")
-    @ApiResponse(responseCode = "400", description = "Validation failure or unknown scheme")
+    @ApiResponse(responseCode = "400", description = "Validation failure, or no insurer is connected for the scheme")
     @ApiResponse(responseCode = "404", description = "Patient, hospital or PatientInsurance not found")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
     public ResponseEntity<EligibilityResponseDTO> checkCoverage(

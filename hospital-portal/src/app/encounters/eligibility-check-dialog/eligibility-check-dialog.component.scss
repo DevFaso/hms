@@ -181,4 +181,20 @@
       cursor: not-allowed;
     }
   }
+
+  // A result that is not an insurer's answer is said so in words, with an icon
+  // (never by colour alone); dark text on a pale ground, above 4.5:1.
+  &__notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #b45309;
+    border-radius: 8px;
+    background: #fffbeb;
+    color: #78350f;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
 }

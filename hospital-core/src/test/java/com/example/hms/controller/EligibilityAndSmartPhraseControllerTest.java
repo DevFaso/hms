@@ -157,6 +157,31 @@ class EligibilityAndSmartPhraseControllerTest {
         }
 
         @Test
+        @DisplayName("GET /eligibility/availability tells a client whether to offer the check")
+        void availability_returnsWhetherACheckCanBeRun() throws Exception {
+            when(eligibilityService.availability()).thenReturn(
+                new com.example.hms.payload.dto.insurance.EligibilityAvailabilityDTO(false, true));
+
+            mockMvc.perform(get("/eligibility/availability"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.simulated").value(true));
+        }
+
+        @Test
+        @DisplayName("a check on the wire always says whether the insurer verified it: false, never absent")
+        void aCheckOnTheWireCarriesVerifiedWithInsurer() throws Exception {
+            UUID id = UUID.randomUUID();
+            EligibilityResponseDTO resp = buildResponse(EligibilityCheckType.PRIOR_AUTH, EligibilityStatus.ELIGIBLE);
+            resp.setId(id);
+            when(eligibilityService.get(id)).thenReturn(resp);
+
+            mockMvc.perform(get("/eligibility/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verifiedWithInsurer").value(false));
+        }
+
+        @Test
         @DisplayName("GET /eligibility/{id} returns 200 with the persisted check")
         void getById_returnsOk() throws Exception {
             UUID id = UUID.randomUUID();

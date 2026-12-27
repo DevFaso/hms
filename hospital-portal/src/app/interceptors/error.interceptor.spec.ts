@@ -1294,6 +1294,9 @@ describe('errorInterceptor', () => {
     // Review of #1415 (F1): a nursing-notes read refused at another hospital stays in its panel.
     '/api/nurse/notes?patientId=p1&hospitalId=h2',
     '/api/nurse/notes/n1?hospitalId=h2',
+    // The visit screen's "can an eligibility check be offered?" read: refused, the action stays hidden.
+    '/api/eligibility/availability',
+    '/eligibility/availability',
   ]) {
     it(`a refused optional rule overview preserves the page and propagates the 403: ${url}`, () => {
       let error: HttpErrorResponse | undefined;
