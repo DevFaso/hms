@@ -36,6 +36,12 @@ class VisitQuestionnairesTest {
             var saved = org.mockito.ArgumentCaptor.forClass(Questionnaire.class);
             verify(forms).save(saved.capture());
             assertThat(saved.getValue().getHospital()).isSameAs(hospital);
+            var formId = UUID.randomUUID();
+            when(forms.findByIdAndHospital_IdAndDepartmentIsNull(formId, id))
+                .thenReturn(Optional.of(saved.getValue()));
+            service.retire(id, formId);
+            assertThat(saved.getValue().getActive()).isFalse();
+            assertThatThrownBy(() -> service.retire(id, formId)).isInstanceOf(ResourceNotFoundException.class);
             var questions = json.readTree(saved.getValue().getQuestions());
             assertThat(questions.get(1).get("id").asString()).isEqualTo("q2");
             assertThat(questions.get(0).get("type").asString()).isEqualTo("TEXT");

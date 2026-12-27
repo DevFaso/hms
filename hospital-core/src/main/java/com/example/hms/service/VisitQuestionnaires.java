@@ -53,8 +53,8 @@ public class VisitQuestionnaires {
     @Transactional
     public void retire(UUID hospitalId, UUID id) {
         check(hospitalId);
-        var form = forms.findById(id)
-            .filter(q -> q.getDepartment() == null && hospitalId.equals(q.getHospital().getId()))
+        var form = forms.findByIdAndHospital_IdAndDepartmentIsNull(id, hospitalId)
+            .filter(q -> Boolean.TRUE.equals(q.getActive()))
             .orElseThrow(() -> new ResourceNotFoundException("questionnaire.notfound", id));
         form.setActive(false);
     }

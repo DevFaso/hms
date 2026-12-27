@@ -933,11 +933,7 @@ export class AdmissionsComponent implements OnInit {
   }
 
   protected careInstructions(admission: AdmissionResponse) {
-    if (
-      !this.canApplyOrderSets() &&
-      !this.roleContext.hasAnyActiveRole(['ROLE_NURSE', 'ROLE_MIDWIFE'])
-    )
-      return [];
+    if (!this.canApplyOrderSets()) return [];
     return (admission.customOrders ?? []).filter(
       (order) =>
         order?.sourceOrderSetId &&

@@ -136,7 +136,7 @@ public class AdmissionMapper {
             );
         }
 
-        dto.setCustomOrders(admission.getCustomOrders());
+        dto.setCustomOrders(visibleOrders(admission));
         dto.setAdmissionNotes(admission.getAdmissionNotes());
 
         // Attending physician
@@ -299,4 +299,13 @@ public class AdmissionMapper {
                 .findFirst()
                 .orElse(null);
         }
+
+    static java.util.List<java.util.Map<String, Object>> visibleOrders(Admission admission) {
+        var orders = admission.getCustomOrders();
+        if (orders == null || orders.isEmpty()) return orders;
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(
+                auth, Set.of("ROLE_DOCTOR", "ROLE_NURSE"))) return orders;
+        return orders.stream().filter(row -> row != null && !row.containsKey("sourceOrderSetId")).toList();
+    }
 }
