@@ -305,35 +305,33 @@ fieldset.field {
 }
 
 .action-group {
-  display: flex;
+  // One line, one slot per action: a row without « supprimer » or without the menu keeps the
+  // others where every other row has them (they used to slide left, and the text disclosure sat
+  // above the icons).
+  display: grid;
+  grid-auto-columns: 32px;
+  grid-template-rows: 32px;
   gap: 4px;
-}
-.user-security-actions {
-  // The opened action is a small menu under « Actions », anchored to its right edge: a labelled
-  // credential action must not widen the row past the table (layout e2e D2320/D2321 at 1024px).
-  position: relative;
-  summary {
-    cursor: pointer;
-    color: var(--primary);
-    white-space: nowrap;
+  align-items: center;
+  justify-content: start;
+  > .action-link {
+    grid-row: 1;
+    margin: 0;
   }
-  .mfa-reset {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    z-index: 5;
-    width: max-content;
-    max-width: 12rem;
-    height: auto;
-    gap: 0.4rem;
-    padding: 0.4rem 0.6rem;
-    justify-content: flex-start;
-    text-align: start;
-    white-space: normal;
-    line-height: 1.25;
-    background: var(--surface, #fff);
-    border: 1px solid var(--border-color, #e2e8f0);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  > .edit {
+    grid-column: 1;
+  }
+  > .delete,
+  > .restore {
+    grid-column: 2;
+  }
+  > .more {
+    grid-column: 3;
+  }
+  // Never both in one row: impersonation needs an active access, reactivation a lost one.
+  > .reactivate,
+  > .impersonate {
+    grid-column: 4;
   }
 }
 .action-link {
@@ -377,6 +375,14 @@ fieldset.field {
     color: var(--primary);
     &:hover {
       background: #f5f3ff;
+    }
+  }
+  &.more {
+    color: var(--text-secondary);
+    &:hover,
+    &[aria-expanded='true'] {
+      background: var(--surface-page);
+      color: var(--text-primary);
     }
   }
 }
@@ -500,17 +506,4 @@ dialog[data-testid='mfa-reset-dialog'] {
   max-width: 13rem;
   color: var(--text-secondary);
   white-space: normal;
-}
-
-.recovery-options {
-  max-width: 20rem;
-  summary {
-    cursor: pointer;
-    color: var(--primary, #0d766b);
-  }
-  a {
-    display: block;
-    padding: 0.5rem;
-    overflow-wrap: anywhere;
-  }
 }

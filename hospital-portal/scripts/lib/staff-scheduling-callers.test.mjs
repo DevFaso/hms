@@ -115,7 +115,13 @@ test('the leave actions are called from the planning page and reachable from its
   }
   // The controls that open the request form and each confirmation.
   assert.match(template, /\(click\)="openLeaveModal\(\)"/, '« Request leave » opens nothing');
-  for (const opened of [`'APPROVE'`, `'REFUSE'`, 'cancelKind(leave)']) {
+  // The cancellation is asked with the kind the server named (`cancelKind(leave); as cancelling`).
+  assert.match(
+    template,
+    /@if \(cancelKind\(leave\); as cancelling\)/,
+    'the cancellation is not offered',
+  );
+  for (const opened of [`'APPROVE'`, `'REFUSE'`, 'cancelling']) {
     assert.ok(
       template.includes(`(click)="askLeaveAction(${opened}, leave)"`),
       `no control asks to confirm ${opened}`,

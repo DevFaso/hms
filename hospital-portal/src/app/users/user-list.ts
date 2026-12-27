@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields';
 
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -170,6 +171,9 @@ export function directoryStatusOf(statusFilter: string): DirectoryStatus | null 
   imports: [
     SubmitGuardDirective,
     DialogFocusDirective,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
     FormsModule,
     TranslatePipe,
     RoleLabelPipe,
