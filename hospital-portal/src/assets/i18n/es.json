@@ -14761,7 +14761,7 @@
         "UNKNOWN": "entrega no confirmada"
       },
       "REASON": {
-        "RECIPIENT_NOT_ALLOWED": "número no autorizado en este servidor",
+        "RECIPIENT_NOT_ALLOWED": "Número no autorizado en este servidor",
         "NO_CONTACT": "sin contacto registrado",
         "MOCK_CHANNEL": "el envío de SMS está desactivado en este servidor",
         "TRANSPORT_NOT_CONFIGURED": "el envío no está configurado en este servidor",

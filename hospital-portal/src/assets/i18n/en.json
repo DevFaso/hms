@@ -14761,7 +14761,7 @@
         "UNKNOWN": "delivery not confirmed"
       },
       "REASON": {
-        "RECIPIENT_NOT_ALLOWED": "number not allowed on this server",
+        "RECIPIENT_NOT_ALLOWED": "Number not allowed on this server",
         "NO_CONTACT": "no contact on file",
         "MOCK_CHANNEL": "SMS sending is switched off on this server",
         "TRANSPORT_NOT_CONFIGURED": "sending is not set up on this server",
