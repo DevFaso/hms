@@ -255,7 +255,7 @@ class PlatformAnalyticsServiceImplTest {
         }
 
         @Test
-        @DisplayName("QA r122: with a hospital chosen every figure is asked for that hospital, and the answer names it")
+        @DisplayName("QA analytics-scope: with a hospital chosen every figure is asked for that hospital, and the answer names it")
         void everyFigureFollowsTheChosenHospital() {
             UUID chosen = UUID.randomUUID();
             UUID other = UUID.randomUUID();

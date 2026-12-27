@@ -203,7 +203,7 @@ describe('AnalyticsComponent', () => {
   });
 
   it('the service lets a failure through: an empty answer is not what a failed request reads as', () => {
-    // QA r122: getAnalytics answered {} on any error, and the page drew eight empty cards.
+    // QA analytics-scope: getAnalytics answered {} on any error, and the page drew eight empty cards.
     const http = TestBed.inject(HttpTestingController);
     const real = TestBed.runInInjectionContext(() => new DashboardService());
     let failed = false;
@@ -218,7 +218,7 @@ describe('AnalyticsComponent', () => {
     expect(answered).toBeFalse();
   });
 
-  describe('with a hospital chosen (QA r122)', () => {
+  describe('with a hospital chosen (QA analytics-scope)', () => {
     let roles: RoleContextService;
 
     beforeEach(() => {

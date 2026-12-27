@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * hospitals with 14 staff had none. {@code PlatformAnalyticsHonestNumbersGuardTest}
  * keeps it so.
  *
- * <p>QA r122: with a hospital chosen, only the three operational cards followed it; every figure
+ * <p>QA analytics-scope: with a hospital chosen, only the three operational cards followed it; every figure
  * below stayed the platform's under that hospital's name (72 patients for a hospital with 7). Every
  * count here takes the hospital the super-admin chose ({@code null}: every hospital). The one figure
  * with no per-hospital meaning, {@code activeHospitals}, stays the platform's and the screen labels

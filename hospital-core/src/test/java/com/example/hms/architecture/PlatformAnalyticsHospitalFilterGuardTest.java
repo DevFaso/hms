@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * QA r122: on /super-admin/analytics a hospital chosen above the page changed three cards only. Every
+ * QA analytics-scope: on /super-admin/analytics a hospital chosen above the page changed three cards only. Every
  * other figure stayed the platform's under that hospital's name: 72 patients for a hospital with 7.
  *
  * <p>The rule, for the service behind the page: every repository read of

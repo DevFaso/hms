@@ -808,7 +808,7 @@ export class DashboardService {
    * to (the `X-Hospital-Id` the interceptor sends for the super-admin's selection), or for every
    * hospital in global view. The answer names the hospital it was counted for.
    *
-   * No `catchError` here, on purpose (QA r122): a failure answered `{}` rendered as a page of empty
+   * No `catchError` here, on purpose (QA analytics-scope): a failure answered `{}` rendered as a page of empty
    * cards, indistinguishable from a network with nothing in it. The page shows the error and a retry.
    */
   getAnalytics(trendDays = 14): Observable<PlatformAnalytics> {

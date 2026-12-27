@@ -172,7 +172,7 @@ class PlatformAnalyticsCountsPostgresIT {
     }
 
     @Test
-    @DisplayName("QA r122: with a hospital chosen, every figure is that hospital's own")
+    @DisplayName("QA analytics-scope: with a hospital chosen, every figure is that hospital's own")
     void everyFigureFollowsTheChosenHospital() {
         PlatformAnalyticsDTO atA = analytics(hospitalA);
         PlatformAnalyticsDTO atB = analytics(hospitalB);

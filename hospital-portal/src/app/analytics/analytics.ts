@@ -36,7 +36,7 @@ interface StatCard {
   bg: string;
   /**
    * True when the figure is the whole network's while the page shows one hospital: the card says so
-   * (QA r122: every figure sat under the chosen hospital's name).
+   * (QA analytics-scope: every figure sat under the chosen hospital's name).
    */
   networkWide?: boolean;
 }
@@ -185,7 +185,7 @@ export class AnalyticsComponent implements OnInit {
   private request = 0;
 
   constructor() {
-    // QA r122: a hospital picked above changed the three operational cards only; every figure below
+    // QA analytics-scope: a hospital picked above changed the three operational cards only; every figure below
     // stayed the network's under that hospital's name. The whole page is asked again for the new scope.
     effect(() => {
       const scope = this.scopeKey();
