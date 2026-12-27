@@ -15,8 +15,10 @@ import {
   StaffSchedulingService,
   StaffShiftResponse,
   StaffShiftRequest,
+  StaffLeaveRequest,
   StaffLeaveResponse,
   StaffLeaveStatus,
+  StaffLeaveType,
   BulkShiftRequest,
   BulkShiftResult,
   BulkShiftSkip,
@@ -26,6 +28,8 @@ import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
+import { AuthService } from '../auth/auth.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -39,6 +43,10 @@ import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+/** What a confirmation on a leave request does: decide it, cancel it, or end an approved one under way. */
+export type LeaveActionKind =
+  'APPROVE' | 'REFUSE' | 'CANCEL_REQUEST' | 'CANCEL_APPROVED' | 'END_EARLY';
+
 @Component({
   selector: 'app-scheduling',
   standalone: true,
@@ -81,6 +89,17 @@ export class SchedulingComponent implements OnInit {
   private readonly permissions = inject(PermissionService);
   protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
+  private readonly auth = inject(AuthService);
+  private readonly roleContext = inject(RoleContextService);
+  private readonly leaveFields: Record<string, string> = {
+    staffId: 'leave-staffId',
+    leaveType: 'leave-type',
+    startDate: 'leave-startDate',
+    endDate: 'leave-endDate',
+    startTime: 'leave-startTime',
+    endTime: 'leave-endTime',
+    reason: 'leave-reason',
+  };
 
   /** True for admin/clinician roles that can manage shifts, leaves & bulk scheduling. */
   readonly isSchedulingAdmin = this.permissions.hasAnyPermission(
@@ -102,6 +121,40 @@ export class SchedulingComponent implements OnInit {
   readonly canPlan = computed(
     () => this.capabilities.canWrite('appointmentWrite') && this.canManageSchedules(),
   );
+
+  /**
+   * Whether the server accepts this caller's own leave request where they act (one of the roles of the
+   * endpoint, held there). False until it answers, and on any failure.
+   */
+  readonly canRequestLeave = signal(false);
+  /**
+   * The caller's own staff record at the hospital they act at: who a leave « for myself » is for. Null for
+   * someone with no staff record there (an administrator who is not staff), who asks for others only.
+   * Read when asked, never kept: the session's profile is not a signal.
+   */
+  ownStaff(): { staffId: string; hospitalId: string } | null {
+    const here = this.roleContext.effectiveHospitalIdForRequest();
+    const profile = this.auth.getUserProfile();
+    if (!profile || !here) return null;
+    if (profile.staffRecords?.length) {
+      const record = profile.staffRecords.find((r) => r.hospitalId === here);
+      return record ? { staffId: record.staffId, hospitalId: here } : null;
+    }
+    return profile.staffId ? { staffId: profile.staffId, hospitalId: here } : null;
+  }
+
+  /** A leave can be asked for someone: oneself, or (a planner) a member of staff. */
+  canOpenLeaveRequest(): boolean {
+    return this.canRequestLeave() && (this.ownStaff() !== null || this.canManageSchedules());
+  }
+
+  /**
+   * The leave tab: the hospital's requests for the roles that plan or read the planning; their own requests
+   * for the other roles the server lets ask for a leave (the desk, the laboratory).
+   */
+  showsLeaves(): boolean {
+    return this.isSchedulingAdmin || (this.canRequestLeave() && this.ownStaff() !== null);
+  }
 
   activeView = signal<'shifts' | 'leaves'>('shifts');
 
@@ -443,6 +496,244 @@ export class SchedulingComponent implements OnInit {
   }
   // ── End Bulk Modal ────────────────────────────────────────────────────────
 
+  // ── Leave request ─────────────────────────────────────────────────────────
+  readonly leaveTypes: StaffLeaveType[] = [
+    'VACATION',
+    'SICK',
+    'EMERGENCY',
+    'TRAINING',
+    'UNPAID',
+    'OTHER',
+  ];
+  leaveModalOpen = signal(false);
+  leaveSubmitting = signal(false);
+  /** Who the leave is for: the caller, or a member of staff a planner picks. */
+  leaveFor = signal<'self' | 'other'>('self');
+  /** The staff a planner may ask a leave for: those of the hospital acted at. */
+  leaveStaffOptions = signal<StaffResponse[]>([]);
+  leaveForm = this.blankLeaveForm();
+
+  private blankLeaveForm(): {
+    staffId: string;
+    leaveType: StaffLeaveType;
+    startDate: string;
+    endDate: string;
+    partDay: boolean;
+    startTime: string;
+    endTime: string;
+    requiresCoverage: boolean;
+    reason: string;
+  } {
+    return {
+      staffId: '',
+      leaveType: 'VACATION',
+      startDate: '',
+      endDate: '',
+      partDay: false,
+      startTime: '',
+      endTime: '',
+      requiresCoverage: false,
+      reason: '',
+    };
+  }
+
+  openLeaveModal(): void {
+    if (!this.canOpenLeaveRequest() || this.leaveSubmitting()) return;
+    this.leaveForm = this.blankLeaveForm();
+    this.leaveFor.set(this.ownStaff() ? 'self' : 'other');
+    this.leaveModalOpen.set(true);
+    if (this.canManageSchedules() && this.leaveStaffOptions().length === 0) {
+      this.staffService.assignable().subscribe({
+        next: (staff) => {
+          const here = this.roleContext.effectiveHospitalIdForRequest();
+          this.leaveStaffOptions.set(
+            staff
+              .filter((s) => !here || s.hospitalId === here)
+              .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', currentLocale())),
+          );
+        },
+        error: () => this.toast.error(this.translate.instant('SCHEDULING.TOAST.STAFF_LOAD_FAILED')),
+      });
+    }
+  }
+
+  closeLeaveModal(): void {
+    if (this.leaveSubmitting()) return;
+    this.leaveModalOpen.set(false);
+  }
+
+  setLeaveFor(who: 'self' | 'other'): void {
+    this.leaveFor.set(who);
+  }
+
+  /** The staff record and hospital the request names, or null when nobody is chosen yet. */
+  private leaveSubject(): { staffId: string; hospitalId: string } | null {
+    if (this.leaveFor() === 'self') return this.ownStaff();
+    const picked = this.leaveStaffOptions().find((s) => s.id === this.leaveForm.staffId);
+    return picked ? { staffId: picked.id, hospitalId: picked.hospitalId } : null;
+  }
+
+  private refuseLeave(invalid: string[], messageKey: string): void {
+    const message = this.translate.instant(messageKey);
+    refuseFields(this.host.nativeElement, invalid, Object.values(this.leaveFields), message);
+    this.toast.error(message);
+  }
+
+  submitLeave(): void {
+    if (!this.canOpenLeaveRequest() || this.leaveSubmitting()) return;
+    const form = this.leaveForm;
+    const subject = this.leaveSubject();
+    if (!subject) {
+      this.refuseLeave(['leave-staffId'], 'SCHEDULING.LEAVE.TOAST.STAFF_REQUIRED');
+      return;
+    }
+    if (!form.startDate || !form.endDate) {
+      this.refuseLeave(
+        [!form.startDate ? 'leave-startDate' : '', !form.endDate ? 'leave-endDate' : ''].filter(
+          Boolean,
+        ),
+        'SCHEDULING.LEAVE.TOAST.DATES_REQUIRED',
+      );
+      return;
+    }
+    if (form.endDate < form.startDate) {
+      this.refuseLeave(['leave-endDate'], 'SCHEDULING.LEAVE.TOAST.DATES_ORDER');
+      return;
+    }
+    if (form.partDay && (!form.startTime || !form.endTime || form.endTime <= form.startTime)) {
+      this.refuseLeave(
+        [
+          !form.startTime ? 'leave-startTime' : '',
+          !form.endTime || form.endTime <= form.startTime ? 'leave-endTime' : '',
+        ].filter(Boolean),
+        'SCHEDULING.LEAVE.TOAST.TIMES_REQUIRED',
+      );
+      return;
+    }
+    const reason = form.reason.trim();
+    const request: StaffLeaveRequest = {
+      staffId: subject.staffId,
+      hospitalId: subject.hospitalId,
+      startDate: form.startDate,
+      endDate: form.endDate,
+      leaveType: form.leaveType,
+      requiresCoverage: form.requiresCoverage,
+      ...(form.partDay ? { startTime: form.startTime, endTime: form.endTime } : {}),
+      ...(reason ? { reason } : {}),
+    };
+    this.leaveSubmitting.set(true);
+    this.schedulingService.requestLeave(request).subscribe({
+      next: () => {
+        this.leaveSubmitting.set(false);
+        this.leaveModalOpen.set(false);
+        this.toast.success(this.translate.instant('SCHEDULING.LEAVE.TOAST.REQUESTED'));
+        this.leaveFilter.set('ALL');
+        this.loadLeaves();
+      },
+      error: (err) => {
+        this.leaveSubmitting.set(false);
+        const reasons = refusedFieldReasons(err, this.leaveFields);
+        refuseFields(
+          this.host.nativeElement,
+          reasons.map(([id, message]) => ({ id, message })),
+          Object.values(this.leaveFields),
+        );
+        this.toast.error(
+          refusalReason(err) ?? this.translate.instant('SCHEDULING.LEAVE.TOAST.REQUEST_FAILED'),
+        );
+      },
+    });
+  }
+
+  // ── Leave decision and cancellation (each one confirmed) ──────────────────
+  /** The action being confirmed, on which request; null when no confirmation is open. */
+  leaveAction = signal<{ kind: LeaveActionKind; leave: StaffLeaveResponse } | null>(null);
+  leaveActionSubmitting = signal(false);
+  /** The note an approval or a refusal leaves for the person (optional). */
+  leaveActionNote = '';
+
+  /** An approved leave already under way is ended (from today), not cancelled: the server's rule. */
+  cancelKind(leave: StaffLeaveResponse): LeaveActionKind {
+    if (leave.status !== 'APPROVED') return 'CANCEL_REQUEST';
+    return leave.startDate < this.toISODate(new Date()) ? 'END_EARLY' : 'CANCEL_APPROVED';
+  }
+
+  askLeaveAction(kind: LeaveActionKind, leave: StaffLeaveResponse): void {
+    if (this.leaveActionSubmitting()) return;
+    const offered = kind === 'APPROVE' || kind === 'REFUSE' ? leave.canDecide : leave.canCancel;
+    if (offered !== true) return;
+    this.leaveActionNote = '';
+    this.leaveAction.set({ kind, leave });
+  }
+
+  closeLeaveAction(): void {
+    if (this.leaveActionSubmitting()) return;
+    this.leaveAction.set(null);
+  }
+
+  /** Where slots closed for a leave come back from, named as the slot screen names them. */
+  slotsReopenNotice(): string {
+    return this.translate.instant('SCHEDULING.LEAVE.SLOTS_REOPEN', {
+      generate: this.translate.instant('SLOT_ADMIN.GENERATE'),
+      screen: this.translate.instant('SLOT_ADMIN.TITLE'),
+    });
+  }
+
+  confirmLeaveAction(): void {
+    const action = this.leaveAction();
+    if (!action || this.leaveActionSubmitting()) return;
+    const { kind, leave } = action;
+    const note = this.leaveActionNote.trim();
+    const write =
+      kind === 'APPROVE' || kind === 'REFUSE'
+        ? this.schedulingService.decideLeave(leave.id, {
+            status: kind === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+            ...(note ? { managerNote: note } : {}),
+          })
+        : this.schedulingService.cancelLeave(leave.id, leave.status);
+    this.leaveActionSubmitting.set(true);
+    write.subscribe({
+      next: (saved) => {
+        this.leaveActionSubmitting.set(false);
+        this.leaveAction.set(null);
+        this.leaves.update((rows) => rows.map((row) => (row.id === saved.id ? saved : row)));
+        // An approval cancels the shifts the leave holds: the planning shown is read again.
+        if (kind === 'APPROVE') this.loadShifts();
+        this.toast.success(this.leaveActionDone(kind, leave, saved));
+      },
+      error: (err) => {
+        this.leaveActionSubmitting.set(false);
+        this.leaveAction.set(null);
+        this.toast.error(
+          refusalReason(err) ?? this.translate.instant('SCHEDULING.LEAVE.TOAST.ACTION_FAILED'),
+        );
+        // The request may have been decided or cancelled by someone else meanwhile: show it as it is now.
+        this.loadLeaves();
+      },
+    });
+  }
+
+  private leaveActionDone(
+    kind: LeaveActionKind,
+    before: StaffLeaveResponse,
+    saved: StaffLeaveResponse,
+  ): string {
+    if (kind === 'APPROVE') return this.translate.instant('SCHEDULING.LEAVE.TOAST.APPROVED');
+    if (kind === 'REFUSE') return this.translate.instant('SCHEDULING.LEAVE.TOAST.REFUSED');
+    if (before.status !== 'APPROVED') {
+      return this.translate.instant('SCHEDULING.LEAVE.TOAST.REQUEST_CANCELLED');
+    }
+    // An approved leave closed the person's free slots: say when they come back. The server's answer tells
+    // a leave ended early (still approved, shortened) from one cancelled.
+    const done = this.translate.instant(
+      saved.status === 'APPROVED'
+        ? 'SCHEDULING.LEAVE.TOAST.LEAVE_ENDED'
+        : 'SCHEDULING.LEAVE.TOAST.LEAVE_CANCELLED',
+    );
+    return `${done} ${this.slotsReopenNotice()}`;
+  }
+  // ── End Leave actions ─────────────────────────────────────────────────────
+
   ngOnInit(): void {
     // Opening the page also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
@@ -450,11 +741,21 @@ export class SchedulingComponent implements OnInit {
     this.loadShifts();
     if (this.isSchedulingAdmin) {
       this.loadLeaves();
-      this.schedulingService.capabilities().subscribe({
-        next: (caps) => this.canManageSchedules.set(caps?.canManageSchedules === true),
-        error: () => this.canManageSchedules.set(false),
-      });
     }
+    // Every role of the page is asked: the desk and the laboratory may ask for their own leave.
+    this.schedulingService.capabilities().subscribe({
+      next: (caps) => {
+        this.canManageSchedules.set(caps?.canManageSchedules === true);
+        this.canRequestLeave.set(caps?.canRequestLeave === true);
+        if (!this.isSchedulingAdmin && this.showsLeaves()) {
+          this.loadLeaves();
+        }
+      },
+      error: () => {
+        this.canManageSchedules.set(false);
+        this.canRequestLeave.set(false);
+      },
+    });
   }
 
   setView(view: 'shifts' | 'leaves'): void {
@@ -537,7 +838,14 @@ export class SchedulingComponent implements OnInit {
   // ── Leaves ──
   loadLeaves(): void {
     this.leavesLoading.set(true);
-    this.schedulingService.listLeaves().subscribe({
+    // A role that does not read the hospital's planning of leaves lists its own requests.
+    const own = this.isSchedulingAdmin ? null : this.ownStaff();
+    if (!this.isSchedulingAdmin && !own) {
+      this.leaves.set([]);
+      this.leavesLoading.set(false);
+      return;
+    }
+    this.schedulingService.listLeaves(own ? { staffId: own.staffId } : undefined).subscribe({
       next: (data) => {
         this.leaves.set(data);
         this.leavesLoading.set(false);

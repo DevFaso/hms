@@ -442,6 +442,37 @@ class NightlySlotGenerationDataTest {
         assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).isEmpty();
     }
 
+    /**
+     * Review of #1870: the lists of leaves read those that touch the window, so a long leave under way (begun
+     * before the window) stays listed and can be ended early; the row lock a decision takes reads the same row.
+     */
+    @Test
+    @DisplayName("a leave begun before the listed window and still under way is listed")
+    void aLeaveUnderWayIsListedThoughItBeganBeforeTheWindow() {
+        Hospital hospital = hospital(null);
+        Staff staff = template(hospital).getStaff();
+        StaffLeaveRequest underWay = leave(staff, TODAY.minusDays(40), TODAY.plusDays(50), null, null,
+            StaffLeaveStatus.APPROVED);
+        StaffLeaveRequest over = leave(template(hospital).getStaff(), TODAY.minusDays(60), TODAY.minusDays(32),
+            null, null, StaffLeaveStatus.APPROVED);
+        StaffLeaveRequest later = leave(template(hospital).getStaff(), TODAY.plusDays(400), TODAY.plusDays(401),
+            null, null, StaffLeaveStatus.PENDING);
+        LocalDate from = TODAY.minusDays(31);
+        LocalDate to = TODAY.plusDays(366);
+
+        assertThat(leaveRepository.findTouchingAtHospital(hospital.getId(), from, to))
+            .extracting(StaffLeaveRequest::getId).containsExactly(underWay.getId())
+            .doesNotContain(over.getId(), later.getId());
+        assertThat(leaveRepository.findTouchingOfStaff(staff.getId(), from, to))
+            .extracting(StaffLeaveRequest::getId).containsExactly(underWay.getId());
+        assertThat(leaveRepository.findTouchingAnywhere(from, to))
+            .extracting(StaffLeaveRequest::getId).contains(underWay.getId())
+            .doesNotContain(over.getId(), later.getId());
+        assertThat(leaveRepository.findTouchingInDepartment(java.util.UUID.randomUUID(), from, to)).isEmpty();
+        assertThat(leaveRepository.findLockedById(underWay.getId())).get()
+            .extracting(StaffLeaveRequest::getId).isEqualTo(underWay.getId());
+    }
+
     private List<AppointmentSlot> slotsOf(Hospital hospital) {
         slotRepository.flush();
         return slotRepository.findAll().stream()

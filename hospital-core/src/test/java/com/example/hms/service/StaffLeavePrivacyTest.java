@@ -113,7 +113,7 @@ class StaffLeavePrivacyTest {
             .requiresCoverage(true).reason("Hospitalised").managerNote("Medical certificate received")
             .requestedBy(filer).build();
         sickLeave.setId(UUID.randomUUID());
-        when(leaves.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaves.findTouchingAtHospital(any(), any(), any()))
             .thenReturn(List.of(sickLeave));
         when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(any())).thenReturn(Optional.empty());
         when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(head.getId())).thenReturn(Optional.of(headStaff));
@@ -148,7 +148,7 @@ class StaffLeavePrivacyTest {
             .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> service.findShifts(null, null, null, null, null, Locale.ENGLISH))
             .isInstanceOf(BusinessRuleException.class);
-        verify(leaves, never()).findByStartDateBetweenOrderByStartDateAsc(any(), any());
+        verify(leaves, never()).findTouchingAnywhere(any(), any());
         verify(shifts, never()).findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any());
     }
 
@@ -158,9 +158,9 @@ class StaffLeavePrivacyTest {
             .department(sickLeave.getDepartment()).shiftDate(LocalDate.now())
             .startTime(java.time.LocalTime.of(8, 0)).endTime(java.time.LocalTime.of(16, 0))
             .notes("Covers the night desk").build();
-        when(leaves.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaves.findTouchingOfStaff(any(), any(), any()))
             .thenReturn(List.of(sickLeave));
-        when(leaves.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaves.findTouchingInDepartment(any(), any(), any()))
             .thenReturn(List.of(sickLeave));
         when(shifts.findByStaff_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any(), any()))
             .thenReturn(List.of(shift));
@@ -238,7 +238,7 @@ class StaffLeavePrivacyTest {
         assertThat(service.findLeaves(null, null, null, null, null, Locale.ENGLISH)).hasSize(1);
         service.findShifts(null, null, null, null, null, Locale.ENGLISH);
 
-        verify(leaves, never()).findByStartDateBetweenOrderByStartDateAsc(any(), any());
+        verify(leaves, never()).findTouchingAnywhere(any(), any());
         verify(shifts, never()).findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(any(), any());
     }
 

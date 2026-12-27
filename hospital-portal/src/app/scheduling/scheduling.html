@@ -76,7 +76,7 @@
   }
 
   <!-- View Toggle -->
-  @if (isSchedulingAdmin) {
+  @if (showsLeaves()) {
     <div class="tabs">
       <button class="tab" [class.active]="activeView() === 'shifts'" (click)="setView('shifts')">
         <span class="material-symbols-outlined">event_note</span>
@@ -84,7 +84,10 @@
       </button>
       <button class="tab" [class.active]="activeView() === 'leaves'" (click)="setView('leaves')">
         <span class="material-symbols-outlined">event_busy</span>
-        {{ 'SCHEDULING.LEAVE_REQUESTS' | translate }}
+        {{
+          (isSchedulingAdmin ? 'SCHEDULING.LEAVE_REQUESTS' : 'SCHEDULING.LEAVE.MY_REQUESTS')
+            | translate
+        }}
         @if (pendingCount > 0) {
           <span class="badge">{{ pendingCount }}</span>
         }
@@ -93,7 +96,7 @@
   }
 
   <!-- ═══ SHIFTS VIEW ═══ -->
-  @if (activeView() === 'shifts' || !isSchedulingAdmin) {
+  @if (activeView() === 'shifts' || !showsLeaves()) {
     <div class="schedule-section">
       <div class="schedule-header">
         <h3>
@@ -222,7 +225,20 @@
   }
 
   <!-- ═══ LEAVES VIEW ═══ -->
-  @if (activeView() === 'leaves' && isSchedulingAdmin) {
+  @if (activeView() === 'leaves' && showsLeaves()) {
+    @if (canOpenLeaveRequest()) {
+      <div class="leave-toolbar">
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="leave-request-open"
+          (click)="openLeaveModal()"
+        >
+          <span class="material-symbols-outlined">add</span>
+          {{ 'SCHEDULING.LEAVE.REQUEST' | translate }}
+        </button>
+      </div>
+    }
     <div class="filter-bar">
       <button
         class="filter-chip"
@@ -327,6 +343,51 @@
               @if (leave.managerNote) {
                 <span class="manager-note">"{{ leave.managerNote }}"</span>
               }
+              @if (leave.canDecide || leave.canCancel) {
+                <div class="leave-actions">
+                  @if (leave.canDecide) {
+                    <button
+                      type="button"
+                      class="btn-primary leave-action"
+                      data-testid="leave-approve"
+                      [attr.aria-label]="
+                        'SCHEDULING.LEAVE.ARIA.APPROVE' | translate: { name: leave.staffName }
+                      "
+                      (click)="askLeaveAction('APPROVE', leave)"
+                    >
+                      <span class="material-symbols-outlined">check</span>
+                      {{ 'SCHEDULING.APPROVE' | translate }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-ghost leave-action"
+                      data-testid="leave-refuse"
+                      [attr.aria-label]="
+                        'SCHEDULING.LEAVE.ARIA.REFUSE' | translate: { name: leave.staffName }
+                      "
+                      (click)="askLeaveAction('REFUSE', leave)"
+                    >
+                      <span class="material-symbols-outlined">close</span>
+                      {{ 'SCHEDULING.LEAVE.REFUSE' | translate }}
+                    </button>
+                  }
+                  @if (leave.canCancel) {
+                    <button
+                      type="button"
+                      class="btn-ghost leave-action"
+                      data-testid="leave-cancel"
+                      [attr.aria-label]="
+                        'SCHEDULING.LEAVE.ARIA.' + cancelKind(leave)
+                          | translate: { name: leave.staffName }
+                      "
+                      (click)="askLeaveAction(cancelKind(leave), leave)"
+                    >
+                      <span class="material-symbols-outlined">event_busy</span>
+                      {{ 'SCHEDULING.LEAVE.ACTION.' + cancelKind(leave) | translate }}
+                    </button>
+                  }
+                </div>
+              }
             </div>
           </div>
         }
@@ -334,6 +395,358 @@
     }
   }
 </div>
+
+<!-- ═══ LEAVE REQUEST MODAL ═══ -->
+@if (leaveModalOpen() && canOpenLeaveRequest()) {
+  <div class="modal-backdrop modal-backdrop--static" aria-hidden="true"></div>
+  <dialog
+    appModalDialog
+    (escaped)="closeLeaveModal()"
+    class="modal-panel modal-panel--covered"
+    open
+    aria-labelledby="leave-modal-title"
+  >
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="material-symbols-outlined modal-icon">event_busy</span>
+        <div>
+          <h2 id="leave-modal-title" class="modal-title">
+            {{ 'SCHEDULING.LEAVE.REQUEST' | translate }}
+          </h2>
+          <p class="modal-subtitle">{{ 'SCHEDULING.LEAVE.REQUEST_SUBTITLE' | translate }}</p>
+        </div>
+      </div>
+      <button
+        class="modal-close"
+        (click)="closeLeaveModal()"
+        [attr.aria-label]="'COMMON.CLOSE' | translate"
+        [title]="'COMMON.CLOSE' | translate"
+        [disabled]="leaveSubmitting()"
+        data-date-guard="allow"
+      >
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="modal-body" [inert]="leaveSubmitting()">
+      <!-- Who the leave is for: asked only of a planner who is staff too -->
+      @if (ownStaff() && canManageSchedules()) {
+        <fieldset class="form-group form-group--full leave-for">
+          <legend class="form-label">
+            <span class="material-symbols-outlined">badge</span>
+            {{ 'SCHEDULING.LEAVE.FOR' | translate }}
+          </legend>
+          <div class="leave-for-choices">
+            <label class="leave-for-choice">
+              <input
+                type="radio"
+                name="leave-for"
+                [checked]="leaveFor() === 'self'"
+                (change)="setLeaveFor('self')"
+              />
+              {{ 'SCHEDULING.LEAVE.FOR_SELF' | translate }}
+            </label>
+            <label class="leave-for-choice">
+              <input
+                type="radio"
+                name="leave-for"
+                [checked]="leaveFor() === 'other'"
+                (change)="setLeaveFor('other')"
+              />
+              {{ 'SCHEDULING.LEAVE.FOR_OTHER' | translate }}
+            </label>
+          </div>
+        </fieldset>
+      }
+      <div class="form-row">
+        @if (leaveFor() === 'other') {
+          <div class="form-group">
+            <label class="form-label" for="leave-staffId">
+              <span class="material-symbols-outlined">badge</span>
+              {{ 'SCHEDULING.STAFF_MEMBER' | translate }} <span class="required">*</span>
+            </label>
+            <select
+              required
+              id="leave-staffId"
+              class="form-input form-select"
+              [(ngModel)]="leaveForm.staffId"
+            >
+              <option value="">{{ 'SCHEDULING.LEAVE.CHOOSE_STAFF' | translate }}</option>
+              @for (s of leaveStaffOptions(); track s.id) {
+                <option [value]="s.id">
+                  {{ s.name }}
+                  @if (s.departmentName) {
+                    · {{ s.departmentName }}
+                  }
+                </option>
+              }
+            </select>
+          </div>
+        }
+        <div class="form-group">
+          <label class="form-label" for="leave-type">
+            <span class="material-symbols-outlined">category</span>
+            {{ 'SCHEDULING.LEAVE_TYPE' | translate }} <span class="required">*</span>
+          </label>
+          <select
+            required
+            id="leave-type"
+            class="form-input form-select"
+            [(ngModel)]="leaveForm.leaveType"
+          >
+            @for (type of leaveTypes; track type) {
+              <option [value]="type">{{ type | enumLabel: 'leaveType' }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="leave-startDate">
+            <span class="material-symbols-outlined">today</span>
+            {{ 'SCHEDULING.LEAVE.FIRST_DAY' | translate }} <span class="required">*</span>
+          </label>
+          <input
+            required
+            id="leave-startDate"
+            class="form-input"
+            appDateField
+            [(ngModel)]="leaveForm.startDate"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="leave-endDate">
+            <span class="material-symbols-outlined">event</span>
+            {{ 'SCHEDULING.LEAVE.LAST_DAY' | translate }} <span class="required">*</span>
+          </label>
+          <input
+            data-range-bound
+            required
+            id="leave-endDate"
+            class="form-input"
+            appDateField
+            [attr.min]="leaveForm.startDate || null"
+            [(ngModel)]="leaveForm.endDate"
+          />
+        </div>
+      </div>
+
+      <!-- Part-day leave -->
+      <div class="form-group form-group--full toggle-row leave-toggle-row">
+        <p class="toggle-description">
+          <span class="material-symbols-outlined">schedule</span>
+          <span>
+            {{ 'SCHEDULING.LEAVE.PART_DAY' | translate }}
+            <span class="toggle-hint">{{ 'SCHEDULING.LEAVE.PART_DAY_HINT' | translate }}</span>
+          </span>
+        </p>
+        <label class="toggle-switch">
+          <input
+            id="leave-partDay"
+            type="checkbox"
+            [attr.aria-label]="'SCHEDULING.LEAVE.PART_DAY' | translate"
+            [(ngModel)]="leaveForm.partDay"
+          />
+          <span class="toggle-track" aria-hidden="true">
+            <span class="toggle-thumb"></span>
+          </span>
+        </label>
+      </div>
+      @if (leaveForm.partDay) {
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="leave-startTime">
+              <span class="material-symbols-outlined">schedule</span>
+              {{ 'SCHEDULING.START_TIME' | translate }} <span class="required">*</span>
+            </label>
+            <input
+              appTimeField
+              required
+              id="leave-startTime"
+              class="form-input"
+              [(ngModel)]="leaveForm.startTime"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="leave-endTime">
+              <span class="material-symbols-outlined">schedule</span>
+              {{ 'SCHEDULING.END_TIME' | translate }} <span class="required">*</span>
+            </label>
+            <input
+              appTimeField
+              required
+              id="leave-endTime"
+              class="form-input"
+              [(ngModel)]="leaveForm.endTime"
+            />
+          </div>
+        </div>
+      }
+
+      <!-- Cover -->
+      <div class="form-group form-group--full toggle-row leave-toggle-row">
+        <p class="toggle-description">
+          <span class="material-symbols-outlined">swap_horiz</span>
+          <span>
+            {{ 'SCHEDULING.LEAVE.NEEDS_COVER' | translate }}
+            <span class="toggle-hint">{{ 'SCHEDULING.LEAVE.NEEDS_COVER_HINT' | translate }}</span>
+          </span>
+        </p>
+        <label class="toggle-switch">
+          <input
+            id="leave-cover"
+            type="checkbox"
+            [attr.aria-label]="'SCHEDULING.LEAVE.NEEDS_COVER' | translate"
+            [(ngModel)]="leaveForm.requiresCoverage"
+          />
+          <span class="toggle-track" aria-hidden="true">
+            <span class="toggle-thumb"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="form-group form-group--full">
+        <label class="form-label" for="leave-reason">
+          <span class="material-symbols-outlined">notes</span>
+          {{ 'SCHEDULING.REASON' | translate }} ({{ 'SCHEDULING.OPTIONAL' | translate }})
+        </label>
+        <input
+          id="leave-reason"
+          class="form-input"
+          type="text"
+          maxlength="1000"
+          aria-describedby="leave-reason-hint"
+          [(ngModel)]="leaveForm.reason"
+        />
+        <span id="leave-reason-hint" class="time-hint">{{
+          'SCHEDULING.LEAVE.REASON_HINT' | translate
+        }}</span>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button
+        class="btn-ghost"
+        (click)="closeLeaveModal()"
+        [disabled]="leaveSubmitting()"
+        data-date-guard="allow"
+      >
+        {{ 'COMMON.CANCEL' | translate }}
+      </button>
+      <button
+        appSubmitGuard
+        submitGuardRequired
+        class="btn-primary"
+        data-testid="leave-request-submit"
+        (click)="submitLeave()"
+        [disabled]="leaveSubmitting()"
+      >
+        @if (leaveSubmitting()) {
+          <span class="spinner-sm"></span>
+          {{ 'SCHEDULING.LEAVE.SENDING' | translate }}
+        } @else {
+          <span class="material-symbols-outlined">send</span>
+          {{ 'SCHEDULING.LEAVE.SEND' | translate }}
+        }
+      </button>
+    </div>
+  </dialog>
+}
+
+<!-- ═══ LEAVE ACTION CONFIRMATION ═══ -->
+@if (leaveAction(); as action) {
+  <div class="modal-backdrop modal-backdrop--static" aria-hidden="true"></div>
+  <dialog
+    appModalDialog
+    (escaped)="closeLeaveAction()"
+    class="modal-panel modal-panel--covered modal-panel--confirm"
+    open
+    aria-labelledby="leave-action-title"
+    aria-describedby="leave-action-text"
+  >
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="material-symbols-outlined modal-icon">{{
+          action.kind === 'APPROVE' ? 'check_circle' : 'event_busy'
+        }}</span>
+        <div>
+          <h2 id="leave-action-title" class="modal-title">
+            {{ 'SCHEDULING.LEAVE.CONFIRM.' + action.kind + '_TITLE' | translate }}
+          </h2>
+          <p class="modal-subtitle leave-action-subject">
+            <span>{{ action.leave.staffName }}</span>
+            <span class="leave-action-when">
+              {{ formatDate(action.leave.startDate) }}
+              @if (action.leave.startDate !== action.leave.endDate) {
+                → {{ formatDate(action.leave.endDate) }}
+              }
+            </span>
+            @if (action.leave.startTime && action.leave.endTime) {
+              <span class="leave-action-when">
+                {{ formatTime(action.leave.startTime) }} –
+                {{ formatTime(action.leave.endTime) }}
+              </span>
+            }
+          </p>
+        </div>
+      </div>
+      <button
+        class="modal-close"
+        (click)="closeLeaveAction()"
+        [attr.aria-label]="'COMMON.CLOSE' | translate"
+        [title]="'COMMON.CLOSE' | translate"
+        [disabled]="leaveActionSubmitting()"
+      >
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="modal-body" [inert]="leaveActionSubmitting()">
+      <p id="leave-action-text" class="leave-action-text">
+        {{ 'SCHEDULING.LEAVE.CONFIRM.' + action.kind + '_TEXT' | translate }}
+        @if (action.kind === 'CANCEL_APPROVED' || action.kind === 'END_EARLY') {
+          {{ slotsReopenNotice() }}
+        }
+      </p>
+      @if (action.kind === 'APPROVE' || action.kind === 'REFUSE') {
+        <div class="form-group form-group--full">
+          <label class="form-label" for="leave-action-note">
+            <span class="material-symbols-outlined">notes</span>
+            {{ 'SCHEDULING.LEAVE.NOTE_LABEL' | translate }} ({{
+              'SCHEDULING.OPTIONAL' | translate
+            }})
+          </label>
+          <input
+            id="leave-action-note"
+            class="form-input"
+            type="text"
+            maxlength="1000"
+            [(ngModel)]="leaveActionNote"
+          />
+        </div>
+      }
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-ghost" (click)="closeLeaveAction()" [disabled]="leaveActionSubmitting()">
+        {{ 'COMMON.BACK' | translate }}
+      </button>
+      <button
+        [class.btn-primary]="action.kind === 'APPROVE'"
+        [class.btn-danger]="action.kind !== 'APPROVE'"
+        data-testid="leave-action-confirm"
+        (click)="confirmLeaveAction()"
+        [disabled]="leaveActionSubmitting()"
+      >
+        @if (leaveActionSubmitting()) {
+          <span class="spinner-sm"></span>
+        }
+        {{ 'SCHEDULING.LEAVE.CONFIRM.' + action.kind + '_BUTTON' | translate }}
+      </button>
+    </div>
+  </dialog>
+}
 
 <!-- ═══ BULK SCHEDULE MODAL ═══ -->
 @if (bulkModalOpen() && isSchedulingAdmin && canPlan()) {

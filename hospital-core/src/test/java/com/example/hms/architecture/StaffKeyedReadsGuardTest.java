@@ -117,7 +117,7 @@ class StaffKeyedReadsGuardTest {
             "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffLeaveRequestRepository.existsOverlappingLeave",
             "planning of one record: dates and shifts, no patient");
-        QUERIES.put("StaffLeaveRequestRepository.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc",
+        QUERIES.put("StaffLeaveRequestRepository.findTouchingOfStaff",
             "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffLeaveRequestRepository.findOverlapping",
             "planning of one record: dates and shifts, no patient");

@@ -11402,7 +11402,71 @@
     "SINGLE_SUBTITLE": "Asigne un miembro del personal a un turno.",
     "EMPTY_WEEK_TITLE": "No hay turnos programados esta semana",
     "EMPTY_WEEK_HINT": "Agregue el primer turno o use la programación masiva para completar la semana.",
-    "NO_SHIFTS_PLANNED": "No hay turnos programados"
+    "NO_SHIFTS_PLANNED": "No hay turnos programados",
+    "LEAVE": {
+      "REQUEST": "Solicitar permiso",
+      "MY_REQUESTS": "Mis solicitudes de permiso",
+      "REQUEST_SUBTITLE": "La solicitud se envía para su aprobación. La planificación no cambia hasta que se apruebe.",
+      "FOR": "Permiso para",
+      "FOR_SELF": "Para mí",
+      "FOR_OTHER": "Un miembro del personal",
+      "CHOOSE_STAFF": "Elija un miembro del personal",
+      "FIRST_DAY": "Primer día",
+      "LAST_DAY": "Último día",
+      "PART_DAY": "Solo una parte del día",
+      "PART_DAY_HINT": "Ausencia entre dos horas. En un permiso de varios días, las horas se aplican a cada día.",
+      "NEEDS_COVER": "Se necesita cobertura",
+      "NEEDS_COVER_HINT": "Se indica a quienes planifican los turnos.",
+      "REASON_HINT": "Solo lo leen la persona de permiso, quien presenta la solicitud y quienes la deciden o administran el hospital.",
+      "SEND": "Enviar la solicitud",
+      "SENDING": "Enviando…",
+      "REFUSE": "Rechazar",
+      "NOTE_LABEL": "Nota para la persona",
+      "SLOTS_REOPEN": "Los espacios de cita cerrados por este permiso se reabren en la próxima generación nocturna, o de inmediato con « {{generate}} » en {{screen}}.",
+      "ACTION": {
+        "CANCEL_REQUEST": "Cancelar la solicitud",
+        "CANCEL_APPROVED": "Cancelar el permiso",
+        "END_EARLY": "Terminar el permiso"
+      },
+      "ARIA": {
+        "APPROVE": "Aprobar este permiso ({{name}})",
+        "REFUSE": "Rechazar esta solicitud de permiso ({{name}})",
+        "CANCEL_REQUEST": "Cancelar esta solicitud de permiso ({{name}})",
+        "CANCEL_APPROVED": "Cancelar este permiso aprobado ({{name}})",
+        "END_EARLY": "Terminar este permiso ahora ({{name}})"
+      },
+      "CONFIRM": {
+        "APPROVE_TITLE": "¿Aprobar este permiso?",
+        "APPROVE_TEXT": "Los turnos previstos para esta persona durante el permiso se cancelan y sus espacios de cita libres se cierran. Las citas ya reservadas no se mueven.",
+        "APPROVE_BUTTON": "Aprobar el permiso",
+        "REFUSE_TITLE": "¿Rechazar esta solicitud de permiso?",
+        "REFUSE_TEXT": "La persona lee el rechazo y su nota. Una solicitud rechazada no se puede reabrir; se puede enviar una nueva.",
+        "REFUSE_BUTTON": "Rechazar la solicitud",
+        "CANCEL_REQUEST_TITLE": "¿Cancelar esta solicitud de permiso?",
+        "CANCEL_REQUEST_TEXT": "Ya no se decidirá. Se podrá enviar una nueva solicitud más adelante.",
+        "CANCEL_REQUEST_BUTTON": "Cancelar la solicitud",
+        "CANCEL_APPROVED_TITLE": "¿Cancelar este permiso aprobado?",
+        "CANCEL_APPROVED_TEXT": "La persona vuelve a contar como presente. Los turnos cancelados al aprobar el permiso no se restablecen: planifíquelos de nuevo.",
+        "CANCEL_APPROVED_BUTTON": "Cancelar el permiso",
+        "END_EARLY_TITLE": "¿Terminar este permiso ahora?",
+        "END_EARLY_TEXT": "El permiso termina ayer y la persona vuelve a contar como presente desde hoy. Los turnos cancelados al aprobar el permiso no se restablecen: planifíquelos de nuevo.",
+        "END_EARLY_BUTTON": "Terminar el permiso"
+      },
+      "TOAST": {
+        "REQUESTED": "Solicitud de permiso enviada.",
+        "APPROVED": "Permiso aprobado.",
+        "REFUSED": "Solicitud de permiso rechazada.",
+        "REQUEST_CANCELLED": "Solicitud de permiso cancelada.",
+        "LEAVE_CANCELLED": "Permiso cancelado.",
+        "LEAVE_ENDED": "Permiso terminado: la persona cuenta como presente desde hoy.",
+        "REQUEST_FAILED": "No se pudo enviar la solicitud de permiso. Inténtelo de nuevo.",
+        "ACTION_FAILED": "No se pudo guardar el cambio. Inténtelo de nuevo.",
+        "STAFF_REQUIRED": "Elija para quién es el permiso.",
+        "DATES_REQUIRED": "Indique el primer y el último día del permiso.",
+        "DATES_ORDER": "El último día no puede ser anterior al primero.",
+        "TIMES_REQUIRED": "Indique las dos horas, con el fin después del inicio."
+      }
+    }
   },
   "SETUP": {
     "CHOOSE_USERNAME": "Elegir nombre de usuario",

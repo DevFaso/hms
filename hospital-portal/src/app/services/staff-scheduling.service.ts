@@ -129,6 +129,13 @@ export interface StaffLeaveResponse {
   reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
+  /**
+   * Whether the server accepts this reader's approval or refusal of this request now (absent from an
+   * older server: nothing is offered).
+   */
+  canDecide?: boolean;
+  /** Whether the server accepts this reader's cancellation of this request now. */
+  canCancel?: boolean;
 }
 
 export interface StaffLeaveDecision {
@@ -167,6 +174,8 @@ export interface StaffAvailabilityResponse {
 
 export interface SchedulingCapabilities {
   canManageSchedules: boolean;
+  /** Whether the caller's own leave request is accepted where they act (absent from an older server). */
+  canRequestLeave?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -244,8 +253,17 @@ export class StaffSchedulingService {
     );
   }
 
-  cancelLeave(leaveId: string): Observable<StaffLeaveResponse> {
-    return this.http.patch<StaffLeaveResponse>(`/staff/scheduling/leaves/${leaveId}/cancel`, {});
+  /**
+   * `expectedStatus` is the state the request was shown in when its cancellation was confirmed: the server
+   * refuses when it has been decided since.
+   */
+  cancelLeave(leaveId: string, expectedStatus: StaffLeaveStatus): Observable<StaffLeaveResponse> {
+    const params = new HttpParams().set('expectedStatus', expectedStatus);
+    return this.http.patch<StaffLeaveResponse>(
+      `/staff/scheduling/leaves/${leaveId}/cancel`,
+      {},
+      { params },
+    );
   }
 
   // ── Availability ──

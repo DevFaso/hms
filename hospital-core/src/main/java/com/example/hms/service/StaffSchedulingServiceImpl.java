@@ -394,14 +394,14 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] request created id={} staff={} start={} end={}",
             saved.getId(), staff.getId(), dto.startDate(), dto.endDate());
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
     @Transactional
     public StaffLeaveResponseDTO decideLeave(UUID leaveId, StaffLeaveDecisionDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveDecisionPermissions(leave, effectiveLocale);
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING) {
@@ -431,15 +431,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             slotInventoryService.closeForApprovedLeave(saved.getStaff().getId(), saved.getHospital().getId());
         }
         log.info("[leave] decision leaveId={} status={}", leaveId, newStatus);
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
     @Transactional
-    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, Locale locale) {
+    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveCancellationPermissions(leave, effectiveLocale);
+        // Review of #1870: the caller confirmed cancelling a request in the state they were shown. One decided
+        // meanwhile is another act (an approved leave has cancelled shifts and closed slots): refused, to be re-read.
+        if (expectedStatus != null && leave.getStatus() != expectedStatus) {
+            throw new BusinessRuleException(message("schedule.leave.changed", effectiveLocale));
+        }
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING && leave.getStatus() != StaffLeaveStatus.APPROVED) {
             throw new BusinessRuleException(message("schedule.leave.cancel.onlyPending", effectiveLocale));
@@ -463,7 +468,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] {} leaveId={}", endEarly ? "ended early" : "cancelled", leaveId);
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
@@ -479,29 +484,28 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         List<StaffLeaveRequest> leaves;
         if (staffId != null) {
             UUID person = roleValidator.getCurrentUserId();
-            leaves = leaveRepository.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingOfStaff(
                     staffId, range.start(), range.end()).stream()
                 .filter(leave -> readableOnAPersonsPlanning(person, leave.getStaff(), leave.getHospital()))
                 .toList();
         } else if (departmentId != null) {
-            leaves = leaveRepository.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingInDepartment(
                     departmentId, range.start(), range.end()).stream()
                 .filter(leave -> hospitalInScope(leave.getHospital()))
                 .toList();
         } else if (hospitalId != null) {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 hospitalId, range.start(), range.end());
         } else if (roleValidator.isSuperAdminFromAuth()
                 && ActingScopeResolver.currentScope() instanceof ActingScope.Global) {
-            leaves = leaveRepository.findByStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAnywhere(
                 range.start(), range.end());
         } else {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
         LeaveReader reader = leaveReader();
-        return leaves.stream()
-            .map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
+        return leaves.stream().map(reader::read).toList();
     }
 
     /** The caller, as a reader of leave requests: asked once per request, however many leaves are listed. */
@@ -509,7 +513,23 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         UUID userId = roleValidator.getCurrentUserId();
         Staff actorStaff = userId == null ? null
             : com.example.hms.service.support.StaffRecords.acting(staffRepository, userId).orElse(null);
-        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>());
+        org.springframework.security.core.Authentication authentication =
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>(),
+            holdsOwnRole(authentication, LEAVE_DECISION_ROLES), holdsOwnRole(authentication, LEAVE_CANCELLATION_ROLES));
+    }
+
+    /** The answer of the endpoints' own gate ({@code ClinicalActor.actsWithOwnRole}), with no refusal recorded. */
+    private static boolean holdsOwnRole(org.springframework.security.core.Authentication authentication,
+                                        List<String> roles) {
+        return com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(authentication, roles.toArray(String[]::new));
+    }
+
+    @Override
+    public boolean canRequestLeave() {
+        return roleValidator.getCurrentUserId() != null && holdsOwnRole(
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
+            LEAVE_REQUEST_ROLES);
     }
 
     /**
@@ -518,16 +538,65 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * leave's hospital (who keeps the personnel file) and the verified super-admin; and the head of the department
      * who approves or refuses this very request (the callers {@link #ensureLeaveDecisionPermissions} accepts: nobody
      * decides a request blind). Everyone else with planning access reads « Absence ».
+     *
+     * <p>The same reader says which actions the portal may offer on a request: {@link #canDecide} and
+     * {@link #canCancel} repeat what {@link #decideLeave} and {@link #cancelLeave} check (the endpoint's role
+     * gate, the hospital the request acts at, who the caller is to the request, and its state), so a button
+     * shown is a write accepted.
      */
     private final class LeaveReader {
         private final UUID userId;
         private final Staff staff;
         private final Map<UUID, Boolean> administers;
+        private final boolean holdsADecisionRole;
+        private final boolean holdsACancellationRole;
 
-        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers) {
+        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers, boolean holdsADecisionRole,
+                            boolean holdsACancellationRole) {
             this.userId = userId;
             this.staff = staff;
             this.administers = administers;
+            this.holdsADecisionRole = holdsADecisionRole;
+            this.holdsACancellationRole = holdsACancellationRole;
+        }
+
+        StaffLeaveResponseDTO read(StaffLeaveRequest leave) {
+            return mapper.toLeaveDto(leave, knowsWhy(leave), canDecide(leave), canCancel(leave));
+        }
+
+        /** {@link #decideLeave} would accept this caller's approval or refusal now. */
+        boolean canDecide(StaffLeaveRequest leave) {
+            return holdsADecisionRole && userId != null && leave != null
+                && leave.getStatus() == StaffLeaveStatus.PENDING
+                && hospitalInScope(leave.getHospital()) && plans(leave);
+        }
+
+        /** {@link #cancelLeave} would accept this caller's cancellation now. */
+        boolean canCancel(StaffLeaveRequest leave) {
+            if (!holdsACancellationRole || userId == null || leave == null || !hospitalInScope(leave.getHospital())) {
+                return false;
+            }
+            boolean open = leave.getStatus() == StaffLeaveStatus.PENDING
+                || (leave.getStatus() == StaffLeaveStatus.APPROVED
+                    && (leave.getEndDate() == null || !leave.getEndDate().isBefore(LocalDate.now(clock))));
+            return open && (filed(leave) || plans(leave));
+        }
+
+        /** The caller filed this request (by account). */
+        private boolean filed(StaffLeaveRequest leave) {
+            return leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId());
+        }
+
+        /** The callers {@link #ensureSchedulerPermissions} accepts for this request. */
+        private boolean plans(StaffLeaveRequest leave) {
+            UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
+            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
+                return true;
+            }
+            Staff onLeave = leave.getStaff();
+            return staff != null
+                && (isDepartmentHeadOf(staff, leave.getDepartment())
+                    || (onLeave != null && headsTargetStaffDepartment(staff, onLeave)));
         }
 
         boolean knowsWhy(StaffLeaveRequest leave) {
@@ -538,18 +607,13 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             if (onLeave != null && onLeave.getUser() != null && userId.equals(onLeave.getUser().getId())) {
                 return true;
             }
-            if (leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId())) {
+            if (filed(leave)) {
                 return true;
             }
             // A verified super-admin, or an administrator of the leave's hospital: the scheduling
-            // administrators, asked once per hospital (a null hospital asks the super-admin question only).
-            UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
-            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
-                return true;
-            }
-            return staff != null
-                && (isDepartmentHeadOf(staff, leave.getDepartment())
-                    || (onLeave != null && headsTargetStaffDepartment(staff, onLeave)));
+            // administrators, asked once per hospital (a null hospital asks the super-admin question only);
+            // or the head of the department who decides it.
+            return plans(leave);
         }
     }
 
@@ -622,6 +686,15 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return shiftRepository.findDetailedById(id)
             .filter(shift -> hospitalInScope(shift.getHospital()))
             .orElseThrow(() -> ResourceNotFoundException.inLocale(locale, "schedule.shift.notFound"));
+    }
+
+    /**
+     * Review of #1870: the request, its row locked first. A decision and a cancellation made at once are taken one
+     * after the other, and the second reads the state the first left (its own check then refuses it).
+     */
+    private StaffLeaveRequest loadLeaveForWrite(UUID id, Locale locale) {
+        leaveRepository.findLockedById(id);
+        return loadLeave(id, locale);
     }
 
     private StaffLeaveRequest loadLeave(UUID id, Locale locale) {
@@ -911,8 +984,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     private void cancelOverlappingShiftsForLeave(StaffLeaveRequest leave, Locale locale) {
         // Review of #1829: under the lock every shift write takes, so one completed meanwhile is read as completed.
         staffRepository.findLockedById(leave.getStaff().getId());
+        // Review of #1870: only the shifts whose hours the leave holds. A part-day leave keeps the shifts of its
+        // days that it does not touch; a night shift begun the day before that runs into the leave is one it holds
+        // (the same reading as the shift check and the slot inventory).
+        List<StaffLeaveRequest> held = List.of(leave);
         List<StaffShift> shifts = shiftRepository.findActiveShiftsBetween(
-            leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate(), leave.getEndDate());
+                leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate().minusDays(1),
+                leave.getEndDate())
+            .stream()
+            .filter(shift -> shift.getShiftDate() != null && shift.getStartTime() != null
+                && shift.getEndTime() != null
+                && com.example.hms.service.support.ApprovedLeave.covers(held,
+                    shift.getShiftDate().atTime(shift.getStartTime()),
+                    StaffShiftRepository.shiftEnd(shift.getShiftDate(), shift.getStartTime(), shift.getEndTime())))
+            .toList();
         if (shifts.isEmpty()) {
             return;
         }
