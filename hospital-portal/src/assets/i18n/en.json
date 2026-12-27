@@ -1954,6 +1954,7 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Care instructions",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Transferred in labour to {{hospital}}",
       "LEFT": "Left in labour for {{hospital}}, without a handover",

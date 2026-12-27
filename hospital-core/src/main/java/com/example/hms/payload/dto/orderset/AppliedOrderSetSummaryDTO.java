@@ -24,11 +24,12 @@ public record AppliedOrderSetSummaryDTO(
     List<UUID> prescriptionIds,
     List<UUID> labOrderIds,
     List<UUID> imagingOrderIds,
+    int instructionCount,
     int skippedItemCount,
     List<CdsCard> cdsAdvisories
 ) {
 
     public int totalCreated() {
-        return prescriptionIds.size() + labOrderIds.size() + imagingOrderIds.size();
+        return prescriptionIds.size() + labOrderIds.size() + imagingOrderIds.size() + instructionCount;
     }
 }

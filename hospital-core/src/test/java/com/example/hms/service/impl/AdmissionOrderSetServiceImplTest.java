@@ -224,7 +224,8 @@ class AdmissionOrderSetServiceImplTest {
         os.setOrderItems(List.of(
             Map.of("orderType", "LAB", "orderName", "Lactate"),
             Map.of("orderType", "MEDICATION", "medicationName", "Ceftriaxone"),
-            Map.of("orderType", "IMAGING", "modality", "CT", "studyType", "CT abdo")
+            Map.of("orderType", "IMAGING", "modality", "CT", "studyType", "CT abdo"),
+            Map.of("orderType", "DIET", "dietType", "example")
         ));
         when(orderSetRepo.findById(ORDER_SET_ID)).thenReturn(Optional.of(os));
 
@@ -242,7 +243,9 @@ class AdmissionOrderSetServiceImplTest {
         when(dispatcher.dispatch(any(), any(OrderSetApplicationContext.class), any(Locale.class)))
             .thenReturn(DispatchResult.lab(labId))
             .thenReturn(DispatchResult.medication(medId, List.of()))
-            .thenReturn(DispatchResult.imaging(imgId));
+            .thenReturn(DispatchResult.imaging(imgId))
+            .thenReturn(DispatchResult.instruction());
+        admission.setCustomOrders(List.of(Map.of("existing", true)));
 
         ApplyOrderSetRequestDTO req = new ApplyOrderSetRequestDTO(
             UUID.randomUUID(), STAFF_ID, false
@@ -251,7 +254,12 @@ class AdmissionOrderSetServiceImplTest {
             ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH
         );
 
-        assertThat(summary.totalCreated()).isEqualTo(3);
+        assertThat(summary.totalCreated()).isEqualTo(4);
+        assertThat(summary.instructionCount()).isOne();
+        assertThat(admission.getCustomOrders()).hasSize(2);
+        assertThat(admission.getCustomOrders().get(0)).containsEntry("existing", true);
+        assertThat(admission.getCustomOrders().get(1)).containsEntry("dietType", "example")
+            .containsEntry("sourceOrderSetId", ORDER_SET_ID.toString());
         assertThat(summary.labOrderIds()).containsExactly(labId);
         assertThat(summary.prescriptionIds()).containsExactly(medId);
         assertThat(summary.imagingOrderIds()).containsExactly(imgId);

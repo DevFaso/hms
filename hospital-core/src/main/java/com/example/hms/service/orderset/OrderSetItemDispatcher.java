@@ -40,11 +40,7 @@ import java.util.UUID;
  * the order, so a catalogue-controlled drug can be applied (its quantity is
  * required at save, {@link OrderSetItemQuantityRules}).
  *
- * <p>Item types DIET / ACTIVITY / MONITORING are recognised but emit
- * a {@link DispatchResult#skipped(String)} with a reason — they have
- * no equivalent order entity yet and are captured separately as
- * encounter notes in v0. Future migrations may map them to structured
- * orders.
+ * <p>Diet, activity and monitoring instructions are stored on the admission by the caller.
  */
 @Component
 public class OrderSetItemDispatcher {
@@ -106,8 +102,13 @@ public class OrderSetItemDispatcher {
             case TYPE_IMAGING:
                 return dispatchImaging(item, ctx, locale);
             case TYPE_DIET, TYPE_ACTIVITY, TYPE_MONITORING:
-                logger.info("orderset item {} type={} captured as note (deferred fan-out)", ctx.orderSetId(), type);
-                return DispatchResult.skipped("type " + type + " captured as encounter note in v0");
+                String field = switch (type.toUpperCase(Locale.ROOT)) {
+                    case TYPE_DIET -> "dietType";
+                    case TYPE_ACTIVITY -> "activityLevel";
+                    default -> "monitoringType";
+                };
+                return item.get(field) instanceof String name && !name.isBlank()
+                    ? DispatchResult.instruction() : DispatchResult.skipped(type + " missing " + field);
             default:
                 logger.warn("orderset item {} unknown type={}", ctx.orderSetId(), type);
                 return DispatchResult.skipped("unknown orderType " + type);

@@ -28,6 +28,16 @@ export type AdmissionStatus =
   | 'CLOSED_IN_ERROR';
 
 export interface AdmissionResponse {
+  customOrders?: {
+    sourceOrderSetId?: string;
+    orderType?: string;
+    dietType?: string;
+    activityLevel?: string;
+    monitoringType?: string;
+    frequency?: string;
+    restrictions?: string[] | string;
+    notes?: string;
+  }[];
   id: string;
   patientId: string;
   patientName: string;
