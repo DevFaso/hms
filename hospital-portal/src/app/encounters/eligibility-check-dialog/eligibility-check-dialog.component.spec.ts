@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { EligibilityCheckDialogComponent } from './eligibility-check-dialog.component';
 import { EligibilityResponse, EligibilityService } from '../../services/eligibility.service';
 import { ToastService } from '../../core/toast.service';
@@ -82,6 +82,103 @@ describe('EligibilityCheckDialogComponent', () => {
     expect(notice).not.toBeNull();
     expect(notice!.getAttribute('role')).toBe('note');
     expect(notice!.textContent).toContain('ENCOUNTERS.ELIGIBILITY.SIMULATED_NOTICE');
+  });
+
+  it('reads nothing while it is closed', async () => {
+    await open(result());
+    service.latestForPatient.calls.reset();
+    fixture.componentRef.setInput('open', false);
+    fixture.componentRef.setInput('patientId', 'p2');
+    fixture.detectChanges();
+    expect(service.latestForPatient).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.latest()).toBeNull();
+  });
+
+  it('empties the result and the fields the moment the patient changes, and drops the earlier patient’s late answer', async () => {
+    await open(null);
+    const forP1 = new Subject<EligibilityResponse | null>();
+    const forP2 = new Subject<EligibilityResponse | null>();
+    service.latestForPatient.and.callFake((patientId: string) =>
+      (patientId === 'p1' ? forP1 : forP2).asObservable(),
+    );
+    const dialog = fixture.componentInstance;
+    dialog.refreshLatest(); // p1's saved result is on its way
+    dialog.latest.set(result());
+    dialog.memberId.set('NHIS-P1');
+    dialog.serviceCode.set('CT-HEAD');
+
+    fixture.componentRef.setInput('patientId', 'p2');
+    fixture.detectChanges();
+    expect(dialog.latest()).toBeNull();
+    expect(dialog.memberId()).toBe('');
+    expect(dialog.serviceCode()).toBe('');
+    expect(host().querySelector('.elig-dialog__result')).toBeNull();
+
+    forP1.next(result({ patientId: 'p1' }));
+    fixture.detectChanges();
+    expect(dialog.latest()).toBeNull();
+    expect(host().querySelector('.elig-dialog__result')).toBeNull();
+
+    forP2.next(result({ id: 'c2', patientId: 'p2', priorAuthNumber: 'PA-P2' }));
+    fixture.detectChanges();
+    expect(dialog.latest()?.id).toBe('c2');
+  });
+
+  it('does not show an answer that names another patient', async () => {
+    await open(result({ patientId: 'someone-else' }));
+    expect(fixture.componentInstance.latest()).toBeNull();
+    expect(host().querySelector('.elig-dialog__result')).toBeNull();
+  });
+
+  it('drops an older read when the scheme changes before it answers', async () => {
+    await open(null);
+    const first = new Subject<EligibilityResponse | null>();
+    const second = new Subject<EligibilityResponse | null>();
+    service.latestForPatient.and.returnValues(first.asObservable(), second.asObservable());
+    const dialog = fixture.componentInstance;
+    dialog.refreshLatest();
+    dialog.onSchemeChange('MUTUELLE_BF');
+    second.next(null);
+    first.next(result());
+    expect(dialog.latest()).toBeNull();
+  });
+
+  it('does not show a check’s result once the dialog is on another patient', async () => {
+    await open(null);
+    const running = new Subject<EligibilityResponse>();
+    service.checkCoverage.and.returnValue(running.asObservable());
+    const dialog = fixture.componentInstance;
+    dialog.memberId.set('NHIS-P1');
+    dialog.run();
+    expect(dialog.running()).toBeTrue();
+
+    fixture.componentRef.setInput('patientId', 'p2');
+    fixture.detectChanges();
+    expect(dialog.running()).toBeFalse();
+    running.next(result({ checkType: 'COVERAGE', patientId: 'p1' }));
+    fixture.detectChanges();
+    expect(dialog.latest()).toBeNull();
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a check still finishes, for the same patient, when the scheme is changed while it runs', async () => {
+    await open(null);
+    const running = new Subject<EligibilityResponse>();
+    const savedForNewScheme = new Subject<EligibilityResponse | null>();
+    service.checkCoverage.and.returnValue(running.asObservable());
+    service.latestForPatient.and.returnValue(savedForNewScheme.asObservable());
+    const dialog = fixture.componentInstance;
+    dialog.memberId.set('NHIS-P1');
+    dialog.run();
+    dialog.onSchemeChange('MUTUELLE_BF');
+
+    running.next(result({ id: 'ran', checkType: 'COVERAGE' }));
+    expect(dialog.running()).toBeFalse();
+    expect(dialog.latest()?.id).toBe('ran');
+    // The saved result asked for meanwhile does not replace the one just returned.
+    savedForNewScheme.next(result({ id: 'older' }));
+    expect(dialog.latest()?.id).toBe('ran');
   });
 
   it('never announces a simulated answer as active coverage', async () => {

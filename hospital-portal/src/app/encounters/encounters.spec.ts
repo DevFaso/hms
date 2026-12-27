@@ -237,11 +237,32 @@ describe('EncountersComponent', () => {
     expect(c.showEligibilityDialog()).toBeFalse();
     expect(host.querySelector('.elig-dialog__panel')).toBeNull();
 
+    // Available but closed: the dialog is not created, so it reads no saved result in the background.
+    const http = TestBed.inject(HttpTestingController);
+    const dialog = () => host.querySelector('app-eligibility-check-dialog');
+    const latestReads = () => http.match((req) => req.url.includes('/eligibility/patient/'));
     c.eligibilityAvailability.set({ available: true, simulated: true });
     fixture.detectChanges();
     expect(button()).not.toBeNull();
+    expect(dialog()).toBeNull();
+    expect(latestReads().length).toBe(0);
+
     c.openEligibilityDialog();
     expect(c.showEligibilityDialog()).toBeTrue();
+    fixture.detectChanges();
+    expect(dialog()).not.toBeNull();
+    const reads = latestReads();
+    expect(reads.length).toBe(1);
+    expect(reads[0].request.url).toContain(`/eligibility/patient/${mockEncounter().patientId}/`);
+
+    // Closed again: gone, with whatever it showed; the next visit starts from nothing.
+    c.closeEligibilityDialog();
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    c.selectedEncounter.set(mockEncounter({ id: 'e-next', patientId: 'p-next' }));
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    expect(latestReads().length).toBe(0);
   });
 
   it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {

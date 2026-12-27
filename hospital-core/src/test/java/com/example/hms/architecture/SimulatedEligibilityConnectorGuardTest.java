@@ -118,8 +118,9 @@ class SimulatedEligibilityConnectorGuardTest {
             .containsPattern("@if \\([^{]*eligibilityAvailability\\(\\)\\.available\\s*\\) \\{\\s*<button[^>]*"
                 + "\\(click\\)=\"openEligibilityDialog\\(\\)\"");
         assertThat(visit)
-            .as("the dialog (and the saved results it shows) exists only inside the availability gate")
-            .containsPattern("@if \\(eligibilityAvailability\\(\\)\\.available\\) \\{\\s*<app-eligibility-check-dialog\\b");
+            .as("the dialog (and the saved results it shows) exists only while open, inside the availability gate")
+            .containsPattern("@if \\(eligibilityAvailability\\(\\)\\.available && showEligibilityDialog\\(\\)\\) \\{"
+                + "\\s*<app-eligibility-check-dialog\\b");
         assertThat(count(visit, "<app-eligibility-check-dialog")).isEqualTo(1);
 
         String dialog = Files.readString(
