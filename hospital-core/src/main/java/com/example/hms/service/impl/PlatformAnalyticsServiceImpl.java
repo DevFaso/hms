@@ -18,6 +18,13 @@ import java.util.stream.Collectors;
  * {@code staffCount(0)} and {@code encounterCount(0)} told a super-admin that
  * hospitals with 14 staff had none. {@code PlatformAnalyticsHonestNumbersGuardTest}
  * keeps it so.
+ *
+ * <p>QA r122: with a hospital chosen, only the three operational cards followed it; every figure
+ * below stayed the platform's under that hospital's name (72 patients for a hospital with 7). Every
+ * count here takes the hospital the super-admin chose ({@code null}: every hospital). The one figure
+ * with no per-hospital meaning, {@code activeHospitals}, stays the platform's and the screen labels
+ * it. {@code PlatformAnalyticsHospitalFilterGuardTest} holds every repository read of this class to
+ * the hospital.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,32 +45,34 @@ public class PlatformAnalyticsServiceImpl implements PlatformAnalyticsService {
     private final StaffRepository staffRepository;
 
     @Override
-    public PlatformAnalyticsDTO getAnalytics(int trendDays) {
+    public PlatformAnalyticsDTO getAnalytics(int trendDays, UUID hospitalId) {
         LocalDate lastDay = LocalDate.now();
         LocalDate firstDay = lastDay.minusDays(Math.max(trendDays, 1) - 1L);
         LocalDate afterLast = lastDay.plusDays(1);
 
         return PlatformAnalyticsDTO.builder()
-                .totalPatients(patientRepository.count())
+                .hospitalId(hospitalId)
+                .totalPatients(patientRepository.countForAnalytics(hospitalId))
                 // QA D791: visits, not the encounters prescriptions anchor themselves on.
-                .totalEncounters(encounterRepository.countVisits())
-                .totalAppointments(appointmentRepository.count())
-                .totalInvoices(billingInvoiceRepository.count())
-                .totalLabOrders(labOrderRepository.count())
-                .totalPrescriptions(prescriptionRepository.count())
-                .totalUsers(userRepository.count())
+                .totalEncounters(encounterRepository.countVisitsForAnalytics(hospitalId))
+                .totalAppointments(appointmentRepository.countForAnalytics(hospitalId))
+                .totalInvoices(billingInvoiceRepository.countForAnalytics(hospitalId))
+                .totalLabOrders(labOrderRepository.countForAnalytics(hospitalId))
+                .totalPrescriptions(prescriptionRepository.countForAnalytics(hospitalId))
+                .totalUsers(userRepository.countForAnalytics(hospitalId))
+                // The platform's, whatever the hospital chosen: the screen labels it network-wide.
                 .activeHospitals(hospitalRepository.countActiveHospitals())
                 .appointmentTrend(trendOf(trendDays, lastDay,
-                        appointmentRepository.countPerDay(firstDay, lastDay)))
+                        appointmentRepository.countPerDay(firstDay, lastDay, hospitalId)))
                 .encounterTrend(trendOf(trendDays, lastDay, encounterRepository.countVisitsPerDay(
-                        firstDay.atStartOfDay(), afterLast.atStartOfDay())))
+                        firstDay.atStartOfDay(), afterLast.atStartOfDay(), hospitalId)))
                 .patientRegistrationTrend(trendOf(trendDays, lastDay, patientRepository.countRegistrationsPerDay(
-                        firstDay.atStartOfDay(), afterLast.atStartOfDay())))
-                .appointmentsByStatus(statusBreakdown(appointmentRepository.countPerStatus()))
-                .encountersByStatus(statusBreakdown(encounterRepository.countVisitsPerStatus()))
-                .invoicesByStatus(statusBreakdown(billingInvoiceRepository.countPerStatus()))
-                .departmentUtilization(buildDepartmentUtilization())
-                .hospitalMetrics(buildHospitalMetrics())
+                        firstDay.atStartOfDay(), afterLast.atStartOfDay(), hospitalId)))
+                .appointmentsByStatus(statusBreakdown(appointmentRepository.countPerStatus(hospitalId)))
+                .encountersByStatus(statusBreakdown(encounterRepository.countVisitsPerStatus(hospitalId)))
+                .invoicesByStatus(statusBreakdown(billingInvoiceRepository.countPerStatus(hospitalId)))
+                .departmentUtilization(buildDepartmentUtilization(hospitalId))
+                .hospitalMetrics(buildHospitalMetrics(hospitalId))
                 .build();
     }
 
@@ -99,11 +108,11 @@ public class PlatformAnalyticsServiceImpl implements PlatformAnalyticsService {
     }
 
     /** QA CX-003: every department; the table used to stop at ten without saying so. */
-    private List<PlatformAnalyticsDTO.DepartmentUtilization> buildDepartmentUtilization() {
-        Map<UUID, Long> appointments = byOwner(appointmentRepository.countPerDepartment());
-        Map<UUID, Long> visits = byOwner(encounterRepository.countVisitsPerDepartment());
+    private List<PlatformAnalyticsDTO.DepartmentUtilization> buildDepartmentUtilization(UUID hospitalId) {
+        Map<UUID, Long> appointments = byOwner(appointmentRepository.countPerDepartment(hospitalId));
+        Map<UUID, Long> visits = byOwner(encounterRepository.countVisitsPerDepartment(hospitalId));
 
-        return departmentRepository.findAllForAnalytics().stream()
+        return departmentRepository.findAllForAnalytics(hospitalId).stream()
                 .map(dept -> PlatformAnalyticsDTO.DepartmentUtilization.builder()
                         .departmentId(dept.getId())
                         .departmentName(dept.getName())
@@ -118,14 +127,15 @@ public class PlatformAnalyticsServiceImpl implements PlatformAnalyticsService {
                 .toList();
     }
 
-    private List<PlatformAnalyticsDTO.HospitalMetric> buildHospitalMetrics() {
-        Map<UUID, Long> patients = byOwner(patientRepository.countPerHospital());
-        Map<UUID, Long> appointments = byOwner(appointmentRepository.countPerHospital());
+    /** One row per active hospital; with a hospital chosen, that hospital's row alone. */
+    private List<PlatformAnalyticsDTO.HospitalMetric> buildHospitalMetrics(UUID hospitalId) {
+        Map<UUID, Long> patients = byOwner(patientRepository.countPerHospital(hospitalId));
+        Map<UUID, Long> appointments = byOwner(appointmentRepository.countPerHospital(hospitalId));
         // QA CX-002: the definition of GET /staff/hospital/{id}, the number a hospital's own page shows.
-        Map<UUID, Long> staff = byOwner(staffRepository.countPerHospitalExcludingDeletedUsers());
+        Map<UUID, Long> staff = byOwner(staffRepository.countPerHospitalExcludingDeletedUsers(hospitalId));
 
         return hospitalRepository.findAllHospitals().stream()
-                .filter(h -> h.isActive())
+                .filter(h -> h.isActive() && (hospitalId == null || hospitalId.equals(h.getId())))
                 .map(h -> PlatformAnalyticsDTO.HospitalMetric.builder()
                         .hospitalId(h.getId())
                         .hospitalName(h.getName())

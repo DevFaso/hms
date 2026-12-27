@@ -574,6 +574,11 @@ export interface KpiTrendPoint {
 /* ── Platform Analytics DTOs ── */
 
 export interface PlatformAnalytics {
+  /**
+   * The hospital every figure is counted for (the one the super-admin selected), or null for the
+   * whole network. `activeHospitals` alone is the network's in both cases: the page labels it.
+   */
+  hospitalId?: string | null;
   totalPatients: number;
   totalEncounters: number;
   totalAppointments: number;
@@ -798,11 +803,17 @@ export class DashboardService {
 
   /* ── Platform Analytics (Super Admin) ── */
 
+  /**
+   * The analytics of the hospital in scope: the server counts for the hospital the request is pinned
+   * to (the `X-Hospital-Id` the interceptor sends for the super-admin's selection), or for every
+   * hospital in global view. The answer names the hospital it was counted for.
+   *
+   * No `catchError` here, on purpose (QA r122): a failure answered `{}` rendered as a page of empty
+   * cards, indistinguishable from a network with nothing in it. The page shows the error and a retry.
+   */
   getAnalytics(trendDays = 14): Observable<PlatformAnalytics> {
     const params = new HttpParams().set('trendDays', trendDays);
-    return this.http
-      .get<PlatformAnalytics>('/super-admin/analytics', { params })
-      .pipe(catchError(() => of({} as PlatformAnalytics)));
+    return this.http.get<PlatformAnalytics>('/super-admin/analytics', { params });
   }
 
   /* ── Operational KPI dashboard (row 32) ── */

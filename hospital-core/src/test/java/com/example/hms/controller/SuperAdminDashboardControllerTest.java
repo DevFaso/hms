@@ -95,6 +95,26 @@ class SuperAdminDashboardControllerTest {
     }
 
     @Test
+    void getAnalytics_countsForTheHospitalTheSuperAdminSelected() throws Exception {
+        java.util.UUID selected = java.util.UUID.randomUUID();
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .superAdmin(true).headerOverridden(true).activeHospitalId(selected).build());
+        com.example.hms.payload.dto.analytics.PlatformAnalyticsDTO body =
+            com.example.hms.payload.dto.analytics.PlatformAnalyticsDTO.builder().hospitalId(selected).build();
+        when(analyticsService.getAnalytics(14, selected)).thenReturn(body);
+
+        assertThat(controller.getAnalytics(14).getBody()).isSameAs(body);
+        assertThat(preAuthorizeOf("getAnalytics", int.class)).isEqualTo("hasRole('SUPER_ADMIN')");
+    }
+
+    @Test
+    void getAnalytics_inGlobalViewCountsEveryHospital() {
+        controller.getAnalytics(7);
+
+        verify(analyticsService).getAnalytics(7, null);
+    }
+
+    @Test
     void allRecentEndpoints_requireSuperAdmin() throws Exception {
         assertThat(preAuthorizeOf("getRecentConsultations", int.class)).contains("SUPER_ADMIN");
         assertThat(preAuthorizeOf("getRecentLabOrders", int.class, Locale.class)).contains("SUPER_ADMIN");

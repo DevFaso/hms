@@ -2090,6 +2090,7 @@
   },
   "ANALYTICS": {
     "LOAD_FAILED": "The analytics could not be loaded. Try again.",
+    "NETWORK_WIDE": "Whole network",
     "APPOINTMENTS": "Appointments",
     "APPOINTMENTS_BY_STATUS": "Appointments by Status",
     "APPOINTMENT_TREND": "Appointment Trend",

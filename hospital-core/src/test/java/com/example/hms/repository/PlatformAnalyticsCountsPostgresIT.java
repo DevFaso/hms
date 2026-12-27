@@ -162,9 +162,74 @@ class PlatformAnalyticsCountsPostgresIT {
     }
 
     private PlatformAnalyticsDTO analytics() {
+        return analytics(null);
+    }
+
+    private PlatformAnalyticsDTO analytics(UUID hospital) {
         return new TransactionTemplate(transactionManager).execute(status -> new PlatformAnalyticsServiceImpl(
             patients, appointments, encounters, invoices, labOrders, prescriptions, users, hospitals,
-            departments, staff).getAnalytics(TREND_DAYS));
+            departments, staff).getAnalytics(TREND_DAYS, hospital));
+    }
+
+    @Test
+    @DisplayName("QA r122: with a hospital chosen, every figure is that hospital's own")
+    void everyFigureFollowsTheChosenHospital() {
+        PlatformAnalyticsDTO atA = analytics(hospitalA);
+        PlatformAnalyticsDTO atB = analytics(hospitalB);
+        PlatformAnalyticsDTO platform = analytics();
+
+        assertThat(atA.getHospitalId()).isEqualTo(hospitalA);
+        assertThat(platform.getHospitalId()).isNull();
+
+        // Hospital A holds the patient, the three visits (the anchor left out) and the two appointments.
+        assertThat(atA.getTotalPatients()).isEqualTo(1);
+        assertThat(atA.getTotalEncounters()).isEqualTo(3);
+        assertThat(atA.getTotalAppointments()).isEqualTo(2);
+        assertThat(atA.getTotalUsers()).as("four accounts assigned at A, one of them deleted").isEqualTo(3);
+        assertThat(atA.getTotalInvoices()).isZero();
+        assertThat(atA.getTotalLabOrders()).isZero();
+        assertThat(atA.getTotalPrescriptions()).isZero();
+        assertThat(atA.getEncountersByStatus()).containsOnly(
+            java.util.Map.entry("COMPLETED", 2L), java.util.Map.entry("IN_PROGRESS", 1L));
+        assertThat(atA.getAppointmentsByStatus()).containsOnly(java.util.Map.entry("SCHEDULED", 2L));
+        assertThat(atA.getInvoicesByStatus()).isEmpty();
+        assertThat(atA.getEncounterTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getAppointmentTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getPatientRegistrationTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getDepartmentUtilization()).as("A's departments, and no other hospital's")
+            .hasSize(DEPARTMENTS_AT_A)
+            .allSatisfy(d -> assertThat(departmentRows).contains(d.getDepartmentId()));
+        assertThat(atA.getHospitalMetrics()).singleElement().satisfies(row -> {
+            assertThat(row.getHospitalId()).isEqualTo(hospitalA);
+            assertThat(row.getPatientCount()).isEqualTo(1);
+            assertThat(row.getAppointmentCount()).isEqualTo(2);
+            assertThat(row.getStaffCount()).isEqualTo(3);
+        });
+
+        // Hospital B has one staff member and one department: nothing of A's is shown under its name.
+        assertThat(atB.getTotalPatients()).isZero();
+        assertThat(atB.getTotalEncounters()).isZero();
+        assertThat(atB.getTotalAppointments()).isZero();
+        assertThat(atB.getTotalUsers()).isEqualTo(1);
+        assertThat(atB.getEncountersByStatus()).isEmpty();
+        assertThat(atB.getAppointmentsByStatus()).isEmpty();
+        assertThat(atB.getEncounterTrend()).hasSize(TREND_DAYS).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getAppointmentTrend()).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getPatientRegistrationTrend()).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getDepartmentUtilization()).singleElement()
+            .satisfies(d -> assertThat(d.getEncounterCount()).isZero());
+        assertThat(atB.getHospitalMetrics()).singleElement().satisfies(row -> {
+            assertThat(row.getHospitalId()).isEqualTo(hospitalB);
+            assertThat(row.getPatientCount()).isZero();
+            assertThat(row.getStaffCount()).isEqualTo(1);
+        });
+
+        // The platform view still counts every hospital, and the one network-wide figure is the same in all three.
+        assertThat(platform.getTotalPatients()).isGreaterThanOrEqualTo(atA.getTotalPatients() + atB.getTotalPatients());
+        assertThat(platform.getTotalEncounters()).isGreaterThanOrEqualTo(3);
+        assertThat(platform.getTotalUsers()).isGreaterThanOrEqualTo(5);
+        assertThat(platform.getHospitalMetrics()).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(atA.getActiveHospitals()).isEqualTo(platform.getActiveHospitals()).isEqualTo(atB.getActiveHospitals());
     }
 
     private PlatformAnalyticsDTO.HospitalMetric metricOf(PlatformAnalyticsDTO result, UUID hospital) {

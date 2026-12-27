@@ -1,13 +1,13 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
-import { AnalyticsComponent } from './analytics';
+import { AnalyticsComponent, NETWORK_WIDE_FIGURES } from './analytics';
 import { DashboardService, PlatformAnalytics } from '../services/dashboard.service';
 import { RoleContextService } from '../core/role-context.service';
 import { HospitalService } from '../services/hospital.service';
@@ -180,12 +180,129 @@ describe('AnalyticsComponent', () => {
     }
   });
 
-  it('renders no cards when the analytics call fails', () => {
+  it('a failed load shows an error with a retry, never a page of empty cards', () => {
     dashboard.getAnalytics.and.returnValue(throwError(() => new Error('boom')));
     const failed = TestBed.createComponent(AnalyticsComponent);
     failed.detectChanges();
+    const root = failed.nativeElement as HTMLElement;
     expect(failed.componentInstance.statCards()).toEqual([]);
     expect(failed.componentInstance.loading()).toBeFalse();
+    expect(root.querySelector('[data-testid="analytics-load-failed"]')).not.toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('ANALYTICS.LOAD_FAILED');
+    expect(root.querySelectorAll('.stat-card').length).toBe(0);
+    expect(root.querySelector('app-kpi-cards')).toBeNull();
+
+    // The retry asks again, and the figures replace the message.
+    dashboard.getAnalytics.and.returnValue(of(analytics()));
+    const calls = dashboard.getAnalytics.calls.count();
+    root.querySelector<HTMLButtonElement>('[data-testid="analytics-retry"]')!.click();
+    failed.detectChanges();
+    expect(dashboard.getAnalytics.calls.count()).toBe(calls + 1);
+    expect(root.querySelector('[data-testid="analytics-load-failed"]')).toBeNull();
+    expect(root.querySelectorAll('.stat-card').length).toBe(8);
+  });
+
+  it('the service lets a failure through: an empty answer is not what a failed request reads as', () => {
+    // QA r122: getAnalytics answered {} on any error, and the page drew eight empty cards.
+    const http = TestBed.inject(HttpTestingController);
+    const real = TestBed.runInInjectionContext(() => new DashboardService());
+    let failed = false;
+    let answered = false;
+    real
+      .getAnalytics(14)
+      .subscribe({ next: () => (answered = true), error: () => (failed = true) });
+    const req = http.expectOne((r) => r.url === '/super-admin/analytics');
+    expect(req.request.params.get('trendDays')).toBe('14');
+    req.flush('down', { status: 503, statusText: 'Service Unavailable' });
+    expect(failed).toBeTrue();
+    expect(answered).toBeFalse();
+  });
+
+  describe('with a hospital chosen (QA r122)', () => {
+    let roles: RoleContextService;
+
+    beforeEach(() => {
+      roles = TestBed.inject(RoleContextService);
+      roles.setRoles(['ROLE_SUPER_ADMIN']);
+      roles.enableGlobalView();
+    });
+
+    afterEach(() => {
+      roles.enableGlobalView();
+      roles.setRoles([]);
+    });
+
+    it('asks for every figure again when the hospital changes, and shows the new ones', () => {
+      dashboard.getAnalytics.and.returnValue(of(analytics({ totalPatients: 72 })));
+      const page = TestBed.createComponent(AnalyticsComponent);
+      page.detectChanges();
+      const values = () =>
+        Array.from((page.nativeElement as HTMLElement).querySelectorAll('.stat-value')).map((el) =>
+          el.textContent?.trim(),
+        );
+      expect(values()).toContain('72');
+
+      const before = dashboard.getAnalytics.calls.count();
+      dashboard.getAnalytics.and.returnValue(of(analytics({ hospitalId: 'h1', totalPatients: 7 })));
+      roles.scopeToHospital('h1');
+      page.detectChanges();
+      expect(dashboard.getAnalytics.calls.count()).toBe(before + 1);
+      expect(values()).toContain('7');
+      expect(values()).not.toContain('72');
+
+      // Back to the whole network: asked again.
+      dashboard.getAnalytics.and.returnValue(of(analytics({ totalPatients: 72 })));
+      roles.enableGlobalView();
+      page.detectChanges();
+      expect(dashboard.getAnalytics.calls.count()).toBe(before + 2);
+      expect(values()).toContain('72');
+    });
+
+    it('never shows the figures of the hospital just left while the next ones load, nor a late answer', () => {
+      const network = new Subject<PlatformAnalytics>();
+      const hospital = new Subject<PlatformAnalytics>();
+      dashboard.getAnalytics.and.returnValues(network, hospital);
+      const page = TestBed.createComponent(AnalyticsComponent);
+      page.detectChanges();
+      const root = page.nativeElement as HTMLElement;
+
+      roles.scopeToHospital('h1');
+      page.detectChanges();
+      // The network's answer arrives after the pick: it is not drawn under the hospital's name.
+      network.next(analytics({ totalPatients: 72 }));
+      page.detectChanges();
+      expect(root.querySelectorAll('.stat-card').length).toBe(0);
+      expect(page.componentInstance.loading()).toBeTrue();
+
+      hospital.next(analytics({ hospitalId: 'h1', totalPatients: 7 }));
+      page.detectChanges();
+      const values = Array.from(root.querySelectorAll('.stat-value')).map((el) =>
+        el.textContent?.trim(),
+      );
+      expect(values).toContain('7');
+      expect(values).not.toContain('72');
+    });
+
+    it("labels the figures that stay the network's, and only beside a hospital's", () => {
+      // Whole network: nothing to tell apart.
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="analytics-network-wide"]'),
+      ).toBeNull();
+
+      dashboard.getAnalytics.and.returnValue(of(analytics({ hospitalId: 'h1' })));
+      const page = TestBed.createComponent(AnalyticsComponent);
+      page.detectChanges();
+      const labelled = page.componentInstance.statCards().filter((card) => card.networkWide);
+      // Every figure the server leaves network-wide has its labelled card; no other card is labelled.
+      expect(NETWORK_WIDE_FIGURES).toEqual(['activeHospitals']);
+      expect(labelled.map((card) => card.labelKey)).toEqual(['ANALYTICS.CARD.ACTIVE_HOSPITALS']);
+      const badges = (page.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid="analytics-network-wide"]',
+      );
+      expect(badges.length).toBe(1);
+      expect(badges[0].closest('.stat-card')?.textContent).toContain('Hôpitaux actifs');
+      expect(badges[0].textContent).toContain('ANALYTICS.NETWORK_WIDE');
+    });
   });
 
   it('gives every status of a legend its own colour', () => {

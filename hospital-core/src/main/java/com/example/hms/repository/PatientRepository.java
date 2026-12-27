@@ -933,14 +933,29 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
      */
     @Query("""
         SELECT r.hospital.id AS ownerId, COUNT(DISTINCT p.id) AS total FROM Patient p
-        JOIN p.hospitalRegistrations r WHERE r.active = true GROUP BY r.hospital.id
+        JOIN p.hospitalRegistrations r WHERE r.active = true
+        AND (:hospitalId IS NULL OR r.hospital.id = :hospitalId) GROUP BY r.hospital.id
     """)
-    java.util.List<PlatformCountRows.IdCount> countPerHospital();
+    java.util.List<PlatformCountRows.IdCount> countPerHospital(@Param("hospitalId") UUID hospitalId);
+
+    /**
+     * A hospital's patients, for the analytics: the ones actively registered there, the definition of
+     * {@link #countPerHospital}. With no hospital, every patient record.
+     */
+    String AT_ANALYTICS_HOSPITAL = """
+        (:hospitalId IS NULL OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
+            WHERE r.patient = p AND r.active = true AND r.hospital.id = :hospitalId))""";
+
+    /** The analytics' patient total: one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(p) FROM Patient p WHERE " + AT_ANALYTICS_HOSPITAL)
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
 
     /** QA CX-002: registrations per calendar day of a window, {@code from} included, {@code to} excluded. */
     @org.springframework.data.jpa.repository.Query("SELECT CAST(p.createdAt AS LocalDate) AS day, COUNT(p) AS total FROM Patient p "
-        + "WHERE p.createdAt >= :from AND p.createdAt < :to GROUP BY CAST(p.createdAt AS LocalDate)")
+        + "WHERE p.createdAt >= :from AND p.createdAt < :to AND " + AT_ANALYTICS_HOSPITAL
+        + " GROUP BY CAST(p.createdAt AS LocalDate)")
     java.util.List<PlatformCountRows.DayCount> countRegistrationsPerDay(
         @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
-        @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to);
+        @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to,
+        @Param("hospitalId") UUID hospitalId);
 }

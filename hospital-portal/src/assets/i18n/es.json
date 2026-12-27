@@ -2090,6 +2090,7 @@
   },
   "ANALYTICS": {
     "LOAD_FAILED": "No se pudieron cargar los indicadores. Inténtelo de nuevo.",
+    "NETWORK_WIDE": "Toda la red",
     "APPOINTMENTS": "Citas",
     "APPOINTMENTS_BY_STATUS": "Citas por estado",
     "APPOINTMENT_TREND": "Tendencia de citas",
