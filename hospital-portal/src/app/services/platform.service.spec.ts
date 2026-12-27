@@ -49,18 +49,6 @@ describe('PlatformService', () => {
     req.flush([{ hospitalId: 'h1' }, { hospitalId: 'h2' }]);
   });
 
-  it('reads release windows from the server, with an optional limit (D6)', () => {
-    service.listReleaseWindows().subscribe();
-    const all = http.expectOne((r) => r.url === '/super-admin/platform/release-windows');
-    expect(all.request.params.has('limit')).toBeFalse();
-    all.flush([]);
-
-    service.listReleaseWindows(20).subscribe();
-    const limited = http.expectOne((r) => r.url === '/super-admin/platform/release-windows');
-    expect(limited.request.params.get('limit')).toBe('20');
-    limited.flush([]);
-  });
-
   it('sends the update body as given, so an emptied field reaches the server as "" (D5)', () => {
     service.updateOrgService('o1', 's1', { provider: '', clearApiKeyReference: true }).subscribe();
 
@@ -109,10 +97,5 @@ describe('PlatformService', () => {
 
     service.unlinkDepartment('d1', 's1').subscribe();
     expect(http.expectOne('/platform/departments/d1/services/s1').request.method).toBe('DELETE');
-
-    service
-      .scheduleReleaseWindow({ name: 'w', environment: 'staging', startsAt: 'a', endsAt: 'b' })
-      .subscribe();
-    expect(http.expectOne('/super-admin/platform/release-windows').request.method).toBe('POST');
   });
 });

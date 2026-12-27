@@ -10,8 +10,6 @@ import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.repository.DepartmentRepository;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.repository.OrganizationSecurityPolicyRepository;
-import com.example.hms.repository.OrganizationSecurityRuleRepository;
 import com.example.hms.repository.RoleRepository;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
@@ -48,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * QA D845: HOSPITAL_ADMIN_B (Clinique Naba-Koom, organisation RSF) called
  * GET /api/organizations and read all three organisations, contacts, onboarding
- * notes and security policies included; GET /api/organizations/{DEFAULT_ORG}
+ * notes included; GET /api/organizations/{DEFAULT_ORG}
  * answered 200 too. A hospital administrator now reads only the organisations
  * of the hospitals they administer; a verified super-admin still reads every one.
  * Run on the real database, so the organisation query is the one that ships.
@@ -67,8 +65,6 @@ class OrganizationReadScopeIT extends BaseIT {
     @Autowired private UserRepository userRepository;
     @Autowired private UserRoleHospitalAssignmentRepository assignmentRepository;
     @Autowired private DepartmentRepository departmentRepository;
-    @Autowired private OrganizationSecurityPolicyRepository policyRepository;
-    @Autowired private OrganizationSecurityRuleRepository ruleRepository;
 
     private Organization defaultOrg;
     private Organization rsf;
@@ -115,26 +111,14 @@ class OrganizationReadScopeIT extends BaseIT {
     }
 
     @Test
-    @DisplayName("QA D845: a hospital administrator cannot read a foreign organisation, nor its security settings")
+    @DisplayName("QA D845: a hospital administrator cannot read a foreign organisation")
     void hospitalAdminCannotReadAForeignOrganisation() throws Exception {
         mockMvc.perform(get(API + "/organizations/{id}", defaultOrg.getId()).with(hospitalAdmin(adminB, nabaKoom)))
-            .andExpect(status().isForbidden());
-        mockMvc.perform(get(API + "/organizations/{id}/security/policies", defaultOrg.getId())
-                .with(hospitalAdmin(adminB, nabaKoom)))
-            .andExpect(status().isForbidden());
-        mockMvc.perform(get(API + "/organizations/{id}/security/rules", defaultOrg.getId())
-                .with(hospitalAdmin(adminB, nabaKoom)))
-            .andExpect(status().isForbidden());
-        mockMvc.perform(get(API + "/organizations/{id}/security/compliance", defaultOrg.getId())
-                .with(hospitalAdmin(adminB, nabaKoom)))
             .andExpect(status().isForbidden());
         // Their own organisation stays readable.
         mockMvc.perform(get(API + "/organizations/{id}", rsf.getId()).with(hospitalAdmin(adminB, nabaKoom)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(rsf.getId().toString()));
-        mockMvc.perform(get(API + "/organizations/{id}/security/policies", rsf.getId())
-                .with(hospitalAdmin(adminB, nabaKoom)))
-            .andExpect(status().isOk());
     }
 
     @Test
@@ -168,8 +152,6 @@ class OrganizationReadScopeIT extends BaseIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(3));
         mockMvc.perform(get(API + "/organizations/{id}", third.getId()).with(superAdmin(superAdmin)))
-            .andExpect(status().isOk());
-        mockMvc.perform(get(API + "/organizations/{id}/security/policies", third.getId()).with(superAdmin(superAdmin)))
             .andExpect(status().isOk());
     }
 
@@ -272,8 +254,6 @@ class OrganizationReadScopeIT extends BaseIT {
             departmentRepository.deleteAll();
             assignmentRepository.deleteAll();
             userRepository.deleteAll();
-            ruleRepository.deleteAll();
-            policyRepository.deleteAll();
             hospitalRepository.deleteAll();
             organizationRepository.deleteAll();
         } finally {

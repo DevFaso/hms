@@ -88,7 +88,6 @@ const fakePlatformSummary = (): PlatformSummary => ({
     totalIntegrations: 12,
     pendingIntegrations: 2,
     disabledLinks: 1,
-    activeReleaseWindows: 0,
   },
 });
 
@@ -253,17 +252,13 @@ describe('SuperAdminComponent', () => {
     const cards = Array.from(
       dom.querySelectorAll<HTMLAnchorElement>('[data-test="platform-strip"] a'),
     );
-    expect(cards.length).toBe(4);
+
+    expect(cards.length).toBe(3);
     expect(cards.every((card) => card.getAttribute('href') === '/super-admin/platform')).toBeTrue();
     expect(dom.querySelector('.audit-panel .audit-footer')?.getAttribute('href')).toContain(
       '/super-admin/audit-search?',
     );
-    expect(cards.map((card) => card.classList.contains('warn'))).toEqual([
-      false,
-      true,
-      true,
-      false,
-    ]);
+    expect(cards.map((card) => card.classList.contains('warn'))).toEqual([false, true, true]);
     const clear = fakePlatformSummary();
     clear.actions.pendingIntegrations = 0;
     clear.actions.disabledLinks = 0;
@@ -411,7 +406,6 @@ describe('SuperAdminComponent', () => {
         totalIntegrations: 0,
         pendingIntegrations: 0,
         disabledLinks: 0,
-        activeReleaseWindows: 0,
       },
     });
     oldActivity.next(bundleWith({ consultations: [{ id: 'old' }] }));

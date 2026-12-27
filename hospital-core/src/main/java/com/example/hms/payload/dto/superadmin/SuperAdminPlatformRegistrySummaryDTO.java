@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
@@ -60,15 +59,5 @@ public class SuperAdminPlatformRegistrySummaryDTO {
         private long totalIntegrations;
         private long pendingIntegrations;
         private long disabledLinks;
-        private long activeReleaseWindows;
-        /** QA D4081: windows not started yet; {@code activeReleaseWindows} counts only those running now. */
-        private long plannedReleaseWindows;
-        /**
-         * When a release window was last created or changed. It used to be
-         * served as {@code lastSnapshotGeneratedAt} under a "Last snapshot"
-         * label, but snapshots are not recorded anywhere; this is what the
-         * value always was.
-         */
-        private LocalDateTime lastReleaseWindowChangeAt;
     }
 }

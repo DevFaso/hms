@@ -82,11 +82,6 @@ public class Organization extends BaseEntity {
         cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Hospital> hospitals = new HashSet<>();
 
-    @Builder.Default
-    @OneToMany(mappedBy = "organization", fetch = FetchType.LAZY,
-        cascade = CascadeType.ALL, orphanRemoval = true)
-    private Set<OrganizationSecurityPolicy> securityPolicies = new HashSet<>();
-
     @Embedded
     @AttributeOverride(name = "ownerTeam", column = @Column(name = "owner_team", length = 120))
     @AttributeOverride(name = "ownerContactEmail", column = @Column(name = "owner_contact_email", length = 255))
@@ -194,12 +189,6 @@ public class Organization extends BaseEntity {
         }
     }
 
-    public void addSecurityPolicy(OrganizationSecurityPolicy policy) {
-        if (policy == null) return;
-        securityPolicies.add(policy);
-        policy.setOrganization(this);
-    }
-
     public void addPlatformService(OrganizationPlatformService service) {
         if (service == null) return;
         service.setOrganization(this);
@@ -214,13 +203,6 @@ public class Organization extends BaseEntity {
         }
     }
 
-    public void removeSecurityPolicy(OrganizationSecurityPolicy policy) {
-        if (policy == null) return;
-        securityPolicies.remove(policy);
-        if (policy.getOrganization() == this) {
-            policy.setOrganization(null);
-        }
-    }
 
     @Override
     public String toString() {

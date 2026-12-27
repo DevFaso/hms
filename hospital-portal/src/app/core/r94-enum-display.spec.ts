@@ -7,7 +7,7 @@ import { EnumLabelService } from './enum-label.service';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('r94 controlled code display', () => {
-  it('labels curated categories and environments in each language while preserving custom text', () => {
+  it('labels curated categories in each language while preserving custom text', () => {
     TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     const labels = TestBed.inject(EnumLabelService);
@@ -17,14 +17,8 @@ describe('r94 controlled code display', () => {
       expect(labels.labelOrAsTyped('REAGENT', 'labInventoryCategory')).toBe(
         resource.PORTAL.ENUM.LAB_INVENTORY_CATEGORY.REAGENT,
       );
-      expect(labels.labelOrAsTyped('staging', 'releaseEnvironment')).toBe(
-        resource.PORTAL.ENUM.RELEASE_ENVIRONMENT.staging,
-      );
       expect(labels.labelOrAsTyped('Réactifs spécialisés', 'labInventoryCategory')).toBe(
         'Réactifs spécialisés',
-      );
-      expect(labels.labelOrAsTyped('Site de démonstration', 'releaseEnvironment')).toBe(
-        'Site de démonstration',
       );
     }
   });

@@ -38,7 +38,6 @@ http/
 ├── 26-chat.http                # Chat messaging
 ├── 27-files.http               # File uploads
 ├── 28-records-sharing.http     # Patient consent & record sharing
-├── 29-security-policies.http   # Security policies, rules, compliance
 ├── 30-audit.http               # Audit logs & frontend audit
 ├── 31-super-admin.http         # Super admin dashboard & governance
 ├── 32-platform.http            # Platform registry & service catalog

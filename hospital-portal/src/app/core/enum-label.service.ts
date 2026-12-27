@@ -63,14 +63,6 @@ export class EnumLabelService implements OnDestroy {
   private static readonly LABELS: Record<string, Record<string, string>> = {
     // Citation text has no controlled codes. asTyped preserves it verbatim.
     referenceSource: {},
-    releaseEnvironment: {
-      staging: 'Staging',
-      uat: 'Acceptance testing',
-      prod: 'Production',
-      production: 'Production',
-      dev: 'Development',
-      development: 'Development',
-    },
     labInventoryCategory: {
       REAGENT: 'Reagents',
       CONSUMABLE: 'Consumables',
@@ -1171,14 +1163,6 @@ export class EnumLabelService implements OnDestroy {
       RESEARCH_INSTITUTION: 'Research Institution',
       SPECIALTY_GROUP: 'Specialty Group',
       SPECIALTY_NETWORK: 'Specialty Network',
-    },
-
-    /* ── Platform release status ───────────────────────────── */
-    platformReleaseStatus: {
-      CANCELLED: 'Cancelled',
-      COMPLETED: 'Completed',
-      IN_PROGRESS: 'In Progress',
-      SCHEDULED: 'Scheduled',
     },
 
     /* ── Platform service status ───────────────────────────── */

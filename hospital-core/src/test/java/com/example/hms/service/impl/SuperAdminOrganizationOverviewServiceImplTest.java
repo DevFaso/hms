@@ -3,20 +3,14 @@ package com.example.hms.service.impl;
 import com.example.hms.enums.FacilityType;
 import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.OrganizationType;
-import com.example.hms.enums.SecurityPolicyType;
-import com.example.hms.enums.SecurityRuleType;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Organization;
-import com.example.hms.model.OrganizationSecurityPolicy;
-import com.example.hms.model.OrganizationSecurityRule;
 import com.example.hms.model.embedded.PlatformOwnership;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.payload.dto.StaffResponseDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationHierarchyResponseDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.repository.OrganizationSecurityPolicyRepository;
-import com.example.hms.service.OrganizationSecurityService;
 import com.example.hms.service.PatientService;
 import com.example.hms.service.StaffService;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +22,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -48,12 +41,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
     private OrganizationRepository organizationRepository;
 
     @Mock
-    private OrganizationSecurityPolicyRepository securityPolicyRepository;
-
-    @Mock
-    private OrganizationSecurityService organizationSecurityService;
-
-    @Mock
     private StaffService staffService;
 
     @Mock
@@ -65,16 +52,13 @@ class SuperAdminOrganizationOverviewServiceImplTest {
     void setUp() {
         service = new SuperAdminOrganizationOverviewServiceImpl(
             organizationRepository,
-            securityPolicyRepository,
-            organizationSecurityService,
             staffService,
-            patientService,
-            com.example.hms.service.support.IsolatedReadsTestSupport.inline()
+            patientService
         );
     }
 
     @Test
-    void getOrganizationsSummaryAggregatesDirectoryComplianceAndLocalization() {
+    void getOrganizationsSummaryAggregatesDirectoryAndLocalization() {
         UUID organizationId = UUID.randomUUID();
 
         Organization organization = Organization.builder()
@@ -96,37 +80,7 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         referenceHospital.setId(UUID.randomUUID());
         organization.addHospital(referenceHospital);
 
-        OrganizationSecurityPolicy inactivePolicy = OrganizationSecurityPolicy.builder()
-            .name("SOC2 Policy")
-            .code("SOC2")
-            .active(false)
-            .build();
-        inactivePolicy.setId(UUID.randomUUID());
-        inactivePolicy.setOrganization(organization);
-
-        OrganizationSecurityPolicy activePolicy = OrganizationSecurityPolicy.builder()
-            .name("HIPAA Evidence")
-            .code("HIPAA-EV")
-            .active(true)
-            .build();
-        activePolicy.setId(UUID.randomUUID());
-        activePolicy.setOrganization(organization);
-
-        OrganizationSecurityRule expiringRule = OrganizationSecurityRule.builder()
-            .name("Quarterly HIPAA Evidence")
-            .code("HIPAA-QUARTERLY")
-            .ruleType(SecurityRuleType.COMPLIANCE_CHECK)
-            .ruleValue(LocalDate.now().plusDays(5).toString())
-            .active(true)
-            .build();
-        expiringRule.setId(UUID.randomUUID());
-        activePolicy.addRule(expiringRule);
-
         when(organizationRepository.findAll()).thenReturn(List.of(organization));
-        when(securityPolicyRepository.findByOrganizationId(organizationId))
-            .thenReturn(List.of(inactivePolicy, activePolicy));
-        when(organizationSecurityService.validateSecurityCompliance(organizationId))
-            .thenReturn(List.of("Password rotation evidence missing for privileged accounts"));
 
         SuperAdminOrganizationsSummaryDTO summary = service.getOrganizationsSummary();
 
@@ -135,15 +89,8 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         assertThat(directoryEntry.getId()).isEqualTo(organizationId);
         assertThat(directoryEntry.getName()).isEqualTo("Northbridge Health");
         assertThat(directoryEntry.getStatus()).isEqualTo("Active");
-        assertThat(directoryEntry.getCompliancePosture()).isEqualTo("Action required");
         assertThat(directoryEntry.getPrimaryContactName()).isEqualTo("Taylor Smith");
         assertThat(directoryEntry.getPrimaryContactEmail()).isEqualTo("security@northbridge.org");
-
-        assertThat(summary.getComplianceAlerts()).hasSize(3);
-        assertThat(summary.getComplianceAlerts())
-            .anyMatch(alert -> "SOC2 Policy".equals(alert.getComplianceType()) && "critical".equals(alert.getSeverity()))
-            .anyMatch(alert -> "Quarterly HIPAA Evidence".equals(alert.getComplianceType()))
-            .anyMatch(alert -> "Password policy".equals(alert.getComplianceType()));
 
         assertThat(summary.getLocalizationDefaults()).hasSize(1);
         SuperAdminOrganizationsSummaryDTO.LocalizationDefaultsDTO localizationDefaults = summary.getLocalizationDefaults().get(0);
@@ -154,7 +101,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         assertThat(implementationStatus.isDirectoryReady()).isTrue();
         assertThat(implementationStatus.isCreationWizardReady()).isTrue();
         assertThat(implementationStatus.isBrandLocaleProfilesReady()).isTrue();
-        assertThat(implementationStatus.isDocumentationReady()).isFalse();
     }
 
     @Test
@@ -237,7 +183,7 @@ class SuperAdminOrganizationOverviewServiceImplTest {
     }
 
     @Test
-    void getOrganizationsSummaryHandlesMultipleAlertPaths() {
+    void getOrganizationsSummaryHandlesContactAndLocaleFallbacks() {
         UUID alphaId = UUID.randomUUID();
         Organization alpha = Organization.builder()
             .name("Alpha Health Network")
@@ -264,44 +210,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         alphaHospital.setId(UUID.randomUUID());
         alpha.addHospital(alphaHospital);
 
-        OrganizationSecurityPolicy inactivePolicy = OrganizationSecurityPolicy.builder()
-            .name("Password policy")
-            .code("PASS")
-            .policyType(SecurityPolicyType.ACCESS_CONTROL)
-            .active(false)
-            .build();
-        inactivePolicy.setId(UUID.randomUUID());
-        inactivePolicy.setOrganization(alpha);
-
-        OrganizationSecurityPolicy evidencePolicy = OrganizationSecurityPolicy.builder()
-            .name("Evidence tracking")
-            .code("TRACK")
-            .policyType(SecurityPolicyType.AUDIT_LOGGING)
-            .active(true)
-            .build();
-        evidencePolicy.setId(UUID.randomUUID());
-        evidencePolicy.setOrganization(alpha);
-
-        OrganizationSecurityRule criticalRule = OrganizationSecurityRule.builder()
-            .name("SOC2 evidence")
-            .code("SOC2")
-            .ruleType(SecurityRuleType.COMPLIANCE_CHECK)
-            .ruleValue(LocalDate.now().plusDays(2).toString())
-            .active(true)
-            .build();
-        criticalRule.setId(UUID.randomUUID());
-        evidencePolicy.addRule(criticalRule);
-
-        OrganizationSecurityRule warningRule = OrganizationSecurityRule.builder()
-            .name("HIPAA documentation")
-            .code("HIPAA")
-            .ruleType(SecurityRuleType.COMPLIANCE_CHECK)
-            .ruleValue(LocalDate.now().plusDays(30).toString())
-            .active(true)
-            .build();
-        warningRule.setId(UUID.randomUUID());
-        evidencePolicy.addRule(warningRule);
-
         UUID betaId = UUID.randomUUID();
         Organization beta = Organization.builder()
             .name("Beta Clinical Group")
@@ -327,14 +235,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         beta.addHospital(betaHospital);
 
         when(organizationRepository.findAll()).thenReturn(List.of(alpha, beta));
-        when(securityPolicyRepository.findByOrganizationId(alphaId)).thenReturn(List.of(inactivePolicy, evidencePolicy));
-        when(securityPolicyRepository.findByOrganizationId(betaId)).thenReturn(List.of());
-        when(organizationSecurityService.validateSecurityCompliance(alphaId)).thenReturn(List.of(
-            "Password missing rotation policy",
-            "Audit logs require review"
-        ));
-        when(organizationSecurityService.validateSecurityCompliance(betaId))
-            .thenThrow(new IllegalStateException("compliance service unavailable"));
 
         SuperAdminOrganizationsSummaryDTO summary = service.getOrganizationsSummary();
 
@@ -346,7 +246,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
             .orElseThrow();
         assertThat(alphaEntry.getPrimaryContactName()).isEqualTo("Jane Doe");
         assertThat(alphaEntry.getPrimaryContactEmail()).isEqualTo("jane@alpha.org");
-        assertThat(alphaEntry.getCompliancePosture()).isEqualTo("Action required");
 
         SuperAdminOrganizationsSummaryDTO.DirectoryEntryDTO betaEntry = summary.getDirectory().stream()
             .filter(entry -> entry.getId().equals(betaId))
@@ -354,13 +253,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
             .orElseThrow();
         assertThat(betaEntry.getPrimaryContactName()).isEqualTo("Operations East");
         assertThat(betaEntry.getPrimaryContactEmail()).isEqualTo("info@beta.example.org");
-        assertThat(betaEntry.getCompliancePosture()).isEqualTo("Compliant");
-
-        assertThat(summary.getComplianceAlerts()).hasSize(5);
-        assertThat(summary.getComplianceAlerts())
-            .filteredOn(alert -> alert.getOrganizationId().equals(alphaId))
-            .extracting(SuperAdminOrganizationsSummaryDTO.ComplianceAlertDTO::getSeverity)
-            .contains("critical", "warning");
 
         assertThat(summary.getLocalizationDefaults())
             .filteredOn(defaults -> defaults.getOrganizationId().equals(alphaId))
@@ -374,7 +266,6 @@ class SuperAdminOrganizationOverviewServiceImplTest {
         assertThat(status.isDirectoryReady()).isTrue();
         assertThat(status.isCreationWizardReady()).isTrue();
         assertThat(status.isBrandLocaleProfilesReady()).isTrue();
-        assertThat(status.isDocumentationReady()).isFalse();
     }
 
     @Test

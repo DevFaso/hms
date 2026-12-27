@@ -214,11 +214,10 @@ test('timeout notices are scoped to the session and billing callbacks to the lat
   assert.match(billing, /loadInvoices\(page = 0\)[\s\S]*?\+\+this\.summaryGeneration/);
 });
 
-test('JSON file imports and base64 exports explicitly select their transfer context', () => {
+test('JSON file imports explicitly select their transfer context', () => {
   const transfers = [
     ['src/app/services/super-admin-governance.service.ts', 'importUsers', 'upload'],
     ['src/app/services/assignment-admin.service.ts', 'bulkImport', 'upload'],
-    ['src/app/services/super-admin-governance.service.ts', 'exportLatestBaseline', 'export'],
   ];
   for (const [file, method, profile] of transfers) {
     const source = read(file);

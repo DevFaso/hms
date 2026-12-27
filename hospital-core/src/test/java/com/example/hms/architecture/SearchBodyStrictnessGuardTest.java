@@ -37,7 +37,6 @@ class SearchBodyStrictnessGuardTest {
         Map.entry("PatientController#getDoctorRecord", "the access reason of a chart read, not a filter"),
         Map.entry("PatientController#getDoctorTimeline", "the access reason of a chart read, not a filter"),
         Map.entry("PrenatalSchedulingController#generateSchedule", "the inputs of a schedule computation"),
-        Map.entry("SuperAdminSecurityRuleController#simulatePolicyImpact", "a policy draft to simulate"),
         Map.entry("SuperAdminAuditSearchController#search",
             "refuses an unknown filter itself (@JsonAnySetter, error.request.unknownParameter)"),
         Map.entry("SuperAdminAuditSearchController#exportCsv",

@@ -331,7 +331,6 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         "POST /reports",
         "POST /session-templates",
         "POST /staff/scheduling/shifts/bulk",
-        "POST /super-admin/platform/release-windows",
         "POST /transfusions/administrations/{administrationId}/reaction",
         "POST /webhook-endpoints",
         "PUT /drug-interactions/{id}"
@@ -370,8 +369,6 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /patients/{patientId}/postpartum/newborn-assessments",
             "state: no delivery recorded in the last 28 days"),
         Map.entry("POST /mortality/patients/{patientId}/disputes", "state: no death on record for the sample patient"),
-        Map.entry("POST /security-policies",
-            "the sample code collides with the policy the organization bootstrap seeds (integrity, D1301 standing debt)"),
         Map.entry("POST /super-admin/audit-search/saved", "the sample filter is not JSON; the column is jsonb (integrity)"),
         Map.entry("POST /super-admin/hospitals/{hospitalId}/schedule-purge", "state: only an archived hospital"),
         Map.entry("POST /super-admin/organizations/{organizationId}/schedule-purge", "state: only an archived organization")

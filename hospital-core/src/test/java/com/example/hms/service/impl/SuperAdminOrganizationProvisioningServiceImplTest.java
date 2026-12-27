@@ -8,7 +8,6 @@ import com.example.hms.model.Organization;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminCreateOrganizationRequestDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.service.OrganizationSecurityService;
 import com.example.hms.service.RegionRoutingResolver;
 import com.example.hms.service.platform.OrganizationPlatformBootstrapService;
 import com.example.hms.service.provisioning.TenantProvisioningClient;
@@ -42,9 +41,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
     private OrganizationRepository organizationRepository;
 
     @Mock
-    private OrganizationSecurityService organizationSecurityService;
-
-    @Mock
     private OrganizationPlatformBootstrapService organizationPlatformBootstrapService;
 
     @Mock
@@ -66,7 +62,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
         LocaleContextHolder.setLocale(Locale.CANADA);
         service = new SuperAdminOrganizationProvisioningServiceImpl(
             organizationRepository,
-            organizationSecurityService,
             organizationPlatformBootstrapService,
             organizationMapper,
             regionRoutingResolver,
@@ -115,7 +110,7 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
                 .isEqualTo("organization.r7.codeExists"));
 
         verify(organizationRepository, never()).save(any(Organization.class));
-        verifyNoInteractions(organizationSecurityService, organizationPlatformBootstrapService, organizationMapper);
+        verifyNoInteractions(organizationPlatformBootstrapService, organizationMapper);
     }
 
     @Test
@@ -159,7 +154,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
 
         verify(organizationRepository).existsByCode("BH-NORTH");
         verify(organizationRepository).save(organizationCaptor.capture());
-        verify(organizationSecurityService).applyDefaultSecurityPolicies(generatedId, OrganizationType.HEALTHCARE_NETWORK);
         verify(organizationPlatformBootstrapService).bootstrapDefaultIntegrations(generatedId, Locale.CANADA);
         verify(organizationMapper).toResponseDTO(savedReference.get());
 
@@ -250,12 +244,12 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
 
         OrganizationResponseDTO response = service.createOrganization(request);
 
-        // Local-side state must be untouched: no save, no security policies,
+        // Local-side state must be untouched: no save,
         // no platform bootstrap, no mapper invocation. The remote response
         // is returned verbatim.
         assertThat(response).isSameAs(remoteResponse);
         verify(organizationRepository, never()).save(any(Organization.class));
-        verifyNoInteractions(organizationSecurityService, organizationPlatformBootstrapService, organizationMapper);
+        verifyNoInteractions(organizationPlatformBootstrapService, organizationMapper);
     }
 
     @Test
@@ -324,6 +318,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
 
         // Local provisioning side-effects must not have run.
         verify(organizationRepository, never()).save(any(Organization.class));
-        verifyNoInteractions(organizationSecurityService, organizationPlatformBootstrapService, organizationMapper);
+        verifyNoInteractions(organizationPlatformBootstrapService, organizationMapper);
     }
 }

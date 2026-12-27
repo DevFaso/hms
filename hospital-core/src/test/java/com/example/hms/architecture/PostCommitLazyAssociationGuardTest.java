@@ -119,7 +119,6 @@ class PostCommitLazyAssociationGuardTest {
         "controller/AuthController.java", ".getHospital().getName(", 1, LOADED_HERE,
         "controller/CredentialingController.java", ".getStaff().getId(", 1, LOADED_HERE,
         "controller/LookupController.java", ".getUser().getEmail(", 1, LOADED_HERE,
-        "controller/OrganizationSecurityController.java", ".getOrganization().getId(", 2, LOADED_HERE,
         "controller/ReportController.java", ".getHospital().getId(", 1, LOADED_HERE,
         "controller/integration/Dhis2ExportController.java", ".getHospital().getId(", 2, LOADED_HERE);
 

@@ -84,7 +84,6 @@ test.describe('super-admin control tower', () => {
             totalIntegrations: 4,
             pendingIntegrations: 1,
             disabledLinks: 0,
-            activeReleaseWindows: 0,
           },
         },
       }),
