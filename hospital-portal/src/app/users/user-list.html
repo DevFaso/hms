@@ -209,26 +209,6 @@
                       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                     </button>
                   }
-                  @if (reactivationHref(user); as href) {
-                    <a
-                      class="action-link restore"
-                      [href]="href"
-                      [title]="'USERS.REACTIVATE_ACCESS' | translate"
-                      [attr.aria-label]="'USERS.REACTIVATE_ACCESS' | translate"
-                      data-testid="user-reactivate-access"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
-                    </a>
-                  } @else if (reactivationOptions(user).length > 1) {
-                    <details class="recovery-options" data-testid="user-recovery-options">
-                      <summary>{{ 'USERS.REACTIVATE_ACCESS' | translate }}</summary>
-                      @for (option of reactivationOptions(user); track option.assignmentId) {
-                        <a [href]="assignmentHref(option.assignmentId)">
-                          {{ option.hospitalName }} · {{ option.roleCode | roleLabel }}
-                        </a>
-                      }
-                    </details>
-                  }
                   <!-- QA R107-07: restore, like edit and delete, only on an account the server says the caller administers. -->
                   @if (user.deleted && isManageable(user)) {
                     <button
@@ -253,23 +233,85 @@
                     </button>
                   }
                   @if (!user.deleted && !isSelf(user) && isManageable(user)) {
-                    <!-- QA r64 (lost phone): reset the colleague's two-step verification. -->
-                    <details class="user-security-actions">
-                      <summary>{{ 'COMMON.ACTIONS' | translate }}</summary>
-                      <button
-                        type="button"
-                        class="action-link mfa-reset"
-                        [title]="'USERS.MFA_RESET.ACTION' | translate"
-                        [attr.aria-label]="'USERS.MFA_RESET.ACTION' | translate"
-                        [attr.data-testid]="'mfa-reset-' + user.id"
-                        (click)="openMfaReset(user)"
+                    <!-- QA r64 (lost phone): reset the colleague's two-step verification. The menu opens
+                         in an overlay above the table, one at a time (it was a <details> the next rows covered). -->
+                    <button
+                      type="button"
+                      class="action-link more"
+                      [cdkMenuTriggerFor]="securityMenu"
+                      [title]="'COMMON.ACTIONS' | translate"
+                      [attr.aria-label]="'COMMON.ACTIONS' | translate"
+                      [attr.data-testid]="'user-actions-' + user.id"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+                    </button>
+                    <ng-template #securityMenu>
+                      <div
+                        class="row-menu"
+                        cdkMenu
+                        [attr.aria-label]="'COMMON.ACTIONS' | translate"
+                        data-testid="user-actions-menu"
                       >
-                        <span class="material-symbols-outlined" aria-hidden="true"
-                          >phonelink_erase</span
+                        <button
+                          type="button"
+                          class="row-menu-item mfa-reset"
+                          cdkMenuItem
+                          [attr.data-testid]="'mfa-reset-' + user.id"
+                          (cdkMenuItemTriggered)="openMfaReset(user)"
                         >
-                        <span>{{ 'USERS.MFA_RESET.ACTION' | translate }}</span>
-                      </button>
-                    </details>
+                          <span class="material-symbols-outlined" aria-hidden="true"
+                            >phonelink_erase</span
+                          >
+                          <span>{{ 'USERS.MFA_RESET.ACTION' | translate }}</span>
+                        </button>
+                      </div>
+                    </ng-template>
+                  }
+                  @if (reactivationHref(user); as href) {
+                    <a
+                      class="action-link restore reactivate"
+                      [href]="href"
+                      [title]="'USERS.REACTIVATE_ACCESS' | translate"
+                      [attr.aria-label]="'USERS.REACTIVATE_ACCESS' | translate"
+                      data-testid="user-reactivate-access"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+                    </a>
+                  } @else if (reactivationOptions(user).length > 1) {
+                    <!-- Several hospitals to choose from: the same row menu, one link per assignment. -->
+                    <button
+                      type="button"
+                      class="action-link restore reactivate"
+                      [cdkMenuTriggerFor]="recoveryMenu"
+                      [title]="'USERS.REACTIVATE_ACCESS' | translate"
+                      [attr.aria-label]="'USERS.REACTIVATE_ACCESS' | translate"
+                      data-testid="user-recovery-options"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+                    </button>
+                    <ng-template #recoveryMenu>
+                      <div
+                        class="row-menu"
+                        cdkMenu
+                        [attr.aria-label]="'USERS.REACTIVATE_ACCESS' | translate"
+                        data-testid="user-recovery-menu"
+                      >
+                        @for (option of reactivationOptions(user); track option.assignmentId) {
+                          <a
+                            class="row-menu-item"
+                            cdkMenuItem
+                            [href]="assignmentHref(option.assignmentId)"
+                          >
+                            <span class="material-symbols-outlined" aria-hidden="true"
+                              >person_add</span
+                            >
+                            <span
+                              >{{ option.hospitalName }} · {{ option.roleCode | roleLabel }}</span
+                            >
+                          </a>
+                        }
+                      </div>
+                    </ng-template>
                   }
                   @if (canImpersonate(user)) {
                     <button

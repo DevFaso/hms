@@ -115,9 +115,7 @@ describe('UserListComponent — « Inscrire » only for a role the server lets r
     // Even a row the server marked manageable: this role administers no account.
     expect(fixture.componentInstance.isManageable(manageableUser as never)).toBeFalse();
     expect((fixture.nativeElement as HTMLElement).querySelector('.action-link.delete')).toBeNull();
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('.action-link.mfa-reset'),
-    ).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.action-link.more')).toBeNull();
     expect(roleList).toHaveBeenCalled();
   });
 
