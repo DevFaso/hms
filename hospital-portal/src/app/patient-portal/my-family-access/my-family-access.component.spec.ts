@@ -456,6 +456,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     const row = testId('ended-proxy-g-9');
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain('PORTAL.FAMILY.ENDED_REVOKED');
-    expect(row?.textContent).toContain('caregiver.sam');
+    expect(row?.textContent).toContain(received.proxyDisplayName);
+    expect(row?.textContent).not.toContain(received.proxyUsername);
   });
 });
