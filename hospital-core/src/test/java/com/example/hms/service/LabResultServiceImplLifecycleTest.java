@@ -211,6 +211,8 @@ class LabResultServiceImplLifecycleTest {
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
         }
         service.returnForCorrection(result.getId(), "  Verify units  ", 0L);
+        verify(routingNotifier).notifyReturnedResult(hospitalId,
+            com.example.hms.mapper.LabResultMapper.enteredByUserIdOf(result));
         assertThat(result.getReturnReason()).isEqualTo("Verify units");
         assertThatThrownBy(() -> service.deleteLabResult(result.getId(), Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class)

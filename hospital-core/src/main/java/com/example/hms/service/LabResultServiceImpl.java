@@ -962,6 +962,7 @@ public class LabResultServiceImpl implements LabResultService {
         labResultRepository.save(result);
         auditWorkflow(result, actor, hospital, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RETURN_REASON).eventDescription("Reason for laboratory result return"), java.util.Map.of("reason", trimmed));
+        routingNotifier.notifyReturnedResult(hospital, LabResultMapper.enteredByUserIdOf(result));
         return responseAfterWrite(result);
     }
 

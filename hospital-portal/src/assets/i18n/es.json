@@ -9299,6 +9299,7 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalamiento — resultado de laboratorio crítico",
         "DISCHARGE_SUMMARY": "Informe de alta",
         "LAB_ORDER_RECEIVED": "Solicitud de laboratorio recibida",
+        "LAB_CORRECTION_REQUESTED": "Corrección de laboratorio solicitada",
         "LAB_REFLEX_ORDER_ADDED": "Prueba refleja añadida",
         "LAB_REFLEX_NO_LONGER_INDICATED": "Prueba refleja ya no indicada",
         "LAB_RESULT": "Resultado de laboratorio",

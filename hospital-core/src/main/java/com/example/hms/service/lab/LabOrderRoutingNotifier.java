@@ -81,6 +81,23 @@ public class LabOrderRoutingNotifier {
         TransactionCallbacks.afterCommit(() -> deliver(routing));
     }
 
+    public void notifyReturnedResult(UUID laboratoryId, UUID authorId) {
+        if (laboratoryId == null || authorId == null) {
+            return;
+        }
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+                transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                transaction.executeWithoutResult(status -> staffRepository.findActiveResultAuthor(laboratoryId, authorId)
+                    .ifPresent(username -> notificationService.createNotification(
+                        "lab.result.returnedToAuthor", new Object[0], username, "LAB_CORRECTION_REQUESTED")));
+            } catch (RuntimeException ex) {
+                log.warn("Lab correction notification could not be written: {}", ex.getClass().getSimpleName());
+            }
+        });
+    }
+
     static final String REFLEX_NO_LONGER_INDICATED_KEY = "lab.order.reflexNoLongerIndicated.notification";
     /** R116 RT2-L4: its own type; it reused LAB_ORDER_RECEIVED, which says an order arrived. */
     static final String REFLEX_NO_LONGER_INDICATED_TYPE = "LAB_REFLEX_NO_LONGER_INDICATED";

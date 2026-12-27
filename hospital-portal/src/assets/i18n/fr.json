@@ -9265,6 +9265,7 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalade — résultat d’analyse critique",
         "DISCHARGE_SUMMARY": "Compte rendu de sortie",
         "LAB_ORDER_RECEIVED": "Demande d’analyse reçue",
+        "LAB_CORRECTION_REQUESTED": "Correction demandée au laboratoire",
         "LAB_REFLEX_ORDER_ADDED": "Analyse réflexe ajoutée",
         "LAB_REFLEX_NO_LONGER_INDICATED": "Analyse réflexe plus indiquée",
         "LAB_RESULT": "Résultat d’analyse",

@@ -1082,6 +1082,7 @@ export class EnumLabelService implements OnDestroy {
       CRITICAL_LAB_RESULT_ESCALATION: 'Critical Lab Result Escalation',
       DISCHARGE_SUMMARY: 'Discharge Summary',
       LAB_ORDER_RECEIVED: 'Lab Order Received',
+      LAB_CORRECTION_REQUESTED: 'Lab correction requested',
       LAB_REFLEX_ORDER_ADDED: 'Reflex test added',
       LAB_REFLEX_NO_LONGER_INDICATED: 'Reflex test no longer indicated',
       LAB_RESULT: 'Lab result',
