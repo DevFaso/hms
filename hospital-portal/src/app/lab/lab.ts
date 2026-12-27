@@ -439,7 +439,9 @@ export class LabComponent implements OnInit {
   /** QA D962: the specimens of the order open in the detail panel, for their rejection reasons. */
   detailSpecimens = signal<LabSpecimen[]>([]);
   readonly rejectedDetailSpecimens = computed(() =>
-    this.detailSpecimens().filter((s) => s.status === 'REJECTED'),
+    this.detailSpecimens().some((s) => s.status !== 'REJECTED' && s.status !== 'PENDING')
+      ? []
+      : this.detailSpecimens().filter((s) => s.status === 'REJECTED'),
   );
 
   /** Matches the specimen create/receive @PreAuthorize (lab staff; E9 #67: no admins). */
