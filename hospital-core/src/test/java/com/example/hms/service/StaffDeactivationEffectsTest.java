@@ -49,6 +49,7 @@ class StaffDeactivationEffectsTest {
     @Mock private com.example.hms.repository.StaffRepository staffRepository;
     @Mock private com.example.hms.repository.StaffShiftRepository shiftRepository;
     @Mock private com.example.hms.repository.HospitalRepository hospitalRepository;
+    @Mock private com.example.hms.repository.StaffAvailabilityRepository dayRepository;
 
     private StaffDeactivationEffects effects;
     private Staff staff;
@@ -61,7 +62,7 @@ class StaffDeactivationEffectsTest {
     @BeforeEach
     void setUp() {
         effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository,
-            staffRepository, shiftRepository, hospitalRepository);
+            staffRepository, shiftRepository, hospitalRepository, dayRepository);
         hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         staff = Staff.builder().hospital(hospital).build();
@@ -113,6 +114,34 @@ class StaffDeactivationEffectsTest {
             any(LocalTime.class), eq(StaffDeactivationEffects.SHIFT_CANCELLED_REASON), any(LocalDateTime.class));
         verify(shiftRepository, never()).saveAll(any());
         assertThat(impact.getFutureShifts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("the hours the rota wrote for a shift a deactivation cancels go with it; the hospital's own stay")
+    void applyReconcilesTheDaysOfTheShiftsItCancels() {
+        com.example.hms.model.StaffAvailability written = com.example.hms.model.StaffAvailability.builder()
+            .date(shift.getShiftDate()).availableFrom(LocalTime.of(7, 0)).availableTo(LocalTime.of(15, 0))
+            .writtenForShift(true).build();
+        when(dayRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), hospital.getId(), shift.getShiftDate()))
+            .thenReturn(java.util.Optional.of(written));
+        // After the cancellation, no shift is left on that day.
+        when(shiftRepository.findLiveShiftsOfDay(staff.getId(), hospital.getId(), shift.getShiftDate()))
+            .thenReturn(List.of());
+
+        effects.apply(staff);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(shiftRepository, dayRepository);
+        order.verify(shiftRepository).cancelUpcomingScheduled(any(), any(), any(), any(), any(), any());
+        order.verify(dayRepository).delete(written);
+
+        // A day the hospital entered itself: left as it is.
+        com.example.hms.model.StaffAvailability own = com.example.hms.model.StaffAvailability.builder()
+            .date(shift.getShiftDate()).availableFrom(LocalTime.of(7, 0)).availableTo(LocalTime.of(15, 0)).build();
+        when(dayRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), hospital.getId(), shift.getShiftDate()))
+            .thenReturn(java.util.Optional.of(own));
+        effects.apply(staff);
+        verify(dayRepository, never()).delete(own);
+        verify(dayRepository, never()).save(any());
     }
 
     @Test
