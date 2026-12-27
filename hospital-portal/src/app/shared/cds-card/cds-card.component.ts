@@ -26,7 +26,7 @@ import { CdsCard, CdsIndicator } from './cds-card.model';
   template: `
     @if (hasCards()) {
       <ul class="cds-card-list" data-testid="cds-card-list">
-        @for (card of cards(); track trackByCard($index, card)) {
+        @for (card of orderedCards(); track trackByCard($index, card)) {
           <li
             class="cds-card"
             [class.cds-card--critical]="card.indicator === 'critical'"
@@ -55,6 +55,12 @@ import { CdsCard, CdsIndicator } from './cds-card.model';
 })
 export class CdsCardListComponent {
   readonly cards = input<CdsCard[]>([]);
+
+  protected readonly orderedCards = computed(() => {
+    const rank = (indicator: CdsIndicator) =>
+      indicator === 'critical' ? 0 : indicator === 'warning' ? 1 : 2;
+    return [...(this.cards() ?? [])].sort((a, b) => rank(a.indicator) - rank(b.indicator));
+  });
 
   protected readonly hasCards = computed(() => (this.cards() ?? []).length > 0);
 
