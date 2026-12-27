@@ -716,13 +716,13 @@ class SlotInventoryServiceImplTest {
         leaveOver(held);
 
         assertThatThrownBy(() -> service.book(held.getId(), patientId, null))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("slot.unavailable");
+            .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("messageKey", "slot.unavailable");
         assertThat(held.getStatus()).isEqualTo(SlotStatus.HELD);
         verify(appointmentRepository, never()).save(any());
 
         AppointmentSlot open = openSlot();
         assertThatThrownBy(() -> service.hold(open.getId(), 10))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("slot.unavailable");
+            .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("messageKey", "slot.unavailable");
         assertThat(open.getStatus()).isEqualTo(SlotStatus.OPEN);
     }
 
