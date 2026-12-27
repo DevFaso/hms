@@ -10330,7 +10330,7 @@
     "STRENGTH_NOT_CONFIRMED": "Strength not confirmed: the name states {{named}}, the catalogue item {{item}}. Send the prescription back to the prescriber with a clarification request.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Strength not confirmed: name {{named}}, catalogue item {{item}}",
     "NO_CATALOGUE_ITEM": "Written without a catalogue item: the dose was not checked against a catalogue product. Check the strength in the name before validating.",
-    "NO_CATALOGUE_ITEM_SHORT": "No catalogue item: dose not checked",
+    "NO_CATALOGUE_ITEM_SHORT": "Outside catalogue: product strength unverified. The daily total may include this dose.",
     "SIGN_ROUTE": {
       "TITLE": "Check the route before signing"
     },

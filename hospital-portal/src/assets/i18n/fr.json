@@ -10330,7 +10330,7 @@
     "STRENGTH_NOT_CONFIRMED": "Dosage non confirmé : le nom indique {{named}}, l’article du catalogue {{item}}. Renvoyez l’ordonnance au prescripteur par une demande de clarification.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Dosage non confirmé : nom {{named}}, article du catalogue {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrit sans article du catalogue : la dose n’a pas été contrôlée sur un produit du catalogue. Vérifiez le dosage indiqué dans le nom avant de valider.",
-    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dose non contrôlée",
+    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dosage du produit non vérifié. Cette dose peut compter dans le total quotidien.",
     "SIGN_ROUTE": {
       "TITLE": "Contrôlez la voie avant de signer"
     },

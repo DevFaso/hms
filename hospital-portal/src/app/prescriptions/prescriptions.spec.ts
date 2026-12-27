@@ -6544,3 +6544,7 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
 it('explains which records are included in the total', () => {
   expect(enLabels.PRESCRIPTIONS.QUEUE_DIFFERENCE).toContain('drafts and closed prescriptions');
 });
+
+it('explains strength unverified in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT).toContain('strength unverified');
+});
