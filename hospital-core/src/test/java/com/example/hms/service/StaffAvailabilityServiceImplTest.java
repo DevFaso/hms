@@ -42,6 +42,7 @@ class StaffAvailabilityServiceImplTest {
     @Mock private StaffAvailabilityMapper mapper;
     @Mock private MessageSource messageSource;
     @Mock private DepartmentRepository departmentRepository;
+    @Mock private com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
 
     @InjectMocks private StaffAvailabilityServiceImpl service;
 
@@ -361,5 +362,66 @@ class StaffAvailabilityServiceImplTest {
             .thenReturn(Optional.of(avail));
 
         assertThat(service.isStaffAvailable(staffId, appointmentTime)).isFalse();
+    }
+
+    // ── Approved leave ────────────────────────────────────────────────────────────────────────────────────
+
+    private com.example.hms.model.StaffLeaveRequest approvedLeave(LocalDate day, LocalTime from, LocalTime to,
+                                                                  Hospital at) {
+        return com.example.hms.model.StaffLeaveRequest.builder().staff(staff).hospital(at)
+            .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(day).endDate(day)
+            .startTime(from).endTime(to).build();
+    }
+
+    private void onLeave(com.example.hms.model.StaffLeaveRequest leave) {
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(leaveRepository.findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(), any(),
+            org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED))))
+            .thenReturn(java.util.List.of(leave));
+    }
+
+    @Test
+    void isStaffAvailable_onApprovedLeave_isNotAvailable_withNoDayOffRecord() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        onLeave(approvedLeave(day, null, null, hospital));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(availabilityRepository);
+    }
+
+    @Test
+    void isStaffAvailable_partDayLeave_holdsItsHoursOnly() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        onLeave(approvedLeave(day, LocalTime.of(13, 0), LocalTime.of(17, 0), hospital));
+        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(14, 0))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(17, 0))).isTrue();
+    }
+
+    @Test
+    void isStaffAvailable_leaveAskedAtAnotherHospital_doesNotActHere() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        onLeave(approvedLeave(day, null, null, elsewhere));
+        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+    }
+
+    @Test
+    void isStaffAvailable_asksForApprovedLeaveOnly() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+
+        // A pending or refused request is never read: the query is asked for APPROVED alone.
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+        org.mockito.Mockito.verify(leaveRepository).findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(),
+            any(), org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED)));
     }
 }

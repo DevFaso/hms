@@ -388,6 +388,27 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (taken) {
             throw new BusinessException("appointment.status.slotRebooked");
         }
+        requireNoLeaveToTakeTheTimeBack(appointment, newStatus);
+    }
+
+    /**
+     * A cancelled or missed visit that takes its time back (a status that holds the slot again) is new work for
+     * the clinician: refused when that time is still ahead and inside their approved leave. A time already gone
+     * is not asked about, so a missed visit can still be marked for rebooking.
+     */
+    private void requireNoLeaveToTakeTheTimeBack(Appointment appointment, AppointmentStatus newStatus) {
+        if (newStatus == null || AppointmentStatus.holdsSlot(appointment.getStatus()) || !newStatus.holdsSlot()
+                || appointment.getStaff() == null || appointment.getHospital() == null
+                || appointment.getAppointmentDate() == null || appointment.getStartTime() == null
+                || appointment.getEndTime() == null) {
+            return;
+        }
+        LocalDateTime start = LocalDateTime.of(appointment.getAppointmentDate(), appointment.getStartTime());
+        if (isAlreadyPast(start, appointment.getHospital())) {
+            return;
+        }
+        slotPolicy.requireNotOnApprovedLeave(appointment.getStaff(), appointment.getHospital().getId(), start,
+            LocalDateTime.of(appointment.getAppointmentDate(), appointment.getEndTime()), "status");
     }
 
     /**
@@ -969,7 +990,11 @@ public class AppointmentServiceImpl implements AppointmentService {
         // Review of #1732: the schedule is checked where the visit lands; one kept at its time was checked when booked
         // (and a practitioner who left is never "available", which made their visits uneditable).
         if (!keptInPlace) {
+            // Nor is a visit moved into the clinician's approved leave (one already inside it stays as it is).
+            slotPolicy.requireNotOnApprovedLeave(staff, hospital.getId(), requestedStart, requestedEnd, FIELD_STAFF_ID);
             requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        } else {
+            requireNoLeaveToTakeTheTimeBack(existing, request.getStatus());
         }
         requireNoConflictForEdit(id, existing, staff, request, requestedStart, requestedEnd, locale);
         // QA D1429: a move outside a published free slot needs its reason, and a move
@@ -1075,6 +1100,9 @@ public class AppointmentServiceImpl implements AppointmentService {
     /** The clinician's schedule covers the start, and no visit holding its slot overlaps it. */
     private void requireClinicianFreeForBooking(Staff staff, AppointmentRequestDTO request, LocalDateTime requestedStart,
                                                 LocalDateTime requestedEnd, Locale locale) {
+        // Approved leave blocks every new booking, on or off the slots, with or without an overbooking reason.
+        slotPolicy.requireNotOnApprovedLeave(staff, staff.getHospital().getId(), requestedStart, requestedEnd,
+            "appointmentDate");
         // schedule check
         if (!staffAvailabilityService.isStaffAvailable(staff.getId(), requestedStart)) {
             throw new com.example.hms.exception.FieldBusinessException("appointmentDate", "appointment.staff.unavailable.schedule",
@@ -1118,6 +1146,16 @@ public class AppointmentServiceImpl implements AppointmentService {
             .isPresent();
     }
 
+    /** The visit being edited stays at its date and time with the clinician it already has. */
+    private boolean keepsItsPlace(UUID movedAppointmentId, UUID staffId, java.time.LocalDate date,
+                                  java.time.LocalTime time, Hospital hospital) {
+        return movedAppointmentId != null && appointmentRepository.findById(movedAppointmentId)
+            .filter(moved -> moved.getHospital() != null && hospital.getId().equals(moved.getHospital().getId()))
+            .filter(moved -> moved.getStaff() != null && staffId.equals(moved.getStaff().getId()))
+            .filter(moved -> date.equals(moved.getAppointmentDate()) && time.equals(moved.getStartTime()))
+            .isPresent();
+    }
+
     /**
      * QA D1474: what the booking would say about this time, asked while the desk types, so it
      * is told at once rather than after writing an overbook reason: the same past, schedule and
@@ -1142,8 +1180,17 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         Object[] args = {staffId, DisplayDates.date(date, locale), DisplayDates.time(time, locale),
             DisplayDates.time(endTime, locale)};
-        if (!staffAvailabilityService.isStaffAvailable(staffId, start)) {
-            return messageSource.getMessage("appointment.staff.unavailable.schedule", args, locale);
+        // A visit left where it is, with its clinician, is not new work: the edit does not ask the schedule or
+        // the leave again (a leave approved after it was booked leaves it as it is), as the save does not.
+        if (!keepsItsPlace(movedAppointmentId, staffId, date, time, hospital)) {
+            if (slotPolicy.onApprovedLeave(staffId, hospital.getId(), start, end)) {
+                return messageSource.getMessage(
+                    com.example.hms.service.scheduling.AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY,
+                    new Object[] {ActivePractitionerGuard.displayName(staff)}, locale);
+            }
+            if (!staffAvailabilityService.isStaffAvailable(staffId, start)) {
+                return messageSource.getMessage("appointment.staff.unavailable.schedule", args, locale);
+            }
         }
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
             com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staffId, date, movedAppointmentId), movedAppointmentId, start, end);
@@ -1179,7 +1226,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!ActivePractitionerGuard.isActive(staff)) {
             return null; // refused outright by bookingTimeRefusal: there is nothing to overbook
         }
-        return slotPolicy.closedSlotNotice(staffId, LocalDateTime.of(date, time), staff.getHospital().getId())
+        LocalDateTime start = LocalDateTime.of(date, time);
+        if (slotPolicy.onApprovedLeave(staffId, staff.getHospital().getId(), start,
+                LocalDateTime.of(date, slotPolicy.endFor(staffId, date, time)))) {
+            return null; // refused outright too: a leave is not overbooked
+        }
+        return slotPolicy.closedSlotNotice(staffId, start, staff.getHospital().getId())
             .map(notice -> messageSource.getMessage(notice.messageKey(), notice.arguments(), locale))
             .orElse(null);
     }

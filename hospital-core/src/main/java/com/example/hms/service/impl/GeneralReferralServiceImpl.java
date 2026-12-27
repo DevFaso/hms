@@ -312,6 +312,13 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                 referral.getId());
             return null;
         }
+        // Approved leave blocks every new booking: the referral stays scheduled without an appointment, as when
+        // the provider is already booked, and the desk books it at a time they work.
+        if (slotPolicy.onApprovedLeave(provider.getId(), hospital.getId(), appointmentTime, end)) {
+            log.info("Referral {} scheduled without an appointment: the provider is on approved leave then",
+                referral.getId());
+            return null;
+        }
         if (com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
                 com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, provider.getId(), appointmentTime.toLocalDate(),
                     null),

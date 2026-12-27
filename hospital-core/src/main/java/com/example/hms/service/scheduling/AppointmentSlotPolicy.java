@@ -80,6 +80,34 @@ public class AppointmentSlotPolicy {
                 start, end);
     }
 
+    /**
+     * Whether a patient may take this slot for themselves, online: its visit type is one the hospital lets
+     * patients book online ("Online booking" on the visit type), or it has no visit type. Read by every patient
+     * path (the slot lists of a booking and of a move, "any clinician", the booking and the move themselves, and
+     * the departments with something to book); never by the desk or the waitlist, which book any type.
+     */
+    public static boolean patientMayBook(AppointmentSlot slot) {
+        return slot != null && (slot.getVisitType() == null || slot.getVisitType().isPatientBookable());
+    }
+
+    /** The refusal of a staff booking or move into the clinician's approved leave; {0} is the clinician. */
+    public static final String ON_APPROVED_LEAVE_KEY = "appointment.staff.onApprovedLeave";
+
+    /**
+     * Approved leave blocks every new booking, the desk's included: a booking or a move of a visit to a time
+     * inside the clinician's approved leave at {@code hospitalId} is refused on {@code field}, and no
+     * overbooking reason lifts it (the desk could overbook into a leave, off the slots or onto a closed one).
+     * Part of {@code start}..{@code end} inside the leave is enough. A visit already booked there is not asked
+     * about: only the paths that give the clinician new work call this.
+     */
+    public void requireNotOnApprovedLeave(com.example.hms.model.Staff staff, UUID hospitalId, LocalDateTime start,
+                                          LocalDateTime end, String field) {
+        if (staff != null && onApprovedLeave(staff.getId(), hospitalId, start, end)) {
+            throw new com.example.hms.exception.FieldBusinessException(field, ON_APPROVED_LEAVE_KEY,
+                com.example.hms.service.support.ActivePractitionerGuard.displayName(staff));
+        }
+    }
+
     /** A slot offered to nobody: its clinician is on approved leave over it (asked once per clinician and day). */
     private java.util.function.Predicate<AppointmentSlot> notOnApprovedLeave() {
         java.util.Map<String, Boolean> asked = new java.util.HashMap<>();
@@ -162,7 +190,8 @@ public class AppointmentSlotPolicy {
                                                     UUID departmentId) {
         AppointmentSlot slot = staffId == null || start == null ? null
             : slotRepository.findFirstByStaff_IdAndStartAt(staffId, start).orElse(null);
-        if (slot == null || !isOf(slot, hospitalId, departmentId)) {
+        // A slot of a visit type patients do not book online is not published to them: the same answer.
+        if (slot == null || !isOf(slot, hospitalId, departmentId) || !patientMayBook(slot)) {
             throw new com.example.hms.exception.FieldBusinessException(com.example.hms.service.AppointmentSlotRules.BOOKED_TIME_FIELD, "portal.booking.notAPublishedSlot");
         }
         if (!slot.isOfferable(LocalDateTime.now(clock)) || onApprovedLeave(staffId, slot)) {
@@ -277,7 +306,8 @@ public class AppointmentSlotPolicy {
     /**
      * QA D1093: the slots of {@code departmentId} that start at {@code start}
      * and are offerable now, one per clinician at most (the unique index on
-     * staff and start): the candidates for "any clinician" at that time.
+     * staff and start): the candidates for "any clinician" at that time, when a patient books. Only slots a
+     * patient may take ({@link #patientMayBook}).
      */
     public java.util.List<AppointmentSlot> offerableAt(UUID departmentId, LocalDateTime start) {
         if (departmentId == null || start == null) {
@@ -286,6 +316,7 @@ public class AppointmentSlotPolicy {
         LocalDateTime now = LocalDateTime.now(clock);
         return slotRepository.findByDepartment_IdAndStartAt(departmentId, start).stream()
             .filter(s -> s.getStaff() != null && s.isOfferable(now))
+            .filter(AppointmentSlotPolicy::patientMayBook)
             .filter(notOnApprovedLeave())
             .toList();
     }
@@ -293,7 +324,9 @@ public class AppointmentSlotPolicy {
     /**
      * QA D1093: the slots offerable now on {@code date} at the hospital,
      * narrowed to a department and/or a clinician when given, starting after
-     * {@code notBefore} (the hospital's wall clock), earliest first.
+     * {@code notBefore} (the hospital's wall clock), earliest first: what a patient is offered, so only slots a
+     * patient may take ({@link #patientMayBook}). The shared search is not narrowed (the desk and the waitlist
+     * read it too); the narrowing is here.
      */
     public java.util.List<AppointmentSlot> openOn(UUID hospitalId, UUID departmentId, UUID staffId,
                                                   LocalDate date, LocalDateTime notBefore) {
@@ -303,17 +336,44 @@ public class AppointmentSlotPolicy {
         // Review of #1864: never a slot inside its clinician's approved leave.
         return slotRepository.searchOpen(hospitalId, departmentId, staffId, null, date, date,
                 notBefore, LocalDateTime.now(clock), org.springframework.data.domain.Pageable.unpaged())
-            .stream().filter(notOnApprovedLeave()).toList();
+            .stream().filter(AppointmentSlotPolicy::patientMayBook).filter(notOnApprovedLeave()).toList();
     }
 
     /**
-     * QA r65 D2731: the departments of one hospital where a slot can still be
-     * taken (published, starting after {@code notBefore} on the hospital's
-     * wall clock, open or held past its hold). An empty set is the "nothing to
-     * book here yet" of the patient form and of the onboarding checklist.
+     * QA r65 D2731: the departments of one hospital where a patient can still take a slot (published, starting
+     * after {@code notBefore} on the hospital's wall clock, open or held past its hold). An empty set is the
+     * "nothing to book here yet" of the patient form and of the onboarding checklist.
+     *
+     * <p>By the rules of the slot list itself ({@link #openOn}): a slot of a visit type patients do not book
+     * online does not count, nor one inside its clinician's approved leave. Otherwise the form would name a
+     * department as having slots and then offer none on any date.
      */
     public java.util.Set<UUID> departmentsWithOpenSlots(UUID hospitalId, LocalDateTime notBefore) {
-        return slotRepository.findDepartmentIdsWithOpenSlots(hospitalId, notBefore, LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        java.util.Set<UUID> departments = new java.util.HashSet<>();
+        java.util.List<Object[]> spans = slotRepository.findPatientOpenSlotSpans(hospitalId, notBefore, now);
+        for (Object[] span : spans == null ? java.util.List.<Object[]>of() : spans) {
+            UUID departmentId = (UUID) span[0];
+            UUID staffId = (UUID) span[1];
+            LocalDateTime first = (LocalDateTime) span[2];
+            LocalDateTime last = (LocalDateTime) span[3];
+            if (departmentId == null || departments.contains(departmentId)) {
+                continue;
+            }
+            // No approved leave of this clinician touches the span (the usual case): their slots stand.
+            java.util.List<com.example.hms.model.StaffLeaveRequest> leaves = leaveRepository == null || first == null
+                || last == null ? java.util.List.of() : com.example.hms.service.support.ApprovedLeave.touching(
+                    leaveRepository, staffId, hospitalId, first.toLocalDate(), last.toLocalDate());
+            if (leaves.isEmpty() || slotRepository.searchOpen(hospitalId, departmentId, staffId, null,
+                    first.toLocalDate(), last.toLocalDate(), notBefore, now,
+                    org.springframework.data.domain.Pageable.unpaged()).stream()
+                .filter(AppointmentSlotPolicy::patientMayBook)
+                .anyMatch(s -> !com.example.hms.service.support.ApprovedLeave.covers(
+                    leaves, s.getStartAt(), s.getEndAt()))) {
+                departments.add(departmentId);
+            }
+        }
+        return departments;
     }
 
     /**

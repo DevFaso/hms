@@ -4835,4 +4835,9 @@
         <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V790: the visit type's "Online booking" setting starts to count; every existing visit type is switched on once, so no slot offered today disappears. Data only. -->
+    <changeSet id="V790-visit-types-bookable-online-backfill" author="hms-team" runOnChange="false">
+        <sqlFile path="V790__visit_types_bookable_online_backfill.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

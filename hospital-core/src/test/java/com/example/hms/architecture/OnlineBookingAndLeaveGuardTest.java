@@ -1,0 +1,213 @@
+package com.example.hms.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.hms.repository.scheduling.AppointmentSlotRepository;
+import com.example.hms.testsupport.SourceScan;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.Query;
+
+/**
+ * Two settings that were saved and changed nothing, kept true on every path:
+ *
+ * <ul>
+ *   <li>"Online booking" on a visit type: a patient is offered, and takes, only the slots of a type that has it
+ *       on (or of no type). Every patient read of the slot inventory goes through the four patient methods of
+ *       {@code AppointmentSlotPolicy}; the search the desk and the waitlist share is never narrowed.</li>
+ *   <li>Approved staff leave: no path gives the clinician a new visit inside it. Every method that builds an
+ *       appointment, and every one that asks whether a clinician is available, reads the leave.</li>
+ * </ul>
+ */
+class OnlineBookingAndLeaveGuardTest {
+
+    private static final Path MAIN = Paths.get("src/main/java/com/example/hms");
+    private static final Path MIGRATIONS = Paths.get("src/main/resources/db/migration");
+
+    /** What reads a clinician's approved leave before a booking, a move or an offer. */
+    private static final List<String> LEAVE_CHECKS = List.of(
+        "requireNotOnApprovedLeave(", "onApprovedLeave(", "requirePublishedFreeSlot(", "requireNotOnLeave(");
+
+    @Test
+    void everyPatientReadOfTheSlotsAsksWhetherAPatientMayBookThem() {
+        String policy = SourceScan.stripComments(read(MAIN.resolve("service/scheduling/AppointmentSlotPolicy.java")));
+        for (String method : List.of("requirePublishedFreeSlot", "offerableAt", "openOn", "departmentsWithOpenSlots")) {
+            assertThat(SourceScan.methodBody(policy, method))
+                .as("AppointmentSlotPolicy.%s is a patient's read: it keeps to slots a patient may book", method)
+                .isNotNull().contains("patientMayBook");
+        }
+        assertThat(SourceScan.methodBody(policy, "departmentsWithOpenSlots")).contains("findPatientOpenSlotSpans(");
+    }
+
+    @Test
+    void thePatientQueryCarriesTheRuleAndTheSharedSearchDoesNot() throws NoSuchMethodException {
+        String patientQuery = AppointmentSlotRepository.class.getMethod("findPatientOpenSlotSpans",
+            java.util.UUID.class, java.time.LocalDateTime.class, java.time.LocalDateTime.class)
+            .getAnnotation(Query.class).value();
+        assertThat(patientQuery).contains(AppointmentSlotRepository.PATIENT_MAY_BOOK, "LEFT JOIN s.visitType vt",
+            AppointmentSlotRepository.SERVED_HERE);
+        assertThat(AppointmentSlotRepository.PATIENT_MAY_BOOK).contains("vt.id IS NULL", "vt.patientBookable = true");
+        // The desk and the waitlist offer every visit type: their search is not narrowed.
+        String shared = java.util.Arrays.stream(AppointmentSlotRepository.class.getMethods())
+            .filter(m -> m.getName().equals("searchOpen")).findFirst().orElseThrow()
+            .getAnnotation(Query.class).value();
+        assertThat(shared).doesNotContain("patientBookable");
+    }
+
+    @Test
+    void noPatientServiceReadsTheSlotInventoryPastThePolicy() {
+        for (String file : List.of("service/impl/PatientPortalServiceImpl.java")) {
+            String src = SourceScan.stripComments(read(MAIN.resolve(file)));
+            assertThat(src).as("%s reads slots through AppointmentSlotPolicy only", file)
+                .doesNotContain("AppointmentSlotRepository", "searchOpen(", "slotInventoryService.searchOpen",
+                    "findByDepartment_IdAndStartAt(", "findFirstByStaff_IdAndStartAt(");
+        }
+        // The slot inventory's own endpoints are the desk's: no patient role is admitted there.
+        assertThat(SourceScan.stripComments(read(MAIN.resolve("controller/SlotInventoryController.java"))))
+            .doesNotContain("ROLE_PATIENT").doesNotContain("'PATIENT'");
+    }
+
+    @Test
+    void existingVisitTypesWereSwitchedOnOnceSoNothingDisappeared() {
+        String sql = read(MIGRATIONS.resolve("V790__visit_types_bookable_online_backfill.sql"));
+        assertThat(sql).contains("UPDATE clinical.visit_types", "SET patient_bookable = TRUE");
+        assertThat(read(MIGRATIONS.resolve("changelog.xml")))
+            .contains("path=\"V790__visit_types_bookable_online_backfill.sql\"");
+    }
+
+    @Test
+    void whoeverAsksWhetherAClinicianIsAvailableIsToldOfTheirApprovedLeave() {
+        String availability = SourceScan.stripComments(read(MAIN.resolve("service/StaffAvailabilityServiceImpl.java")));
+        assertThat(SourceScan.methodBody(availability, "isStaffAvailable")).contains("onApprovedLeave(");
+        assertThat(availability).contains("ApprovedLeave.covers(", "ApprovedLeave.touching(");
+        // One reading of a leave (APPROVED only, part-day hours, the hospital it was asked at).
+        String rule = read(MAIN.resolve("service/support/ApprovedLeave.java"));
+        assertThat(rule).contains("Set.of(StaffLeaveStatus.APPROVED)", "hospitalId.equals(leave.getHospital().getId())");
+    }
+
+    @Test
+    void everyMethodThatBuildsAnAppointmentReadsTheApprovedLeave() {
+        List<String> unchecked = new ArrayList<>();
+        int seen = 0;
+        for (Path file : javaFiles()) {
+            String rel = MAIN.relativize(file).toString().replace('\\', '/');
+            // Mapping is not booking; the FHIR mapper builds HAPI's own Appointment; the seeder writes dev fixtures.
+            if (rel.startsWith("mapper/") || rel.startsWith("fhir/") || rel.startsWith("model/")
+                    || rel.equals("bootstrap/DevSyntheticDataSeeder.java")) {
+                continue;
+            }
+            String src = SourceScan.stripComments(read(file));
+            for (String token : List.of("new Appointment(", "Appointment.builder(")) {
+                for (int at = src.indexOf(token); at >= 0; at = src.indexOf(token, at + 1)) {
+                    if (at > 0 && (Character.isJavaIdentifierPart(src.charAt(at - 1)) || src.charAt(at - 1) == '.')
+                            && !src.startsWith("model.", Math.max(0, at - 6))) {
+                        continue; // another type whose name ends in Appointment
+                    }
+                    seen++;
+                    if (!readsTheLeave(src, enclosingMethod(src, at))) {
+                        unchecked.add(rel + ":" + SourceScan.lineOf(src, at));
+                    }
+                }
+            }
+        }
+        assertThat(seen).as("appointment builders found (desk, portal, slot, referral, follow-up)")
+            .isGreaterThanOrEqualTo(5);
+        assertThat(unchecked)
+            .as("an appointment is built with no read of the clinician's approved leave: call "
+                + "AppointmentSlotPolicy.requireNotOnApprovedLeave (staff) or requirePublishedFreeSlot (patient)")
+            .isEmpty();
+    }
+
+    @Test
+    void everyMoveOfAVisitReadsTheApprovedLeave() {
+        String desk = SourceScan.stripComments(read(MAIN.resolve("service/AppointmentServiceImpl.java")));
+        // The booking, the move, and a cancelled or missed visit taking its time back.
+        assertThat(count(desk, "slotPolicy.requireNotOnApprovedLeave(")).isGreaterThanOrEqualTo(3);
+        assertThat(SourceScan.methodBody(desk, "requireFreedSlotStillFree")).contains("requireNoLeaveToTakeTheTimeBack(");
+        assertThat(SourceScan.methodBody(desk, "bookingTimeRefusal")).contains("slotPolicy.onApprovedLeave(");
+        String portal = SourceScan.stripComments(read(MAIN.resolve("service/impl/PatientPortalServiceImpl.java")));
+        assertThat(SourceScan.methodBody(portal, "rescheduleMyAppointment")).contains("requirePublishedFreeSlot(");
+        // The published slot a patient takes is refused inside the leave.
+        String policy = SourceScan.stripComments(read(MAIN.resolve("service/scheduling/AppointmentSlotPolicy.java")));
+        assertThat(SourceScan.methodBody(policy, "requirePublishedFreeSlot")).contains("onApprovedLeave(");
+    }
+
+    @Test
+    void theScanSeesABuilderWithNoLeaveRead() {
+        String src = "class X {\n    void book() {\n        repo.save(Appointment.builder().build());\n    }\n"
+            + "    void checked() {\n        slotPolicy.requireNotOnApprovedLeave(a, b, c, d, e);\n"
+            + "        repo.save(Appointment.builder().build());\n    }\n"
+            + "    void viaHelper() {\n        guard();\n        repo.save(new Appointment());\n    }\n"
+            + "    private void guard() {\n        if (slotPolicy.onApprovedLeave(a, b, c, d)) { return; }\n    }\n}\n";
+        assertThat(readsTheLeave(src, enclosingMethod(src, src.indexOf("Appointment.builder(")))).isFalse();
+        assertThat(readsTheLeave(src, enclosingMethod(src, src.lastIndexOf("Appointment.builder(")))).isTrue();
+        assertThat(readsTheLeave(src, enclosingMethod(src, src.indexOf("new Appointment(")))).isTrue();
+    }
+
+    /** The method body reads the leave itself, or calls a helper of the same file that does (to a fixpoint). */
+    private static boolean readsTheLeave(String src, String body) {
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        java.util.Deque<String> bodies = new java.util.ArrayDeque<>(List.of(body));
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("(?<![.\\w])(\\w+)\\(");
+        while (!bodies.isEmpty()) {
+            String next = bodies.pop();
+            if (LEAVE_CHECKS.stream().anyMatch(next::contains)) {
+                return true;
+            }
+            java.util.regex.Matcher m = call.matcher(next);
+            while (m.find()) {
+                if (visited.add(m.group(1))) {
+                    String helper = SourceScan.methodBody(src, m.group(1));
+                    if (helper != null) {
+                        bodies.push(helper);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The body of the method (declared at class level, four spaces in) around {@code index}. */
+    private static String enclosingMethod(String src, int index) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("\\n    (?:public|private|protected|static|void|[A-Z])[^\\n;=]*\\(").matcher(src);
+        int start = -1;
+        while (m.find() && m.start() < index) {
+            start = m.start();
+        }
+        int open = SourceScan.indexOfOutsideLiterals(src, '{', Math.max(start, 0));
+        return src.substring(open, SourceScan.closingBrace(src, open) + 1);
+    }
+
+    private static int count(String src, String token) {
+        int n = 0;
+        for (int at = src.indexOf(token); at >= 0; at = src.indexOf(token, at + 1)) {
+            n++;
+        }
+        return n;
+    }
+
+    private static List<Path> javaFiles() {
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            return files.filter(p -> p.toString().endsWith(".java")).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String read(Path path) {
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

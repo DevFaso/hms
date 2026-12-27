@@ -398,6 +398,50 @@ class NightlySlotGenerationDataTest {
             .allSatisfy(slot -> assertThat(slot.getStaff().getId()).isEqualTo(serving.getStaff().getId()));
     }
 
+    @Test
+    @DisplayName("a department has something for a patient to book only with a slot of a type booked online, outside approved leave")
+    void theDepartmentsAPatientCanBookIn() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        scheduler.pass();
+        AppointmentSlotPolicy policy = new AppointmentSlotPolicy(slotRepository, templateRepository, CLOCK);
+        policy.setLeaveRepository(leaveRepository);
+        java.util.UUID department = template.getDepartment().getId();
+        LocalDateTime now = LocalDateTime.now(CLOCK);
+        // Slots of no visit type: bookable, as before.
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).containsExactly(department);
+
+        com.example.hms.model.scheduling.VisitType deskOnly = com.example.hms.model.scheduling.VisitType.builder()
+            .hospital(hospital).code("TRI" + nextId()).name("Triage").durationMinutes(30).patientBookable(false).build();
+        entityManager.persist(deskOnly);
+        List<AppointmentSlot> slots = slotsOf(hospital);
+        slots.forEach(slot -> slot.setVisitType(deskOnly));
+        slotRepository.saveAllAndFlush(slots);
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).isEmpty();
+        assertThat(policy.openOn(hospital.getId(), department, null, TODAY, now)).isEmpty();
+        // The search the desk and the waitlist share still finds every one of them.
+        assertThat(slotRepository.searchOpen(hospital.getId(), null, null, null, TODAY, TODAY.plusDays(7), now, now,
+            org.springframework.data.domain.Pageable.unpaged())).hasSize(SLOTS_PER_HOSPITAL);
+
+        // Switched on, they are the patient's again.
+        deskOnly.setPatientBookable(true);
+        entityManager.flush();
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).containsExactly(department);
+        assertThat(policy.openOn(hospital.getId(), department, null, TODAY, now)).hasSize(2);
+
+        // A request still pending closes nothing; approved over today only, next week's slots remain.
+        StaffLeaveRequest leave = leave(template.getStaff(), TODAY, TODAY, null, null, StaffLeaveStatus.PENDING);
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).containsExactly(department);
+        leave.setStatus(StaffLeaveStatus.APPROVED);
+        leaveRepository.saveAndFlush(leave);
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).containsExactly(department);
+        assertThat(policy.openOn(hospital.getId(), department, null, TODAY, now)).isEmpty();
+        // Approved over every slot there is: nothing to book in the department.
+        leave.setEndDate(TODAY.plusDays(7));
+        leaveRepository.saveAndFlush(leave);
+        assertThat(policy.departmentsWithOpenSlots(hospital.getId(), now)).isEmpty();
+    }
+
     private List<AppointmentSlot> slotsOf(Hospital hospital) {
         slotRepository.flush();
         return slotRepository.findAll().stream()

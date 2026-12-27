@@ -15486,7 +15486,7 @@
     "VT_ADD": "Añadir tipo de visita",
     "VT_ADD_TITLE": "Nuevo tipo de visita",
     "VT_BOOKABLE": "Reserva en línea",
-    "VT_BOOKABLE_HINT": "Déjelo desactivado para los tipos de visita que requieren triaje antes de programarse.",
+    "VT_BOOKABLE_HINT": "Si está desactivado, las franjas de este tipo no se ofrecen a los pacientes en el portal ni en la aplicación móvil; la recepción puede seguir reservándolas. Déjelo desactivado para los tipos de visita que requieren triaje antes de programarse.",
     "VT_BOOKABLE_LABEL": "Los pacientes pueden reservar este tipo en línea",
     "VT_CODE": "Código",
     "VT_DESCRIPTION": "Descripción",

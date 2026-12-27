@@ -1286,7 +1286,7 @@ class SlotInventoryServiceImplTest {
     @Test
     void review1734_theOpenSlotQueriesOfferOnlyAPractitionerServingTheSlotsHospital() throws Exception {
         // The database side of the same rule: the search and the department list both carry the clause.
-        for (String name : List.of("searchOpen", "findDepartmentIdsWithOpenSlots")) {
+        for (String name : List.of("searchOpen", "findPatientOpenSlotSpans")) {
             java.lang.reflect.Method method = java.util.Arrays.stream(AppointmentSlotRepository.class.getMethods())
                 .filter(m -> m.getName().equals(name)).findFirst().orElseThrow();
             String jpql = method.getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
