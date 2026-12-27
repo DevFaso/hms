@@ -12596,8 +12596,8 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
-    "FORMULARY_UNKNOWN": "Formulaire non connu",
-    "FORMULARY_UNKNOWN_NOTICE": "Le formulaire de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
+    "FORMULARY_UNKNOWN": "Livret thérapeutique non renseigné",
+    "FORMULARY_UNKNOWN_NOTICE": "Le livret thérapeutique de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }} : la délivrance est retenue pour une allergie. Rouvrez l’ordonnance pour en voir le détail.",
     "ORDER_WRITTEN": "prescrite le {{ date }}",
@@ -12789,7 +12789,7 @@
     "OFFLINE_SYNCED_WITH_PENDING": "{{count}} dispensations synchronisées — encore en attente : {{failed}}",
     "OFFLINE_SYNC_FAILED": "Échec de la synchronisation — {{count}} dispensations restent en file d’attente",
     "OFFLINE_SYNC_NOW": "Synchroniser maintenant",
-    "ON_FORMULARY": "Au formulaire",
+    "ON_FORMULARY": "Au livret thérapeutique",
     "OUT_OF_STOCK": "En rupture de stock",
     "OVERRIDDEN": "Dérogation",
     "PARTNER": "Partenaire",
