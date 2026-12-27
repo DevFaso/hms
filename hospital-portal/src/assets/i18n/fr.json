@@ -1954,6 +1954,7 @@
     "TOAST_RELEASE_FAILED": "Le renouvellement n’a pas pu être libéré."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Consignes de soins",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Transférée en travail vers l’établissement {{hospital}}",
       "LEFT": "Partie en travail à {{hospital}}, sans transmission",

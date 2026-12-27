@@ -932,10 +932,20 @@ export class AdmissionsComponent implements OnInit {
     this.orderSetPicker.set(null);
   }
 
+  protected careInstructions(admission: AdmissionResponse) {
+    if (!this.canApplyOrderSets()) return [];
+    return (admission.customOrders ?? []).filter(
+      (order) =>
+        order?.sourceOrderSetId &&
+        ['DIET', 'ACTIVITY', 'MONITORING'].includes(order.orderType ?? ''),
+    );
+  }
+
   onOrderSetApplied(summary: AppliedOrderSetSummary): void {
     // Compute the real created/skipped counts from the backend summary
     // so the toast shows accurate numbers instead of empty placeholders.
     const count = appliedOrderCount(summary);
+    if (summary.instructionCount) this.load();
     // QA D1439: the panel's own sentence, singular for one.
     this.toast.success(
       this.translate.instant(appliedResultKey(count), {

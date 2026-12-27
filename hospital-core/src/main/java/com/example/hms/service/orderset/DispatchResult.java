@@ -12,7 +12,7 @@ import java.util.UUID;
  */
 public final class DispatchResult {
 
-    public enum Type { MEDICATION, LAB, IMAGING, SKIPPED }
+    public enum Type { MEDICATION, LAB, IMAGING, INSTRUCTION, SKIPPED }
 
     private final Type type;
     private final UUID createdId;
@@ -38,6 +38,10 @@ public final class DispatchResult {
         return new DispatchResult(Type.IMAGING, id, null, null);
     }
 
+    public static DispatchResult instruction() {
+        return new DispatchResult(Type.INSTRUCTION, null, null, null);
+    }
+
     public static DispatchResult skipped(String reason) {
         return new DispatchResult(Type.SKIPPED, null, reason, null);
     }
@@ -46,5 +50,5 @@ public final class DispatchResult {
     public UUID createdId() { return createdId; }
     public String skipReason() { return skipReason; }
     public List<CdsCard> cdsAdvisories() { return cdsAdvisories; }
-    public boolean isCreated() { return type != Type.SKIPPED; }
+    public boolean isCreated() { return createdId != null; }
 }
