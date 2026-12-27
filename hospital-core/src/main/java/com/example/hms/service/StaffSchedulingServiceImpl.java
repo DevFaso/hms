@@ -759,16 +759,44 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (shiftRepository.existsOverlappingShift(staff.getId(), dto.shiftDate(), dto.startTime(), dto.endTime(), excludeShiftId)) {
             throw new BusinessRuleException(message("schedule.shift.overlap", locale));
         }
-        ensureAvailabilityCoversShift(dto, staff, locale);
+        boolean dayNotEntered = ensureAvailabilityCoversShift(dto, staff, locale);
         ensureNoLeaveConflict(dto, staff, locale);
+        // Review of #1869 (Rex): the day's hours are written for the shift only once every check has passed. Written
+        // before them, a bulk date refused afterwards (a day off the next morning, a leave) and skipped kept working
+        // hours with no shift, which then narrowed bookings and stood in the way of the hospital's own entry.
+        if (dayNotEntered) {
+            provisionAvailabilityForShift(dto, staff, locale);
+        }
     }
 
-    private void ensureAvailabilityCoversShift(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
+    /**
+     * The shift fits the day as its hospital entered it. Returns whether that hospital has no record of the day yet:
+     * the caller then writes one with the shift's hours, after its other checks.
+     */
+    private boolean ensureAvailabilityCoversShift(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
         // The day as the shift's hospital entered it (the staff record is of that hospital on every path here): a day
         // the record keeps from a hospital it left neither refuses the shift nor stands in for this one's hours.
-        StaffAvailability availability = staffAvailabilityRepository
-            .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), dto.shiftDate())
-            .orElseGet(() -> provisionAvailabilityForShift(dto, staff, locale));
+        Optional<StaffAvailability> entered = staffAvailabilityRepository
+            .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), dto.shiftDate());
+        LocalDate day = dto.shiftDate();
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
+        // No record yet: the one written for the shift has exactly its hours, so there is no window to check.
+        if (entered.isPresent()) {
+            ensureWithinWindow(entered.get(), dto, shiftEnd, locale);
+        }
+        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
+        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
+        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
+            && staffAvailabilityRepository
+                .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), day.plusDays(1))
+                .map(StaffAvailability::isDayOff).orElse(false)) {
+            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
+        }
+        return entered.isEmpty();
+    }
+
+    private void ensureWithinWindow(StaffAvailability availability, StaffShiftRequestDTO dto, LocalDateTime shiftEnd,
+                                    Locale locale) {
         if (availability.isDayOff()) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
@@ -777,7 +805,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         // compared clock times alone, so a 22:00-06:00 shift passed a 09:00-17:00 window.
         LocalDate day = dto.shiftDate();
         LocalDateTime shiftStart = day.atTime(dto.startTime());
-        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
         LocalTime from = availability.getAvailableFrom();
         LocalTime to = availability.getAvailableTo();
         if (from != null && shiftStart.isBefore(day.atTime(from))) {
@@ -788,14 +815,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             if (shiftEnd.isAfter(availableUntil)) {
                 throw new BusinessRuleException(message("schedule.shift.availability.end", locale));
             }
-        }
-        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
-        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
-        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
-            && staffAvailabilityRepository
-                .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), day.plusDays(1))
-                .map(StaffAvailability::isDayOff).orElse(false)) {
-            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
     }
 

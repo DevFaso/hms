@@ -107,6 +107,12 @@ class DayAvailabilityPerHospitalGuardTest {
         // The day a shift provisions is written at the staff record's hospital, which is the shift's.
         assertThat(SourceScan.methodBody(scheduling, "provisionAvailabilityForShift"))
             .contains(".hospital(staff.getHospital())");
+        // And only once every check of the shift has passed: a refused shift leaves no hours behind for its day.
+        String window = SourceScan.methodBody(scheduling, "validateShiftWindow");
+        assertThat(shiftCheck).doesNotContain("provisionAvailabilityForShift(");
+        assertThat(window.indexOf("provisionAvailabilityForShift("))
+            .isGreaterThan(window.indexOf("ensureNoLeaveConflict("))
+            .isGreaterThan(window.indexOf("ensureAvailabilityCoversShift("));
     }
 
     @Test

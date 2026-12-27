@@ -752,6 +752,9 @@ class StaffSchedulingServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
         verify(messageSource).getMessage(eq("schedule.shift.leaveConflict"), any(), anyString(), any());
         verify(shiftRepository, never()).save(any(StaffShift.class));
+        // Review of #1869 (Rex): a refused shift leaves no working hours behind for its day (a bulk date that is
+        // skipped commits what was written before the refusal).
+        verify(staffAvailabilityRepository, never()).save(any(StaffAvailability.class));
     }
 
     /** Review of #1739 (Rex): a night shift does not fit a 09:00-17:00 window; it does fit a 20:00-08:00 one. */
