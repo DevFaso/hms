@@ -764,8 +764,10 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     }
 
     private void ensureAvailabilityCoversShift(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
+        // The day as the shift's hospital entered it (the staff record is of that hospital on every path here): a day
+        // the record keeps from a hospital it left neither refuses the shift nor stands in for this one's hours.
         StaffAvailability availability = staffAvailabilityRepository
-            .findByStaff_IdAndDate(staff.getId(), dto.shiftDate())
+            .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), dto.shiftDate())
             .orElseGet(() -> provisionAvailabilityForShift(dto, staff, locale));
         if (availability.isDayOff()) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
@@ -790,7 +792,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
         // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
         if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
-            && staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), day.plusDays(1))
+            && staffAvailabilityRepository
+                .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), day.plusDays(1))
                 .map(StaffAvailability::isDayOff).orElse(false)) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }

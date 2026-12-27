@@ -111,9 +111,9 @@ class StaffKeyedReadsGuardTest {
             "the licence is the one of this record: copied onto the orders signed with it, before the record changes it");
         QUERIES.put("ProcedureOrderRepository.findByOrderingProvider_IdOrderByOrderedAtDesc",
             "the super-admin reading every hospital, or no hospital named; at a hospital the person is matched");
-        QUERIES.put("StaffAvailabilityRepository.findByStaff_IdAndDate",
+        QUERIES.put("StaffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate",
             "planning of one record: dates and shifts, no patient");
-        QUERIES.put("StaffAvailabilityRepository.existsByStaff_IdAndDate",
+        QUERIES.put("StaffAvailabilityRepository.existsByStaff_IdAndHospital_IdAndDate",
             "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffLeaveRequestRepository.existsOverlappingLeave",
             "planning of one record: dates and shifts, no patient");

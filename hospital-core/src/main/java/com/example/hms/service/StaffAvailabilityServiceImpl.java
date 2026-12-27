@@ -83,7 +83,9 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
             throw BusinessRuleException.ofKey("staff.department.mismatch");
         }
 
-        if (availabilityRepository.existsByStaff_IdAndDate(dto.staffId(), dto.date())) {
+        // The day is taken when THIS hospital entered it: a day the record keeps from a hospital it left is that
+        // hospital's, and does not stop this one entering its own (V791: unique per hospital, staff record and date).
+        if (availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(dto.staffId(), hospital.getId(), dto.date())) {
             throw BusinessRuleException.ofKey("availability.exists", DisplayDates.date(dto.date(), LocaleContextHolder.getLocale()));
         }
 
@@ -146,10 +148,9 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
         }
 
         // A day record is the hospital's own, like a leave: one kept from another hospital (the record keeps its
-        // id when it moves) neither closes nor describes a day here.
-        return availabilityRepository.findByStaff_IdAndDate(staffId, date)
-            .filter(a -> servedHospitalId == null || a.getHospital() == null
-                || servedHospitalId.equals(a.getHospital().getId()))
+        // id when it moves) neither closes nor describes a day here, and the day this hospital entered is the one
+        // read, whatever the other one holds for the same date.
+        return availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date)
             .map(a -> {
                 log.info("Checking staff availability: staffId={}, date={}, time={}, availableFrom={}, availableTo={}, dayOff={}",
                     staffId, date, time, a.getAvailableFrom(), a.getAvailableTo(), a.isDayOff());
