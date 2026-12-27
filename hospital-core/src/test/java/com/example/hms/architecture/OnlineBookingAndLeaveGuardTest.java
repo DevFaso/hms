@@ -198,16 +198,14 @@ class OnlineBookingAndLeaveGuardTest {
     private static boolean readsTheLeave(String src, String body) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         java.util.Deque<String> bodies = new java.util.ArrayDeque<>(List.of(body));
-        java.util.regex.Pattern call = java.util.regex.Pattern.compile("(?<![.\\w])(\\w++)\\(");
         while (!bodies.isEmpty()) {
             String next = bodies.pop();
             if (LEAVE_CHECKS.stream().anyMatch(next::contains)) {
                 return true;
             }
-            java.util.regex.Matcher m = call.matcher(next);
-            while (m.find()) {
-                if (visited.add(m.group(1))) {
-                    String helper = SourceScan.methodBody(src, m.group(1));
+            for (String name : unqualifiedCalls(next)) {
+                if (visited.add(name)) {
+                    String helper = SourceScan.methodBody(src, name);
                     if (helper != null) {
                         bodies.push(helper);
                     }
@@ -215,6 +213,21 @@ class OnlineBookingAndLeaveGuardTest {
             }
         }
         return false;
+    }
+
+    /** The names called with no receiver in {@code body}: {@code name(} not preceded by a dot. */
+    private static java.util.Set<String> unqualifiedCalls(String body) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        for (int open = body.indexOf('('); open >= 0; open = body.indexOf('(', open + 1)) {
+            int start = open;
+            while (start > 0 && Character.isJavaIdentifierPart(body.charAt(start - 1))) {
+                start--;
+            }
+            if (start < open && (start == 0 || body.charAt(start - 1) != '.')) {
+                names.add(body.substring(start, open));
+            }
+        }
+        return names;
     }
 
     /** The body of the method (declared at class level, four spaces in) around {@code index}. */

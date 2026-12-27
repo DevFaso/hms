@@ -486,4 +486,21 @@ class StaffAvailabilityServiceImplTest {
         // The record's hospital was read once: the one checked is the one the leave is read at.
         verify(staffRepository, times(1)).findHospitalIdAndUserIdById(staffId);
     }
+
+    @Test
+    void aDayRecordKeptFromAnotherHospital_doesNotCloseTheDayHere() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        Hospital left = new Hospital();
+        left.setId(UUID.randomUUID());
+        StaffAvailability dayOffThere = new StaffAvailability();
+        dayOffThere.setHospital(left);
+        dayOffThere.setDayOff(true);
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.of(dayOffThere));
+
+        actingAt(hospitalId);
+        assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+    }
 }

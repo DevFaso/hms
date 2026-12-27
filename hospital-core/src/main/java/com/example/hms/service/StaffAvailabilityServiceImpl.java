@@ -145,7 +145,11 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
             return false;
         }
 
+        // A day record is the hospital's own, like a leave: one kept from another hospital (the record keeps its
+        // id when it moves) neither closes nor describes a day here.
         return availabilityRepository.findByStaff_IdAndDate(staffId, date)
+            .filter(a -> servedHospitalId == null || a.getHospital() == null
+                || servedHospitalId.equals(a.getHospital().getId()))
             .map(a -> {
                 log.info("Checking staff availability: staffId={}, date={}, time={}, availableFrom={}, availableTo={}, dayOff={}",
                     staffId, date, time, a.getAvailableFrom(), a.getAvailableTo(), a.isDayOff());
