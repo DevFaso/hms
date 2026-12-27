@@ -1343,6 +1343,9 @@
           </button>
         </div>
         <div class="modal-body">
+          @if (!groupNeedsPatient() && groupPatientName()) {
+            <strong data-testid="group-patient">{{ groupPatientName() }}</strong>
+          }
           @if (groupNeedsPatient()) {
             <label for="grp-patient">{{ 'PATIENTS.PATIENT_NAME' | translate }} *</label>
             <app-patient-picker
