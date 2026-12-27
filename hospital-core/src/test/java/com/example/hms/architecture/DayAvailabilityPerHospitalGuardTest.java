@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -82,10 +81,11 @@ class DayAvailabilityPerHospitalGuardTest {
         assertThat(unscoped)
             .as("a day record is one hospital's: the query names the hospital it reads, or is listed with its reason")
             .isEmpty();
-        assertThat(seen).as("no stale entry in the list of queries that read every hospital")
-            .containsAll(EVERY_HOSPITAL.keySet());
-        // By staff record and date alone, the reading this guard exists for: gone, not merely unused.
-        assertThat(seen).doesNotContain("findByStaff_IdAndDate", "existsByStaff_IdAndDate");
+        // No stale entry in the list of queries that read every hospital; and by staff record and date alone, the
+        // reading this guard exists for: gone, not merely unused.
+        assertThat(seen)
+            .containsAll(EVERY_HOSPITAL.keySet())
+            .doesNotContain("findByStaff_IdAndDate", "existsByStaff_IdAndDate");
     }
 
     @Test
@@ -147,7 +147,7 @@ class DayAvailabilityPerHospitalGuardTest {
             }
             for (Index index : table.indexes()) {
                 List<String> columns = Arrays.stream(index.columnList().split(","))
-                    .map(c -> c.trim().split("\\s+")[0]).collect(Collectors.toList());
+                    .map(c -> c.trim().split("\\s+")[0]).toList();
                 if (index.unique() && staffAndDateWithoutHospital(columns)) {
                     found.add(entity.getSimpleName() + "." + index.name());
                 }
@@ -162,7 +162,7 @@ class DayAvailabilityPerHospitalGuardTest {
 
     /** A staff record's column and a calendar date's, and no hospital. A date-time ({@code _at}) is not a day. */
     private static boolean staffAndDateWithoutHospital(List<String> columns) {
-        List<String> names = columns.stream().map(c -> c.toLowerCase(Locale.ROOT)).collect(Collectors.toList());
+        List<String> names = columns.stream().map(c -> c.toLowerCase(Locale.ROOT)).toList();
         boolean staff = names.stream().anyMatch(c -> c.equals("staff_id") || c.endsWith("_staff_id"));
         boolean date = names.stream().anyMatch(c -> c.equals("date") || c.endsWith("_date") || c.endsWith("_day"));
         return staff && date && !names.contains("hospital_id");

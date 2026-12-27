@@ -510,7 +510,7 @@ class StaffAvailabilityServiceImplTest {
         assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
         // Read at the hospital served, never by staff record and date alone.
-        verify(availabilityRepository, org.mockito.Mockito.never())
+        verify(availabilityRepository, never())
             .findByStaff_IdAndHospital_IdAndDate(staffId, left.getId(), day);
     }
 
