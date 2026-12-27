@@ -181,9 +181,6 @@ public class LabOrder extends WorkOfStaff {
     @Column(name = "cancellation_reason", length = 1000)
     private String cancellationReason;
 
-    @Column(name = "cancelled_at")
-    private LocalDateTime cancelledAt;
-
     /**
      * R116-P2-02: set only on an order a reflex rule added. The order whose validated result fired the rule
      * (a plain id; V725), its readable number (LAB-000037) so the portal names it without a second lookup,

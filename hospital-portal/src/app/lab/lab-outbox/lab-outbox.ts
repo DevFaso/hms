@@ -82,14 +82,6 @@ export class LabOutboxComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
-  protected scopeName(): string | null {
-    const id = this.roleContext.effectiveHospitalIdForRequest?.();
-    if (!id) return null;
-    return (
-      this.roleContext.workHospitals?.find((h) => h.id === id)?.name ??
-      (this.roleContext.activeHospitalId === id ? this.roleContext.activeHospitalName?.() : null)
-    );
-  }
   private readonly translate = inject(TranslateService);
 
   loading = signal(true);

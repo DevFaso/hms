@@ -484,8 +484,7 @@ describe('MicrobiologyComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="final-without-outcome"]')).toBeNull();
   });
 
-  it('asks before finalizing and surfaces backend refusals verbatim', async () => {
-    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
+  it('surfaces backend refusals verbatim on finalize', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({ growthResult: 'NO_GROWTH' })])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
@@ -496,13 +495,7 @@ describe('MicrobiologyComponent', () => {
       })),
     );
 
-    await component.finalize();
-    expect(microServiceSpy.finalize).not.toHaveBeenCalled();
-    expect(ask).toHaveBeenCalledWith(
-      jasmine.objectContaining({ messageKey: 'MICRO.CONFIRM_FINAL' }),
-    );
-    ask.and.resolveTo(true);
-    await component.finalize();
+    component.finalize();
 
     expect(toastSpy.error).toHaveBeenCalledWith(
       'A growth result is required before the report can be finalized.',

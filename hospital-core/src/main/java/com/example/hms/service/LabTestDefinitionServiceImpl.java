@@ -1354,30 +1354,17 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             definitions = new ArrayList<>(merged.values());
         }
 
-        java.util.Locale locale = org.springframework.context.i18n.LocaleContextHolder.getLocale();
-        String scopeName = hospitalId == null
-            ? (scope instanceof ActingScope.Global ? com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.global", "All hospitals")
-                : com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.shared", "Shared catalogue"))
-            : hospitalRepository.findById(hospitalId).map(Hospital::getName).orElse("");
-        String[] headers = {
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.code", "Test Code"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.name", "Name"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.category", "Category"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.unit", "Unit"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.sample", "Sample Type"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.status", "Status"),
-            com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.turnaround", "TAT (min)")
-        };
+        String[] headers = {"Test Code", "Name", "Category", "Unit", "Sample Type", "Status", "TAT (min)"};
         List<String[]> rows = new ArrayList<>();
         for (LabTestDefinition def : definitions) {
             rows.add(new String[] {
                 safe(def.getTestCode()), safe(def.getName()), safe(def.getCategory()),
                 safe(def.getUnit()), safe(def.getSampleType()),
-                statusLabel(def.getApprovalStatus()),
+                def.getApprovalStatus() != null ? def.getApprovalStatus().name() : "",
                 def.getTurnaroundTimeMinutes() != null ? String.valueOf(def.getTurnaroundTimeMinutes()) : ""});
         }
         try (PDDocument doc = new PDDocument(); java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
-            new DefinitionsPdfLayout(doc).render(headers, rows, scopeName, locale);
+            new DefinitionsPdfLayout(doc).render(headers, rows);
             doc.save(baos);
             return baos.toByteArray();
         } catch (java.io.IOException e) {
@@ -1415,20 +1402,13 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             }
         }
 
-        void render(String[] headers, List<String[]> rows, String scopeName, java.util.Locale locale) throws java.io.IOException {
+        void render(String[] headers, List<String[]> rows) throws java.io.IOException {
             this.headers = headers;
             try {
                 newPage();
-                text(BOLD, 18, MARGIN, y - 18, com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.title", "Lab Test Definitions Report"));
+                text(BOLD, 18, MARGIN, y - 18, "Lab Test Definitions Report");
                 y -= 28;
-                for (String line : PdfText.wrap(BOLD, 11, PdfInvoiceService.sanitize(BOLD, scopeName),
-                        PDRectangle.A4.getWidth() - 2 * MARGIN)) {
-                    text(BOLD, 11, MARGIN, y - 11, line);
-                    y -= 16;
-                }
-                text(BODY, 10, MARGIN, y - 10, com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.date", "Generated:") + " "
-                    + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter
-                        .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)));
+                text(BODY, 10, MARGIN, y - 10, "Generated: " + java.time.LocalDate.now());
                 y -= 28;
                 row(headers, BOLD, 9, true);
                 for (String[] r : rows) {

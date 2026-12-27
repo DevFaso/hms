@@ -74,8 +74,6 @@ public class LabReflexRuleController {
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
 
         LabReflexRuleResponseDTO updated = labReflexRuleService.updateRule(id, request, locale);
-        com.example.hms.security.audit.WriteAuditDetail.describe(
-            com.example.hms.enums.AuditEventType.LAB_RULE_UPDATED, id, null, java.util.Map.of("active", updated.isActive()));
         return ResponseEntity.ok(ApiResponseWrapper.success(updated));
     }
 }

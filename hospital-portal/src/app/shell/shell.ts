@@ -1671,7 +1671,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     }
     // r65 D2183: the hospital admin is paged from escalation round 2; this is
     // where the paged results are, read-only (read-back stays clinical).
-    if (this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_LAB_DIRECTOR'])) {
+    if (this.hasAnyRole(['ROLE_HOSPITAL_ADMIN'])) {
       items.push({
         icon: 'notification_important',
         label: 'Critical results awaiting read-back',

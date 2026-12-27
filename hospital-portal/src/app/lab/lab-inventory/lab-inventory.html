@@ -16,8 +16,7 @@
     </div>
     <div class="header-right">
       <span class="count-badge">{{
-        (totalElements() === 1 ? 'LAB_INVENTORY.COUNT_ONE' : 'LAB_INVENTORY.COUNT_OTHER')
-          | translate: { count: totalElements() }
+        'LAB_INVENTORY.COUNT' | translate: { count: totalElements() }
       }}</span>
       @if (canManage()) {
         <button class="btn-primary" (click)="openCreate()" [disabled]="loading()">

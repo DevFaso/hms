@@ -69,7 +69,6 @@ class LabOrderReflexCancelTest {
         assertThat(cancelled).isTrue();
         assertThat(reflex.getStatus()).isEqualTo(LabOrderStatus.CANCELLED);
         assertThat(reflex.getCancellationReason()).isEqualTo("Motif");
-        assertThat(reflex.getCancelledAt()).isNotNull();
         verify(labOrderRepository).save(reflex);
         // No person cancelled it, so the prescriber is always told.
         verify(resultReleaseNotifier).prescriberOrderWithdrawn(same(reflex), anyBoolean(), isNull());

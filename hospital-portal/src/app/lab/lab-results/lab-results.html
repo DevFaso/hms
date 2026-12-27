@@ -94,7 +94,6 @@
     </button>
     @if (canEnterResults()) {
       <button
-        class="tab"
         [class.active]="activeTab() === 'corrections'"
         (click)="setTab('corrections')"
         [attr.aria-pressed]="activeTab() === 'corrections'"
@@ -874,9 +873,6 @@
         </button>
       </div>
       <div class="modal-body">
-        @if (editing() && editReason()) {
-          <p class="return-reason" data-testid="edit-return-reason">{{ editReason() }}</p>
-        }
         @if (correcting(); as c) {
           <p class="correction-note" data-testid="correction-note">
             {{

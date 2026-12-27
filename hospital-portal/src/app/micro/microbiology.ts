@@ -459,7 +459,7 @@ export class MicrobiologyComponent implements OnInit {
     );
   }
 
-  async finalize(): Promise<void> {
+  finalize(): void {
     const culture = this.selected();
     if (!culture || this.finalizing()) return;
     const blocked = this.finalizeBlockedKey();
@@ -470,20 +470,6 @@ export class MicrobiologyComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    if (
-      !(await this.confirm.ask({
-        titleKey: 'MICRO.FINALIZE',
-        messageKey: 'MICRO.CONFIRM_FINAL',
-        params: {
-          patient: culture.patientName || '—',
-          specimen:
-            [culture.specimenSource, culture.specimenAccessionNumber].filter(Boolean).join(' · ') ||
-            '—',
-        },
-      }))
-    )
-      return;
-    if (this.selected() !== culture || this.finalizing() || this.finalizeBlockedKey()) return;
     this.finalizing.set(true);
     this.microService.finalize(culture.id).subscribe({
       next: (updated) => {

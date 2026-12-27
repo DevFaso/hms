@@ -143,10 +143,11 @@ describe('ImagingImagesComponent (V316)', () => {
     expect(changes).toBe(1);
 
     service.delete.and.returnValue(of(undefined));
-    component.remove(component.images()[0]);
-    component.confirmRemoval('  ');
+    confirm.ask.and.resolveTo(false);
+    await component.remove(component.images()[0]);
     expect(changes).withContext('a removal called off').toBe(1);
-    component.confirmRemoval('Duplicate');
+    confirm.ask.and.resolveTo(true);
+    await component.remove(component.images()[0]);
     expect(changes).toBe(2);
 
     service.withdraw.and.returnValue(of(undefined));
@@ -159,12 +160,13 @@ describe('ImagingImagesComponent (V316)', () => {
     init([image('a')]);
     service.delete.and.returnValue(of(undefined));
 
-    component.remove(component.images()[0]);
-    component.confirmRemoval('  ');
+    confirm.ask.and.resolveTo(false);
+    await component.remove(component.images()[0]);
     expect(service.delete).not.toHaveBeenCalled();
 
-    component.confirmRemoval('Duplicate');
-    expect(service.delete).toHaveBeenCalledWith('a', 'Duplicate');
+    confirm.ask.and.resolveTo(true);
+    await component.remove(component.images()[0]);
+    expect(service.delete).toHaveBeenCalledWith('a');
   });
 
   it('hides the remove button on a locked image', () => {

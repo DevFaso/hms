@@ -36,7 +36,6 @@ public class LabResultResponseDTO {
     private String performingHospitalId;
     private String orderedByName;
     private String labTestName;
-    private boolean labTestPointOfCare;
 
     /** QA D648: the order's test definition no longer exists; labTestName is the "deleted test" label. */
     private boolean labTestDefinitionMissing;

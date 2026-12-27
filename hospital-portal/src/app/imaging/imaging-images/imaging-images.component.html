@@ -345,20 +345,6 @@
     </details>
   }
 
-  @if (removing(); as target) {
-    <app-reason-dialog
-      titleKey="IMAGING_IMAGES.DELETE_CONFIRM"
-      confirmKey="COMMON.DELETE"
-      dismissKey="COMMON.BACK"
-      [busy]="removalBusy()"
-      (confirmed)="confirmRemoval($event)"
-      (cancelled)="removing.set(null)"
-    >
-      @if (target.caption) {
-        <p class="withdraw-target">{{ target.caption }}</p>
-      }
-    </app-reason-dialog>
-  }
   @if (withdrawing(); as target) {
     <app-reason-dialog
       titleKey="IMAGING_COMPLETION.IMAGES.WITHDRAW_TITLE"
