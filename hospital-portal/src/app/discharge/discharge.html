@@ -1162,6 +1162,7 @@
         </button>
       </div>
       <div class="modal-body">
+        <strong data-testid="finalize-patient">{{ finalizeTarget()?.patientName }}</strong>
         <p>{{ 'DISCHARGE.FINALIZE_WARNING' | translate }}</p>
         <div class="field">
           <label for="finalize-signature">{{ 'DISCHARGE.SIGNATURE' | translate }} *</label>
