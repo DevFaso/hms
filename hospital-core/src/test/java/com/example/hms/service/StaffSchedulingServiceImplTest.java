@@ -1018,6 +1018,97 @@ class StaffSchedulingServiceImplTest {
         assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.CANCELLED);
     }
 
+    /**
+     * Review of #1870: what a cancellation does is said by the server, on its own date, with each leave; and a
+     * cancellation confirmed as one act is refused when the server would do the other (the PC's date was wrong, or
+     * the day turned). Nothing is written, so an approved leave is not cancelled whole (its cancelled shifts would
+     * not come back) by someone who confirmed ending it early, nor ended early by someone who confirmed cancelling.
+     */
+    @Test
+    void cancellingALeaveAsAnotherActThanTheServersIsRefused() {
+        UUID here = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(requesterId);
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(requesterId);
+        lenient().when(userRepository.findById(requesterId)).thenReturn(Optional.of(requester));
+        lenient().when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.enums.StaffLeaveStatus approved = com.example.hms.enums.StaffLeaveStatus.APPROVED;
+
+        // Starts today on the server: still cancelled whole. A PC already on tomorrow offered « end early ».
+        com.example.hms.model.StaffLeaveRequest startsToday = approvedLeave(here, requester, TODAY, TODAY.plusDays(4));
+        UUID startsTodayId = startsToday.getId();
+        assertThatThrownBy(() -> service.cancelLeave(startsTodayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThat(startsToday.getStatus()).isEqualTo(approved);
+        assertThat(startsToday.getEndDate()).isEqualTo(TODAY.plusDays(4));
+
+        // Started yesterday on the server: ended early. A PC still on yesterday offered « cancel the leave ».
+        com.example.hms.model.StaffLeaveRequest underWay =
+            approvedLeave(here, requester, TODAY.minusDays(1), TODAY.plusDays(4));
+        UUID underWayId = underWay.getId();
+        assertThatThrownBy(() -> service.cancelLeave(underWayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThat(underWay.getStatus()).isEqualTo(approved);
+        assertThat(underWay.getEndDate()).isEqualTo(TODAY.plusDays(4));
+
+        verify(messageSource, org.mockito.Mockito.times(2))
+            .getMessage(eq("schedule.leave.cancel.kindChanged"), any(), anyString(), any());
+        verify(leaveRepository, never()).save(any());
+        // The row is locked before the kind is worked out: the kind compared is the kind applied.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository);
+        order.verify(leaveRepository).findLockedById(underWayId);
+        order.verify(leaveRepository).findDetailedById(underWayId);
+
+        // The act the server names is accepted, and its answer says what is left to do.
+        assertThat(service.cancelLeave(underWayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY, Locale.ENGLISH).cancellationKind())
+            .isNull();
+        assertThat(underWay.getStatus()).isEqualTo(approved);
+        assertThat(underWay.getEndDate()).isEqualTo(TODAY.minusDays(1));
+        service.cancelLeave(startsTodayId, approved,
+            com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED, Locale.ENGLISH);
+        assertThat(startsToday.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.CANCELLED);
+    }
+
+    /** Review of #1870: each leave read carries the act its cancellation is on the server's date. */
+    @Test
+    void aLeaveReadSaysWhatItsCancellationDoesOnTheServersDate() {
+        UUID here = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(UUID.randomUUID());
+        actAt(here);
+        com.example.hms.model.Hospital hospital = buildStaff(UUID.randomUUID(), here).getHospital();
+        com.example.hms.enums.StaffLeaveStatus approved = com.example.hms.enums.StaffLeaveStatus.APPROVED;
+        when(leaveRepository.findTouchingAtHospital(eq(here), any(), any())).thenReturn(List.of(
+            leaveOf(hospital, requester, com.example.hms.enums.StaffLeaveStatus.PENDING, TODAY.minusDays(2), TODAY),
+            leaveOf(hospital, requester, approved, TODAY, TODAY.plusDays(2)),
+            leaveOf(hospital, requester, approved, TODAY.minusDays(1), TODAY),
+            leaveOf(hospital, requester, approved, TODAY.minusDays(5), TODAY.minusDays(1)),
+            leaveOf(hospital, requester, com.example.hms.enums.StaffLeaveStatus.REJECTED, TODAY, TODAY)));
+
+        assertThat(service.findLeaves(here, null, null, TODAY.minusDays(7), TODAY.plusDays(7), Locale.ENGLISH))
+            .extracting(com.example.hms.payload.dto.StaffLeaveResponseDTO::cancellationKind)
+            .containsExactly(
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_REQUEST,
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY,
+                null,
+                null);
+    }
+
+    private static com.example.hms.model.StaffLeaveRequest leaveOf(com.example.hms.model.Hospital hospital,
+            com.example.hms.model.User requester, com.example.hms.enums.StaffLeaveStatus status,
+            LocalDate start, LocalDate end) {
+        com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()
+            .hospital(hospital).requestedBy(requester).status(status).startDate(start).endDate(end).build();
+        leave.setId(UUID.randomUUID());
+        return leave;
+    }
+
     private com.example.hms.model.StaffLeaveRequest approvedLeave(UUID hospitalId, com.example.hms.model.User requester,
             LocalDate start, LocalDate end) {
         com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()

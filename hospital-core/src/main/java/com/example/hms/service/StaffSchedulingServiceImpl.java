@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.enums.StaffLeaveCancellationKind;
 import com.example.hms.enums.StaffLeaveStatus;
 import com.example.hms.enums.StaffShiftStatus;
 import com.example.hms.enums.StaffShiftType;
@@ -436,7 +437,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
     @Override
     @Transactional
-    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus, Locale locale) {
+    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus,
+                                             StaffLeaveCancellationKind expectedKind, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
         StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveCancellationPermissions(leave, effectiveLocale);
@@ -457,8 +459,16 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
                 && leave.getEndDate().isBefore(today)) {
             throw new BusinessRuleException(message("schedule.leave.cancel.ended", effectiveLocale));
         }
-        boolean endEarly = leave.getStatus() == StaffLeaveStatus.APPROVED
-            && leave.getStartDate() != null && leave.getStartDate().isBefore(today);
+        StaffLeaveCancellationKind kind = StaffLeaveCancellationKind.on(
+            leave.getStatus(), leave.getStartDate(), leave.getEndDate(), today);
+        // Review of #1870: the act is the one the server's date gives, and the one the caller confirmed. Ending a
+        // leave early and cancelling it whole are not the same act (a cancelled leave's shifts do not come back):
+        // when the day turned since the leave was shown, or the caller's PC has another date, it is refused and
+        // read again. The row is locked, so the kind compared is the kind applied.
+        if (expectedKind != null && expectedKind != kind) {
+            throw new BusinessRuleException(message("schedule.leave.cancel.kindChanged", effectiveLocale));
+        }
+        boolean endEarly = kind == StaffLeaveCancellationKind.END_EARLY;
         if (endEarly) {
             leave.setEndDate(today.minusDays(1));
         } else {
@@ -561,7 +571,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
 
         StaffLeaveResponseDTO read(StaffLeaveRequest leave) {
-            return mapper.toLeaveDto(leave, knowsWhy(leave), canDecide(leave), canCancel(leave));
+            return mapper.toLeaveDto(leave, knowsWhy(leave), canDecide(leave), canCancel(leave),
+                StaffLeaveCancellationKind.on(leave.getStatus(), leave.getStartDate(), leave.getEndDate(),
+                    LocalDate.now(clock)));
         }
 
         /** {@link #decideLeave} would accept this caller's approval or refusal now. */
