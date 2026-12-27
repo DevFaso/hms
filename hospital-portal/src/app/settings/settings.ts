@@ -63,13 +63,17 @@ export class SettingsComponent {
       queryParams: { tab: 'security' },
       actionKey: 'SETTINGS_HUB.OPEN_SECURITY',
     },
-    {
-      icon: 'notifications_active',
-      titleKey: 'SETTINGS_HUB.NOTIFICATIONS_TITLE',
-      descKey: 'SETTINGS_HUB.NOTIFICATIONS_DESC',
-      route: '/notification-settings',
-      actionKey: 'SETTINGS_HUB.OPEN_NOTIFICATIONS',
-    },
+    ...(this.roles.hasAnyActiveRoleExactly(['ROLE_PATIENT'])
+      ? [
+          {
+            icon: 'notifications_active',
+            titleKey: 'SETTINGS_HUB.NOTIFICATIONS_TITLE',
+            descKey: 'SETTINGS_HUB.NOTIFICATIONS_DESC',
+            route: '/notification-settings',
+            actionKey: 'SETTINGS_HUB.OPEN_NOTIFICATIONS',
+          },
+        ]
+      : []),
     {
       icon: 'history',
       titleKey: 'SETTINGS_HUB.ACTIVITY_TITLE',
