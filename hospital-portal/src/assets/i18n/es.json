@@ -15810,6 +15810,7 @@
     "ADMIN_COMPLETE": "Finalizar la transfusión",
     "ADMIN_COMPLETE_TITLE": "¿Finalizar esta transfusión?",
     "ADMIN_COMPLETE_MESSAGE": "La unidad {{unit}} se registrará como transfundida por completo. Esta acción es definitiva.",
+    "CHART_MISSING_LAB_KNOWN": "Sin registrar en la historia, determinado en el laboratorio",
     "ADMIN_STOP": "Detener la transfusión",
     "ADMIN_STOP_TITLE": "¿Detener esta transfusión?",
     "ADMIN_STOP_MESSAGE": "La unidad no podrá volver a usarse y se desechará. Si sospecha una reacción, cancele y use el botón de reacción sospechada.",
