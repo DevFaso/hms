@@ -12469,6 +12469,8 @@
     "FOLLOW_UP_KIND": "Suivi"
   },
   "CHART": {
+    "ALLERGY_INACTIVE": "Inactive",
+    "ALLERGY_ACTIVE": "Active",
     "ALLERGIES_WITHHELD": "Les allergies enregistrées dans d’autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",
     "RECORDS_WITHHELD": "Les données des autres hôpitaux (problèmes, médicaments, examens, constantes, notes, consultations, imagerie) ne sont pas affichées : ce patient a refusé le partage de son dossier. Ces listes peuvent être incomplètes.",
     "LIST_WITHHELD": "Les données des autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",
