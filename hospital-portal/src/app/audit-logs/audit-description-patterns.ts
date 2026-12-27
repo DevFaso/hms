@@ -45,6 +45,15 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Own email address verified$/,
   },
   {
+    // A code the patient confirmed on their own account also proves the contact of their own record.
+    key: 'AUDIT.DESC.OWN_NOTICE_PHONE_VERIFIED',
+    re: /^Notification phone verified by the patient with a code sent to it$/,
+  },
+  {
+    key: 'AUDIT.DESC.OWN_NOTICE_EMAIL_VERIFIED',
+    re: /^Notification e-mail verified by the patient with a code sent to it$/,
+  },
+  {
     key: 'AUDIT.DESC.OWN_LOGIN_CHOICES_UPDATED',
     re: /^Own login choices updated: emailEnabled=(.+), phoneEnabled=(.+)$/,
     params: ['email', 'phone'],
