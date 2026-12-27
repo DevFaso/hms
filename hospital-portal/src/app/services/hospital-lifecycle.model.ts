@@ -25,6 +25,8 @@ export interface HospitalLifecycleResponse {
   archivedByName?: string | null;
   purgeScheduledFor: string | null;
   purgedAt: string | null;
+  /** The server's own answer: false while purge scheduling is refused. */
+  canSchedulePurge?: boolean;
   updatedAt: string;
 }
 

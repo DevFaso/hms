@@ -250,10 +250,6 @@
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
-    "src/app/patient-portal/my-education/my-education.component.ts::load-failure-not-empty::questions": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/patient-portal/my-family-access/my-family-access.component.ts::load-failure-not-empty::proxies": {
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"

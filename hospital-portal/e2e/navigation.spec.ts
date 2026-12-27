@@ -22,7 +22,9 @@ test.describe('Shell & Navigation', () => {
 
     test('topbar displays page title', async ({ shellPage }) => {
       await expect(shellPage.pageTitle).toBeVisible();
-      await expect(shellPage.pageTitle).toContainText(/Hospital Management System|Système de Gestion Hospitalière/);
+      await expect(shellPage.pageTitle).toContainText(
+        /Hospital Management System|Système de Gestion Hospitalière/,
+      );
     });
 
     test('profile button shows user name', async ({ shellPage }) => {
@@ -114,9 +116,12 @@ test.describe('Shell & Navigation', () => {
       await expect(page).toHaveURL(/\/roles/);
     });
 
-    test('clicking Platform navigates to /platform', async ({ page, shellPage }) => {
-      await shellPage.navigateTo('Plateforme');
-      await expect(page).toHaveURL(/\/platform/);
+    // The services register is hidden for now (core/platform-registry-ui.ts).
+    test('the hidden Platform page has no sidebar entry', async ({ page }) => {
+      await expect(page.locator('.nav-item').first()).toBeVisible();
+      await expect(
+        page.locator('.nav-item[href="/super-admin/platform"], .nav-item[href="/platform"]'),
+      ).toHaveCount(0);
     });
 
     test('clicking Encounters navigates to /encounters', async ({ page }) => {

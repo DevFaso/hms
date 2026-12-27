@@ -78,6 +78,9 @@ class HospitalLifecycleServiceImplTest {
         // Default to non-strict, MFA off so tests don't need to mock MFA service.
         ReflectionTestUtils.setField(service, "requireMfa", false);
         ReflectionTestUtils.setField(service, "requireMfaStrict", false);
+        // Purge scheduling is refused by default (hms.purge-scheduling.enabled); the tests of
+        // its rules run with the switch on, and the refusal has its own tests below.
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", true);
 
         HospitalContextHolder.setContext(HospitalContext.builder()
             .principalUserId(actorId)
@@ -331,5 +334,52 @@ class HospitalLifecycleServiceImplTest {
             TenantLifecycleActionRequestDTO.class);
 
         assertThat(bound.getPurgeScheduledFor()).isEqualTo(Instant.parse("2099-06-01T00:00:00Z"));
+    }
+
+    // ── Purge scheduling is refused for now (owner decision 2026-12-26) ──
+
+    @Test
+    void schedulePurgeIsRefusedByDefault_beforeAnythingIsReadOrWritten() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        hospital.setLifecycleState(HospitalLifecycleState.ARCHIVED);
+        TenantLifecycleActionRequestDTO req = withReason("retention expired");
+
+        assertThatThrownBy(() -> service.schedulePurge(hospitalId, req, "12345678"))
+            .isInstanceOf(BusinessRuleException.class)
+            .satisfies(e -> assertThat(((BusinessRuleException) e).getMessageKey())
+                .isEqualTo("hospital.lifecycle.purgeSchedulingUnavailable"));
+
+        assertThat(hospital.getLifecycleState()).isEqualTo(HospitalLifecycleState.ARCHIVED);
+        assertThat(hospital.getPurgeScheduledFor()).isNull();
+        verify(hospitalRepository, never()).save(any(Hospital.class));
+        verify(auditEventLogService, never()).logEvent(any());
+        org.mockito.Mockito.verifyNoInteractions(mfaService);
+    }
+
+    @Test
+    void anArchivedHospitalIsNotOfferedThePurge_butCanStillBeRestored() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        hospital.setLifecycleState(HospitalLifecycleState.ARCHIVED);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        HospitalLifecycleResponseDTO result = service.getLifecycle(hospitalId);
+
+        assertThat(result.isCanSchedulePurge()).isFalse();
+        assertThat(result.isCanRestore()).isTrue();
+    }
+
+    @Test
+    void aPurgeAlreadyScheduledCanStillBeCancelled_whileSchedulingIsRefused() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        hospital.setLifecycleState(HospitalLifecycleState.PENDING_PURGE);
+        hospital.setPurgeScheduledFor(NOW.plusSeconds(3600));
+        when(hospitalRepository.findByIdForUpdate(hospitalId)).thenReturn(Optional.of(hospital));
+        when(hospitalRepository.save(any(Hospital.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        HospitalLifecycleResponseDTO result = service.cancelPurge(hospitalId, null);
+
+        assertThat(result.getLifecycleState()).isEqualTo(HospitalLifecycleState.ARCHIVED);
+        assertThat(result.isCanSchedulePurge()).isFalse();
+        assertThat(result.isCanRestore()).isTrue();
     }
 }

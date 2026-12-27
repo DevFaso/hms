@@ -517,6 +517,7 @@
     <string name="urgent">Urgente</string>
     <string name="education_answer">Respuesta de su equipo de atención</string>
     <string name="awaiting_answer">Esperando la respuesta de su equipo de atención</string>
+    <string name="question_no_answer">No hay respuesta registrada. Para obtener una respuesta, póngase en contacto directamente con el centro. Si es urgente, acuda al centro o llame a los servicios de emergencia.</string>
     <string name="edu_status_not_started">No iniciado</string>
     <string name="edu_status_in_progress">En curso</string>
     <string name="edu_status_completed">Completada</string>

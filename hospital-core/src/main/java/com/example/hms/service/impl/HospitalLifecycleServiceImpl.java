@@ -91,6 +91,16 @@ public class HospitalLifecycleServiceImpl implements HospitalLifecycleService {
     @Value("${hms.hospital-lifecycle.require-mfa-strict:false}")
     private boolean requireMfaStrict;
 
+    /**
+     * Owner decision 2026-12-26: scheduling a purge is refused for now. A scheduled purge
+     * deletes nothing (no job erases a facility's data yet), so the action is not offered: it
+     * would promise a deletion that does not happen. Off by default; switch on only once the
+     * purge really deletes (one switch for organisations and hospitals). Cancelling a purge
+     * that is already scheduled is never refused.
+     */
+    @Value("${hms.purge-scheduling.enabled:false}")
+    private boolean purgeSchedulingEnabled;
+
     @Override
     @Transactional(readOnly = true)
     public HospitalLifecycleResponseDTO getLifecycle(UUID hospitalId) {
@@ -196,6 +206,11 @@ public class HospitalLifecycleServiceImpl implements HospitalLifecycleService {
 
     @Override
     public HospitalLifecycleResponseDTO schedulePurge(UUID hospitalId, TenantLifecycleActionRequestDTO request, String mfaToken) {
+        // Refused before anything else: no reason, state or second factor is asked for an
+        // action that is not offered.
+        if (!purgeSchedulingEnabled) {
+            throw BusinessRuleException.ofKey("hospital.lifecycle.purgeSchedulingUnavailable");
+        }
         // QA round 29: the body before the state, so a missing reason is always named.
         String reason = requireReason(request, ACTION_SCHEDULE_PURGE);
         Hospital hospital = lockOrThrow(hospitalId);
@@ -401,7 +416,7 @@ public class HospitalLifecycleServiceImpl implements HospitalLifecycleService {
             .canSuspend(SUSPENDABLE.contains(state))
             .canRestore(isRestorable(hospital, awaitsVerification(hospital)))
             .canArchive(ARCHIVABLE.contains(state))
-            .canSchedulePurge(PURGE_SCHEDULABLE.contains(state))
+            .canSchedulePurge(purgeSchedulingEnabled && PURGE_SCHEDULABLE.contains(state))
             .canCancelPurge(PURGE_CANCELLABLE.contains(state))
             .build();
     }

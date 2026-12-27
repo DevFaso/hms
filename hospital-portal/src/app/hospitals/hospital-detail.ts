@@ -13,6 +13,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, forkJoin, of } from 'rxjs';
 
+import { PURGE_SCHEDULING_UI } from '../core/purge-scheduling-ui';
 import {
   HospitalLifecycleResponse,
   HospitalLifecycleState,
@@ -68,6 +69,7 @@ export class HospitalDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly hospitalService = inject(HospitalService);
   private readonly lifecycleService = inject(HospitalLifecycleService);
+  private readonly purgeSchedulingUi = inject(PURGE_SCHEDULING_UI);
 
   readonly hospitalId = signal<string>('');
   readonly hospital = signal<HospitalResponse | null>(null);
@@ -83,7 +85,16 @@ export class HospitalDetailComponent implements OnInit {
   readonly canSuspend = computed(() => this.state() === 'ACTIVE');
   readonly canRestore = computed(() => this.state() === 'SUSPENDED' || this.state() === 'ARCHIVED');
   readonly canArchive = computed(() => this.state() === 'ACTIVE' || this.state() === 'SUSPENDED');
-  readonly canSchedulePurge = computed(() => this.state() === 'ARCHIVED');
+  /**
+   * Hidden for now (core/purge-scheduling-ui.ts): a scheduled purge deletes nothing yet. When
+   * the switch is on, the server's own answer still decides (it refuses while its switch is off).
+   */
+  readonly canSchedulePurge = computed(
+    () =>
+      this.purgeSchedulingUi &&
+      this.state() === 'ARCHIVED' &&
+      this.lifecycle()?.canSchedulePurge !== false,
+  );
   readonly canCancelPurge = computed(() => this.state() === 'PENDING_PURGE');
 
   ngOnInit(): void {
@@ -125,6 +136,7 @@ export class HospitalDetailComponent implements OnInit {
   // ── Action dialog ────────────────────────────────────────────────────
 
   openDialog(kind: ActionKind): void {
+    if (kind === 'schedule-purge' && !this.canSchedulePurge()) return;
     this.dialog.set({
       kind,
       reason: '',

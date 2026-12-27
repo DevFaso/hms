@@ -7,7 +7,6 @@ import com.example.hms.model.Organization;
 import com.example.hms.payload.dto.OrganizationRequestDTO;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.service.platform.OrganizationPlatformBootstrapService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -34,7 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.i18n.LocaleContextHolder;
 
 @RestController
 @RequestMapping("/organizations")
@@ -51,7 +49,6 @@ public class OrganizationController {
     private final OrganizationRepository organizationRepository;
     private final com.example.hms.service.OrganizationLifecycleService organizationLifecycleService;
     private final OrganizationMapper organizationMapper;
-    private final OrganizationPlatformBootstrapService organizationPlatformBootstrapService;
     private final com.example.hms.security.tenant.OrganizationReadScope organizationReadScope;
 
     @GetMapping
@@ -137,7 +134,8 @@ public class OrganizationController {
             .findByIdWithHospitals(organization.getId())
             .orElse(organization);
 
-        organizationPlatformBootstrapService.bootstrapDefaultIntegrations(organization.getId(), LocaleContextHolder.getLocale());
+        // No platform service is registered for a new organization: nothing connects through the
+        // services register yet (owner decision 2026-12-26), so no row is created for it.
 
     OrganizationResponseDTO response = organizationMapper.toResponseDTO(organizationWithHospitals);
         

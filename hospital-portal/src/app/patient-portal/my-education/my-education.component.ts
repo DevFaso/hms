@@ -17,6 +17,7 @@ import {
   PatientEducationItem,
   PatientEducationQuestion,
 } from '../../services/patient-portal.service';
+import { EDUCATION_QUESTIONS_UI } from '../../core/education-questions-ui';
 import { ToastService } from '../../core/toast.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
@@ -54,11 +55,23 @@ export class MyEducationComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Whether a patient can ask a question at all (core/education-questions-ui.ts). */
+  readonly questionsUi = inject(EDUCATION_QUESTIONS_UI);
 
   items = signal<PatientEducationItem[]>([]);
   questions = signal<PatientEducationQuestion[]>([]);
   loading = signal(true);
+  /** True only after a read that succeeded: « none » is said on that evidence alone. */
   questionsLoaded = signal(false);
+  /** A read of the questions is under way (the first one, or a retry). */
+  questionsLoading = signal(false);
+  /**
+   * Why the last read of the questions failed (the server's reason, else a generic sentence), or
+   * null. Said on the tab, with a retry; a failed read is never shown as « none ». It is kept
+   * while a retry is pending and cleared only by a read that succeeds, so the tab stays put.
+   */
+  questionsFailure = signal<string | null>(null);
+  readonly questionsFailed = computed(() => this.questionsFailure() !== null);
   activeTab = signal<EducationTab>('assigned');
 
   /** Anything not yet finished — what the patient still needs to read. */
@@ -81,7 +94,19 @@ export class MyEducationComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    // While asking is hidden, the « My questions » tab is shown only to a patient who already
+    // has saved questions, so they are read up front; nobody else sees a tab they cannot fill.
+    if (!this.questionsUi) this.loadQuestions();
   }
+
+  /**
+   * The questions tab: always while asking is offered; else when there is a history, or when
+   * the history could not be read (the tab is then the place to retry, and it stays while the
+   * retry is pending). Hidden only after a read that succeeded and found nothing.
+   */
+  readonly questionsTabShown = computed(
+    () => this.questionsUi || this.questions().length > 0 || this.questionsFailed(),
+  );
 
   private load(): void {
     this.loading.set(true);
@@ -96,14 +121,30 @@ export class MyEducationComponent implements OnInit {
 
   selectTab(tab: EducationTab): void {
     this.activeTab.set(tab);
-    if (tab === 'questions' && !this.questionsLoaded()) {
-      this.portal.getMyEducationQuestions().subscribe({
-        next: (qs) => {
-          this.questions.set(qs);
-          this.questionsLoaded.set(true);
-        },
-      });
-    }
+    if (tab === 'questions' && !this.questionsLoaded()) this.loadQuestions();
+  }
+
+  loadQuestions(): void {
+    if (this.questionsLoading()) return;
+    this.questionsLoading.set(true);
+    this.portal.getMyEducationQuestions().subscribe({
+      next: (qs) => {
+        this.questions.set(qs);
+        this.questionsLoaded.set(true);
+        this.questionsFailure.set(null);
+        this.questionsLoading.set(false);
+        // A read that found nothing hides the tab: do not leave the patient on a tab that is gone.
+        if (this.activeTab() === 'questions' && !this.questionsTabShown()) {
+          this.activeTab.set('assigned');
+        }
+      },
+      error: (err) => {
+        this.questionsFailure.set(
+          refusalReason(err) ?? this.translate.instant('PORTAL.EDUCATION.QUESTIONS_LOAD_FAILED'),
+        );
+        this.questionsLoading.set(false);
+      },
+    });
   }
 
   // ── Reading ──────────────────────────────────────────────────────
@@ -180,6 +221,7 @@ export class MyEducationComponent implements OnInit {
   readonly askOpen = signal(false);
 
   openAsk(item: PatientEducationItem | null): void {
+    if (!this.questionsUi) return;
     this.askTarget.set(item);
     this.askText = '';
     this.askUrgent = false;
@@ -199,6 +241,7 @@ export class MyEducationComponent implements OnInit {
   }
 
   submitQuestion(): void {
+    if (!this.questionsUi) return;
     const text = this.askText.trim();
     if (text.length < 5) {
       const message = this.translate.instant('PORTAL.EDUCATION.QUESTION_TOO_SHORT');

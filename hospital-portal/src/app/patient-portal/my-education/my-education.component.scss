@@ -161,6 +161,23 @@
   color: var(--text-secondary);
 }
 
+/* Asking is hidden for now (core/education-questions-ui.ts): what to do instead. */
+.edu-questions-closed {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+
+  .material-symbols-outlined {
+    color: var(--text-secondary);
+  }
+}
+
 /* ── Reader ──────────────────────────────────────────────────────── */
 
 .edu-reader-card {

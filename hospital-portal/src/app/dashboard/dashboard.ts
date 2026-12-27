@@ -27,6 +27,7 @@ import { Router, RouterLink, Routes } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { HospitalService } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
 import { BillingService, BillingInvoiceResponse } from '../services/billing.service';
 import { CashSessionService } from '../services/cash-session.service';
@@ -248,6 +249,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
+  private readonly platformRegistryUi = inject(PLATFORM_REGISTRY_UI);
   private readonly hospitalDay = inject(HospitalDayService);
   private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
@@ -1564,7 +1566,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   });
 
   // ── MVP 18: Integration status ──────────────────────────────
+  // Hidden for now (core/platform-registry-ui.ts): the rows come from the services register,
+  // through which nothing connects yet, so the card is not shown.
   integrations = computed<IntegrationStatusRow[]>(() => {
+    if (!this.platformRegistryUi) return [];
     return this.hospitalAdminSummary()?.integrations ?? [];
   });
 

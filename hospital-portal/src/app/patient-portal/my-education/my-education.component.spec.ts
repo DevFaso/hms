@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { MyEducationComponent } from './my-education.component';
 import {
@@ -8,6 +8,10 @@ import {
   PatientEducationQuestion,
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
+import {
+  EDUCATION_QUESTIONS_UI,
+  EDUCATION_QUESTIONS_UI_AVAILABLE,
+} from '../../core/education-questions-ui';
 import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyEducationComponent', () => {
@@ -77,6 +81,9 @@ describe('MyEducationComponent', () => {
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ToastService, useValue: toast },
+        // Asking is hidden for now (core/education-questions-ui.ts); these specs keep the
+        // dialog under test with the switch on. The hidden state has its own suite below.
+        { provide: EDUCATION_QUESTIONS_UI, useValue: true },
       ],
     }).compileComponents();
 
@@ -228,6 +235,16 @@ describe('MyEducationComponent', () => {
     });
   });
 
+  it('with asking offered, a failed read of the questions is said too, never shown as « none »', () => {
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    component.selectTab('questions');
+    fixture.detectChanges();
+    const dom = fixture.nativeElement as HTMLElement;
+    expect(dom.querySelector('[data-testid="edu-questions-failed"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+  });
+
   it('loads questions lazily, once, when the tab is opened', () => {
     portal.getMyEducationQuestions.and.returnValue(of([question]));
     fixture.detectChanges();
@@ -238,5 +255,296 @@ describe('MyEducationComponent', () => {
 
     expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
     expect(component.questions().length).toBe(1);
+  });
+});
+
+/**
+ * Owner decision 2026-12-26: a saved question reaches nobody (no notification, no in-basket
+ * item, urgent or not), so asking is hidden until it does. Guard: with the app's own switch, no
+ * control on the page can open the ask dialog or post a question, and what the patient already
+ * asked stays readable with a neutral label (a question recorded by staff is listed here too).
+ */
+describe('MyEducationComponent while asking is hidden (core/education-questions-ui.ts)', () => {
+  let portal: jasmine.SpyObj<PatientPortalService>;
+  let fixture: ComponentFixture<MyEducationComponent>;
+  const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  const assigned = {
+    progressId: 'p-1',
+    resourceId: 'r-1',
+    title: 'Warning signs in pregnancy',
+    completedAt: null,
+    progressPercentage: 0,
+  } as unknown as PatientEducationItem;
+  const saved = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'q-1',
+      questionText: 'Is this bleeding normal?',
+      isUrgent: true,
+      isAnswered: false,
+      answerText: null,
+      createdAt: '2026-12-01T10:00:00',
+      ...overrides,
+    }) as never;
+
+  function boot(questions: unknown[]): MyEducationComponent {
+    portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
+      'getMyEducation',
+      'getMyEducationItem',
+      'updateMyEducationProgress',
+      'getMyEducationQuestions',
+      'submitMyEducationQuestion',
+    ]);
+    portal.getMyEducation.and.returnValue(of([assigned]));
+    portal.getMyEducationQuestions.and.returnValue(of(questions as PatientEducationQuestion[]));
+    portal.updateMyEducationProgress.and.returnValue(of(assigned));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('the switch is off', () => {
+    expect(EDUCATION_QUESTIONS_UI_AVAILABLE).toBeFalse();
+  });
+
+  it('offers no way to ask: no button on the page, on a card or in the reader, and no urgent box', () => {
+    const component = boot([]);
+    expect(host().querySelector('[data-testid="ask-general"]')).toBeNull();
+    component.openReader(assigned);
+    fixture.detectChanges();
+    const labels = Array.from(host().querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.filter((label) => /PORTAL\.EDUCATION\.ASK/.test(label))).toEqual([]);
+    expect(host().querySelector('[data-testid="edu-ask-overlay"]')).toBeNull();
+    expect(host().querySelector('.edu-urgent-check')).toBeNull();
+  });
+
+  it('the dialog cannot be opened and nothing is posted, even when called directly', () => {
+    const component = boot([]);
+    component.openAsk(null);
+    component.openAsk(assigned);
+    fixture.detectChanges();
+    expect(component.askOpen()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-ask-overlay"]')).toBeNull();
+    component.askText = 'Is this bleeding normal?';
+    component.askUrgent = true;
+    component.submitQuestion();
+    expect(portal.submitMyEducationQuestion).not.toHaveBeenCalled();
+  });
+
+  it('a patient who never asked sees no questions tab', () => {
+    boot([]);
+    expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
+    expect(host().querySelector('[data-testid="tab-questions"]')).toBeNull();
+    expect(host().querySelector('[data-testid="tab-assigned"]')).not.toBeNull();
+  });
+
+  it('a failed read of the history is said, with a retry: the tab is not hidden as if empty', () => {
+    const component = boot([]);
+    // boot() answered an empty list; start again with a read that fails.
+    TestBed.resetTestingModule();
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    const failed = fixture.componentInstance;
+    expect(component.questionsFailed()).toBeFalse();
+    expect(failed.questionsFailed()).toBeTrue();
+    const tab = host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]');
+    expect(tab).withContext('the tab stays: it is where the patient retries').not.toBeNull();
+
+    // Opening the tab reads again; still failing, the failure is said and nothing reads « none ».
+    tab!.click();
+    fixture.detectChanges();
+    const alert = host().querySelector('[data-testid="edu-questions-failed"]');
+    expect(alert?.getAttribute('role')).toBe('alert');
+    expect(alert?.textContent).toContain('PORTAL.EDUCATION.QUESTIONS_LOAD_FAILED');
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+
+    // The retry button reads again; the saved question and its answer come back.
+    portal.getMyEducationQuestions.and.returnValue(
+      of([saved({ isAnswered: true, answerText: 'Come in today.' })] as PatientEducationQuestion[]),
+    );
+    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    expect(failed.questionsFailed()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-questions-failed"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-list"]')?.textContent).toContain(
+      'Come in today.',
+    );
+  });
+
+  /** A page whose first read of the history fails, with the questions tab opened. */
+  function bootFailedOnTab(): MyEducationComponent {
+    boot([]);
+    TestBed.resetTestingModule();
+    portal.getMyEducationQuestions.and.returnValue(throwError(() => new Error('offline')));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]')!.click();
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  it('while a retry is pending the tab stays, and nothing says « none » or « failed »', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    const calls = portal.getMyEducationQuestions.calls.count();
+
+    host().querySelector<HTMLButtonElement>('[data-testid="edu-questions-failed"] button')!.click();
+    fixture.detectChanges();
+
+    expect(component.questionsLoading()).toBeTrue();
+    expect(host().querySelector('[data-testid="tab-questions"]'))
+      .withContext('the tab stays while the retry is pending')
+      .not.toBeNull();
+    expect(component.activeTab()).toBe('questions');
+    expect(
+      host().querySelector('[data-testid="edu-questions-loading"]')?.getAttribute('role'),
+    ).toBe('status');
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-failed"]')).toBeNull();
+
+    // A second click while pending starts no second read.
+    component.loadQuestions();
+    expect(portal.getMyEducationQuestions.calls.count()).toBe(calls + 1);
+
+    // The saved question arrives: it is listed, on the same tab.
+    pending.next([saved({ isAnswered: true, answerText: 'Come in today.' })]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(component.questionsLoading()).toBeFalse();
+    expect(component.questionsFailed()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-questions-loading"]')).toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-list"]')?.textContent).toContain(
+      'Come in today.',
+    );
+  });
+
+  it('a pending retry that fails again says so again, with the retry still offered', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    component.loadQuestions();
+    fixture.detectChanges();
+    pending.error(new Error('offline'));
+    fixture.detectChanges();
+    expect(component.questionsLoading()).toBeFalse();
+    expect(host().querySelector('[data-testid="tab-questions"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="edu-questions-failed"] button')).not.toBeNull();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+  });
+
+  it('a pending retry that finds nothing hides the tab and returns to Assigned', () => {
+    const component = bootFailedOnTab();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    component.loadQuestions();
+    fixture.detectChanges();
+    expect(component.activeTab()).toBe('questions');
+
+    pending.next([]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="tab-questions"]')).toBeNull();
+    expect(component.activeTab()).toBe('assigned');
+    expect(
+      host().querySelector('[data-testid="tab-assigned"]')?.classList.contains('active'),
+    ).toBeTrue();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    expect(host().textContent).toContain('Warning signs in pregnancy');
+  });
+
+  it('the first read, while pending, shows no tab and never « none »', () => {
+    boot([]);
+    TestBed.resetTestingModule();
+    const pending = new Subject<PatientEducationQuestion[]>();
+    portal.getMyEducationQuestions.and.returnValue(pending);
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="edu-no-questions"]')).toBeNull();
+    pending.next([saved()]);
+    pending.complete();
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="tab-questions"]')).not.toBeNull();
+  });
+
+  it('saved questions stay readable: what to do instead, a neutral label, and any answer', () => {
+    const component = boot([
+      saved(),
+      saved({ id: 'q-2', isAnswered: true, answerText: 'Come in today.' }),
+    ]);
+    const tab = host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]');
+    expect(tab).withContext('the tab is kept for a patient with a history').not.toBeNull();
+    tab!.click();
+    fixture.detectChanges();
+    expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
+    expect(component.questions().length).toBe(2);
+    const note = host().querySelector('[data-testid="edu-questions-closed"]');
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('PORTAL.EDUCATION.QUESTIONS_CLOSED');
+    const list = host().querySelector('[data-testid="edu-questions-list"]')!;
+    expect(list.textContent).toContain('Is this bleeding normal?');
+    expect(list.textContent).toContain('Come in today.');
+    expect(list.textContent).toContain('PORTAL.EDUCATION.QUESTION_NO_ANSWER');
+    // No claim about delivery either way: staff may have recorded the question themselves.
+    expect(list.textContent).not.toContain('PORTAL.EDUCATION.AWAITING_ANSWER');
   });
 });

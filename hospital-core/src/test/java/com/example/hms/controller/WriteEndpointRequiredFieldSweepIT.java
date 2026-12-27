@@ -360,6 +360,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /eligibility/check", "state: no insurer is connected (the simulated connector is off)"),
         Map.entry("POST /eligibility/prior-auth", "state: no insurer is connected (the simulated connector is off)"),
         Map.entry("POST /high-risk-care-plans", "role: the sweep's caller is not obstetric clinical staff"),
+        // Owner decision 2026-12-26: a patient's education question is refused for now (it reached nobody);
+        // the refusal tells the patient to contact the clinic and names no field.
+        Map.entry("POST /me/patient/education/questions",
+            "state: questions are refused until one really reaches staff (hms.patient-education.questions-enabled)"),
         // QA D4803 (r82): the desk path is a minor's; the sweep's sample patient is an adult.
         Map.entry("POST /patients/{patientId}/guardian-access/holder-code", "state: the sample patient is an adult"),
         Map.entry("POST /patients/{patientId}/guardian-access/grants", "state: the sample patient is an adult"),

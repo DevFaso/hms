@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
@@ -9,6 +9,7 @@ import { HospitalLifecycleResponse } from '../services/hospital-lifecycle.model'
 import { HospitalLifecycleService } from '../services/hospital-lifecycle.service';
 import { HospitalResponse, HospitalService } from '../services/hospital.service';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
+import { PURGE_SCHEDULING_UI } from '../core/purge-scheduling-ui';
 
 const fakeHospital = (): HospitalResponse => ({
   id: 'h-1',
@@ -55,6 +56,12 @@ const fakeLifecycle = (
 describe('HospitalDetailComponent (MVP-c2-frontend)', () => {
   let hospitalService: jasmine.SpyObj<HospitalService>;
   let lifecycleService: jasmine.SpyObj<HospitalLifecycleService>;
+  /**
+   * « Schedule purge » is hidden for now (core/purge-scheduling-ui.ts). The specs below keep its
+   * dialog under test with the switch on; `undefined` is the app's own value.
+   */
+  let purgeSchedulingUi: boolean | undefined;
+  let fixture: ComponentFixture<HospitalDetailComponent>;
 
   function setup(): HospitalDetailComponent {
     TestBed.configureTestingModule({
@@ -65,18 +72,22 @@ describe('HospitalDetailComponent (MVP-c2-frontend)', () => {
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },
         { provide: HospitalLifecycleService, useValue: lifecycleService },
+        ...(purgeSchedulingUi === undefined
+          ? []
+          : [{ provide: PURGE_SCHEDULING_UI, useValue: purgeSchedulingUi }]),
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: { get: () => 'h-1' } } },
         },
       ],
     });
-    const fixture = TestBed.createComponent(HospitalDetailComponent);
+    fixture = TestBed.createComponent(HospitalDetailComponent);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
 
   beforeEach(() => {
+    purgeSchedulingUi = true;
     hospitalService = jasmine.createSpyObj<HospitalService>('HospitalService', [
       'list',
       'getById',
@@ -167,6 +178,52 @@ describe('HospitalDetailComponent (MVP-c2-frontend)', () => {
 
     expect(lifecycleService.restore).toHaveBeenCalledWith('h-1');
     expect(cmp.state()).toBe('ACTIVE');
+  });
+
+  describe('while « Schedule purge » is hidden (core/purge-scheduling-ui.ts)', () => {
+    beforeEach(() => {
+      purgeSchedulingUi = undefined;
+      hospitalService.getById.and.returnValue(of(fakeHospital()));
+    });
+    const button = (test: string): HTMLButtonElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-test="${test}"]`);
+
+    it('an archived hospital offers Restore and no purge; the dialog cannot be opened either', () => {
+      lifecycleService.get.and.returnValue(of(fakeLifecycle('ARCHIVED')));
+      const cmp = setup();
+      expect(cmp.canSchedulePurge()).toBeFalse();
+      expect(button('action-schedule-purge')).toBeNull();
+      expect(button('action-restore')).not.toBeNull();
+      cmp.openDialog('schedule-purge');
+      expect(cmp.dialog()).toBeNull();
+      expect(lifecycleService.schedulePurge).not.toHaveBeenCalled();
+    });
+
+    it('a purge already scheduled can still be cancelled', () => {
+      lifecycleService.get.and.returnValue(of(fakeLifecycle('PENDING_PURGE')));
+      lifecycleService.cancelPurge.and.returnValue(of(fakeLifecycle('ARCHIVED')));
+      const cmp = setup();
+      expect(button('action-cancel-purge')).not.toBeNull();
+      cmp.openDialog('cancel-purge');
+      cmp.submitDialog();
+      expect(lifecycleService.cancelPurge).toHaveBeenCalledWith('h-1');
+      expect(cmp.state()).toBe('ARCHIVED');
+    });
+
+    it('Suspend and Archive stay for an active hospital', () => {
+      lifecycleService.get.and.returnValue(of(fakeLifecycle()));
+      setup();
+      expect(button('action-suspend')).not.toBeNull();
+      expect(button('action-archive')).not.toBeNull();
+    });
+  });
+
+  it('with the switch on, the server still decides: no purge button when it answers canSchedulePurge false', () => {
+    hospitalService.getById.and.returnValue(of(fakeHospital()));
+    lifecycleService.get.and.returnValue(
+      of({ ...fakeLifecycle('ARCHIVED'), canSchedulePurge: false }),
+    );
+    expect(setup().canSchedulePurge()).toBeFalse();
   });
 
   it('a cleared purge date sends no date (the server default), and never throws', () => {

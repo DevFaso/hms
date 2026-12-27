@@ -81,6 +81,10 @@ class OrganizationLifecycleServiceImplTest {
         org.setCode("ACME");
         org.setLifecycleState(OrganizationLifecycleState.ACTIVE);
 
+        // Purge scheduling is refused by default (hms.purge-scheduling.enabled); the tests of
+        // its rules run with the switch on, and the refusal has its own tests below.
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", true);
+
         HospitalContextHolder.setContext(HospitalContext.builder()
             .principalUserId(actorId)
             .principalUsername("super.admin")
@@ -481,5 +485,52 @@ class OrganizationLifecycleServiceImplTest {
         assertThatThrownBy(() -> service.schedulePurge(orgId, justPast, null))
             .isInstanceOf(BusinessRuleException.class)
             .hasMessage(com.example.hms.utility.MessageUtil.resolveOrRaw("organization.r7.purgeInPast"));
+    }
+
+    // ── Purge scheduling is refused for now (owner decision 2026-12-26) ──
+
+    @Test
+    void schedulePurgeIsRefusedByDefault_beforeAnythingIsReadOrWritten() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        org.setLifecycleState(OrganizationLifecycleState.ARCHIVED);
+        TenantLifecycleActionRequestDTO req = withReason("retention policy");
+
+        assertThatThrownBy(() -> service.schedulePurge(orgId, req, "12345678"))
+            .isInstanceOf(BusinessRuleException.class)
+            .satisfies(e -> assertThat(((BusinessRuleException) e).getMessageKey())
+                .isEqualTo("organization.lifecycle.purgeSchedulingUnavailable"));
+
+        assertThat(org.getLifecycleState()).isEqualTo(OrganizationLifecycleState.ARCHIVED);
+        assertThat(org.getPurgeScheduledFor()).isNull();
+        verify(organizationRepository, never()).save(any(Organization.class));
+        verify(auditEventLogService, never()).logEvent(any());
+        verify(mfaService, never()).requireStepUp(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void anArchivedOrganizationIsNotOfferedThePurge_butCanStillBeRestored() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        org.setLifecycleState(OrganizationLifecycleState.ARCHIVED);
+        when(organizationRepository.findById(orgId)).thenReturn(Optional.of(org));
+
+        TenantLifecycleResponseDTO result = service.getLifecycle(orgId);
+
+        assertThat(result.isCanSchedulePurge()).isFalse();
+        assertThat(result.isCanRestore()).isTrue();
+    }
+
+    @Test
+    void aPurgeAlreadyScheduledCanStillBeCancelled_whileSchedulingIsRefused() {
+        ReflectionTestUtils.setField(service, "purgeSchedulingEnabled", false);
+        org.setLifecycleState(OrganizationLifecycleState.PENDING_PURGE);
+        org.setPurgeScheduledFor(NOW.plus(10, ChronoUnit.DAYS));
+        when(organizationRepository.findById(orgId)).thenReturn(Optional.of(org));
+        when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TenantLifecycleResponseDTO result = service.cancelPurge(orgId, null);
+
+        assertThat(result.getLifecycleState()).isEqualTo(OrganizationLifecycleState.ARCHIVED);
+        assertThat(result.isCanSchedulePurge()).isFalse();
+        assertThat(result.isCanRestore()).isTrue();
     }
 }

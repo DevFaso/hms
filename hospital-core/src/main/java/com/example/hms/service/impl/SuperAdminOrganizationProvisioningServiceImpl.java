@@ -10,14 +10,12 @@ import com.example.hms.payload.dto.superadmin.SuperAdminCreateOrganizationReques
 import com.example.hms.repository.OrganizationRepository;
 import com.example.hms.service.RegionRoutingResolver;
 import com.example.hms.service.SuperAdminOrganizationProvisioningService;
-import com.example.hms.service.platform.OrganizationPlatformBootstrapService;
 import com.example.hms.service.provisioning.TenantProvisioningClient;
 import jakarta.validation.Valid;
 import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -31,7 +29,6 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
     private static final String DEFAULT_OWNER_TEAM = "Super Admin Onboarding";
 
     private final OrganizationRepository organizationRepository;
-    private final OrganizationPlatformBootstrapService organizationPlatformBootstrapService;
     private final OrganizationMapper organizationMapper;
     private final RegionRoutingResolver regionRoutingResolver;
     private final TenantProvisioningClient tenantProvisioningClient;
@@ -92,10 +89,8 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
 
         organization = organizationRepository.save(organization);
 
-        organizationPlatformBootstrapService.bootstrapDefaultIntegrations(
-            organization.getId(),
-            LocaleContextHolder.getLocale()
-        );
+        // No platform service is registered for a new organization: nothing connects through the
+        // services register yet (owner decision 2026-12-26), so no row is created for it.
 
         Organization organizationWithAssociations = organizationRepository
             .findByIdWithHospitals(organization.getId())

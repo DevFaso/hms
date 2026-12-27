@@ -62,7 +62,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
         LocaleContextHolder.setLocale(Locale.CANADA);
         service = new SuperAdminOrganizationProvisioningServiceImpl(
             organizationRepository,
-            organizationPlatformBootstrapService,
             organizationMapper,
             regionRoutingResolver,
             tenantProvisioningClient
@@ -154,7 +153,8 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
 
         verify(organizationRepository).existsByCode("BH-NORTH");
         verify(organizationRepository).save(organizationCaptor.capture());
-        verify(organizationPlatformBootstrapService).bootstrapDefaultIntegrations(generatedId, Locale.CANADA);
+        // No platform service is registered for a new organization (owner decision 2026-12-26).
+        verifyNoInteractions(organizationPlatformBootstrapService);
         verify(organizationMapper).toResponseDTO(savedReference.get());
 
         Organization persisted = organizationCaptor.getValue();

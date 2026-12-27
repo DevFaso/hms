@@ -32,6 +32,7 @@ import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleSatisfies } from '../core/role-equivalence';
@@ -140,6 +141,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private routerSub?: Subscription;
   private readonly auth = inject(AuthService);
   private readonly featureFlagsUi = inject(FEATURE_FLAGS_UI);
+  private readonly platformRegistryUi = inject(PLATFORM_REGISTRY_UI);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
   /**
@@ -1178,12 +1180,18 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           // MVP-5b: super-admin lands on the namespaced /super-admin/platform
           // alias so the active-link highlight matches the address bar after
           // the rewrite guard runs.
-          {
-            icon: 'hub',
-            label: 'Platform',
-            translationKey: 'NAV.PLATFORM',
-            route: '/super-admin/platform',
-          },
+          // Hidden for now (core/platform-registry-ui.ts): nothing connects through
+          // the services register yet.
+          ...(this.platformRegistryUi
+            ? [
+                {
+                  icon: 'hub',
+                  label: 'Platform',
+                  translationKey: 'NAV.PLATFORM',
+                  route: '/super-admin/platform',
+                },
+              ]
+            : []),
           // QA r65 D2777: the super-admin lands on /super-admin/analytics and
           // /super-admin/feature-flags (superAdminPathRewriteGuard), so the
           // entry names that route: one page, one address, and the active

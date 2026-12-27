@@ -118,7 +118,6 @@ const EXTRA_CSP_ROUTES: Readonly<Record<string, string>> = {
   [`/patients/${TEST_ID}`]: 'ROLE_DOCTOR',
   '/super-admin': 'ROLE_SUPER_ADMIN',
   '/super-admin/audit-search': 'ROLE_SUPER_ADMIN',
-  '/platform': 'ROLE_SUPER_ADMIN',
 };
 
 for (const path of [...MAIN_JOURNEY_ROUTES, ...Object.keys(EXTRA_CSP_ROUTES)]) {

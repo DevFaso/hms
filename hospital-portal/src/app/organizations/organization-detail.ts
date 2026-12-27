@@ -21,6 +21,7 @@ import {
   OrganizationService,
   TenantLifecycleResponse,
 } from '../services/organization.service';
+import { PURGE_SCHEDULING_UI } from '../core/purge-scheduling-ui';
 import { ToastService } from '../core/toast.service';
 import { isStepUpRefusal, stepUpRefusalKey } from '../services/step-up';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -119,6 +120,8 @@ export class OrganizationDetailComponent implements OnInit {
   private readonly orgService = inject(OrganizationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  /** Whether « Schedule purge » is offered at all (core/purge-scheduling-ui.ts). */
+  readonly purgeSchedulingUi = inject(PURGE_SCHEDULING_UI);
 
   readonly organization = signal<OrganizationResponse | null>(null);
   readonly lifecycle = signal<TenantLifecycleResponse | null>(null);
@@ -182,6 +185,7 @@ export class OrganizationDetailComponent implements OnInit {
   }
 
   openAction(action: LifecycleAction): void {
+    if (action === 'schedule-purge' && !this.purgeSchedulingUi) return;
     this.modalReason.set('');
     this.modalConfirmText.set('');
     this.modalPurgeAt.set('');

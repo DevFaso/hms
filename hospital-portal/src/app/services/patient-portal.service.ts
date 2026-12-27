@@ -2127,13 +2127,14 @@ export class PatientPortalService {
       .pipe(map((r) => r.data));
   }
 
+  /**
+   * The error propagates (no catchError): a failed read must not look like « no questions »,
+   * which would hide a patient's saved questions and answers.
+   */
   getMyEducationQuestions(): Observable<PatientEducationQuestion[]> {
     return this.http
       .get<ApiWrapper<PatientEducationQuestion[]>>(`${this.base}/education/questions`)
-      .pipe(
-        map((r) => r.data ?? []),
-        catchError(() => of([])),
-      );
+      .pipe(map((r) => r.data ?? []));
   }
 
   submitMyEducationQuestion(
