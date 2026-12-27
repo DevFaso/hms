@@ -2407,6 +2407,21 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void exportPdf_usesReaderLanguageAndHospital() throws Exception {
+        when(actingScopeResolver.current()).thenReturn(new ActingScope.Pinned(hospitalId, ActingScope.Source.REQUESTED));
+        hospital.setName("Example");
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
+        try (var doc = org.apache.pdfbox.pdmodel.PDDocument.load(service.exportPdf())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(doc))
+                .contains("Catalogue des analyses", "Example").doesNotContain("Test Code");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
     void exportPdf_pinnedScope_exportsThatHospitalOnly() {
         when(actingScopeResolver.current()).thenReturn(new ActingScope.Pinned(hospitalId, ActingScope.Source.REQUESTED));
         when(repository.findByHospital_IdAndActiveTrue(hospitalId)).thenReturn(List.of(definition));

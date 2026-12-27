@@ -31,6 +31,7 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   // Review of #1411: the acknowledgement of a critical result says whether its sender, who also ordered it, gave it.
   'PUT /imaging/results/{reportId}/acknowledge-critical':
     'AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED',
+  'PUT /lab-reflex-rules/{id}': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_RULE_UPDATED',
   'POST /lab-specimens/{id}/reject': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_REJECTED',
   'POST /lab-specimens/{id}/receive': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_RECEIVED',
   'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',

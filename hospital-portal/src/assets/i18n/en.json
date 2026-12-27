@@ -5449,6 +5449,8 @@
     "VISIBLE_IMAGES": "Viewable images: {{count}}"
   },
   "LAB": {
+    "EXISTING_SPECIMENS_OTHER": "This order already has {{count}} specimens. Check the list before collecting another.",
+    "EXISTING_SPECIMENS_ONE": "This order already has {{count}} specimen. Check the list before collecting another.",
     "MULTI": {
       "DISMISS_OUTCOME": "Dismiss warning",
       "ADDITIONAL": "Additional tests",
@@ -5459,7 +5461,6 @@
       "PARTIAL_OR_UNKNOWN": "Orders confirmed: {{count}}. Another order may have been created; check the order list before trying again."
     },
     "SPECIMEN_SCROLL_HINT": "Scroll horizontally to see the specimen status and all actions.",
-    "EXISTING_SPECIMENS": "This order already has {{count}} specimen(s). Check the list before collecting another.",
     "DUPLICATE": {
       "TITLE": "Possible duplicate order",
       "BODY": "This patient already has an order for the same test here, placed in the last 24 hours, still active or already resulted. Check that a new order is really needed.",
@@ -6061,6 +6062,8 @@
     "ORDERED_BY": "Ordered by: {{name}}"
   },
   "LAB_INSTRUMENTS": {
+    "COUNT_OTHER": "{{count}} instruments",
+    "COUNT_ONE": "{{count}} instrument",
     "TITLE": "Lab Instruments",
     "SUBTITLE": "Manage laboratory instruments and equipment",
     "LOADING": "Loading instruments…",
@@ -6068,7 +6071,6 @@
     "NO_HOSPITAL": "No hospital context found. Please select a hospital.",
     "LOAD_ERROR": "Failed to load instruments. Please try again.",
     "RETRY": "Retry",
-    "COUNT": "{{count}} instruments",
     "ADD": "Add Instrument",
     "ADD_TITLE": "Register New Instrument",
     "EDIT_TITLE": "Edit Instrument",
@@ -6180,6 +6182,8 @@
     "COPY_ERROR": "The message could not be copied."
   },
   "LAB_INVENTORY": {
+    "COUNT_OTHER": "{{count}} items",
+    "COUNT_ONE": "{{count}} item",
     "LOTS": "Lots in stock",
     "LOTS_HINT": "Each lot has its own expiry and quantity; the item's quantity is their sum.",
     "ADD_LOT": "Add the lot",
@@ -6197,7 +6201,6 @@
     "NO_HOSPITAL": "No hospital context found. Please select a hospital.",
     "LOAD_ERROR": "Failed to load inventory. Please try again.",
     "RETRY": "Retry",
-    "COUNT": "{{count}} items",
     "ADD": "Add Item",
     "ADD_TITLE": "Add Inventory Item",
     "EDIT_TITLE": "Edit Inventory Item",

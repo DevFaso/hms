@@ -4847,4 +4847,8 @@
         <sqlFile path="V791__staff_availability_unique_per_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
+    <changeSet id="V789-lab-order-cancellation-time" author="hms-team" runOnChange="false">
+        <sqlFile path="V789__lab_order_cancellation_time.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
 </databaseChangeLog>

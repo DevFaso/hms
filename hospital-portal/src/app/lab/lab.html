@@ -1238,7 +1238,12 @@
         @if (specimensOrderAcceptsSpecimens()) {
           @if (specimens().length > 0) {
             <p class="field-hint" data-testid="existing-specimens-warning">
-              {{ 'LAB.EXISTING_SPECIMENS' | translate: { count: specimens().length } }}
+              {{
+                (specimens().length === 1
+                  ? 'LAB.EXISTING_SPECIMENS_ONE'
+                  : 'LAB.EXISTING_SPECIMENS_OTHER'
+                ) | translate: { count: specimens().length }
+              }}
             </p>
           }
           <h3 class="specimen-form-title">{{ 'LAB.COLLECT_SPECIMEN' | translate }}</h3>

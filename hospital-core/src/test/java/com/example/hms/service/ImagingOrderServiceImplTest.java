@@ -1124,7 +1124,16 @@ class ImagingOrderServiceImplTest {
             .thenReturn(java.util.Set.of(hospitalB, hospitalId));
         when(imagingOrderMapper.toResponseDTO(order)).thenReturn(dto);
 
-        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
+        dto.setPatientMrn("reference");
+        dto.setExamTechnicalNote("note");
+        dto.setPerformedByName("operator");
+        dto.setPerformedByUserId(UUID.randomUUID());
+        var result = imagingOrderService.getOrder(orderId);
+        assertThat(result.getId()).isEqualTo(orderId);
+        assertThat(result.getPatientMrn()).isNull();
+        assertThat(result.getExamTechnicalNote()).isNull();
+        assertThat(result.getPerformedByUserId()).isNull();
+        assertThat(result.getPerformedByName()).isNull();
         verify(reachRecorder).recordReach(eq(patientId), eq(hospitalB), eq(doctorB), isNull(), any(), anyString());
     }
 
