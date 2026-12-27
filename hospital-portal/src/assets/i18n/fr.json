@@ -10080,9 +10080,11 @@
     }
   },
   "PRESCRIPTIONS": {
+    "STOPPED_OK": "Prescription interrompue",
+    "CANCELLED_OK": "Prescription annulée",
     "ALLERGY_STOPPED": "Arrêté après revue d’allergie",
     "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistr\u00e9es.",
-    "QUEUE_DIFFERENCE": "Ce total regroupe les ordonnances signées et routées. La file de dispensation utilise d’autres critères : elle inclut certaines demandes à traiter et exclut certaines ordonnances de séjour terminé.",
+    "QUEUE_DIFFERENCE": "Le total inclut les brouillons et les ordonnances clôturées. La file de dispensation exclut certaines ordonnances de séjours terminés.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motif non renseigné",
     "FREQUENCY_UNREADABLE": "Cette formulation ne peut pas être planifiée : les infirmiers devront donner un motif à chaque dose après la première. Mieux vaut choisir un horaire dans la liste ou cocher « Si besoin (PRN) ». Sinon, confirmez-la.",
     "FREQUENCY_CONFIRM": "Je confirme cette formulation : les infirmiers donneront un motif à chaque dose après la première. Un horaire de la liste, ou « Si besoin (PRN) », le leur éviterait",
@@ -10250,7 +10252,7 @@
     "SIGNED_AT": "Signée",
     "COSIGN_STATE": "Contreseing",
     "COSIGN_PENDING": "En attente — un second prescripteur doit contresigner",
-    "CONTROLLED_SUBSTANCE": "Substance contrôlée — vérification à deux facteurs",
+    "CONTROLLED_SUBSTANCE": "Substance contrôlée — confirmez votre mot de passe",
     "TWO_FACTOR_PENDING": "En attente — non vérifiée",
     "SIGNED_PRE_V118": "Signée avant l’existence des preuves de signature ; non vérifiable.",
     "PHARMACIST_VERIFY": "Vérification pharmacien",
@@ -10327,12 +10329,12 @@
     "STRENGTH_NOT_CONFIRMED": "Dosage non confirmé : le nom indique {{named}}, l’article du catalogue {{item}}. Renvoyez l’ordonnance au prescripteur par une demande de clarification.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Dosage non confirmé : nom {{named}}, article du catalogue {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrit sans article du catalogue : la dose n’a pas été contrôlée sur un produit du catalogue. Vérifiez le dosage indiqué dans le nom avant de valider.",
-    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dose non contrôlée",
+    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dosage du produit non vérifié. Cette dose peut compter dans le total quotidien.",
     "SIGN_ROUTE": {
       "TITLE": "Contrôlez la voie avant de signer"
     },
     "SIGNED_EDIT_HINT": "Cette ordonnance est signée : elle peut seulement être annulée ou interrompue, avec un motif. Pour modifier autre chose, rédigez une nouvelle ordonnance.",
-    "CHOOSE_WITHDRAWAL": "Choisissez « Annulée » ou « Interrompue »",
+    "CHOOSE_WITHDRAWAL": "Choisir le statut",
     "WITHDRAWAL_REASON": "Motif du retrait",
     "ROUTES": {
       "PO": "Orale (PO)",
@@ -12469,6 +12471,8 @@
     "FOLLOW_UP_KIND": "Suivi"
   },
   "CHART": {
+    "ALLERGY_ACTIVE": "Active",
+    "ALLERGY_INACTIVE": "Inactive",
     "ALLERGIES_WITHHELD": "Les allergies enregistrées dans d’autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",
     "RECORDS_WITHHELD": "Les données des autres hôpitaux (problèmes, médicaments, examens, constantes, notes, consultations, imagerie) ne sont pas affichées : ce patient a refusé le partage de son dossier. Ces listes peuvent être incomplètes.",
     "LIST_WITHHELD": "Les données des autres hôpitaux ne sont pas affichées : ce patient a refusé le partage de son dossier. Cette liste peut être incomplète.",

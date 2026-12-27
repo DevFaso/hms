@@ -1591,6 +1591,11 @@
         {{ reasonActionLabelKey() | translate }}
         {{ 'NURSE.MEDICATION' | translate }}
       </h3>
+      @if (promptTask(); as task) {
+        <p data-testid="dose-context">
+          <strong>{{ task.patientName }}</strong> · {{ task.medication }} · {{ task.dose }}
+        </p>
+      }
       @if (reasonPrompt()?.action === 'GIVEN') {
         @if (promptAdvisories().length) {
           <div role="alert" data-testid="give-prompt-advisory">

@@ -10080,9 +10080,11 @@
     }
   },
   "PRESCRIPTIONS": {
+    "STOPPED_OK": "Prescripción interrumpida",
+    "CANCELLED_OK": "Prescripción cancelada",
     "ALLERGY_STOPPED": "Suspendido tras la revisión de alergias",
     "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
-    "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
+    "QUEUE_DIFFERENCE": "El total incluye borradores y prescripciones cerradas. La cola de dispensación excluye algunas prescripciones de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
     "FREQUENCY_CONFIRM": "Confirmo esta redacción: enfermería dará un motivo en cada dosis después de la primera. Un horario de la lista, o «Si es necesario (PRN)», se lo evitaría",
@@ -10250,7 +10252,7 @@
     "SIGNED_AT": "Firmada",
     "COSIGN_STATE": "Refrendo",
     "COSIGN_PENDING": "Pendiente — un segundo prescriptor debe refrendar",
-    "CONTROLLED_SUBSTANCE": "Sustancia controlada — verificación de dos factores",
+    "CONTROLLED_SUBSTANCE": "Sustancia controlada — confirme su contraseña",
     "TWO_FACTOR_PENDING": "Pendiente — sin verificar",
     "SIGNED_PRE_V118": "Firmada antes de que existieran las pruebas de firma; no verificable.",
     "PHARMACIST_VERIFY": "Verificación farmacéutica",
@@ -10327,12 +10329,12 @@
     "STRENGTH_NOT_CONFIRMED": "Concentración no confirmada: el nombre indica {{named}}, el artículo del catálogo {{item}}. Devuelva la receta al prescriptor con una solicitud de aclaración.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Concentración no confirmada: nombre {{named}}, artículo del catálogo {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrito sin artículo del catálogo: la dosis no se controló con un producto del catálogo. Compruebe la concentración indicada en el nombre antes de validar.",
-    "NO_CATALOGUE_ITEM_SHORT": "Fuera de catálogo: dosis no controlada",
+    "NO_CATALOGUE_ITEM_SHORT": "Fuera del catálogo: concentración sin verificar. La dosis puede contar para el total diario.",
     "SIGN_ROUTE": {
       "TITLE": "Compruebe la vía antes de firmar"
     },
     "SIGNED_EDIT_HINT": "Esta receta está firmada: solo puede cancelarse o suspenderse, con un motivo. Para cambiar cualquier otra cosa, redacte una receta nueva.",
-    "CHOOSE_WITHDRAWAL": "Elija «Cancelada» o «Suspendida»",
+    "CHOOSE_WITHDRAWAL": "Elegir estado",
     "WITHDRAWAL_REASON": "Motivo de la retirada",
     "ROUTES": {
       "PO": "Oral (PO)",
@@ -12469,6 +12471,8 @@
     "FOLLOW_UP_KIND": "Seguimiento"
   },
   "CHART": {
+    "ALLERGY_ACTIVE": "Activa",
+    "ALLERGY_INACTIVE": "Inactiva",
     "ALLERGIES_WITHHELD": "Las alergias registradas en otros hospitales no se muestran: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
     "RECORDS_WITHHELD": "Los registros de otros hospitales (problemas, medicamentos, laboratorio, signos vitales, notas, consultas, imágenes) no se muestran: este paciente rechazó compartir su historial. Estas listas pueden estar incompletas.",
     "LIST_WITHHELD": "Los registros de otros hospitales están ocultos: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",

@@ -400,11 +400,11 @@ public class PatientEducationServiceImpl implements PatientEducationService {
 
     @Override
     public VisitEducationDocumentationResponseDTO documentVisitEducation(
-            UUID staffId, VisitEducationDocumentationRequestDTO requestDTO, UUID hospitalId) {
+            UUID userId, VisitEducationDocumentationRequestDTO requestDTO, UUID hospitalId) {
         log.info("Documenting visit education for encounter: {}", requestDTO.getEncounterId());
 
-        staffRepository.findById(staffId)
-            .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", staffId));
+        UUID staffId = staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", userId)).getId();
 
         patientRepository.findById(requestDTO.getPatientId())
             .orElseThrow(() -> new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, requestDTO.getPatientId()));
