@@ -15571,6 +15571,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} créneau fermé par une désactivation est de nouveau réservable."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "Délivrer la poche {{unit}} ({{group}}) à {{patient}} ?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positif pour un patient à risque : cette délivrance exige le médecin ou le directeur du laboratoire nommé ci-dessus, différent de vous. Indiquez comment la prescription a été donnée ; elle est contresignée sous {{hours}} h, et le biologiste la revoit.",
       "BASIS_BIOLOGIST_AUTHORITY": "Sur l’autorité du directeur du laboratoire",

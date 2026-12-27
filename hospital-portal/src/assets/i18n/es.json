@@ -15571,6 +15571,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} espacio cerrado por una desactivación vuelve a estar disponible."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "¿Entregar la unidad {{unit}} ({{group}}) a {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positivo para un paciente de riesgo: esta entrega exige el médico o el director del laboratorio indicado arriba, distinto de usted. Indique cómo se dio la orden; se contrafirma en {{hours}} h y el biólogo la revisa.",
       "BASIS_BIOLOGIST_AUTHORITY": "Bajo la autoridad del director del laboratorio",

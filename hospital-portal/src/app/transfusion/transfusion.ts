@@ -1518,6 +1518,38 @@ export class TransfusionComponent implements OnInit {
       });
   }
 
+  readonly issuing = signal<{ requestId: string; unit: BloodUnitResponse; patient: string } | null>(
+    null,
+  );
+
+  askIssue(unit: BloodUnitResponse): void {
+    const request = this.selectedRequest();
+    if (!request || !request.patientName || this.crossmatchBlocks(unit.id)) return;
+    this.issuing.set({ requestId: request.id, unit, patient: request.patientName });
+  }
+
+  confirmIssue(): void {
+    const pending = this.issuing();
+    this.issuing.set(null);
+    const request = this.selectedRequest();
+    if (
+      !pending ||
+      !request ||
+      request.id !== pending.requestId ||
+      request.patientName !== pending.patient
+    )
+      return;
+    const unit = request.units.find((u) => u.id === pending.unit.id);
+    if (
+      unit?.status === 'CROSSMATCHED' &&
+      unit.aboGroup === pending.unit.aboGroup &&
+      unit.rhFactor === pending.unit.rhFactor &&
+      unit.unitNumber === pending.unit.unitNumber &&
+      !this.crossmatchBlocks(unit.id)
+    )
+      this.issueUnit(unit);
+  }
+
   issueUnit(unit: BloodUnitResponse, additionalUnit = false): void {
     const request = this.selectedRequest();
     if (!request) return;

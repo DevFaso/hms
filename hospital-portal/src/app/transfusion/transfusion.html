@@ -1002,11 +1002,11 @@
                               </button>
                             }
                           } @else {
-                            @if (canLab && u.status === 'CROSSMATCHED') {
+                            @if (canLab && req.patientName && u.status === 'CROSSMATCHED') {
                               <button
                                 class="action-link"
                                 data-testid="issue-unit"
-                                (click)="issueUnit(u)"
+                                (click)="askIssue(u)"
                               >
                                 {{ 'TRANSFUSION.ISSUE' | translate }}
                               </button>
@@ -2792,6 +2792,21 @@
   />
 }
 <!-- QA CX-008: both of these end the transfusion, so each asks first. -->
+@if (issuing(); as pending) {
+  <app-confirm-dialog
+    data-testid="confirm-issue"
+    titleKey="TRANSFUSION.ISSUE"
+    messageKey="TRANSFUSION.ISSUE_CHECK"
+    confirmKey="TRANSFUSION.ISSUE"
+    [params]="{
+      patient: pending.patient,
+      unit: pending.unit.unitNumber,
+      group: labGroupCode(pending.unit.aboGroup, pending.unit.rhFactor),
+    }"
+    (confirmed)="confirmIssue()"
+    (cancelled)="issuing.set(null)"
+  />
+}
 @if (addUnitPrompt(); as prompt) {
   <!-- QA D3906: a bag beyond the units requested goes out only on this deliberate step. -->
   <app-confirm-dialog

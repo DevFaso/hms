@@ -15571,6 +15571,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "Issue unit {{unit}} ({{group}}) to {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positive for a patient at risk: this release needs the doctor or laboratory director named above, who is not you. Say how the order was given; it is countersigned within {{hours}} h, and the biologist reviews it.",
       "BASIS_BIOLOGIST_AUTHORITY": "On the laboratory director’s authority",
