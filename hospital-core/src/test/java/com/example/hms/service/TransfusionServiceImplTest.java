@@ -71,6 +71,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -3276,7 +3277,7 @@ class TransfusionServiceImplTest {
         when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
             .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
         service.createRequest(urgent);
-        verify(notices, org.mockito.Mockito.times(2)).emergencyRequested(any(TransfusionRequest.class));
+        verify(notices, times(2)).emergencyRequested(any(TransfusionRequest.class));
     }
 
     @Test

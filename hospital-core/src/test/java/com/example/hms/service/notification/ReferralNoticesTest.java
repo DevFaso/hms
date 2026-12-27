@@ -1,5 +1,6 @@
 package com.example.hms.service.notification;
 
+import com.example.hms.model.Department;
 import com.example.hms.model.GeneralReferral;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Staff;
@@ -9,6 +10,8 @@ import com.example.hms.service.NotificationService;
 import com.example.hms.service.vitals.News2CareTeam;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.Mockito.*;
@@ -16,7 +19,8 @@ import static org.mockito.Mockito.*;
 class ReferralNoticesTest {
     private final NotificationService bell = mock(NotificationService.class);
     private final News2CareTeam teams = mock(News2CareTeam.class);
-    private final ReferralNotices notices = new ReferralNotices(bell, mock(StaffRepository.class), teams);
+    private final StaffRepository staff = mock(StaffRepository.class);
+    private final ReferralNotices notices = new ReferralNotices(bell, staff, teams);
     private final UUID site = UUID.randomUUID();
     private final UUID id = UUID.randomUUID();
 
@@ -50,4 +54,84 @@ class ReferralNoticesTest {
         verifyNoMoreInteractions(bell);
     }
 
+
+    @Test
+    void departmentRecipientsAreDeduplicatedAndDoNotAlsoPageOnCall() {
+        var referral = new GeneralReferral();
+        var department = new Department();
+        department.setId(UUID.randomUUID());
+        referral.setId(id);
+        referral.setReceivingHospital(reader().getHospital());
+        referral.setTargetDepartment(department);
+        when(staff.findActiveUsernamesByHospitalDepartmentAndRole(eq(site), eq(department.getId()), anyString()))
+            .thenReturn(List.of("department"));
+        notices.submitted(referral);
+        verify(bell).createNotification("clinicalWork.referral.received", new Object[0], "department", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+        verifyNoInteractions(teams);
+    }
+
+    @Test
+    void anUnstaffedDepartmentUsesTheReceivingSitesCover() {
+        var referral = new GeneralReferral();
+        var department = new Department();
+        department.setId(UUID.randomUUID());
+        referral.setTargetDepartment(department);
+        referral.setId(id);
+        referral.setHospital(reader().getHospital());
+        referral.setTargetFacilityName(" ");
+        when(teams.onCallDoctors(site)).thenReturn(Set.of("cover"));
+        notices.submitted(referral);
+        verify(bell).createNotification("clinicalWork.referral.received", new Object[0], "cover", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+    }
+
+    @Test
+    void externalDestinationsAndMissingSitesNeverPageTheSendingHospital() {
+        var referral = new GeneralReferral();
+        notices.submitted(referral);
+        notices.rejected(referral);
+        referral.setHospital(new Hospital());
+        notices.submitted(referral);
+        referral.setReferringProvider(reader());
+        notices.rejected(referral);
+        referral.setHospital(reader().getHospital());
+        referral.setTargetFacilityName("External");
+        notices.submitted(referral);
+        verifyNoInteractions(staff, teams, bell);
+    }
+
+    @Test
+    void onlyAnActiveLocalAccountReceivesTheNotice() {
+        Staff provider = reader();
+        checkUnavailable(null);
+        provider.setActive(false);
+        checkUnavailable(provider);
+        provider.setActive(true);
+        provider.setHospital(null);
+        checkUnavailable(provider);
+        provider.setHospital(reader().getHospital());
+        provider.getHospital().setId(UUID.randomUUID());
+        checkUnavailable(provider);
+        provider.getHospital().setId(site);
+        provider.getUser().setActive(false);
+        checkUnavailable(provider);
+        provider.getUser().setActive(true);
+        provider.getUser().setDeleted(true);
+        checkUnavailable(provider);
+        provider.getUser().setDeleted(false);
+        provider.getUser().setUsername(null);
+        checkUnavailable(provider);
+        provider.setUser(null);
+        checkUnavailable(provider);
+        verifyNoInteractions(bell);
+    }
+
+    private void checkUnavailable(Staff provider) {
+        var referral = new GeneralReferral();
+        referral.setId(id);
+        referral.setHospital(reader().getHospital());
+        referral.setReferringProvider(provider);
+        notices.rejected(referral);
+    }
 }

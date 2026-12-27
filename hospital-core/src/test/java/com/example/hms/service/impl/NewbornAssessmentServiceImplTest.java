@@ -190,7 +190,7 @@ class NewbornAssessmentServiceImplTest {
             .respirationsPerMin(48).oxygenSaturationPercent(95).glucoseMgDl(60)
             .escalationRecommended(true).build();
         var response = service.recordAssessment(patientId, request, recorderId);
-        assertTrue(response.getAlerts().size() == 1);
+        assertEquals(1, response.getAlerts().size());
         verify(obstetricAlertEscalation).raiseAfterCommit(org.mockito.ArgumentMatchers.argThat(alert ->
             hospitalId.equals(alert.hospitalId()) && patientId.equals(alert.patientId())
                 && com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_NEWBORN.equals(alert.sourceType())

@@ -47,4 +47,43 @@ class ConsultationNoticesTest {
         verifyNoMoreInteractions(bell);
     }
 
+
+    @Test
+    void incompleteRequestsDoNotPageAnyone() {
+        notices.requested(null, reader(), site, id);
+        notices.requested(ConsultationUrgency.URGENT, reader(), null, id);
+        verifyNoInteractions(teams, bell);
+    }
+
+    @Test
+    void onlyAnActiveLocalAccountReceivesTheNotice() {
+        Staff provider = reader();
+        checkUnavailable(null);
+        provider.setActive(false);
+        checkUnavailable(provider);
+        provider.setActive(true);
+        provider.setHospital(null);
+        checkUnavailable(provider);
+        provider.setHospital(reader().getHospital());
+        provider.getHospital().setId(UUID.randomUUID());
+        checkUnavailable(provider);
+        provider.getHospital().setId(site);
+        provider.getUser().setActive(false);
+        checkUnavailable(provider);
+        provider.getUser().setActive(true);
+        provider.getUser().setDeleted(true);
+        checkUnavailable(provider);
+        provider.getUser().setDeleted(false);
+        provider.getUser().setUsername(null);
+        checkUnavailable(provider);
+        provider.setUser(null);
+        checkUnavailable(provider);
+        verifyNoInteractions(bell);
+    }
+
+    private void checkUnavailable(Staff provider) {
+        notices.requested(ConsultationUrgency.STAT, provider, site, id);
+        verify(teams).onCallDoctors(site);
+        clearInvocations(teams);
+    }
 }
