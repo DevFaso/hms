@@ -1317,6 +1317,7 @@
     }
   },
   "INTEGRATION_MESSAGES": {
+    "SENDER_UNAVAILABLE": "Expéditeur inconnu",
     "TITLE": "Journal des messages d’intégration",
     "SUBTITLE": "Consultez les messages des partenaires et les échecs. Cette page enregistre une demande dans le journal ; elle ne renvoie pas le message au partenaire.",
     "DLQ_BADGE": "{{ count }} messages en échec à traiter",

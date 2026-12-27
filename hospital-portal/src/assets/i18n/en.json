@@ -1317,6 +1317,7 @@
     }
   },
   "INTEGRATION_MESSAGES": {
+    "SENDER_UNAVAILABLE": "Unknown sender",
     "TITLE": "Integration message log",
     "SUBTITLE": "Review partner messages and failures. This page records an event in the log; it does not resend the message to the partner.",
     "DLQ_BADGE": "{{ count }} failed messages to handle",

@@ -1317,6 +1317,7 @@
     }
   },
   "INTEGRATION_MESSAGES": {
+    "SENDER_UNAVAILABLE": "Remitente desconocido",
     "TITLE": "Registro de mensajes de integración",
     "SUBTITLE": "Consulte los mensajes de los socios y los errores. Esta página registra un evento; no reenvía el mensaje al socio.",
     "DLQ_BADGE": "{{ count }} failed messages to handle",

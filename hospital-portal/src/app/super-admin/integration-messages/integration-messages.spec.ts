@@ -79,6 +79,13 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
     return setupFixture().componentInstance;
   }
 
+  it('labels a sender whose two identifiers are absent', () => {
+    service.search.and.returnValue(of(fakePage()));
+    const component = setup();
+    expect(component.integrationName('MLLP:?/?')).toBe('INTEGRATION_MESSAGES.SENDER_UNAVAILABLE');
+    expect(component.integrationName('MLLP:APP/SITE')).toBe('MLLP:APP/SITE');
+  });
+
   it('marks missing and server-refused sender fields', () => {
     service.search.and.returnValue(of(fakePage()));
     const fixture = setupFixture();

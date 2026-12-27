@@ -218,7 +218,9 @@
           @for (row of rows(); track row.id) {
             <tr [attr.data-test-row]="row.id" class="message-row" (click)="openDetail(row)">
               <td>{{ row.receivedAt | serverTime | dateTime: 'dateTime' }}</td>
-              <td [title]="row.integrationId">{{ integrationName(row.integrationId) }}</td>
+              <td [title]="integrationName(row.integrationId)">
+                {{ integrationName(row.integrationId) }}
+              </td>
               <td>
                 <span class="direction-badge" [attr.data-direction]="row.direction">{{
                   row.direction | keyLabel: 'INTEGRATION_MESSAGES.DIRECTION.'
@@ -333,7 +335,7 @@
       <div class="drawer-body">
         <dl class="detail-grid">
           <dt>{{ 'INTEGRATION_MESSAGES.COL.INTEGRATION' | translate }}</dt>
-          <dd data-test="detail-integration" [title]="d.integrationId">
+          <dd data-test="detail-integration" [title]="integrationName(d.integrationId)">
             {{ integrationName(d.integrationId) }}
           </dd>
           <dt>{{ 'INTEGRATION_MESSAGES.DETAIL.ORGANIZATION' | translate }}</dt>
