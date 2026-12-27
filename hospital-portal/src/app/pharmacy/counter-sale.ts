@@ -101,10 +101,14 @@ const SALE_FIELD_BY_KEY: Readonly<Record<string, string>> = {
  * What is written, trimmed; empty when it holds no letter and no digit. A name made only of spaces or of
  * characters nobody sees (a zero-width space pasted from a document) is no name, as the server reads it.
  */
+function drawnText(value: string): string {
+  // Unicode calls a few blank characters letters (the Hangul fillers); the blank Braille pattern draws nothing.
+  return value.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '').trim();
+}
+
 function visibleText(value: string): string {
   const text = value.trim();
-  // Unicode calls a few blank characters letters (the Hangul fillers); the blank Braille pattern draws nothing.
-  const drawn = text.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '');
+  const drawn = drawnText(text);
   return /[\p{L}\p{N}]/u.test(drawn) ? text : '';
 }
 
@@ -680,8 +684,15 @@ export class CounterSaleComponent implements OnInit {
     const refusals: FieldRefusal[] = [];
     const name = visibleText(this.paperPrescriberName);
     const date = this.paperPrescriptionDate;
-    const stated = !!name || !!date || !!visibleText(this.paperPrescriberReference);
-    if (!this.paperPrescriptionRequired() && !stated) return [];
+    const reference = drawnText(this.paperPrescriberReference);
+    if (reference && !visibleText(reference)) {
+      refusals.push({
+        id: 'salePaperReference',
+        message: t('PHARMACY_SALE.PAPER_RX.REFERENCE_INVALID'),
+      });
+    }
+    const stated = !!name || !!date || !!visibleText(reference);
+    if (!this.paperPrescriptionRequired() && !stated) return refusals;
     if (!name) {
       refusals.push({
         id: 'salePaperPrescriber',

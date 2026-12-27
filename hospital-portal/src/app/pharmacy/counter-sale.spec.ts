@@ -502,6 +502,22 @@ describe('CounterSaleComponent', () => {
       }
     });
 
+    for (const item of ['inv-war', 'inv-par']) {
+      it(`flags a symbols-only paper reference for ${item}`, () => {
+        add(item);
+        if (component.paperPrescriptionRequired()) {
+          component.paperPrescriberName = 'Dr Exemple';
+          component.paperPrescriptionDate = '2026-12-20';
+        }
+        component.paperPrescriberReference = ' --- ';
+        component.submit();
+        expect(sales.createSale).not.toHaveBeenCalled();
+        expect(el().querySelector('#salePaperReference')!.getAttribute('aria-invalid')).toBe(
+          'true',
+        );
+      });
+    }
+
     it('refuses a prescription dated in the future', () => {
       add('inv-war');
       component.paperPrescriberName = 'Dr Exemple';

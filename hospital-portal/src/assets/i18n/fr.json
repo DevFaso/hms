@@ -19087,6 +19087,7 @@
       "PRESCRIBER": "Nom du prescripteur",
       "DATE": "Date de l’ordonnance",
       "REFERENCE": "Structure ou numéro d’ordre du prescripteur",
+      "REFERENCE_INVALID": "La référence doit contenir au moins une lettre ou un chiffre.",
       "PRESCRIBER_REQUIRED": "Saisissez le nom du prescripteur inscrit sur l’ordonnance papier.",
       "DATE_REQUIRED": "Saisissez la date inscrite sur l’ordonnance papier.",
       "DATE_FUTURE": "La date de l’ordonnance papier ne peut pas être dans le futur.",
