@@ -12469,6 +12469,7 @@
     "FOLLOW_UP_KIND": "Seguimiento"
   },
   "CHART": {
+    "UPDATE_NO_RECIPIENT": "Actualización guardada. No había otro miembro del equipo asistencial a quien avisar.",
     "ALLERGIES_WITHHELD": "Las alergias registradas en otros hospitales no se muestran: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
     "RECORDS_WITHHELD": "Los registros de otros hospitales (problemas, medicamentos, laboratorio, signos vitales, notas, consultas, imágenes) no se muestran: este paciente rechazó compartir su historial. Estas listas pueden estar incompletas.",
     "LIST_WITHHELD": "Los registros de otros hospitales están ocultos: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
