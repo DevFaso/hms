@@ -6548,3 +6548,7 @@ it('explains which records are included in the total', () => {
 it('explains strength unverified in the prescription form', () => {
   expect(enLabels.PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT).toContain('strength unverified');
 });
+
+it('explains confirm your password in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.CONTROLLED_SUBSTANCE).toContain('confirm your password');
+});

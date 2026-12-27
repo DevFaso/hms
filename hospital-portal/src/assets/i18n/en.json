@@ -10253,7 +10253,7 @@
     "SIGNED_AT": "Signed",
     "COSIGN_STATE": "Co-signature",
     "COSIGN_PENDING": "Pending — a second prescriber must co-sign",
-    "CONTROLLED_SUBSTANCE": "Controlled substance — two-factor verification",
+    "CONTROLLED_SUBSTANCE": "Controlled substance — confirm your password",
     "TWO_FACTOR_PENDING": "Pending — not yet verified",
     "SIGNED_PRE_V118": "Signed before signature evidence existed; cannot be verified.",
     "PHARMACIST_VERIFY": "Pharmacist verification",
