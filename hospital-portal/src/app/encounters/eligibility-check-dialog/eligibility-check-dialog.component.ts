@@ -32,7 +32,9 @@ interface SchemeOption {
 }
 
 /**
- * Real-time eligibility / prior-auth dialog (P1 #12 follow-up #4 — item 4).
+ * Eligibility / prior-auth dialog (P1 #12 follow-up #4 — item 4). Opened only
+ * when the server says a check can be run; while no insurer is connected it
+ * says so, and every result that is not an insurer's answer is labelled.
  *
  * Picks the public-payer scheme, member id, and (for prior-auth) service code,
  * runs the synchronous round-trip, and renders the persisted response inline.
@@ -62,6 +64,8 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
   @Input() open = false;
   @Input() patientId: string | null = null;
   @Input() hospitalId: string | null = null;
+  /** No insurer is connected: the answers come from the server's simulation. */
+  @Input() simulated = true;
   @Output() readonly closed = new EventEmitter<void>();
 
   /**
@@ -144,13 +148,18 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
       next: (resp) => {
         this.latest.set(resp);
         this.running.set(false);
-        this.toast.success(
-          resp.status === 'ELIGIBLE'
-            ? this.translate.instant('ENCOUNTERS.ELIGIBILITY.COVERAGE_ACTIVE')
-            : this.translate.instant('ENCOUNTERS.ELIGIBILITY.RESULT', {
-                status: this.translate.instant(`PORTAL.ENUM.STATUS.${resp.status}`),
-              }),
-        );
+        if (this.isVerified(resp)) {
+          this.toast.success(
+            resp.status === 'ELIGIBLE'
+              ? this.translate.instant('ENCOUNTERS.ELIGIBILITY.COVERAGE_ACTIVE')
+              : this.translate.instant('ENCOUNTERS.ELIGIBILITY.RESULT', {
+                  status: this.translate.instant(`PORTAL.ENUM.STATUS.${resp.status}`),
+                }),
+          );
+        } else {
+          // Recorded, but never announced as an insurer's answer ("Coverage active").
+          this.toast.info(this.translate.instant('ENCOUNTERS.ELIGIBILITY.NOT_VERIFIED_TOAST'));
+        }
       },
       error: (err: unknown) => {
         this.running.set(false);
@@ -159,6 +168,11 @@ export class EligibilityCheckDialogComponent implements OnInit, OnChanges {
         );
       },
     });
+  }
+
+  /** Only an explicit true from the server counts as an insurer's answer. */
+  isVerified(result: EligibilityResponse): boolean {
+    return result.verifiedWithInsurer === true;
   }
 
   statusClass(status: EligibilityResponse['status']): string {

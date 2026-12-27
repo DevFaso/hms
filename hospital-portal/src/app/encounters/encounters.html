@@ -829,9 +829,13 @@
                 {{ 'MEDICAL_CERTIFICATE.OPEN' | translate }}
               </button>
             }
-            @if (capabilities.canWrite('patientRecordWrite')) {
+            <!-- Offered only when the server can answer a check: no insurer is connected by default. -->
+            @if (
+              capabilities.canWrite('patientRecordWrite') && eligibilityAvailability().available
+            ) {
               <button
                 class="btn-secondary"
+                data-testid="open-eligibility-check"
                 [title]="'ENCOUNTERS.ELIGIBILITY_CHECK_HINT' | translate"
                 (click)="openEligibilityDialog()"
               >
@@ -876,12 +880,16 @@
     </div>
   }
 
-  <app-eligibility-check-dialog
-    [open]="showEligibilityDialog() && capabilities.canWrite('patientRecordWrite')"
-    [patientId]="selectedEncounter()?.patientId ?? null"
-    [hospitalId]="selectedEncounter()?.hospitalId ?? null"
-    (closed)="closeEligibilityDialog()"
-  ></app-eligibility-check-dialog>
+  <!-- Not even created while the server cannot answer a check: saved results stay hidden with it. -->
+  @if (eligibilityAvailability().available) {
+    <app-eligibility-check-dialog
+      [open]="showEligibilityDialog() && capabilities.canWrite('patientRecordWrite')"
+      [simulated]="eligibilityAvailability().simulated"
+      [patientId]="selectedEncounter()?.patientId ?? null"
+      [hospitalId]="selectedEncounter()?.hospitalId ?? null"
+      (closed)="closeEligibilityDialog()"
+    ></app-eligibility-check-dialog>
+  }
 </div>
 
 <!-- ═══ AFTER-VISIT SUMMARY MODAL ═══ -->

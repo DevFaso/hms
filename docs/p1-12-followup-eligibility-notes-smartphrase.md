@@ -43,6 +43,17 @@ FE, or the database.
   `UNKNOWN`; missing → `ERROR`. Currency and prior-auth-by-default are
   modelled per scheme so the FE can render realistic results without any
   partner connectivity.
+  **It is a simulation, not an insurer, and it is off by default.** It is a
+  bean only when the server property
+  `app.eligibility.simulated-provider.enabled=true` is set by the operator
+  (no shipped configuration sets it, development included). Without it no
+  provider is registered: `POST /eligibility/check` and
+  `/eligibility/prior-auth` answer 400 with a localized "no insurer is
+  connected" message, `GET /eligibility/availability` answers
+  `available: false`, and the portal hides the action. Every stored check is
+  returned with `verifiedWithInsurer: false` and labelled "not verified with
+  the insurer". A real connector must first record, per check, which provider
+  answered (`SimulatedEligibilityConnectorGuardTest`).
 - `EligibilityService` + `EligibilityServiceImpl` — orchestrates lookups,
   emits a `PATIENT_ACCESS` audit event (status `FAILURE` when the check
   errored), persists the row.

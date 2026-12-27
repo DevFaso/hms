@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import com.example.hms.service.integration.eligibility.StubEligibilityProvider;
 import com.example.hms.service.integration.health.IntegrationDiagnosticText;
 import com.example.hms.service.integration.probe.Probe;
 import com.example.hms.service.integration.message.MllpRecordingContext;
@@ -69,9 +68,9 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         for (IntegrationDescriptor descriptor : describeAll(locale)) {
             rows.add(buildRow(descriptor, byIntegration.getOrDefault(descriptor.getId(), List.of())));
         }
-        if (hasAnyEligibilityProvider()) {
-            rows.add(buildEligibilityRow(byIntegration.getOrDefault(INTEGRATION_ID_ELIGIBILITY, List.of()), locale));
-        }
+        // Listed whether or not a provider is registered: with none (the default), the row says
+        // that no insurer is connected instead of vanishing from the console.
+        rows.add(buildEligibilityRow(byIntegration.getOrDefault(INTEGRATION_ID_ELIGIBILITY, List.of()), locale));
         // QA D4300: a connector that can be tested or re-synchronised is listed,
         // with its history, even when no catalog adapter describes it. Before, the
         // partner connectors answered the actions and were on no screen.
@@ -99,7 +98,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             return false;
         }
         if (INTEGRATION_ID_ELIGIBILITY.equals(integrationId)) {
-            return hasAnyEligibilityProvider();
+            return true;
         }
         if (descriptorOf(integrationId, LocaleContextHolder.getLocale()) != null) {
             return true;
@@ -121,9 +120,6 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             return Optional.empty();
         }
         if (INTEGRATION_ID_ELIGIBILITY.equals(integrationId)) {
-            if (!hasAnyEligibilityProvider()) {
-                return Optional.empty();
-            }
             return Optional.of(eligibilityIsStub()
                 ? Probe.failed(IntegrationDiagnosticText.NOT_CONNECTED)
                 : Probe.ok(0L, IntegrationDiagnosticText.CONFIGURED));
@@ -151,13 +147,13 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         return null;
     }
 
-    /** Every eligibility provider is the built-in reference one: no insurer is connected. */
+    /** No insurer is connected: no provider is registered, or only the simulation is. */
     private boolean eligibilityIsStub() {
         if (eligibilityProviders == null) {
             return true;
         }
         for (EligibilityProvider provider : eligibilityProviders) {
-            if (!(provider instanceof StubEligibilityProvider)) {
+            if (!provider.isSimulated()) {
                 return false;
             }
         }
@@ -171,7 +167,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             throw new ResourceNotFoundException("integration.health.notfound", "");
         }
         Locale locale = LocaleContextHolder.getLocale();
-        if (INTEGRATION_ID_ELIGIBILITY.equalsIgnoreCase(integrationId) && hasAnyEligibilityProvider()) {
+        if (INTEGRATION_ID_ELIGIBILITY.equalsIgnoreCase(integrationId)) {
             List<IntegrationHealthSnapshot> snapshots =
                 snapshotRepository.findByIntegrationIdOrderByLastStatusAscUpdatedAtDesc(INTEGRATION_ID_ELIGIBILITY);
             return buildEligibilityRow(snapshots, locale);
@@ -237,10 +233,6 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         return descriptors;
     }
 
-    private boolean hasAnyEligibilityProvider() {
-        return eligibilityProviders != null && !eligibilityProviders.isEmpty();
-    }
-
     private IntegrationHealthRowDTO buildRow(IntegrationDescriptor descriptor,
                                              List<IntegrationHealthSnapshot> snapshots) {
         List<IntegrationHealthOrgEntryDTO> orgEntries = mapEntries(snapshots);
@@ -275,7 +267,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             .serviceType(null)
             .provider(text("integration.eligibility.provider", locale))
             .enabled(true)
-            // QA D4702 (r82): only the built-in reference provider answers: no insurer is connected.
+            // QA D4702 (r82): no insurer is connected (nothing registered, or only the simulation).
             .stub(eligibilityIsStub())
             .probeSupported(true)
             .resyncSupported(actionService.supportsResync(INTEGRATION_ID_ELIGIBILITY))

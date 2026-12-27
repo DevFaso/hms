@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import com.example.hms.enums.EligibilityCheckType;
 import com.example.hms.enums.EligibilityScheme;
+import com.example.hms.payload.dto.insurance.EligibilityAvailabilityDTO;
 import com.example.hms.payload.dto.insurance.EligibilityCheckRequestDTO;
 import com.example.hms.payload.dto.insurance.EligibilityResponseDTO;
 import org.springframework.data.domain.Page;
@@ -17,12 +18,22 @@ import java.util.UUID;
  *
  * <p>The actual partner-API connectors live behind
  * {@link com.example.hms.service.integration.eligibility.EligibilityProvider}
- * and ship today as deterministic stubs; full network integration is tracked
- * as P1 #12 follow-up #4.
+ * . No connector to a real insurer exists yet: by default no provider is
+ * registered and {@link #submit} refuses every new check.
  */
 public interface EligibilityService {
 
-    /** Run a coverage / prior-auth submission and persist the outcome. */
+    /**
+     * Whether a check can be run, and whether an insurer would answer it.
+     * Clients hide the action when nothing is available.
+     */
+    EligibilityAvailabilityDTO availability();
+
+    /**
+     * Run a coverage / prior-auth submission and persist the outcome. Refused
+     * ({@code eligibility.provider.none}) when no provider is registered for
+     * the scheme, before anything is read or stored.
+     */
     EligibilityResponseDTO submit(EligibilityCheckRequestDTO request);
 
     /** Fetch a single persisted check (404s if not found). */

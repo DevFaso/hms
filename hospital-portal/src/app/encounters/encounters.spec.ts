@@ -1,7 +1,7 @@
 import { SensitivityTag } from '../shared/sensitivity/sensitivity-category';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
@@ -213,6 +213,35 @@ describe('EncountersComponent', () => {
     const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
     component.loadEncounters();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the eligibility check only once the server says a check can be run', () => {
+    const fixture = TestBed.createComponent(EncountersComponent);
+    const c = fixture.componentInstance;
+    c.selectedEncounter.set(mockEncounter());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const button = () => host.querySelector('[data-testid="open-eligibility-check"]');
+
+    // Until the server answers, and when no insurer is connected: no button, no dialog.
+    expect(button()).toBeNull();
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeFalse();
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/eligibility/availability')
+      .flush({ available: false, simulated: true });
+    fixture.detectChanges();
+    expect(button()).toBeNull();
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeFalse();
+    expect(host.querySelector('.elig-dialog__panel')).toBeNull();
+
+    c.eligibilityAvailability.set({ available: true, simulated: true });
+    fixture.detectChanges();
+    expect(button()).not.toBeNull();
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeTrue();
   });
 
   it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {

@@ -23,7 +23,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@Schema(description = "Persisted outcome of a real-time eligibility / prior-auth call.")
+@Schema(description = "Persisted outcome of an eligibility / prior-auth call.")
 public class EligibilityResponseDTO {
 
     private UUID id;
@@ -53,5 +53,15 @@ public class EligibilityResponseDTO {
     private LocalDate validUntil;
 
     private String errorMessage;
+
+    /**
+     * Whether an insurer gave this answer. False for every stored check: no insurer
+     * connector exists, so the status, co-payment and authorisation number of a
+     * check were made up by the application's simulation. Clients label the result
+     * as not verified with the insurer.
+     */
+    @Schema(description = "Whether an insurer gave this answer. False: the result is not verified with the insurer.")
+    private boolean verifiedWithInsurer;
+
     private UUID requestedByUserId;
 }
