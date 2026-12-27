@@ -257,7 +257,7 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
                 if (patientName == null && patient != null) {
                     patientName = patient.getFullName();
                 }
-                if (clinician != null && clinician.isActive()) {
+                if (com.example.hms.service.support.ActivePractitionerGuard.isActive(clinician)) {
                     addUser(atHospital, clinician);
                 }
             } catch (RuntimeException ex) {
@@ -417,7 +417,7 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
     }
 
     private static void addIfActive(Set<UUID> users, Staff staff) {
-        if (staff != null && staff.isActive()) {
+        if (com.example.hms.service.support.ActivePractitionerGuard.isActive(staff)) {
             addUser(users, staff);
         }
     }

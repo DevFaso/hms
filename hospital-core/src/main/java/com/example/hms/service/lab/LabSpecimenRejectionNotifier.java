@@ -51,7 +51,9 @@ public class LabSpecimenRejectionNotifier {
     /** Call inside the transaction that rejected {@code specimen}. */
     public void specimenRejected(LabSpecimen specimen) {
         LabOrder order = specimen != null ? specimen.getLabOrder() : null;
-        User clinician = order != null && order.getOrderingStaff() != null ? order.getOrderingStaff().getUser() : null;
+        // A prescriber whose record, account or role was switched off since is not told.
+        User clinician = order != null && com.example.hms.service.support.ActivePractitionerGuard.isActive(order.getOrderingStaff())
+            ? order.getOrderingStaff().getUser() : null;
         if (clinician == null || clinician.getId() == null || order.getHospital() == null) {
             return;
         }

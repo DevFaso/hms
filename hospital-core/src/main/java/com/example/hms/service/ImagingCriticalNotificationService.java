@@ -477,10 +477,13 @@ public class ImagingCriticalNotificationService {
     private Optional<User> resolveOrderingUser(ImagingReport report) {
         ImagingOrder order = report.getImagingOrder();
         UUID userId = order != null ? order.getOrderingProviderUserId() : null;
+        UUID hospitalId = hospitalOfOrder(report);
         if (userId == null) {
             return Optional.empty();
         }
-        return userRepository.findById(userId);
+        // The orderer, while they hold a clinical role at the study's hospital: the test the In-Basket applies.
+        return userRepository.findById(userId).filter(user -> hospitalId == null || assignmentRepository == null
+            || assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES));
     }
 
     private String resolveOrderingUsername(ImagingReport report) {

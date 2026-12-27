@@ -2047,7 +2047,9 @@ public class LabResultServiceImpl implements LabResultService {
         }
         LabOrder order = labResult.getLabOrder();
         if (order == null || order.getOrderingStaff() == null || order.getOrderingStaff().getUser() == null
-                || order.getHospital() == null) {
+                || order.getHospital() == null
+                // A prescriber whose role has ended since is not sent the result.
+                || !com.example.hms.service.support.ActivePractitionerGuard.isActive(order.getOrderingStaff())) {
             return;
         }
         boolean ungraded = notGradedByAnyRange(labResult);

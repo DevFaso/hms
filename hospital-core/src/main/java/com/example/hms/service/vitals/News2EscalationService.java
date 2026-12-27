@@ -216,6 +216,8 @@ public class News2EscalationService {
             .max(java.util.Comparator.comparing(com.example.hms.model.Admission::getAdmissionDateTime,
                 java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
             .map(News2EscalationService::responsibleOf)
+            // Somebody whose role here has ended is not told of a patient of this hospital.
+            .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
             .filter(s -> s.getUser() != null && s.getUser().getUsername() != null)
             .map(s -> s.getUser().getUsername());
     }

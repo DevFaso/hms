@@ -603,7 +603,12 @@ class ImagingCriticalNotificationServiceTest {
 
         service.notifyIfCritical(report);
 
-        assertThat(filedTo(delivery, report)).isEmpty();
+        // Neither the In-Basket, the bell nor a text message: the ladder's covering clinician is told at its step.
+        verify(delivery, never()).afterCommit(any(), any(), any());
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        verify(smsService, never()).send(anyString(), anyString());
+        // The finding is stamped all the same, so the escalation sweep owns it.
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
     }
 
     @Test

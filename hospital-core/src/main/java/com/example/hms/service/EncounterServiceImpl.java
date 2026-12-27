@@ -3071,7 +3071,9 @@ public class EncounterServiceImpl implements EncounterService {
                             .patient(encounter.getPatient())
                             .hospital(encounter.getHospital())
                             .department(encounter.getDepartment())
-                            .preferredProvider(encounter.getStaff())
+                            // New work: only somebody still working here is preferred for the next visit.
+                            .preferredProvider(com.example.hms.service.support.ActivePractitionerGuard.isActive(encounter.getStaff())
+                                ? encounter.getStaff() : null)
                             .encounter(encounter)
                             .source(com.example.hms.enums.RecallSource.CHECKOUT)
                             .dueDate(dueDate)
@@ -3127,6 +3129,8 @@ public class EncounterServiceImpl implements EncounterService {
         if (encounter.getPatient() == null || hospital == null || hospital.getId() == null
                 || staff == null || staff.getHospital() == null
                 || !hospital.getId().equals(staff.getHospital().getId())
+                // New work: nothing is booked with somebody whose record, account or role was switched off.
+                || !com.example.hms.service.support.ActivePractitionerGuard.isActive(staff)
                 || assignment == null || assignment.getHospital() == null
                 || !hospital.getId().equals(assignment.getHospital().getId())
                 || department == null) {

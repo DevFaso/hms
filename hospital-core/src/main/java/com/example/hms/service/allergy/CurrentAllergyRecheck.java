@@ -625,7 +625,7 @@ public class CurrentAllergyRecheck {
         Map<UUID, String> recipients = new LinkedHashMap<>();
         for (Staff staff : Arrays.asList(rx.getStaff(), rx.getSignedBy(),
                 rx.getEncounter() != null ? rx.getEncounter().getStaff() : null)) {
-            if (staff != null && staff.getUser() != null && staff.getUser().getId() != null) {
+            if (com.example.hms.service.support.ActivePractitionerGuard.isActive(staff) && staff.getUser() != null && staff.getUser().getId() != null) {
                 recipients.putIfAbsent(staff.getUser().getId(), Objects.toString(staff.getFullName(), ""));
             }
         }

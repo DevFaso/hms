@@ -534,7 +534,7 @@ public class MortalityServiceImpl implements MortalityService {
         java.util.Set<UUID> attendings = new java.util.LinkedHashSet<>();
         for (Admission stay : closures.stays()) {
             Staff attending = stay.getAttendingPhysician() != null ? stay.getAttendingPhysician() : stay.getAdmittingProvider();
-            if (attending != null && attending.isActive() && attending.getUser() != null) {
+            if (com.example.hms.service.support.ActivePractitionerGuard.isActive(attending) && attending.getUser() != null) {
                 attendings.add(attending.getUser().getId());
             }
         }

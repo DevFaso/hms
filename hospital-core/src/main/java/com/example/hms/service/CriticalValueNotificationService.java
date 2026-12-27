@@ -461,8 +461,7 @@ public class CriticalValueNotificationService {
 
     /** The ordering provider's number, read while the session is open. */
     private String resolveOrderingPhone(LabResult result) {
-        LabOrder order = result.getLabOrder();
-        Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+        Staff orderingStaff = currentOrderingStaff(result);
         User user = orderingStaff != null ? orderingStaff.getUser() : null;
         return user != null ? user.getPhoneNumber() : null;
     }
@@ -887,10 +886,20 @@ public class CriticalValueNotificationService {
     }
 
     private String resolveOrderingUsername(LabResult result) {
-        LabOrder order = result.getLabOrder();
-        Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+        Staff orderingStaff = currentOrderingStaff(result);
         User user = orderingStaff != null ? orderingStaff.getUser() : null;
         return user != null ? user.getUsername() : null;
+    }
+
+    /**
+     * The prescriber, while they still work under the role they ordered with. One whose record, account or role
+     * was switched off since is nobody to answer: the result goes to the cover at once, as for an order with no
+     * account behind it.
+     */
+    private static Staff currentOrderingStaff(LabResult result) {
+        LabOrder order = result.getLabOrder();
+        Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+        return com.example.hms.service.support.ActivePractitionerGuard.isActive(orderingStaff) ? orderingStaff : null;
     }
 
 
