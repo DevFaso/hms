@@ -24,6 +24,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
 import { AdmissionService, StayLeftInLabour } from '../services/admission.service';
 import { PatientStoryboard, StoryboardService } from '../services/storyboard.service';
+import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -1450,6 +1451,14 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     attached?.remove();
     const midwife = render('hA', ['ROLE_MIDWIFE'], [atB()]);
     expect(hint(midwife)).toContain('LABOR.FOREIGN.HINT_ARRIVAL');
+  });
+
+  it('keeps both foreign episode hints applicable after local admission', () => {
+    for (const { LABOR } of [en, fr, es]) {
+      for (const hint of [LABOR.FOREIGN.HINT, LABOR.FOREIGN.HINT_ARRIVAL]) {
+        expect(hint).not.toMatch(/admit her here|admettre ici|(?:ingresar|admitir)la aquí/i);
+      }
+    }
   });
 
   it('every new transfer text reads in French and Spanish', () => {
