@@ -240,6 +240,10 @@ for (const { width, lang } of CASES) {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('mfa-reset-dialog')).toBeVisible();
     await expect(menus).toHaveCount(0);
+    // Closing the dialog gives the keyboard back to the row's button, not to the top of the page.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('mfa-reset-dialog')).toHaveCount(0);
+    await expect(triggers.nth(1)).toBeFocused();
 
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
