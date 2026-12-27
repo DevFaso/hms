@@ -66,7 +66,7 @@ final class PrenatalContacts {
     }
 
     private static boolean within(LocalDate day, LocalDate lmp, LocalDate today) {
-        return day != null && !day.isBefore(lmp) && !day.isAfter(today);
+        return day != null && day.compareTo(lmp) >= 0 && day.compareTo(today) <= 0;
     }
 
     private static boolean isAntenatal(Encounter visit) {
