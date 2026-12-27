@@ -910,6 +910,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers(HttpMethod.DELETE, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
 
+                .requestMatchers(HttpMethod.PUT, "/super-admin/data-residency/policies/*")
+                .hasAuthority(ROLE_SUPER_ADMIN)
+
                 // External provider onboarding (D5): super-admin only; the
                 // service then requires a verified (live) super-admin.
                 .requestMatchers("/super-admin/providers", "/super-admin/providers/**")
