@@ -16,9 +16,9 @@ import java.util.UUID;
  * schemes (NHIS, CNAMGS, mutuelle, …). Each call is persisted as a single
  * {@link com.example.hms.model.insurance.EligibilityCheck} row.
  *
- * <p>The actual partner-API connectors live behind
- * {@link com.example.hms.service.integration.eligibility.EligibilityProvider}
- * . No connector to a real insurer exists yet: by default no provider is
+ * <p>Connectors live behind
+ * {@link com.example.hms.service.integration.eligibility.EligibilityProvider}.
+ * No connector to a real insurer exists yet: by default no provider is
  * registered and {@link #submit} refuses every new check.
  */
 public interface EligibilityService {
