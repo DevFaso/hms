@@ -88,6 +88,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                         {{ 'PLATFORM_SETUP.PLAN_USE.USAGE' | translate }} {{ use.uses }}
                       </span>
                       @if (use.lastUsedAt) {
+                        {{ ' ' }}
                         <span class="pu-meta"
                           >({{
                             'PLATFORM_SETUP.PLAN_USE.LAST_USE'
