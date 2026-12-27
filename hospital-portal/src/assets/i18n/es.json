@@ -12596,8 +12596,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
-    "FORMULARY_UNKNOWN": "Formulario no conocido",
-    "FORMULARY_UNKNOWN_NOTICE": "No se conoce el formulario de esta farmacia: nada indica si tiene este medicamento. Llámela antes de enviar al paciente.",
+    "FORMULARY_UNKNOWN": "Formulario farmacéutico desconocido",
+    "FORMULARY_UNKNOWN_NOTICE": "No se conoce el formulario farmacéutico de esta farmacia: nada indica si tiene este medicamento. Llámela antes de enviar al paciente.",
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
     "ORDER_WRITTEN": "prescrita el {{ date }}",
@@ -12789,7 +12789,7 @@
     "OFFLINE_SYNCED_WITH_PENDING": "Dispensaciones sincronizadas: {{count}} — pendientes: {{failed}}",
     "OFFLINE_SYNC_FAILED": "Error de sincronización — dispensaciones aún en cola: {{count}}",
     "OFFLINE_SYNC_NOW": "Sincronizar ahora",
-    "ON_FORMULARY": "En el formulario",
+    "ON_FORMULARY": "En el formulario farmacéutico",
     "OUT_OF_STOCK": "Sin existencias",
     "OVERRIDDEN": "Forzado",
     "PARTNER": "Asociada",
