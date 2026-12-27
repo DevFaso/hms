@@ -4,7 +4,6 @@ import com.example.hms.model.Organization;
 import com.example.hms.model.Hospital;
 import com.example.hms.payload.dto.OrganizationRequestDTO;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
-import com.example.hms.payload.dto.OrganizationSecurityPolicyResponseDTO;
 import com.example.hms.security.provider.ClinicalHospitals;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
@@ -35,15 +34,6 @@ public class OrganizationMapper {
             .region(organization.getRegion())
             .hospitals(mapHospitalsToMinimal(organization.getHospitals()))
             .build();
-    }
-
-    public OrganizationResponseDTO toResponseDTOWithPolicies(Organization organization, 
-            List<OrganizationSecurityPolicyResponseDTO> policies) {
-        OrganizationResponseDTO dto = toResponseDTO(organization);
-        if (dto != null) {
-            dto.setSecurityPolicies(policies != null ? policies : Collections.emptyList());
-        }
-        return dto;
     }
 
     public Organization toEntity(OrganizationRequestDTO requestDTO) {

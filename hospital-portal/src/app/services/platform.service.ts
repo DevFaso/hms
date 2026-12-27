@@ -20,8 +20,6 @@ export type PlatformServiceType =
 
 export type PlatformServiceStatus = 'ACTIVE' | 'PILOT' | 'INACTIVE' | 'PENDING' | 'DECOMMISSIONED';
 
-export type PlatformReleaseStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-
 export type AutomationStatus = 'ON_TRACK' | 'AT_RISK' | 'BLOCKED';
 
 /* ═══════════════════════════════════════════
@@ -180,49 +178,12 @@ export interface ActionPanel {
   totalIntegrations: number;
   pendingIntegrations: number;
   disabledLinks: number;
-  activeReleaseWindows: number;
-  /** QA D4081: windows not started yet; `activeReleaseWindows` counts only those running now. */
-  plannedReleaseWindows?: number;
-  /** When a release window was last created or changed (ISO local time); null when none exists. */
-  lastReleaseWindowChangeAt?: string | null;
 }
 
 export interface PlatformSummary {
   modules: ModuleCard[];
   automationTasks: AutomationTask[];
   actions: ActionPanel;
-}
-
-/* ═══════════════════════════════════════════
-   Release Windows
-   ═══════════════════════════════════════════ */
-
-export interface ReleaseWindowRequest {
-  name: string;
-  description?: string;
-  environment: string;
-  startsAt: string; // ISO datetime
-  endsAt: string;
-  freezeChanges?: boolean;
-  ownerTeam?: string;
-  notes?: string;
-}
-
-export interface ReleaseWindowResponse {
-  id: string;
-  name: string;
-  description: string;
-  environment: string;
-  startsAt: string;
-  endsAt: string;
-  status: PlatformReleaseStatus;
-  freezeChanges: boolean;
-  ownerTeam: string;
-  notes: string;
-  /** QA D4082: why the window was cancelled; null while it is not. */
-  cancelReason?: string | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 /* ═══════════════════════════════════════════
@@ -356,39 +317,5 @@ export class PlatformService {
 
   unlinkDepartment(departmentId: string, serviceId: string): Observable<void> {
     return this.http.delete<void>(`/platform/departments/${departmentId}/services/${serviceId}`);
-  }
-
-  /* ── Release Windows ── */
-
-  /** Newest start first; the server caps the page. */
-  listReleaseWindows(limit?: number): Observable<ReleaseWindowResponse[]> {
-    let params = new HttpParams();
-    if (limit) params = params.set('limit', String(limit));
-    return this.http.get<ReleaseWindowResponse[]>('/super-admin/platform/release-windows', {
-      params,
-    });
-  }
-
-  /** QA D4082: corrects a window that has not started. */
-  updateReleaseWindow(
-    id: string,
-    request: ReleaseWindowRequest,
-  ): Observable<ReleaseWindowResponse> {
-    return this.http.put<ReleaseWindowResponse>(
-      `/super-admin/platform/release-windows/${encodeURIComponent(id)}`,
-      request,
-    );
-  }
-
-  /** QA D4082: withdraws a window that has not finished; it stays listed as cancelled. */
-  cancelReleaseWindow(id: string, reason: string): Observable<ReleaseWindowResponse> {
-    return this.http.post<ReleaseWindowResponse>(
-      `/super-admin/platform/release-windows/${encodeURIComponent(id)}/cancel`,
-      { reason },
-    );
-  }
-
-  scheduleReleaseWindow(request: ReleaseWindowRequest): Observable<ReleaseWindowResponse> {
-    return this.http.post<ReleaseWindowResponse>('/super-admin/platform/release-windows', request);
   }
 }

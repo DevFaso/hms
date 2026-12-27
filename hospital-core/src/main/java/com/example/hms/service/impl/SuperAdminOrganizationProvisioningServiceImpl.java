@@ -8,7 +8,6 @@ import com.example.hms.model.embedded.PlatformOwnership;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminCreateOrganizationRequestDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.service.OrganizationSecurityService;
 import com.example.hms.service.RegionRoutingResolver;
 import com.example.hms.service.SuperAdminOrganizationProvisioningService;
 import com.example.hms.service.provisioning.TenantProvisioningClient;
@@ -30,7 +29,6 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
     private static final String DEFAULT_OWNER_TEAM = "Super Admin Onboarding";
 
     private final OrganizationRepository organizationRepository;
-    private final OrganizationSecurityService organizationSecurityService;
     private final OrganizationMapper organizationMapper;
     private final RegionRoutingResolver regionRoutingResolver;
     private final TenantProvisioningClient tenantProvisioningClient;
@@ -91,7 +89,6 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
 
         organization = organizationRepository.save(organization);
 
-        organizationSecurityService.applyDefaultSecurityPolicies(organization.getId(), type);
         // No platform service is registered for a new organization: nothing connects through the
         // services register yet (owner decision 2026-12-26), so no row is created for it.
 

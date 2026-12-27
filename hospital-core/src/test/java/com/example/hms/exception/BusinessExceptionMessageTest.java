@@ -96,9 +96,9 @@ class BusinessExceptionMessageTest {
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         IllegalStateException cause = new IllegalStateException("json");
 
-        BusinessException ex = new BusinessException("permission.matrix.serialization.error", cause);
+        BusinessException ex = new BusinessException("catalog.import.unreadable", cause);
 
-        assertThat(ex).hasMessage("The permission matrix could not be read or saved.").hasCause(cause);
+        assertThat(ex).hasMessage("The catalogue CSV file could not be read. Check the file and try again.").hasCause(cause);
     }
 
     @Test

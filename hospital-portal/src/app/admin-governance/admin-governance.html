@@ -21,20 +21,11 @@
   </div>
 
   @switch (activeTab()) {
-    @case ('matrix') {
-      <app-gov-matrix-tab />
-    }
-    @case ('policies') {
-      <app-gov-policies-tab />
-    }
     @case ('users') {
       <app-gov-users-tab />
     }
     @case ('credentials') {
       <app-gov-credentials-tab />
-    }
-    @case ('security') {
-      <app-gov-security-tab />
     }
   }
 </div>

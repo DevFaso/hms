@@ -209,9 +209,6 @@
   "permissions": {
     "reason": "ProxyResponseDTO.permissions is a free-form String, not an enum"
   },
-  "platformReleaseStatus": {
-    "enum": "hospital-core/src/main/java/com/example/hms/enums/platform/PlatformReleaseStatus.java"
-  },
   "platformServiceStatus": {
     "enum": "hospital-core/src/main/java/com/example/hms/enums/platform/PlatformServiceStatus.java"
   },
@@ -326,8 +323,5 @@
   },
   "labInventoryCategory": {
     "reason": "LabInventoryItem.category is free text. The r94 curated REAGENT/CONSUMABLE/SUPPLY/SUPPLIES/EQUIPMENT/CONTROL/CALIBRATOR/OTHER codes are labelled; asTyped preserves custom categories."
-  },
-  "releaseEnvironment": {
-    "reason": "ReleaseWindow.environment is a String; the platform picker uses staging, production, development, uat. The legacy aliases prod/dev are labelled; asTyped preserves custom environment names."
   }
 }

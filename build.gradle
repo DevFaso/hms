@@ -77,7 +77,6 @@ sonar {
             '**/BillingInvoiceServiceImpl.java',
             // Complex orchestration / scheduling / messaging services
             '**/ChatMessageServiceImpl.java',
-            '**/PermissionMatrixServiceImpl.java',
             '**/PatientPrimaryCareServiceImpl.java',
             '**/StaffSchedulingServiceImpl.java',
             '**/HighRiskPregnancyCarePlanServiceImpl.java',
@@ -93,7 +92,6 @@ sonar {
             '**/AdmissionServiceImpl.java',
             '**/NewbornAssessmentServiceImpl.java',
             '**/EmpiServiceImpl.java',
-            '**/OrganizationSecurityServiceImpl.java',
             '**/PostpartumCareServiceImpl.java',
             '**/PrenatalSchedulingServiceImpl.java',
             '**/ImagingReportServiceImpl.java',
@@ -357,7 +355,6 @@ subprojects {
                     '**/BillingInvoiceServiceImpl*',
                     // Complex orchestration / scheduling / messaging services
                     '**/ChatMessageServiceImpl*',
-                    '**/PermissionMatrixServiceImpl*',
                     '**/PatientPrimaryCareServiceImpl*',
                     '**/StaffSchedulingServiceImpl*',
                     '**/HighRiskPregnancyCarePlanServiceImpl*',
@@ -373,7 +370,6 @@ subprojects {
                     '**/AdmissionServiceImpl*',
                     '**/NewbornAssessmentServiceImpl*',
                     '**/EmpiServiceImpl*',
-                    '**/OrganizationSecurityServiceImpl*',
                     '**/PostpartumCareServiceImpl*',
                     '**/PrenatalSchedulingServiceImpl*',
                     '**/ImagingReportServiceImpl*',

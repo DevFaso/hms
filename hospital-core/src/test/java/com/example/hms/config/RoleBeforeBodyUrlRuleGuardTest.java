@@ -55,7 +55,7 @@ class RoleBeforeBodyUrlRuleGuardTest {
         Pattern write = Pattern.compile("@(Post|Put|Patch|Delete)Mapping[^\\n]*\\n\\s*@PreAuthorize\\(\"([^\"]+)\"\\)");
         List<String> wider = new ArrayList<>();
         int seen = 0;
-        for (String name : List.of("OrganizationController.java", "OrganizationSecurityController.java")) {
+        for (String name : List.of("OrganizationController.java")) {
             String src = Files.readString(CONTROLLERS.resolve(name), StandardCharsets.UTF_8);
             Matcher m = write.matcher(src);
             while (m.find()) {
@@ -67,14 +67,14 @@ class RoleBeforeBodyUrlRuleGuardTest {
         }
         try (var files = Files.walk(CONTROLLERS)) {
             List<String> others = files.filter(f -> f.toString().endsWith(".java"))
-                .filter(f -> !List.of("OrganizationController.java", "OrganizationSecurityController.java")
+                .filter(f -> !List.of("OrganizationController.java")
                     .contains(f.getFileName().toString()))
                 .filter(f -> read(f).contains("@RequestMapping(\"/organizations"))
                 .map(f -> f.getFileName().toString())
                 .toList();
             assertThat(others).as("another controller under /organizations: check its writes' roles").isEmpty();
         }
-        assertThat(seen).as("organisation writes found").isGreaterThanOrEqualTo(6);
+        assertThat(seen).as("organisation writes found").isGreaterThanOrEqualTo(3);
         assertThat(wider).isEmpty();
     }
 
