@@ -333,6 +333,21 @@ class AppointmentBookingSlotRuleTest {
     }
 
     @Test
+    @DisplayName("review of #1868: a patient on POST /appointments is never told of a clinician's leave")
+    void aPatientIsNotToldOfALeave() {
+        // What a time inside a leave answers: the clinician does not work then, as for a day off.
+        when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(false);
+
+        AppointmentRequestDTO request = request(null);
+        assertThatThrownBy(() -> service.createAppointment(request, Locale.FRENCH, "self"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "appointment.staff.unavailable.schedule");
+
+        verify(slotPolicy, never()).requireNotOnApprovedLeave(any(), any(), any(), any(), any());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("a patient cannot take a slot with a dead visit: whatever status is sent, the visit is live")
     void aPatientsVisitIsLive() {
         when(slotPolicy.requirePublishedFreeSlot(staff.getId(), START, hospital.getId(), null))

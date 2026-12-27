@@ -97,24 +97,6 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
         return mapper.toDto(availabilityRepository.save(availability));
     }
 
-    /**
-     * Approved leave is time off like a day off: nobody is available inside it, whoever asks (the desk, a
-     * patient, an off-slot or overbooked booking, a move). Read as the slot inventory reads it
-     * ({@link com.example.hms.service.support.ApprovedLeave}): APPROVED only, a part-day leave holds its hours
-     * only, and a leave acts at the hospital it was asked at, which is the one the staff record serves.
-     */
-    private boolean onApprovedLeave(UUID staffId, LocalDateTime at) {
-        if (leaveRepository == null) {
-            return false;
-        }
-        UUID hospitalId = staffRepository.findById(staffId)
-            .map(Staff::getHospital).map(Hospital::getId).orElse(null);
-        return com.example.hms.service.support.ApprovedLeave.covers(
-            com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, hospitalId,
-                at.toLocalDate(), at.toLocalDate()),
-            at, at.plusMinutes(1));
-    }
-
     @Override
     public boolean isStaffAvailable(UUID staffId, LocalDateTime appointmentDateTime) {
         if (!staffRepository.existsByIdAndActiveTrue(staffId)) {
@@ -123,7 +105,17 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
         }
         LocalDate date = appointmentDateTime.toLocalDate();
         LocalTime time = appointmentDateTime.toLocalTime();
-        if (onApprovedLeave(staffId, appointmentDateTime)) {
+        // Approved leave is time off like a day off: nobody is available inside it, whoever asks (the desk, a
+        // patient, an off-slot or overbooked booking, a move). Read as the slot inventory reads it (ApprovedLeave):
+        // APPROVED only, a part-day leave holds its hours only, and a leave acts at the hospital it was asked at,
+        // which is the one the staff record serves (read as a pair of ids: no staff row is loaded for a yes or no).
+        java.util.List<Object[]> served = leaveRepository == null ? null
+            : staffRepository.findHospitalIdAndUserIdById(staffId);
+        UUID servedHospitalId = served == null || served.isEmpty() ? null : (UUID) served.get(0)[0];
+        if (com.example.hms.service.support.ApprovedLeave.covers(
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, servedHospitalId,
+                    date, date),
+                appointmentDateTime, appointmentDateTime.plusMinutes(1))) {
             log.info("Staff {} is on approved leave on {} at {}", staffId, date, time);
             return false;
         }

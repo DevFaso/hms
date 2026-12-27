@@ -89,8 +89,8 @@ class OnlineBookingAndLeaveGuardTest {
     @Test
     void whoeverAsksWhetherAClinicianIsAvailableIsToldOfTheirApprovedLeave() {
         String availability = SourceScan.stripComments(read(MAIN.resolve("service/StaffAvailabilityServiceImpl.java")));
-        assertThat(SourceScan.methodBody(availability, "isStaffAvailable")).contains("onApprovedLeave(");
-        assertThat(availability).contains("ApprovedLeave.covers(", "ApprovedLeave.touching(");
+        assertThat(SourceScan.methodBody(availability, "isStaffAvailable"))
+            .contains("ApprovedLeave.covers(", "ApprovedLeave.touching(");
         // One reading of a leave (APPROVED only, part-day hours, the hospital it was asked at).
         String rule = read(MAIN.resolve("service/support/ApprovedLeave.java"));
         assertThat(rule).contains("Set.of(StaffLeaveStatus.APPROVED)", "hospitalId.equals(leave.getHospital().getId())");
@@ -134,9 +134,28 @@ class OnlineBookingAndLeaveGuardTest {
         String desk = SourceScan.stripComments(read(MAIN.resolve("service/AppointmentServiceImpl.java")));
         // The booking and the move. (No status brings a visit back to a time still ahead: a cancelled visit is
         // final, and a missed one is past.)
-        assertThat(SourceScan.methodBody(desk, "requireClinicianFreeForBooking"))
-            .contains("slotPolicy.requireNotOnApprovedLeave(");
-        assertThat(SourceScan.methodBody(desk, "updateAppointment")).contains("slotPolicy.requireNotOnApprovedLeave(");
+        // Each reads the leave under the practitioner's lock, which a leave approval takes too: an approval
+        // that commits while the booking waits is seen.
+        for (String method : List.of("createAppointment", "updateAppointment")) {
+            String body = SourceScan.methodBody(desk, method);
+            assertThat(body).as(method).contains("slotPolicy.requireNotOnApprovedLeave(");
+            assertThat(body.indexOf("ActivePractitionerGuard.requireUnderLock(")).as(method + " locks first")
+                .isBetween(0, body.indexOf("slotPolicy.requireNotOnApprovedLeave("));
+        }
+        // The staff answer names the clinician and the leave: a patient on the same endpoint is not given it.
+        String create = SourceScan.methodBody(desk, "createAppointment");
+        int leaveRefusal = create.indexOf("slotPolicy.requireNotOnApprovedLeave(");
+        assertThat(create.substring(create.lastIndexOf("if (", leaveRefusal), leaveRefusal))
+            .as("the leave is named to staff only").contains("if (isStaffOrAdmin)");
+        String referral = SourceScan.methodBody(
+            SourceScan.stripComments(read(MAIN.resolve("service/impl/GeneralReferralServiceImpl.java"))),
+            "createAppointmentForReferral");
+        assertThat(referral.indexOf("ClinicianBookings.toBook(")).as("the referral locks the provider first")
+            .isBetween(0, referral.indexOf("slotPolicy.onApprovedLeave("));
+        String approval = SourceScan.stripComments(read(MAIN.resolve("service/StaffSchedulingServiceImpl.java")));
+        assertThat(SourceScan.methodBody(approval, "cancelOverlappingShiftsForLeave"))
+            .as("a leave approval holds the staff row's lock").contains("staffRepository.findLockedById(");
+        assertThat(SourceScan.methodBody(approval, "decideLeave")).contains("cancelOverlappingShiftsForLeave(");
         assertThat(SourceScan.methodBody(desk, "bookingTimeRefusal")).contains("slotPolicy.onApprovedLeave(");
         String portal = SourceScan.stripComments(read(MAIN.resolve("service/impl/PatientPortalServiceImpl.java")));
         assertThat(SourceScan.methodBody(portal, "rescheduleMyAppointment")).contains("requirePublishedFreeSlot(");

@@ -373,9 +373,16 @@ class StaffAvailabilityServiceImplTest {
             .startTime(from).endTime(to).build();
     }
 
+    /** The record serves the test hospital: [hospital id, user id]. */
+    private java.util.List<Object[]> servesHere() {
+        java.util.List<Object[]> rows = new java.util.ArrayList<>();
+        rows.add(new Object[] {hospitalId, null});
+        return rows;
+    }
+
     private void onLeave(com.example.hms.model.StaffLeaveRequest leave) {
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
         when(leaveRepository.findOverlapping(org.mockito.ArgumentMatchers.eq(staffId), any(), any(),
             org.mockito.ArgumentMatchers.eq(java.util.Set.of(com.example.hms.enums.StaffLeaveStatus.APPROVED))))
             .thenReturn(java.util.List.of(leave));
@@ -416,7 +423,7 @@ class StaffAvailabilityServiceImplTest {
     void isStaffAvailable_asksForApprovedLeaveOnly() {
         LocalDate day = LocalDate.now().plusDays(3);
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
         when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
 
         // A pending or refused request is never read: the query is asked for APPROVED alone.
