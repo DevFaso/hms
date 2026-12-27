@@ -30,6 +30,12 @@
         @for (m of medications(); track m.id) {
           <li class="active-medications__item" data-testid="active-medication">
             <span class="active-medications__name">{{ m | medicationLine }}</span>
+            <!-- QA J125-04: a medicine prescribed at another hospital says which one. -->
+            <app-source-hospital-chip
+              [hospitalId]="m.hospitalId"
+              [hospitalName]="m.hospitalName"
+              [readerHospitalId]="readerHospitalId()"
+            />
             @if (m.frequency) {
               <span class="active-medications__detail">{{ m.frequency | frequencyLabel }}</span>
             }

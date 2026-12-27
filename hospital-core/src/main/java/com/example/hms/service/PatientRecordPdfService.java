@@ -42,6 +42,8 @@ import java.util.function.Function;
  * exists (a referral, a transfer, a patient asking for their record). It reads through
  * {@link PatientStoryboardService} and {@link ChartReviewService}, so the E8 cross-hospital
  * rules that decide what a clinician may see on screen decide what is on a treatment export.
+ * QA J125-03: a row recorded at another hospital is printed with that hospital's name, as the screen
+ * labels it; the header names only the hospital that printed the copy.
  * Approved ROI copies instead use hospital-owned disclosure views, without treatment reach
  * or break-glass; shared narrative fields without source-hospital provenance are omitted.
  *
@@ -166,7 +168,7 @@ public class PatientRecordPdfService {
 
     static byte[] write(PatientStoryboardDTO storyboard, ChartReviewDTO chart, String allergySummary,
                         PdfLabels t, boolean release, String printedBy) {
-        try (Pages pages = new Pages(t, release)) {
+        try (Pages pages = new Pages(t, release, readerHospitalOf(storyboard, chart))) {
             writeIdentity(pages, storyboard, t, printedBy);
             if (release) pages.wrapped(t.get("pdf.record.releaseScope"));
             writeStoryboard(pages, storyboard, allergySummary, t);
@@ -180,6 +182,11 @@ public class PatientRecordPdfService {
         } catch (IOException e) {
             throw new IllegalStateException("Failed to generate the patient record PDF", e);
         }
+    }
+
+    /** The hospital the copy is printed at: its own rows carry no hospital label. */
+    private static UUID readerHospitalOf(PatientStoryboardDTO storyboard, ChartReviewDTO chart) {
+        return storyboard.getHospitalId() != null ? storyboard.getHospitalId() : chart.getHospitalId();
     }
 
     private static void writeIdentity(Pages pages, PatientStoryboardDTO storyboard, PdfLabels t, String printedBy)
@@ -507,13 +514,20 @@ public class PatientRecordPdfService {
         private final PDDocument doc = new PDDocument();
         private final PdfLabels labels;
         private final boolean release;
+        /** QA J125-03: the hospital the copy is printed at; {@code null} when it is not known. */
+        private final UUID readerHospitalId;
         private PDPageContentStream cs;
         private float y;
         private int pageNumber;
 
         Pages(PdfLabels labels, boolean release) throws IOException {
+            this(labels, release, null);
+        }
+
+        Pages(PdfLabels labels, boolean release, UUID readerHospitalId) throws IOException {
             this.labels = labels;
             this.release = release;
+            this.readerHospitalId = readerHospitalId;
             newPage();
         }
 
@@ -549,8 +563,25 @@ public class PatientRecordPdfService {
             }
             for (T row : rows) {
                 String rendered = render.apply(row);
-                if (rendered != null && !rendered.isBlank()) wrapped("• " + rendered);
+                if (rendered != null && !rendered.isBlank()) wrapped("• " + join(SEPARATOR, recordedAt(row), rendered));
             }
+        }
+
+        /**
+         * QA J125-03: the hospital a row was recorded at, when it is not the one printing the copy. Every
+         * section goes through {@link #rows}, so a section of rows that follow the patient cannot be
+         * printed without it. A row whose hospital has no name on file still says it comes from elsewhere;
+         * with no printing hospital known, every row that names its hospital is labelled.
+         */
+        private String recordedAt(Object row) {
+            if (!(row instanceof com.example.hms.payload.dto.SourceHospitalRow source)) return null;
+            String name = source.getHospitalName() == null ? "" : source.getHospitalName().trim();
+            if (source.getHospitalId() == null) {
+                return name.isEmpty() ? null : labels.get("pdf.record.row.recordedAt", name);
+            }
+            if (source.getHospitalId().equals(readerHospitalId)) return null;
+            return name.isEmpty() ? labels.get("pdf.record.row.recordedElsewhere")
+                : labels.get("pdf.record.row.recordedAt", name);
         }
 
         void none(String treatmentText) throws IOException {

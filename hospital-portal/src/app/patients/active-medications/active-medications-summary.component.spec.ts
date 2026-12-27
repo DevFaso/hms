@@ -177,6 +177,25 @@ describe('active medications (QA R96-N5)', () => {
       expect(page.querySelector('h4')?.textContent).toContain('Médicaments en cours');
     });
 
+    it('QA J125-04: a line prescribed at another hospital names it; the reader’s own does not', () => {
+      service.getChartReview.and.returnValue(
+        of({
+          ...chart([
+            med({ id: 'own', hospitalId: 'h1', hospitalName: 'Clinique Ici' }),
+            med({ id: 'other', hospitalId: 'h2', hospitalName: 'Clinique Ailleurs' }),
+          ]),
+          hospitalId: 'h1',
+        }),
+      );
+      const page = render(['ROLE_DOCTOR']);
+      const rows = page.querySelectorAll('[data-testid="active-medication"]');
+      expect(rows.length).toBe(2);
+      expect(rows[0].querySelector('[data-testid="source-hospital-chip"]')).toBeNull();
+      const chip = rows[1].querySelector('[data-testid="source-hospital-chip"]');
+      expect(chip?.textContent).toContain('Clinique Ailleurs');
+      expect(chip?.textContent).toContain('Enregistré à Clinique Ailleurs');
+    });
+
     it('QA R116-P5-04: an empty list never says « none » while other hospitals are withheld', () => {
       service.getChartReview.and.returnValue(of(chart([])));
       const page = render(['ROLE_DOCTOR']);

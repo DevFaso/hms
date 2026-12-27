@@ -111,7 +111,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Encounters tab.")
-    public static class EncounterEntryDTO {
+    public static class EncounterEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -136,7 +136,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Notes tab — encounter SOAP/free-text note summary.")
-    public static class NoteEntryDTO {
+    public static class NoteEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -194,7 +194,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Results tab — a posted lab result.")
-    public static class ResultEntryDTO {
+    public static class ResultEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -231,7 +231,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Medications tab — a prescription.")
-    public static class MedicationEntryDTO {
+    public static class MedicationEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -259,7 +259,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Imaging tab — an imaging order with optional latest report summary.")
-    public static class ImagingEntryDTO {
+    public static class ImagingEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -327,7 +327,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One row in the Procedures tab — a procedure order.")
-    public static class ProcedureEntryDTO {
+    public static class ProcedureEntryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /**
          * QA R116-P5-02: the hospital the row was recorded at, so a reader at another hospital knows
          * whose record it is (whom to call, whose norms apply). {@code ChartReviewRowSourceGuardTest}.
@@ -354,7 +354,7 @@ public class ChartReviewDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "One event in the unified timeline view.")
-    public static class TimelineEventDTO {
+    public static class TimelineEventDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         /** Section the event came from — used as the secondary tab filter on the client. */
         public enum Section { ENCOUNTER, NOTE, RESULT, MEDICATION, IMAGING, PROCEDURE }
         /**

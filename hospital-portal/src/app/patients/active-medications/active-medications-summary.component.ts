@@ -17,6 +17,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { MedicationLinePipe } from '../../shared/pipes/medication-line.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { SourceHospitalChipComponent } from '../../shared/source-hospital-chip/source-hospital-chip.component';
 import { CHART_REVIEW_VIEW_ROLES, isFrontDeskOnly } from '../patient-chart/chart-access';
 import { isActiveMedication } from './active-medications';
 import { HospitalDayService } from '../../shared/hospital-day.service';
@@ -28,13 +29,24 @@ const PAGE = 100;
  * QA R96-N5: the medications the patient is on now, in the record's clinical summary. Read from
  * the chart review's medications (the list its own tab shows), with the record's hospital.
  *
+ * QA J125-04: the list follows the patient across hospitals, so a line prescribed at another
+ * hospital names it (the chart review's own chip); the same medicine prescribed at three hospitals
+ * read as three identical lines. `scripts/chart-row-source.test.mjs` keeps the chip on the list.
+ *
  * Clinical content: shown to the roles that read the chart review, never to the front desk. The
  * component holds that rule itself, so a page that embeds it cannot show it more widely.
  */
 @Component({
   selector: 'app-active-medications-summary',
   standalone: true,
-  imports: [TranslatePipe, ServerTimePipe, DateTimePipe, FrequencyLabelPipe, MedicationLinePipe],
+  imports: [
+    TranslatePipe,
+    ServerTimePipe,
+    DateTimePipe,
+    FrequencyLabelPipe,
+    MedicationLinePipe,
+    SourceHospitalChipComponent,
+  ],
   templateUrl: './active-medications-summary.component.html',
   styleUrl: './active-medications-summary.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +84,8 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
     this.hospitalDay.today();
     return this.read().filter((m) => isActiveMedication(m));
   });
+  /** QA J125-04: the hospital the chart review was read at; its own lines carry no hospital. */
+  readonly readerHospitalId = signal<string | null>(null);
   /** The patient has more prescriptions than one page: older ones were not looked at. */
   readonly partial = signal(false);
 
@@ -84,6 +98,7 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
   load(): void {
     this.request?.unsubscribe();
     this.read.set([]);
+    this.readerHospitalId.set(null);
     this.partial.set(false);
     if (!this.canRead || !this.patientId) return;
     this.state.set('loading');
@@ -94,6 +109,7 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
         next: (chart) => {
           const all = chart?.medications ?? [];
           this.read.set(all);
+          this.readerHospitalId.set(chart?.hospitalId ?? null);
           this.partial.set((chart?.totals?.medications ?? all.length) > all.length);
           this.state.set('ready');
         },

@@ -66,6 +66,22 @@ test('another hospital’s imaging study never opens in this hospital’s imagin
   assert.match(imaging.body, /\[readOnly\]="isFromAnotherHospital\(i, c\)"/);
 });
 
+test('QA J125-04: the current-medications summary names the hospital of each line', () => {
+  // The summary lists the chart review's medications outside the chart-review page; it reads the
+  // same rows from every hospital the reader may see.
+  const dir = '../src/app/patients/active-medications/';
+  const html = read(`${dir}active-medications-summary.component.html`);
+  const loop = html.slice(html.indexOf('@for (m of medications();'));
+  assert.ok(loop.length > 0 && loop.length < html.length, 'the medication loop');
+  assert.ok(loop.includes('<app-source-hospital-chip'), 'the chip');
+  assert.ok(loop.includes('[hospitalName]="m.hospitalName"'), 'the line’s hospital name');
+  assert.ok(loop.includes('[hospitalId]="m.hospitalId"'), 'the line’s hospital');
+  assert.ok(loop.includes('[readerHospitalId]="readerHospitalId()"'), 'the reader’s hospital');
+  // The reader's hospital is the one the server answered for, never one the page assumed.
+  const component = read(`${dir}active-medications-summary.component.ts`);
+  assert.match(component, /readerHospitalId\.set\(chart\?\.hospitalId \?\? null\)/);
+});
+
 test('the scanner sees a row without its hospital', () => {
   const loops = rowLoops('@for (e of c.encounters; track e.id) { <td>{{ e.code }}</td> }');
   assert.equal(loops.length, 1);
