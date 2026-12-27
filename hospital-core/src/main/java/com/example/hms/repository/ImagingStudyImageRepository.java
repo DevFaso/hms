@@ -11,7 +11,11 @@ import java.util.UUID;
 
 public interface ImagingStudyImageRepository extends JpaRepository<ImagingStudyImage, UUID> {
 
-    List<ImagingStudyImage> findByImagingOrder_IdOrderByCreatedAtAsc(UUID imagingOrderId);
+    String VIEW_ORDER = " order by case when i.caption is null or trim(i.caption) = '' then 1 else 0 end, "
+        + "lower(trim(i.caption)), i.createdAt, i.id";
+
+    @Query("select i from ImagingStudyImage i where i.imagingOrder.id = :orderId" + VIEW_ORDER)
+    List<ImagingStudyImage> findByImagingOrder_IdOrderByCreatedAtAsc(@Param("orderId") UUID imagingOrderId);
 
     long countByImagingOrder_Id(UUID imagingOrderId);
 
@@ -62,5 +66,6 @@ public interface ImagingStudyImageRepository extends JpaRepository<ImagingStudyI
     List<Object[]> countWorklistReleased(@Param("orderIds") Collection<UUID> orderIds);
 
     /** D2342: the key images of several studies at once (the patient's imaging page). */
-    List<ImagingStudyImage> findByImagingOrder_IdInOrderByCreatedAtAsc(Collection<UUID> imagingOrderIds);
+    @Query("select i from ImagingStudyImage i where i.imagingOrder.id in :orderIds" + VIEW_ORDER)
+    List<ImagingStudyImage> findByImagingOrder_IdInOrderByCreatedAtAsc(@Param("orderIds") Collection<UUID> imagingOrderIds);
 }
