@@ -228,6 +228,22 @@ public class TransfusionServiceImpl implements TransfusionService {
         this.severeReactions = severeReactions;
     }
 
+    /** QA r125 I-01: what another hospital typed, to show only; null in a hand-built unit test. */
+    private com.example.hms.service.transfusion.PatientBloodGroupStatusService groupStatus;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGroupStatus(com.example.hms.service.transfusion.PatientBloodGroupStatusService groupStatus) {
+        this.groupStatus = groupStatus;
+    }
+
+    /**
+     * QA r125 I-01: for display. Every rule of this class keeps reading this hospital's grouping
+     * ({@code bloodGroupRepository}), never this.
+     */
+    private com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO groupKnownElsewhere(UUID patientId, UUID hospitalId) {
+        return groupStatus == null ? null : groupStatus.knownElsewhere(patientId, hospitalId).orElse(null);
+    }
+
     /** QA R117: tells the blood bank and the doctors, after the commit; null in a hand-built unit test. */
     private com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices;
 
@@ -273,6 +289,10 @@ public class TransfusionServiceImpl implements TransfusionService {
             status.setPreviousReactions(severeReactions.previousAt(patient.getId(), hospitalId, severe
                 .map(com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction::hospitalId)
                 .orElse(null)));
+        }
+        if (status != null) {
+            // QA r125 I-01: the new-request form reads it before any grouping here.
+            status.setGroupKnownElsewhere(groupKnownElsewhere(patient.getId(), hospitalId));
         }
         return status;
     }
@@ -2609,6 +2629,11 @@ public class TransfusionServiceImpl implements TransfusionService {
             detail.setPreviousReactions(severeReactions.previousAt(request.getPatient().getId(),
                 request.getHospital().getId()));
         }
+        if (detail.getPatientAboGroup() == null && request.getPatient() != null && request.getHospital() != null) {
+            // QA r125 I-01: read on the panel, at the emergency release and at the bedside.
+            detail.setGroupKnownElsewhere(groupKnownElsewhere(request.getPatient().getId(),
+                request.getHospital().getId()));
+        }
         return detail;
     }
 
@@ -2654,7 +2679,18 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     @Transactional(readOnly = true)
     public List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> listPositiveReleases(boolean openOnly) {
-        return positiveAuthority.list(requireHospital(), openOnly);
+        UUID hospitalId = requireHospital();
+        List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> rows = positiveAuthority.list(hospitalId, openOnly);
+        // QA r125 I-01: the exposure follow-up says what another hospital typed; one read per patient.
+        Map<UUID, com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO> known = new java.util.HashMap<>();
+        for (com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO row : rows) {
+            UUID patientId = row.getPatientId();
+            if (patientId != null && !known.containsKey(patientId)) {
+                known.put(patientId, groupKnownElsewhere(patientId, hospitalId));
+            }
+            row.setGroupKnownElsewhere(known.get(patientId));
+        }
+        return rows;
     }
 
     @Override

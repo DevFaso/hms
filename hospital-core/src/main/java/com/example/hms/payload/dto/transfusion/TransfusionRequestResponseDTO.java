@@ -81,6 +81,11 @@ public class TransfusionRequestResponseDTO {
     private Boolean preTransfusionSampleDrawn;
     /** QA R117: the patient's earlier transfusion reactions, the newest first; null on a list row. */
     private List<PreviousReactionDTO> previousReactions;
+    /**
+     * QA r125 I-01: the group another hospital typed, for a patient this hospital has not typed. To read only:
+     * no release, crossmatch or compatibility rule takes it. Null when typed here or when nothing is shared.
+     */
+    private GroupKnownElsewhereDTO groupKnownElsewhere;
 
     private List<BloodUnitResponseDTO> units;
     private List<CrossmatchResponseDTO> crossmatches;

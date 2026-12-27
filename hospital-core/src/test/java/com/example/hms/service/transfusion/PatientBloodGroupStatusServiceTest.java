@@ -394,6 +394,75 @@ class PatientBloodGroupStatusServiceTest {
             assertThat(status.getConfirmed()).isEqualTo("B+");
             assertThat(status.getConfirmedElsewhere()).isNull();
         }
+
+        private void typedElsewhere(AboGroup abo, RhFactor rh) {
+            Hospital elsewhere = new Hospital();
+            elsewhere.setId(elsewhereId);
+            elsewhere.setName("Clinique Test Nongr-Maasem");
+            when(repository.findCurrentAtEveryHospital(patient.getId())).thenReturn(java.util.List.of(
+                PatientBloodGroup.builder().patient(patient).hospital(elsewhere)
+                    .aboGroup(abo).rhFactor(rh).performedAt(groupedAt).build()));
+        }
+
+        @Test
+        @DisplayName("QA r125 I-01: the blood bank is told the group typed elsewhere, named, dated and accounted")
+        void theBloodBankIsToldWhatAnotherHospitalTyped() {
+            typedElsewhere(AboGroup.O, RhFactor.NEGATIVE);
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            Optional<com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO> known =
+                service.knownElsewhere(patient.getId(), hospitalId);
+
+            assertThat(known).contains(new com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO(
+                "O-", true, groupedAt, "Clinique Test Nongr-Maasem"));
+            org.mockito.Mockito.verify(recorder).recordReach(org.mockito.ArgumentMatchers.eq(patient.getId()),
+                org.mockito.ArgumentMatchers.eq(hospitalId), any(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of(elsewhereId.toString(), 1L)), any());
+        }
+
+        @Test
+        @DisplayName("QA r125 I-01: an RhD positive typed elsewhere is not flagged RhD negative")
+        void aPositiveTypedElsewhereIsNotFlaggedNegative() {
+            when(policy.readableHospitalIds(any(), any(), any())).thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId))
+                .hasValueSatisfying(known -> {
+                    assertThat(known.group()).isEqualTo("O+");
+                    assertThat(known.rhdNegative()).isFalse();
+                });
+        }
+
+        @Test
+        @DisplayName("QA r125 I-01: a closed sharing tells the blood bank nothing, and accounts nothing")
+        void aClosedSharingTellsTheBloodBankNothing() {
+            typedElsewhere(AboGroup.O, RhFactor.NEGATIVE);
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId));
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId)).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(recorder);
+        }
+
+        @Test
+        @DisplayName("QA r125 I-01: a patient typed here is shown this hospital's group only: nothing from elsewhere")
+        void aPatientTypedHereGetsNothingFromElsewhere() {
+            labGrouped(AboGroup.O, RhFactor.POSITIVE);
+            typedElsewhere(AboGroup.O, RhFactor.NEGATIVE);
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId)).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(policy, recorder);
+        }
+
+        @Test
+        @DisplayName("QA r125 I-01: a read that fails shows nothing and never fails the blood bank's answer")
+        void aFailedReadShowsNothing() {
+            when(policy.readableHospitalIds(any(), any(), any())).thenThrow(new IllegalStateException("down"));
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId)).isEmpty();
+            assertThat(service.knownElsewhere(null, hospitalId)).isEmpty();
+            assertThat(service.knownElsewhere(patient.getId(), null)).isEmpty();
+        }
     }
 
     @Test

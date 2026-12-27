@@ -2938,6 +2938,44 @@ class TransfusionServiceImplTest {
         verify(recorder).recordReach(eq(patient.getId()), eq(hospitalId), any(), any(), any(), any());
     }
 
+    /**
+     * QA r125 I-01: the group another hospital typed is on the request the blood bank reads, and no rule of an
+     * emergency release reads it: the patient stays untyped here, whatever the other hospital typed.
+     */
+    @Test
+    void r125_theGroupTypedElsewhereIsShownOnTheRequestAndDecidesNothing() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        var known = new com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO("O+", false,
+            LocalDateTime.now().minusDays(2), "Centre Test A");
+        when(elsewhere.knownElsewhere(patientId, hospitalId)).thenReturn(Optional.of(known));
+        TransfusionRequest req = request(null, TransfusionUrgency.EMERGENCY);
+        var optionsWithNothingKnown = service.emergencyReleaseOptions(req.getId());
+
+        service.setGroupStatus(elsewhere);
+        var detail = service.getRequest(req.getId());
+
+        assertThat(detail.getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(detail.getPatientAboGroup()).as("still not typed here").isNull();
+        assertThat(detail.getBloodGroupId()).isNull();
+        org.mockito.Mockito.clearInvocations(elsewhere);
+        assertThat(service.emergencyReleaseOptions(req.getId())).isEqualTo(optionsWithNothingKnown);
+        org.mockito.Mockito.verifyNoInteractions(elsewhere);
+    }
+
+    /** QA r125 I-01: a patient typed here is shown this hospital's group; nothing is asked of another hospital. */
+    @Test
+    void r125_aRequestOfAPatientTypedHereAsksNothingElsewhere() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        service.setGroupStatus(elsewhere);
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.ROUTINE);
+
+        assertThat(service.getRequest(req.getId()).getGroupKnownElsewhere()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(elsewhere);
+    }
+
     // ═══ QA D4141 (r81): the second bedside check is a clinician's, and they confirm it themselves ═══
 
     private TransfusionAdministrationRequestDTO hangOfAnIssuedBag(Staff verifier, String secret) {

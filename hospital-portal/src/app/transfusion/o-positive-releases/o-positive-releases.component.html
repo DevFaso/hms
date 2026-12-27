@@ -161,6 +161,9 @@
         </span>
       </header>
 
+      <!-- QA r125 I-01: what another hospital typed, read with the follow-up of this O positive bag. -->
+      <app-group-known-elsewhere [known]="r.groupKnownElsewhere" unitRh="POSITIVE" />
+
       <dl class="opos-grid">
         <div>
           <dt>{{ 'TRANSFUSION.RELEASE_ISSUED_AT' | translate }}</dt>
