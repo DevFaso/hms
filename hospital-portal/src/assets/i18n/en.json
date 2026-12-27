@@ -11402,7 +11402,71 @@
     "SINGLE_SUBTITLE": "Assign a staff member to a shift.",
     "EMPTY_WEEK_TITLE": "No shifts planned this week",
     "EMPTY_WEEK_HINT": "Add your first shift or use bulk scheduling to fill the week.",
-    "NO_SHIFTS_PLANNED": "No shift planned"
+    "NO_SHIFTS_PLANNED": "No shift planned",
+    "LEAVE": {
+      "REQUEST": "Request leave",
+      "MY_REQUESTS": "My leave requests",
+      "REQUEST_SUBTITLE": "The request is sent for approval. The schedule does not change until it is approved.",
+      "FOR": "Leave for",
+      "FOR_SELF": "Myself",
+      "FOR_OTHER": "A staff member",
+      "CHOOSE_STAFF": "Choose a staff member",
+      "FIRST_DAY": "First day",
+      "LAST_DAY": "Last day",
+      "PART_DAY": "Part of the day only",
+      "PART_DAY_HINT": "Away between two times. On a leave of several days, the hours apply to each day.",
+      "NEEDS_COVER": "Cover needed",
+      "NEEDS_COVER_HINT": "Shown to those who plan the shifts.",
+      "REASON_HINT": "Read only by the person on leave and by those who decide the request.",
+      "SEND": "Send request",
+      "SENDING": "Sending…",
+      "REFUSE": "Refuse",
+      "NOTE_LABEL": "Note for the person",
+      "SLOTS_REOPEN": "Appointment slots closed for this leave reopen at the next nightly generation, or right away with « {{generate}} » in {{screen}}.",
+      "ACTION": {
+        "CANCEL_REQUEST": "Cancel request",
+        "CANCEL_APPROVED": "Cancel leave",
+        "END_EARLY": "End leave"
+      },
+      "ARIA": {
+        "APPROVE": "Approve this leave ({{name}})",
+        "REFUSE": "Refuse this leave request ({{name}})",
+        "CANCEL_REQUEST": "Cancel this leave request ({{name}})",
+        "CANCEL_APPROVED": "Cancel this approved leave ({{name}})",
+        "END_EARLY": "End this leave now ({{name}})"
+      },
+      "CONFIRM": {
+        "APPROVE_TITLE": "Approve this leave?",
+        "APPROVE_TEXT": "The shifts planned for this person during the leave are cancelled and their free appointment slots are closed. Appointments already booked are not moved.",
+        "APPROVE_BUTTON": "Approve the leave",
+        "REFUSE_TITLE": "Refuse this leave request?",
+        "REFUSE_TEXT": "The person reads the refusal and your note. A refused request cannot be reopened; a new one can be sent.",
+        "REFUSE_BUTTON": "Refuse the request",
+        "CANCEL_REQUEST_TITLE": "Cancel this leave request?",
+        "CANCEL_REQUEST_TEXT": "It will no longer be decided. A new request can be sent later.",
+        "CANCEL_REQUEST_BUTTON": "Cancel the request",
+        "CANCEL_APPROVED_TITLE": "Cancel this approved leave?",
+        "CANCEL_APPROVED_TEXT": "The person counts as present again. The shifts cancelled when the leave was approved are not restored: plan them again.",
+        "CANCEL_APPROVED_BUTTON": "Cancel the leave",
+        "END_EARLY_TITLE": "End this leave now?",
+        "END_EARLY_TEXT": "The leave ends yesterday and the person counts as present again from today. The shifts cancelled when the leave was approved are not restored: plan them again.",
+        "END_EARLY_BUTTON": "End the leave"
+      },
+      "TOAST": {
+        "REQUESTED": "Leave request sent.",
+        "APPROVED": "Leave approved.",
+        "REFUSED": "Leave request refused.",
+        "REQUEST_CANCELLED": "Leave request cancelled.",
+        "LEAVE_CANCELLED": "Leave cancelled.",
+        "LEAVE_ENDED": "Leave ended: the person counts as present from today.",
+        "REQUEST_FAILED": "The leave request could not be sent. Try again.",
+        "ACTION_FAILED": "The change could not be saved. Try again.",
+        "STAFF_REQUIRED": "Choose who the leave is for.",
+        "DATES_REQUIRED": "Give the first and the last day of the leave.",
+        "DATES_ORDER": "The last day cannot be before the first day.",
+        "TIMES_REQUIRED": "Give both times, with the end after the start."
+      }
+    }
   },
   "SETUP": {
     "CHOOSE_USERNAME": "Choose Username",

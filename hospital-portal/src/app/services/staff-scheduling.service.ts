@@ -129,6 +129,13 @@ export interface StaffLeaveResponse {
   reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
+  /**
+   * Whether the server accepts this reader's approval or refusal of this request now (absent from an
+   * older server: nothing is offered).
+   */
+  canDecide?: boolean;
+  /** Whether the server accepts this reader's cancellation of this request now. */
+  canCancel?: boolean;
 }
 
 export interface StaffLeaveDecision {
@@ -167,6 +174,8 @@ export interface StaffAvailabilityResponse {
 
 export interface SchedulingCapabilities {
   canManageSchedules: boolean;
+  /** Whether the caller's own leave request is accepted where they act (absent from an older server). */
+  canRequestLeave?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })

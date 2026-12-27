@@ -60,6 +60,7 @@ export default defineConfig({
       testIgnore: [
         /form-display\.spec\.ts/,
         /clinical-form-display\.spec\.ts/,
+        /leave-actions-layout\.spec\.ts/,
         /global-setup\.ts/,
         /auth\.spec\.ts/,
         /go-live-record-rights\.spec\.ts/,

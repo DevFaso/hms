@@ -11402,7 +11402,71 @@
     "SINGLE_SUBTITLE": "Affectez un membre du personnel à un créneau de travail.",
     "EMPTY_WEEK_TITLE": "Aucun créneau de travail planifié cette semaine",
     "EMPTY_WEEK_HINT": "Ajoutez un premier créneau de travail ou utilisez la planification en masse pour remplir la semaine.",
-    "NO_SHIFTS_PLANNED": "Aucun créneau de travail planifié"
+    "NO_SHIFTS_PLANNED": "Aucun créneau de travail planifié",
+    "LEAVE": {
+      "REQUEST": "Demander un congé",
+      "MY_REQUESTS": "Mes demandes de congé",
+      "REQUEST_SUBTITLE": "La demande est envoyée pour approbation. Le planning ne change pas tant qu’elle n’est pas approuvée.",
+      "FOR": "Congé pour",
+      "FOR_SELF": "Moi-même",
+      "FOR_OTHER": "Un membre du personnel",
+      "CHOOSE_STAFF": "Choisissez un membre du personnel",
+      "FIRST_DAY": "Premier jour",
+      "LAST_DAY": "Dernier jour",
+      "PART_DAY": "Une partie de la journée seulement",
+      "PART_DAY_HINT": "Absence entre deux heures. Pour un congé de plusieurs jours, ces heures valent pour chaque jour.",
+      "NEEDS_COVER": "Remplacement nécessaire",
+      "NEEDS_COVER_HINT": "Signalé à ceux qui planifient les créneaux de travail.",
+      "REASON_HINT": "Lu uniquement par la personne en congé et par ceux qui décident de la demande.",
+      "SEND": "Envoyer la demande",
+      "SENDING": "Envoi…",
+      "REFUSE": "Refuser",
+      "NOTE_LABEL": "Note pour la personne",
+      "SLOTS_REOPEN": "Les créneaux de rendez-vous fermés pour ce congé rouvrent à la prochaine génération de nuit, ou tout de suite avec « {{generate}} » dans {{screen}}.",
+      "ACTION": {
+        "CANCEL_REQUEST": "Annuler la demande",
+        "CANCEL_APPROVED": "Annuler le congé",
+        "END_EARLY": "Mettre fin au congé"
+      },
+      "ARIA": {
+        "APPROVE": "Approuver ce congé ({{name}})",
+        "REFUSE": "Refuser cette demande de congé ({{name}})",
+        "CANCEL_REQUEST": "Annuler cette demande de congé ({{name}})",
+        "CANCEL_APPROVED": "Annuler ce congé approuvé ({{name}})",
+        "END_EARLY": "Mettre fin à ce congé maintenant ({{name}})"
+      },
+      "CONFIRM": {
+        "APPROVE_TITLE": "Approuver ce congé ?",
+        "APPROVE_TEXT": "Les créneaux de travail prévus pour cette personne pendant le congé sont annulés et ses créneaux de rendez-vous libres sont fermés. Les rendez-vous déjà pris ne sont pas déplacés.",
+        "APPROVE_BUTTON": "Approuver le congé",
+        "REFUSE_TITLE": "Refuser cette demande de congé ?",
+        "REFUSE_TEXT": "La personne lit le refus et votre note. Une demande refusée ne peut pas être rouverte ; une nouvelle peut être envoyée.",
+        "REFUSE_BUTTON": "Refuser la demande",
+        "CANCEL_REQUEST_TITLE": "Annuler cette demande de congé ?",
+        "CANCEL_REQUEST_TEXT": "Elle ne sera plus examinée. Une nouvelle demande pourra être envoyée plus tard.",
+        "CANCEL_REQUEST_BUTTON": "Annuler la demande",
+        "CANCEL_APPROVED_TITLE": "Annuler ce congé approuvé ?",
+        "CANCEL_APPROVED_TEXT": "La personne est de nouveau comptée présente. Les créneaux de travail annulés à l’approbation du congé ne sont pas rétablis : planifiez-les de nouveau.",
+        "CANCEL_APPROVED_BUTTON": "Annuler le congé",
+        "END_EARLY_TITLE": "Mettre fin à ce congé maintenant ?",
+        "END_EARLY_TEXT": "Le congé se termine hier et la personne est de nouveau comptée présente à partir d’aujourd’hui. Les créneaux de travail annulés à l’approbation du congé ne sont pas rétablis : planifiez-les de nouveau.",
+        "END_EARLY_BUTTON": "Mettre fin au congé"
+      },
+      "TOAST": {
+        "REQUESTED": "Demande de congé envoyée.",
+        "APPROVED": "Congé approuvé.",
+        "REFUSED": "Demande de congé refusée.",
+        "REQUEST_CANCELLED": "Demande de congé annulée.",
+        "LEAVE_CANCELLED": "Congé annulé.",
+        "LEAVE_ENDED": "Congé terminé : la personne est comptée présente à partir d’aujourd’hui.",
+        "REQUEST_FAILED": "La demande de congé n’a pas pu être envoyée. Réessayez.",
+        "ACTION_FAILED": "La modification n’a pas pu être enregistrée. Réessayez.",
+        "STAFF_REQUIRED": "Choisissez pour qui est le congé.",
+        "DATES_REQUIRED": "Indiquez le premier et le dernier jour du congé.",
+        "DATES_ORDER": "Le dernier jour ne peut pas précéder le premier.",
+        "TIMES_REQUIRED": "Indiquez les deux heures, la fin après le début."
+      }
+    }
   },
   "SETUP": {
     "CHOOSE_USERNAME": "Choisir un nom d’utilisateur",
