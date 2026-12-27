@@ -14130,6 +14130,7 @@
     "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Cancelled",
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",
     "NETWORK_HELP": "Select a hospital for maternal histories, referrals and maternity worklists.",
     "FOREIGN_RECORDED_AT": "Recorded at {{hospital}}, read only here",

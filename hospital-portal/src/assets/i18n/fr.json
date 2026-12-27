@@ -14130,6 +14130,7 @@
     "READ_ONLY_ELSEWHERE": "Enregistré à {{hospital}} : modifiable dans cet hôpital uniquement."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Annulées",
     "WORKLIST_COUNT_HELP": "Nombre dans la liste pour l’hôpital et la patiente sélectionnés. — indique un chargement ou un nombre indisponible. La recherche textuelle ne modifie pas ces nombres.",
     "NETWORK_HELP": "Sélectionnez un hôpital pour les antécédents, les orientations et les listes de soins maternels.",
     "FOREIGN_RECORDED_AT": "Enregistré à {{hospital}}, lecture seule ici",
