@@ -15862,6 +15862,7 @@
     "RECORD_CROSSMATCH": "Record crossmatch",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Enter the temperature with at most one decimal place.",
     "RUNNING_INCOMPATIBLE": "A crossmatch result came back incompatible for unit {{unit}}, which is running. The bag has not been stopped: the clinician decides.",
     "RUNNING_INCOMPATIBLE_SHORT": "Crossmatch incompatible while running: the clinician decides",
     "CROSSMATCH_LAPSED": "reservation lapsed",

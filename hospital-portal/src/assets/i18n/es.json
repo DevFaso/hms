@@ -15862,6 +15862,7 @@
     "RECORD_CROSSMATCH": "Registrar prueba cruzada",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Introduzca la temperatura con un decimal como máximo.",
     "RUNNING_INCOMPATIBLE": "La prueba cruzada de la unidad {{unit}}, en curso de transfusión, resultó incompatible. La unidad no se ha detenido: decide el clínico.",
     "RUNNING_INCOMPATIBLE_SHORT": "Prueba cruzada incompatible durante la transfusión: decide el clínico",
     "CROSSMATCH_LAPSED": "reserva caducada",

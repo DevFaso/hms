@@ -15862,6 +15862,7 @@
     "RECORD_CROSSMATCH": "Saisir une épreuve de compatibilité",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Saisissez la température avec une décimale au maximum.",
     "RUNNING_INCOMPATIBLE": "L’épreuve de compatibilité de la poche {{unit}}, en cours de transfusion, est revenue incompatible. La poche n’a pas été arrêtée : le clinicien décide.",
     "RUNNING_INCOMPATIBLE_SHORT": "Épreuve de compatibilité incompatible en cours de transfusion : le clinicien décide",
     "CROSSMATCH_LAPSED": "réservation expirée",
