@@ -35,8 +35,8 @@ import java.util.UUID;
  * changes nothing that exists: a slot closed by hand, booked or held stays as it is, and a practitioner who has
  * left gets none. The hospital is passed by id, never read from a request's context (there is none here). Each
  * hospital runs in its own transaction; one that fails is logged by its id and the exception's type only, and
- * the others go on. Under a ShedLock, so two instances never run it together. A run that made or reopened slots
- * writes one journal row at that hospital, by « system »; a run with nothing to do writes none.
+ * the others go on. Under a ShedLock, so two instances never run it together. A run that made, reopened or
+ * closed slots writes one journal row at that hospital, by « system »; a run with nothing to do writes none.
  *
  * <p>Disable with {@code app.scheduling.slot-generation.enabled=false}.
  */
@@ -125,11 +125,12 @@ public class SlotGenerationScheduler {
     }
 
     /**
-     * One journal row at the hospital for a run that changed its rota, after the generation committed (a journal
+     * One journal row at the hospital for a run that changed its rota (slots made, reopened, or closed for a leave), after the generation committed (a journal
      * failure never undoes the slots, nor stops the next hospital). The counts and the window only.
      */
     private void journal(UUID hospitalId, SlotGenerationResultDTO result) {
-        if (result.getSlotsCreated() == 0 && result.getSlotsReopened() == 0) {
+        // Review of #1864: a night that only closed free slots inside an approved leave changed the rota too.
+        if (result.getSlotsCreated() == 0 && result.getSlotsReopened() == 0 && result.getClosedForLeave() == 0) {
             return;
         }
         try {
@@ -138,6 +139,8 @@ public class SlotGenerationScheduler {
             details.put("slotsCreated", result.getSlotsCreated());
             details.put("skippedExisting", result.getSkippedExisting());
             details.put("slotsReopened", result.getSlotsReopened());
+            details.put("closedForLeave", result.getClosedForLeave());
+            details.put("withheldForLeave", result.getWithheldForLeave());
             details.put("templatesApplied", result.getTemplatesApplied());
             details.put("from", String.valueOf(result.getFrom()));
             details.put("to", String.valueOf(result.getTo()));

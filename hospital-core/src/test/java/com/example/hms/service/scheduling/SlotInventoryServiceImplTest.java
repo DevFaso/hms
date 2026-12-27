@@ -911,6 +911,41 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: a visit cancelled inside an approved leave closes its slot, never reopens it")
+    void aSlotFreedInsideAnApprovedLeaveIsClosed() {
+        AppointmentSlot slot = openSlot();
+        Appointment appointment = new Appointment();
+        UUID appointmentId = UUID.randomUUID();
+        appointment.setId(appointmentId);
+        slot.setStatus(SlotStatus.BOOKED);
+        slot.setAppointment(appointment);
+        when(slotRepository.findByAppointment_Id(appointmentId)).thenReturn(Optional.of(slot));
+        leaveOver(slot);
+
+        assertThat(service.releaseForAppointment(appointmentId)).isEqualTo(1);
+
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(slot.getBlockedReason()).isEqualTo(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+        assertThat(slot.getAppointment()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: the open-slot search never offers a slot inside its practitioner's approved leave")
+    void theSearchLeavesOutASlotInsideAnApprovedLeave() {
+        // A hold that ran out after the leave closed the other slots: the repository still answers it.
+        AppointmentSlot inside = openSlot();
+        inside.setStatus(SlotStatus.HELD);
+        inside.setHeldUntil(NOW.minusMinutes(5));
+        when(slotRepository.searchOpen(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(List.of(inside));
+        assertThat(service.searchOpen(null, null, null, inside.getSlotDate(), inside.getSlotDate(), 50)).hasSize(1);
+
+        leaveOver(inside);
+
+        assertThat(service.searchOpen(null, null, null, inside.getSlotDate(), inside.getSlotDate(), 50)).isEmpty();
+    }
+
+    @Test
     void aFreedSlotWhoseTimePassedIsBlockedNotReopened() {
         // OPEN would misstate it: searchOpen never returns past slots, but the
         // rota must read honestly to anyone looking at it directly.

@@ -117,8 +117,27 @@ class SlotGenerationSchedulerTest {
         assertThat(event.getEventType()).isEqualTo(AuditEventType.DATA_CREATE);
         assertThat(event.getEntityType()).isEqualTo("SLOT");
         assertThat(event.getDetails()).isEqualTo(Map.of("trigger", "scheduled", "slotsCreated", 6,
-            "skippedExisting", 30, "slotsReopened", 1, "templatesApplied", 1, "from", "2027-03-01",
-            "to", "2027-03-29"));
+            "skippedExisting", 30, "slotsReopened", 1, "closedForLeave", 0, "withheldForLeave", 0,
+            "templatesApplied", 1, "from", "2027-03-01", "to", "2027-03-29"));
+    }
+
+    @Test
+    @DisplayName("review of #1864: a night that only closed free slots inside an approved leave is journalled too")
+    void aClosureOnlyNightIsJournalled() {
+        UUID hospital = UUID.randomUUID();
+        when(templateRepository.findOperatingHospitalIdsWithTemplatesInUse(any())).thenReturn(List.of(hospital));
+        SlotGenerationResultDTO closedOnly = result(0, 0, 30);
+        closedOnly.setClosedForLeave(4);
+        closedOnly.setWithheldForLeave(2);
+        when(slotInventoryService.generateRollingHorizon(hospital, 28)).thenReturn(Optional.of(closedOnly));
+
+        scheduler(28).pass();
+
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getHospitalId()).isEqualTo(hospital);
+        assertThat(row.getValue().getDetails()).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+            .containsEntry("closedForLeave", 4).containsEntry("withheldForLeave", 2).containsEntry("slotsCreated", 0);
     }
 
     @Test

@@ -3678,6 +3678,43 @@ class EncounterServiceImplTest {
     }
 
     @Test
+    void aFollowUpOnADayWithNoPublishedSlotNeverLandsInsideAnApprovedLeave() {
+        // Review of #1864: leave approved before generation leaves the day with no published slot, and the
+        // placeholder grid booked 08:00 inside the leave.
+        UUID encounterId = UUID.randomUUID();
+        Encounter encounter = followUpEncounter(encounterId);
+        LocalDate preferred = LocalDate.now().plusDays(7);
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment a = inv.getArgument(0);
+            a.setId(UUID.randomUUID());
+            return a;
+        });
+        // On leave until noon that day, at this hospital.
+        when(slotPolicy.onApprovedLeave(eq(encounter.getStaff().getId()), eq(encounter.getHospital().getId()),
+            any(), any())).thenAnswer(inv ->
+                ((java.time.LocalDateTime) inv.getArgument(2)).isBefore(preferred.atTime(12, 0)));
+
+        service.checkOut(encounterId, followUpOn(preferred), "doctor1", true, null);
+
+        org.mockito.ArgumentCaptor<Appointment> booked = org.mockito.ArgumentCaptor.forClass(Appointment.class);
+        verify(appointmentRepository).save(booked.capture());
+        assertThat(booked.getValue().getStartTime()).isEqualTo(java.time.LocalTime.of(12, 0));
+    }
+
+    @Test
+    void aFollowUpOnADayWhollyInsideAnApprovedLeaveBooksNothingAndKeepsTheRecall() {
+        UUID encounterId = UUID.randomUUID();
+        followUpEncounter(encounterId);
+        LocalDate preferred = LocalDate.now().plusDays(7);
+        when(slotPolicy.onApprovedLeave(any(), any(), any(), any())).thenReturn(true);
+
+        service.checkOut(encounterId, followUpOn(preferred), "doctor1", true, null);
+
+        verify(appointmentRepository, never()).save(any(Appointment.class));
+        verify(patientRecallRepository).save(any(com.example.hms.model.scheduling.PatientRecall.class));
+    }
+
+    @Test
     void d526_anIncompleteBookingContextKeepsTheRecallAndBooksNothing() {
         // The staff has no hospital: Appointment#validate would throw inside
         // the checkout transaction, so nothing is saved and the recall stands.

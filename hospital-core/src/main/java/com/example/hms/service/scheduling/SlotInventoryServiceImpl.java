@@ -530,6 +530,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         UUID hospitalId = requireHospital();
         LocalDateTime now = LocalDateTime.now(clock);
         Map<String, List<Appointment>> booked = new HashMap<>();
+        Map<String, Boolean> onLeaveThatDay = new HashMap<>();
         return slotRepository.searchOpen(
                 hospitalId, departmentId, staffId, visitTypeId, start, end,
                 // Never offer a slot in the past, even on today's date.
@@ -538,6 +539,14 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             // QA r111 P3-01: never offer a slot of a practitioner who has left, nor (review of #1734) one left at a
             // hospital they have moved from.
             .filter(slot -> ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital()))
+            // Review of #1864: nor one inside its practitioner's approved leave (a hold that ran out after the
+            // leave closed the others). Asked only for a practitioner with a leave touching that day.
+            .filter(slot -> !onLeaveThatDay.computeIfAbsent(slot.getStaff().getId() + "|" + slot.getSlotDate(),
+                    k -> leaveRepository != null && slot.getStartAt() != null && slot.getEndAt() != null
+                        && !com.example.hms.service.support.ApprovedLeave.touching(leaveRepository,
+                            slot.getStaff().getId(), hospitalId, slot.getStartAt().toLocalDate(),
+                            slot.getEndAt().toLocalDate()).isEmpty())
+                || !onApprovedLeave(slot))
             .filter(slot -> !clinicianBookedOver(slot, booked))
             .sorted(Comparator.comparing(AppointmentSlot::getStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(AppointmentSlot::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -760,11 +769,16 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 // Review of #1734: nor one whose practitioner has left, or moved to another hospital: reception
                 // reassigning their visit must not put the old slot back on sale.
                 boolean practitionerGone = !ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital());
-                slot.setStatus(passed || practitionerGone ? SlotStatus.BLOCKED : SlotStatus.OPEN);
+                // Review of #1864: nor one inside the practitioner's approved leave (a visit booked before the
+                // approval, then cancelled or moved): closed as the leave's other free slots were.
+                boolean onLeave = !passed && !practitionerGone && onApprovedLeave(slot);
+                slot.setStatus(passed || practitionerGone || onLeave ? SlotStatus.BLOCKED : SlotStatus.OPEN);
                 if (passed) {
                     slot.setBlockedReason("Appointment cancelled after the slot time passed");
                 } else if (practitionerGone) {
                     slot.setBlockedReason(com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
+                } else if (onLeave) {
+                    slot.setBlockedReason(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
                 }
                 slotRepository.save(slot);
                 log.info("Freed slot {} after appointment {} was cancelled or moved",

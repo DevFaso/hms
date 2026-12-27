@@ -208,6 +208,23 @@ class AppointmentSlotPolicyTest {
             // Nor is it the slot a checkout follow-up picks.
             when(slotRepository.findByStaff_IdAndSlotDate(staffId, FRIDAY)).thenReturn(List.of(slot));
             assertThat(policy.firstFreePublished(staffId, hospitalId, FRIDAY, s -> true).slot()).isNull();
+            // Nor a free slot for the desk: booking it needs the overbooking reason.
+            assertThatThrownBy(() -> policy.overbookReasonOffSlot(staffId, start, hospitalId, null))
+                .hasFieldOrPropertyWithValue("messageKey", "appointment.overbook.reasonRequired");
+            assertThat(policy.overbookReasonOffSlot(staffId, start, hospitalId, " urgent ")).isEqualTo("urgent");
+            // Nor offered in the patient's lists.
+            com.example.hms.model.Staff clinician = new com.example.hms.model.Staff();
+            clinician.setId(staffId);
+            slot.setStaff(clinician);
+            when(slotRepository.findByDepartment_IdAndStartAt(departmentId, start)).thenReturn(List.of(slot));
+            assertThat(policy.offerableAt(departmentId, start)).isEmpty();
+            when(slotRepository.searchOpen(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(slot));
+            assertThat(policy.openOn(hospitalId, departmentId, staffId, FRIDAY, start.minusHours(1))).isEmpty();
         }
     }
 
