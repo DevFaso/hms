@@ -8,7 +8,6 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
@@ -20,7 +19,6 @@ import { ToastService } from '../../core/toast.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { InlineSubFormDirective } from '../../shared/a11y/inline-sub-form.directive';
-import { InlineDiscardAskComponent } from '../../shared/a11y/inline-discard-ask.component';
 import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { refusalReason } from '../../shared/refusal-reason';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -58,11 +56,9 @@ const FAMILY_GRANT_KEYS: Readonly<Record<string, string>> = {
   imports: [
     DateTimePipe,
     InlineSubFormDirective,
-    InlineDiscardAskComponent,
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    FormsModule,
     TranslatePipe,
   ],
   templateUrl: './my-sharing.component.html',
@@ -85,7 +81,6 @@ export class MySharingComponent implements OnInit {
   optOutFailureReason = signal<string | null>(null);
   optOutSaving = signal(false);
   showOptOutForm = signal(false);
-  optOutReason = '';
   private patientId = '';
   /** QA D4269: what the account may do alone, by the patient's age; null until known (the server decides). */
   readonly rights = signal<PortalRights | null>(null);
@@ -202,7 +197,6 @@ export class MySharingComponent implements OnInit {
 
   openOptOutForm(): void {
     if (!this.canCloseSharing()) return;
-    this.optOutReason = '';
     this.showOptOutForm.set(true);
   }
 
@@ -223,7 +217,7 @@ export class MySharingComponent implements OnInit {
   confirmOptOut(): void {
     if (!this.patientId || this.optOutSaving()) return;
     this.optOutSaving.set(true);
-    this.portal.optOutOfSharing(this.patientId, this.optOutReason.trim() || null).subscribe({
+    this.portal.optOutOfSharing(this.patientId, null).subscribe({
       next: (state) => {
         this.optOut.set(state);
         this.showOptOutForm.set(false);
