@@ -218,6 +218,9 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
                                                     LocalDateTime from,
                                                     LocalDateTime to);
 
+    long countByHospital_IdAndStatusAndCancelledAtGreaterThanEqualAndCancelledAtLessThan(
+        UUID hospitalId, LabOrderStatus status, LocalDateTime from, LocalDateTime until);
+
     /** Orders with a specific status in a hospital within a datetime window. */
     long countByHospital_IdAndStatusAndOrderDatetimeBetween(UUID hospitalId,
                                                              LabOrderStatus status,
