@@ -2413,6 +2413,7 @@
       "DOSE_LIMIT": "límites de dosis"
     },
     "DESC": {
+      "SLOTS_GENERATED_NIGHTLY": "Franjas de cita generadas por la tarea nocturna",
       "PARTNER_SMS_CONSENT_RECORDED": "Consentimiento para el envío por SMS a una farmacia asociada registrado",
       "UPLOAD_REFUSED_MALWARE_SCAN": "Envío de archivo rechazado por el análisis antivirus",
       "PRICE_LIST_ITEM_CREATED": "Artículo de la lista de precios {{item}} creado con el precio {{version}}",

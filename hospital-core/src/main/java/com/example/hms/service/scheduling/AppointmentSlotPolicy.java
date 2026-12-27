@@ -154,6 +154,8 @@ public class AppointmentSlotPolicy {
     public static final String CLOSED_SLOT_NO_REASON_KEY = "appointment.overbook.slotClosedNoReason";
     /** Closed by a deactivation and not reopened since: the stored reason is a code, never shown as text. */
     public static final String CLOSED_SLOT_BY_DEACTIVATION_KEY = "appointment.overbook.slotClosedByDeactivation";
+    /** Closed because the practitioner is on approved leave: the stored reason is a code, never shown as text. */
+    public static final String CLOSED_SLOT_BY_LEAVE_KEY = "appointment.overbook.slotClosedByLeave";
 
     /** The message a staff reader gets about a closed slot: its key and arguments. */
     public record ClosedSlotNotice(String messageKey, String reason) {
@@ -190,6 +192,9 @@ public class AppointmentSlotPolicy {
         }
         if (com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
             return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_DEACTIVATION_KEY, null));
+        }
+        if (com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_LEAVE_KEY, null));
         }
         return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_KEY, reason.trim()));
     }

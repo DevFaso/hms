@@ -30,6 +30,17 @@ public interface StaffLeaveRequestRepository extends JpaRepository<StaffLeaveReq
                                    @Param("statuses") Collection<StaffLeaveStatus> statuses,
                                    @Param("excludeId") UUID excludeId);
 
+    /** The staff member's leaves in one of {@code statuses} that touch the days {@code startDate}..{@code endDate}. */
+    @Query("SELECT l FROM StaffLeaveRequest l " +
+           "WHERE l.staff.id = :staffId " +
+           "AND l.status IN :statuses " +
+           "AND l.endDate >= :startDate " +
+           "AND l.startDate <= :endDate")
+    List<StaffLeaveRequest> findOverlapping(@Param("staffId") UUID staffId,
+                                            @Param("startDate") LocalDate startDate,
+                                            @Param("endDate") LocalDate endDate,
+                                            @Param("statuses") Collection<StaffLeaveStatus> statuses);
+
     List<StaffLeaveRequest> findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
         UUID hospitalId,
         LocalDate startDate,

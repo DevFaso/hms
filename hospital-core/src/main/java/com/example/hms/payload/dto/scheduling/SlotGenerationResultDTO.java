@@ -30,4 +30,8 @@ public class SlotGenerationResultDTO {
      * practitioner is active again and a template covers them. Counted apart from {@code skippedExisting}.
      */
     private int slotsReopened;
+    /** Time positions left without a slot because the practitioner is on approved leave then. */
+    private int withheldForLeave;
+    /** Free slots already published inside an approved leave, closed by this run. */
+    private int closedForLeave;
 }

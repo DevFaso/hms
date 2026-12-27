@@ -6,22 +6,27 @@ import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.OrganizationLifecycleState;
 import com.example.hms.enums.OrganizationType;
 import com.example.hms.enums.SlotStatus;
+import com.example.hms.enums.StaffLeaveStatus;
+import com.example.hms.enums.StaffLeaveType;
 import com.example.hms.model.Department;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Organization;
 import com.example.hms.model.Role;
 import com.example.hms.model.Staff;
+import com.example.hms.model.StaffLeaveRequest;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.model.scheduling.AppointmentSlot;
 import com.example.hms.model.scheduling.SessionTemplate;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.payload.dto.scheduling.SlotGenerationResultDTO;
 import com.example.hms.repository.AppointmentRepository;
 import com.example.hms.repository.DepartmentRepository;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.OrganizationRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.repository.RoleRepository;
+import com.example.hms.repository.StaffLeaveRequestRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.TenantScopedDataJpaTest;
 import com.example.hms.repository.UserRepository;
@@ -32,6 +37,7 @@ import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.scheduled.SlotGenerationScheduler;
+import com.example.hms.service.support.ApprovedLeave;
 import com.example.hms.utility.RoleValidator;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -83,6 +89,7 @@ class NightlySlotGenerationDataTest {
     @Autowired private OrganizationRepository organizationRepository;
     @Autowired private DepartmentRepository departmentRepository;
     @Autowired private RoleRepository roleRepository;
+    @Autowired private StaffLeaveRequestRepository leaveRepository;
     @Autowired private EntityManager entityManager;
 
     private final AtomicInteger sequence = new AtomicInteger();
@@ -102,6 +109,7 @@ class NightlySlotGenerationDataTest {
             appointmentRepository, patientRepository, assignmentRepository, roleValidator, CLOCK, userRepository);
         service.setStaffRepository(staffRepository);
         service.setHospitalRepository(hospitalRepository);
+        service.setLeaveRepository(leaveRepository);
         service.setEntityManager(entityManager);
         scheduler = new SlotGenerationScheduler(templateRepository, service, audit, CLOCK, HORIZON_DAYS);
     }
@@ -247,6 +255,135 @@ class NightlySlotGenerationDataTest {
     }
 
     @Test
+    @DisplayName("approved leave: no slot is generated inside it, by the job or by the button; a pending request closes nothing")
+    void noSlotInsideAnApprovedLeave() {
+        Hospital hospital = hospital(null);
+        SessionTemplate onLeave = template(hospital);
+        SessionTemplate pendingOnly = template(hospital);
+        // The second Monday of the window, whole days.
+        leave(onLeave.getStaff(), TODAY.plusDays(5), TODAY.plusDays(9), null, null, StaffLeaveStatus.APPROVED);
+        leave(pendingOnly.getStaff(), TODAY.plusDays(5), TODAY.plusDays(9), null, null, StaffLeaveStatus.PENDING);
+
+        SlotGenerationScheduler.Summary summary = scheduler.pass();
+
+        assertThat(summary.slotsCreated()).isEqualTo(2 + SLOTS_PER_HOSPITAL);
+        assertThat(slotsOf(hospital)).filteredOn(slot -> slot.getStaff().getId().equals(onLeave.getStaff().getId()))
+            .extracting(AppointmentSlot::getSlotDate).containsOnly(TODAY).hasSize(2);
+        assertThat(slotsOf(hospital)).filteredOn(slot -> slot.getStaff().getId().equals(pendingOnly.getStaff().getId()))
+            .hasSize(SLOTS_PER_HOSPITAL);
+
+        // The « Générer » button is the same generation.
+        org.mockito.Mockito.when(roleValidator.requireActiveHospitalId()).thenReturn(hospital.getId());
+        SlotGenerationResultDTO manual = service.generate(TODAY, TODAY.plusDays(7));
+        assertThat(manual.getSlotsCreated()).isZero();
+        assertThat(manual.getWithheldForLeave()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("approved leave over part of a day withholds only the slots its hours touch")
+    void aPartDayLeaveWithholdsOnlyItsHours() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        leave(template.getStaff(), TODAY.plusDays(7), TODAY.plusDays(7), LocalTime.of(9, 30), LocalTime.of(12, 0),
+            StaffLeaveStatus.APPROVED);
+
+        scheduler.pass();
+
+        assertThat(slotsOf(hospital)).filteredOn(slot -> slot.getSlotDate().equals(TODAY.plusDays(7)))
+            .extracting(slot -> slot.getStartAt().toLocalTime()).containsExactly(LocalTime.of(9, 0));
+    }
+
+    @Test
+    @DisplayName("a leave approved after the slots were published closes the free ones; they reopen once it is cancelled")
+    void slotsAlreadyPublishedAreClosedThenReopened() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        scheduler.pass();
+        LocalDate leaveDay = TODAY.plusDays(7);
+        List<AppointmentSlot> ofTheDay = slotsOf(hospital).stream()
+            .filter(slot -> slot.getSlotDate().equals(leaveDay)).toList();
+        // One of the two is closed by hand before the leave: it must stay so through all of it.
+        AppointmentSlot byHand = ofTheDay.get(0);
+        byHand.setStatus(SlotStatus.BLOCKED);
+        byHand.setBlockedReason("Réunion");
+        slotRepository.saveAndFlush(byHand);
+        StaffLeaveRequest leave = leave(template.getStaff(), leaveDay, leaveDay, null, null, StaffLeaveStatus.APPROVED);
+
+        // At the approval itself, without waiting for the night.
+        assertThat(service.closeForApprovedLeave(template.getStaff().getId())).isEqualTo(1);
+        AppointmentSlot closed = slotRepository.findById(ofTheDay.get(1).getId()).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(closed.getBlockedReason()).isEqualTo(ApprovedLeave.BLOCKED_REASON);
+        assertThat(slotsOf(hospital)).filteredOn(slot -> slot.getSlotDate().equals(TODAY))
+            .allSatisfy(slot -> assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN));
+
+        // The night after: nothing reopened while the leave stands.
+        assertThat(scheduler.pass().slotsReopened()).isZero();
+
+        leave.setStatus(StaffLeaveStatus.CANCELLED);
+        leaveRepository.saveAndFlush(leave);
+        assertThat(scheduler.pass().slotsReopened()).isEqualTo(1);
+        assertThat(slotRepository.findById(closed.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.OPEN);
+        AppointmentSlot stillByHand = slotRepository.findById(byHand.getId()).orElseThrow();
+        assertThat(stillByHand.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(stillByHand.getBlockedReason()).isEqualTo("Réunion");
+    }
+
+    @Test
+    @DisplayName("a free slot found inside an approved leave is closed by the night's run")
+    void theNightClosesAFreeSlotInsideALeave() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        scheduler.pass();
+        leave(template.getStaff(), TODAY.plusDays(7), TODAY.plusDays(7), null, null, StaffLeaveStatus.APPROVED);
+
+        scheduler.pass();
+
+        assertThat(slotsOf(hospital)).filteredOn(slot -> slot.getSlotDate().equals(TODAY.plusDays(7))).hasSize(2)
+            .allSatisfy(slot -> {
+                assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+                assertThat(slot.getBlockedReason()).isEqualTo(ApprovedLeave.BLOCKED_REASON);
+            });
+    }
+
+    @Test
+    @DisplayName("review of #1864: a slot is never added over time the practitioner already has, closed by hand or not")
+    void aFinerTemplateNeverCutsIntoAnExistingSlot() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        scheduler.pass();
+        AppointmentSlot closed = slotsOf(hospital).get(0);
+        closed.setStatus(SlotStatus.BLOCKED);
+        closed.setBlockedReason("Réunion");
+        slotRepository.saveAndFlush(closed);
+        // 30-minute slots become 15-minute ones: 09:15 and 09:45 would start inside the existing half hours.
+        template.setSlotMinutes(15);
+        templateRepository.saveAndFlush(template);
+
+        SlotGenerationScheduler.Summary second = scheduler.pass();
+
+        assertThat(second.slotsCreated()).isZero();
+        assertThat(slotsOf(hospital)).hasSize(SLOTS_PER_HOSPITAL)
+            .allSatisfy(slot -> assertThat(slot.getEndAt()).isEqualTo(slot.getStartAt().plusMinutes(30)));
+    }
+
+    @Test
+    @DisplayName("review of #1864: a session that ends late in the evening ends, and makes no slot past its end")
+    @org.junit.jupiter.api.Timeout(120)
+    void aLateSessionTerminates() {
+        Hospital hospital = hospital(null);
+        SessionTemplate template = template(hospital);
+        template.setStartTime(LocalTime.of(23, 0));
+        template.setEndTime(LocalTime.of(23, 30));
+        templateRepository.saveAndFlush(template);
+
+        scheduler.pass();
+
+        assertThat(slotsOf(hospital)).hasSize(2)
+            .allSatisfy(slot -> assertThat(slot.getStartAt().toLocalTime()).isEqualTo(LocalTime.of(23, 0)));
+    }
+
+    @Test
     @DisplayName("a practitioner switched off gets no slot, while a colleague of the same hospital does")
     void aDeactivatedPractitionerGetsNoSlot() {
         Hospital hospital = hospital(null);
@@ -290,6 +427,13 @@ class NightlySlotGenerationDataTest {
             .effectiveFrom(TODAY.minusMonths(1)).active(true).build();
         template.setDayOfWeekEnum(DayOfWeek.MONDAY);
         return templateRepository.save(template);
+    }
+
+    private StaffLeaveRequest leave(Staff staff, LocalDate from, LocalDate to, LocalTime startTime, LocalTime endTime,
+                                    StaffLeaveStatus status) {
+        return leaveRepository.saveAndFlush(StaffLeaveRequest.builder().staff(staff).hospital(staff.getHospital())
+            .leaveType(StaffLeaveType.values()[0]).status(status).startDate(from).endDate(to)
+            .startTime(startTime).endTime(endTime).requestedBy(staff.getUser()).build());
     }
 
     private UserRoleHospitalAssignment assignment(User user, Hospital hospital) {

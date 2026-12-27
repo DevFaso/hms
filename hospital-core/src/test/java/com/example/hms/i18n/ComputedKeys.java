@@ -657,7 +657,7 @@ final class ComputedKeys {
             "EnumQueryParam.java|field.label.");
         // QA R115-P3-06: what a staff reader is told about a slot closed by hand (AppointmentSlotPolicy.closedSlotNotice).
         Domain closedSlotNotices = values("appointment.overbook.",
-            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation"));
+            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation", "slotClosedByLeave"));
         r.put("com/example/hms/service/AppointmentServiceImpl.java|notice.messageKey()", closedSlotNotices);
         r.put("com/example/hms/service/scheduling/AppointmentSlotPolicy.java|closed.messageKey()", closedSlotNotices);
         return r;
