@@ -1,5 +1,6 @@
 package com.example.hms.payload.dto;
 
+import com.example.hms.enums.StaffLeaveCancellationKind;
 import com.example.hms.enums.StaffLeaveStatus;
 
 import java.time.LocalDate;
@@ -17,6 +18,9 @@ import java.util.UUID;
  *
  * <p>{@code canDecide} and {@code canCancel} say whether this reader's approval or refusal, and their
  * cancellation, of this request would be accepted now: the portal offers an action only then.
+ *
+ * <p>{@code cancellationKind} is what a cancellation does today, on the server's date (null when the leave cannot be
+ * cancelled): the portal names the action from it and sends it back, never deriving it from the PC's clock.
  */
 public record StaffLeaveResponseDTO(
     UUID id,
@@ -44,7 +48,8 @@ public record StaffLeaveResponseDTO(
     LocalDateTime createdAt,
     LocalDateTime updatedAt,
     boolean canDecide,
-    boolean canCancel
+    boolean canCancel,
+    StaffLeaveCancellationKind cancellationKind
 ) {
 
     /** What a reader who may not know why reads in place of the leave type. */

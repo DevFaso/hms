@@ -343,7 +343,7 @@
               @if (leave.managerNote) {
                 <span class="manager-note">"{{ leave.managerNote }}"</span>
               }
-              @if (leave.canDecide || leave.canCancel) {
+              @if (leave.canDecide || cancelKind(leave)) {
                 <div class="leave-actions">
                   @if (leave.canDecide) {
                     <button
@@ -371,19 +371,18 @@
                       {{ 'SCHEDULING.LEAVE.REFUSE' | translate }}
                     </button>
                   }
-                  @if (leave.canCancel) {
+                  @if (cancelKind(leave); as cancelling) {
                     <button
                       type="button"
                       class="btn-ghost leave-action"
                       data-testid="leave-cancel"
                       [attr.aria-label]="
-                        'SCHEDULING.LEAVE.ARIA.' + cancelKind(leave)
-                          | translate: { name: leave.staffName }
+                        'SCHEDULING.LEAVE.ARIA.' + cancelling | translate: { name: leave.staffName }
                       "
-                      (click)="askLeaveAction(cancelKind(leave), leave)"
+                      (click)="askLeaveAction(cancelling, leave)"
                     >
                       <span class="material-symbols-outlined">event_busy</span>
-                      {{ 'SCHEDULING.LEAVE.ACTION.' + cancelKind(leave) | translate }}
+                      {{ 'SCHEDULING.LEAVE.ACTION.' + cancelling | translate }}
                     </button>
                   }
                 </div>

@@ -401,16 +401,30 @@ function coverFinding(html, tokens, index, childDialog) {
  * Escape, focus back), a drawer dialog (`appDrawerDialog` + `(drawerClose)`),
  * or wrap one. An inline disclosure region (`<section>`, `<details>`) is part
  * of the page, not an overlay.
+ *
+ * A CDK menu (`cdkMenu`, opened by a `cdkMenuTriggerFor` button) is an ARIA
+ * menu, not a dialog: the CDK gives it role="menu", moves the focus into it,
+ * walks its items with the arrow keys, closes it on Escape and on an outside
+ * click and gives the focus back to its button. It passes when it has a name.
  */
 const PANEL_TOKEN =
   /^(?:[a-z0-9]+-)*(?:drawer|menu|sidenav|offcanvas|sheet)(?:-(?:panel|container|box|card|wrapper))?$/;
 const INLINE_REGION_TAGS = new Set(['section', 'details']);
+const NAME_ATTRS = ['aria-label', '[attr.aria-label]', 'aria-labelledby', '[attr.aria-labelledby]'];
+
+/** A named menu the CDK manages: role, focus in, arrow keys, Escape and focus back are its own. */
+function isNamedCdkMenu(tag) {
+  return (
+    tag.attrs.has('cdkMenu') && NAME_ATTRS.some((name) => (tag.attrs.get(name) ?? '').trim() !== '')
+  );
+}
 
 function panelFinding(html, tokens, index, childDialog) {
   const tag = tokens[index];
   if (tag.type !== 'open' || INLINE_REGION_TAGS.has(tag.name)) return null;
   if (![...classTokens(tag)].some((t) => PANEL_TOKEN.test(t))) return null;
   if (isDrawerDialog(tag) || isOrWrapsDialog(html, tokens, index, childDialog)) return null;
+  if (isNamedCdkMenu(tag)) return null;
   // A panel right after a cover (or a cover itself) is the cover rule's to report: not twice.
   const prev = previousSiblingIndex(tokens, index);
   if (isCover(tag) || (prev >= 0 && isCover(tokens[prev]))) return null;
