@@ -10250,7 +10250,7 @@
     "SIGNED_AT": "Signée",
     "COSIGN_STATE": "Contreseing",
     "COSIGN_PENDING": "En attente — un second prescripteur doit contresigner",
-    "CONTROLLED_SUBSTANCE": "Substance contrôlée — vérification à deux facteurs",
+    "CONTROLLED_SUBSTANCE": "Substance contrôlée — confirmez votre mot de passe",
     "TWO_FACTOR_PENDING": "En attente — non vérifiée",
     "SIGNED_PRE_V118": "Signée avant l’existence des preuves de signature ; non vérifiable.",
     "PHARMACIST_VERIFY": "Vérification pharmacien",

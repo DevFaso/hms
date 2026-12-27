@@ -6538,3 +6538,7 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     );
   });
 });
+
+it('explains confirm your password in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.CONTROLLED_SUBSTANCE).toContain('confirm your password');
+});
