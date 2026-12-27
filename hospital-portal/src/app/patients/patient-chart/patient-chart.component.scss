@@ -296,7 +296,11 @@
 }
 
 .inactive-row {
-  opacity: 0.55;
+  border-inline-start: 3px dashed currentColor;
+
+  .deactivation-note {
+    color: var(--text-primary, #1e293b);
+  }
 }
 
 .row-check {
