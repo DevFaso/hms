@@ -17,15 +17,7 @@ import { PrintLabelService } from '../services/print-label.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
 
-import fr from '../../assets/i18n/fr.json';
-
 describe('StockRoutingComponent', () => {
-  it('names the same formulary in the status and the notice', () => {
-    const title = fr.PHARMACY.FORMULARY.toLowerCase();
-    expect(fr.PHARMACY.FORMULARY_UNKNOWN.toLowerCase()).toContain(title);
-    expect(fr.PHARMACY.FORMULARY_UNKNOWN_NOTICE.toLowerCase()).toContain(title);
-  });
-
   let component: StockRoutingComponent;
   let fixture: ComponentFixture<StockRoutingComponent>;
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;

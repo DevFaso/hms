@@ -152,7 +152,7 @@
               @if (drug.inQuarantine) {
                 <span [attr.data-testid]="'register-quarantine-' + drug.inventoryItemId"
                   >{{ 'PHARMACY.REGISTER_QUARANTINE' | translate }}{{ 'COMMON.COLON' | translate }}
-                  <strong>{{ drug.inQuarantine | number }}</strong></span
+                  <strong>{{ drug.inQuarantine }}</strong></span
                 >
               }
             </div>
@@ -196,16 +196,13 @@
                           <small class="quarantine-move">{{
                             'PHARMACY.REGISTER_QUARANTINE_MOVE'
                               | translate
-                                : {
-                                    qty: signed(e.quarantineQuantity),
-                                    after: (e.quarantineAfter | number),
-                                  }
+                                : { qty: signed(e.quarantineQuantity), after: e.quarantineAfter }
                           }}</small>
                         }
                       </td>
                       <td>{{ e.lotNumber || '—' }}</td>
                       <td>
-                        <strong>{{ e.balanceAfter | number | dash }}</strong>
+                        <strong>{{ e.balanceAfter | dash }}</strong>
                       </td>
                       <td>{{ e.patientName || '—' }}</td>
                       <td>{{ e.prescriberName || '—' }}</td>

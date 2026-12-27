@@ -402,13 +402,13 @@ public class ControlledDrugRegisterService {
         for (ControlledRegisterDrugDTO drug : register.drugs()) {
             if (drug.openingBalance() != null) {
                 csv.append(cells(drug.medicationName(), "", label(locale, "pharmacy.register.opening"), "", "",
-                        localized(locale, drug.openingBalance()), "", "", "", "", "")).append("\r\n");
+                        plain(drug.openingBalance()), "", "", "", "", "")).append("\r\n");
             }
             for (ControlledRegisterEntryDTO e : drug.entries()) {
                 csv.append(cells(drug.medicationName(),
                         e.occurredAt() != null ? when.format(com.example.hms.utility.HospitalTime.at(e.occurredAt(), zone)) : "",
                         movementLabel(locale, e.movementType()), quantityCell(locale, e, drug.unit()), e.lotNumber(),
-                        localized(locale, e.balanceAfter()), e.patientName(), e.prescriberName(), e.recordedBy(),
+                        plain(e.balanceAfter()), e.patientName(), e.prescriberName(), e.recordedBy(),
                         e.witnessedBy(), e.reason())).append("\r\n");
             }
         }
@@ -456,7 +456,7 @@ public class ControlledDrugRegisterService {
                         + (drug.unit() != null ? " (" + drug.unit() + ")" : ""));
                 if (drug.openingBalance() != null) {
                     pdf.paragraph(PharmacyPdfWriter.REGULAR, 9f, label(locale, "pharmacy.register.balances",
-                            localized(locale, drug.openingBalance()), localized(locale, drug.closingBalance()), localized(locale, drug.quantityOnHand())));
+                            plain(drug.openingBalance()), plain(drug.closingBalance()), plain(drug.quantityOnHand())));
                 }
                 quarantineParagraph(pdf, locale, drug);
                 List<String> head = headers(locale).subList(1, 11);
@@ -466,7 +466,7 @@ public class ControlledDrugRegisterService {
                         e.occurredAt() != null ? com.example.hms.utility.DisplayDates.shortDateTime(
                             com.example.hms.utility.HospitalTime.at(e.occurredAt(), zone), locale) : "",
                         movementLabel(locale, e.movementType()), quantityCell(locale, e, drug.unit()), nz(e.lotNumber()),
-                        localized(locale, e.balanceAfter()), nz(e.patientName()), nz(e.prescriberName()),
+                        plain(e.balanceAfter()), nz(e.patientName()), nz(e.prescriberName()),
                         nz(e.recordedBy()), nz(e.witnessedBy()), nz(e.reason())});
                 }
                 if (drug.entries().isEmpty()) {
@@ -518,7 +518,7 @@ public class ControlledDrugRegisterService {
             throws IOException {
         if (drug.inQuarantine() != null && drug.inQuarantine().signum() != 0) {
             pdf.paragraph(PharmacyPdfWriter.REGULAR, 9f, label(locale, "pharmacy.register.inQuarantine",
-                    localized(locale, drug.inQuarantine())));
+                    plain(drug.inQuarantine())));
         }
     }
 
@@ -814,13 +814,13 @@ public class ControlledDrugRegisterService {
     }
 
     static String quantityCell(Locale locale, ControlledRegisterEntryDTO e) {
-        String stock = localized(locale, e.quantity());
+        String stock = plain(e.quantity());
         if (e.quarantineQuantity() == null || e.quarantineQuantity().signum() == 0) {
             return stock;
         }
         BigDecimal moved = e.quarantineQuantity();
         return stock + " " + label(locale, "pharmacy.register.quarantineMove",
-                (moved.signum() > 0 ? "+" : "") + localized(locale, moved), localized(locale, e.quarantineAfter()));
+                (moved.signum() > 0 ? "+" : "") + plain(moved), plain(e.quarantineAfter()));
     }
 
     private static String movementLabel(Locale locale, String type) {
@@ -857,13 +857,14 @@ public class ControlledDrugRegisterService {
     }
 
     private static String localized(Locale locale, BigDecimal value) {
-        if (value == null) {
-            return "";
-        }
         java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(locale == null ? Locale.FRENCH : locale);
         format.setMaximumFractionDigits(Math.max(0, value.scale()));
         format.setGroupingUsed(false);
         return format.format(value);
+    }
+
+    private static String plain(BigDecimal value) {
+        return value == null ? "" : value.stripTrailingZeros().toPlainString();
     }
 
     private static String nz(String value) {

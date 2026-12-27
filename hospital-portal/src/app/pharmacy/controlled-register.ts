@@ -8,11 +8,10 @@ import {
   Component,
   ElementRef,
   inject,
-  LOCALE_ID,
   OnInit,
   signal,
 } from '@angular/core';
-import { CommonModule, formatNumber } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
@@ -82,7 +81,6 @@ export class ControlledRegisterComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
   private readonly toast = inject(ToastService);
   private readonly documentContext = inject(DocumentContextService);
-  private readonly locale = inject(LOCALE_ID);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -286,7 +284,7 @@ export class ControlledRegisterComponent implements OnInit {
 
   signed(quantity: number): string {
     const q = Number(quantity);
-    return (q > 0 ? '+' : '') + formatNumber(q, this.locale, '1.0-20');
+    return q > 0 ? `+${q}` : `${q}`;
   }
 
   export(format: 'csv' | 'pdf'): void {
