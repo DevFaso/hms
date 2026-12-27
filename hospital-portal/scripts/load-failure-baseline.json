@@ -410,10 +410,6 @@
       "count": 2,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
-    "src/app/roles/role-list.ts::load-failure-not-empty::allPermissions": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/roles/role-list.ts::load-failure-not-empty::filtered": {
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"

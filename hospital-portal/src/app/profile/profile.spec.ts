@@ -768,7 +768,8 @@ describe('ProfileComponent — editing the profile', () => {
         fixture.detectChanges();
         expect(
           (fixture.nativeElement as HTMLElement).querySelector('#verification-code'),
-        ).not.toBeNull();
+        ).toBeNull();
+        expect(component.verificationCodeSent()).toBeTrue();
         expect(component.verificationCode()).toBe('123456');
         profiles.verifyRecoveryContact.and.returnValue(of({ ...contact, verified: true }));
         profiles.getCredentialHealth.and.returnValue(of(health(true)));
@@ -824,7 +825,7 @@ describe('ProfileComponent — editing the profile', () => {
     });
 
     for (const status of [429, 503]) {
-      it(`D2005: a refused resend (${status}) keeps the first code form and typed code usable`, async () => {
+      it(`D2005: a refused resend (${status}) retains the existing challenge without showing a form`, async () => {
         spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
         const host = fixture.nativeElement as HTMLElement;
         const contact = health(true).recoveryContacts[0];
@@ -842,9 +843,9 @@ describe('ProfileComponent — editing the profile', () => {
         );
         component.sendVerificationCode(contact);
         fixture.detectChanges();
-        expect(host.querySelector('#verification-code')).not.toBeNull();
+        expect(host.querySelector('#verification-code')).toBeNull();
         expect(host.querySelector('[data-testid="recovery-send-refused"]')).toBeNull();
-        expect(host.textContent).toContain('Veuillez patienter.');
+        expect(component.verificationError()).toContain('Veuillez patienter.');
         expect(component.verificationCode()).toBe('123456');
         profiles.verifyRecoveryContact.and.returnValue(of({ ...contact, verified: true }));
         profiles.getCredentialHealth.and.returnValue(of(health(true)));
