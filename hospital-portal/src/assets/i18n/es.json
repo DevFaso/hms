@@ -11417,7 +11417,7 @@
       "PART_DAY_HINT": "Ausencia entre dos horas. En un permiso de varios días, las horas se aplican a cada día.",
       "NEEDS_COVER": "Se necesita cobertura",
       "NEEDS_COVER_HINT": "Se indica a quienes planifican los turnos.",
-      "REASON_HINT": "Solo lo leen la persona de permiso y quienes deciden la solicitud.",
+      "REASON_HINT": "Solo lo leen la persona de permiso, quien presenta la solicitud y quienes la deciden o administran el hospital.",
       "SEND": "Enviar la solicitud",
       "SENDING": "Enviando…",
       "REFUSE": "Rechazar",

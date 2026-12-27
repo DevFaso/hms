@@ -690,13 +690,15 @@ export class SchedulingComponent implements OnInit {
             status: kind === 'APPROVE' ? 'APPROVED' : 'REJECTED',
             ...(note ? { managerNote: note } : {}),
           })
-        : this.schedulingService.cancelLeave(leave.id);
+        : this.schedulingService.cancelLeave(leave.id, leave.status);
     this.leaveActionSubmitting.set(true);
     write.subscribe({
       next: (saved) => {
         this.leaveActionSubmitting.set(false);
         this.leaveAction.set(null);
         this.leaves.update((rows) => rows.map((row) => (row.id === saved.id ? saved : row)));
+        // An approval cancels the shifts the leave holds: the planning shown is read again.
+        if (kind === 'APPROVE') this.loadShifts();
         this.toast.success(this.leaveActionDone(kind, leave, saved));
       },
       error: (err) => {

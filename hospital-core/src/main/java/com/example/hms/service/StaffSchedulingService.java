@@ -62,7 +62,18 @@ public interface StaffSchedulingService {
 
     StaffLeaveResponseDTO decideLeave(UUID leaveId, StaffLeaveDecisionDTO dto, Locale locale);
 
-    StaffLeaveResponseDTO cancelLeave(UUID leaveId, Locale locale);
+    /** Cancels the request whatever its state among those that can be cancelled. */
+    default StaffLeaveResponseDTO cancelLeave(UUID leaveId, Locale locale) {
+        return cancelLeave(leaveId, null, locale);
+    }
+
+    /**
+     * Cancels the request, or withdraws the approved leave. With {@code expectedStatus}, only when the request is
+     * still in that state: one decided since the caller was shown it is refused, so nobody withdraws an approved
+     * leave believing they cancel a pending request.
+     */
+    StaffLeaveResponseDTO cancelLeave(UUID leaveId, com.example.hms.enums.StaffLeaveStatus expectedStatus,
+                                      Locale locale);
 
     List<StaffLeaveResponseDTO> findLeaves(UUID hospitalId,
                                            UUID departmentId,

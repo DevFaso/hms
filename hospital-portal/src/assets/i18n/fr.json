@@ -11417,7 +11417,7 @@
       "PART_DAY_HINT": "Absence entre deux heures. Pour un congé de plusieurs jours, ces heures valent pour chaque jour.",
       "NEEDS_COVER": "Remplacement nécessaire",
       "NEEDS_COVER_HINT": "Signalé à ceux qui planifient les créneaux de travail.",
-      "REASON_HINT": "Lu uniquement par la personne en congé et par ceux qui décident de la demande.",
+      "REASON_HINT": "Lu uniquement par la personne en congé, par l’auteur de la demande et par ceux qui la décident ou administrent l’hôpital.",
       "SEND": "Envoyer la demande",
       "SENDING": "Envoi…",
       "REFUSE": "Refuser",

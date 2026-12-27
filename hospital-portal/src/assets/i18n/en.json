@@ -11417,7 +11417,7 @@
       "PART_DAY_HINT": "Away between two times. On a leave of several days, the hours apply to each day.",
       "NEEDS_COVER": "Cover needed",
       "NEEDS_COVER_HINT": "Shown to those who plan the shifts.",
-      "REASON_HINT": "Read only by the person on leave and by those who decide the request.",
+      "REASON_HINT": "Read only by the person on leave, by whoever files the request, and by those who decide it or administer the hospital.",
       "SEND": "Send request",
       "SENDING": "Sending…",
       "REFUSE": "Refuse",

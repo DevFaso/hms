@@ -180,7 +180,10 @@ describe('SchedulingComponent: leave requests', () => {
       expect(dialog.textContent).toContain('Ama Owusu');
 
       component.leaveActionNote = '  Enjoy  ';
+      const shiftReads = scheduling.listShifts.calls.count();
       press('leave-action-confirm');
+      // The approval cancelled the shifts the leave holds: the planning is read again.
+      expect(scheduling.listShifts.calls.count()).toBe(shiftReads + 1);
 
       expect(scheduling.decideLeave).toHaveBeenCalledOnceWith('l1', {
         status: 'APPROVED',
@@ -273,7 +276,8 @@ describe('SchedulingComponent: leave requests', () => {
       expect(dialog.querySelector('#leave-action-note')).toBeNull();
       press('leave-action-confirm');
 
-      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1');
+      // The state it was shown in goes with it: the server refuses one decided meanwhile.
+      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'PENDING');
       expect(toast.success).toHaveBeenCalledWith('SCHEDULING.LEAVE.TOAST.REQUEST_CANCELLED');
       expect(component.leaves()[0].status).toBe('CANCELLED');
     });
@@ -312,7 +316,7 @@ describe('SchedulingComponent: leave requests', () => {
       expect(el().textContent).toContain('SCHEDULING.LEAVE.CONFIRM.END_EARLY_TITLE');
       press('leave-action-confirm');
 
-      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1');
+      expect(scheduling.cancelLeave).toHaveBeenCalledOnceWith('l1', 'APPROVED');
       expect(toast.success).toHaveBeenCalledWith(
         'SCHEDULING.LEAVE.TOAST.LEAVE_ENDED SCHEDULING.LEAVE.SLOTS_REOPEN',
       );

@@ -253,8 +253,17 @@ export class StaffSchedulingService {
     );
   }
 
-  cancelLeave(leaveId: string): Observable<StaffLeaveResponse> {
-    return this.http.patch<StaffLeaveResponse>(`/staff/scheduling/leaves/${leaveId}/cancel`, {});
+  /**
+   * `expectedStatus` is the state the request was shown in when its cancellation was confirmed: the server
+   * refuses when it has been decided since.
+   */
+  cancelLeave(leaveId: string, expectedStatus: StaffLeaveStatus): Observable<StaffLeaveResponse> {
+    const params = new HttpParams().set('expectedStatus', expectedStatus);
+    return this.http.patch<StaffLeaveResponse>(
+      `/staff/scheduling/leaves/${leaveId}/cancel`,
+      {},
+      { params },
+    );
   }
 
   // ── Availability ──

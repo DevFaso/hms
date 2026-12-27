@@ -436,10 +436,15 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
     @Override
     @Transactional
-    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, Locale locale) {
+    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
         StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
         ensureLeaveCancellationPermissions(leave, effectiveLocale);
+        // Review of #1870: the caller confirmed cancelling a request in the state they were shown. One decided
+        // meanwhile is another act (an approved leave has cancelled shifts and closed slots): refused, to be re-read.
+        if (expectedStatus != null && leave.getStatus() != expectedStatus) {
+            throw new BusinessRuleException(message("schedule.leave.changed", effectiveLocale));
+        }
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING && leave.getStatus() != StaffLeaveStatus.APPROVED) {
             throw new BusinessRuleException(message("schedule.leave.cancel.onlyPending", effectiveLocale));
@@ -948,8 +953,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     private void cancelOverlappingShiftsForLeave(StaffLeaveRequest leave, Locale locale) {
         // Review of #1829: under the lock every shift write takes, so one completed meanwhile is read as completed.
         staffRepository.findLockedById(leave.getStaff().getId());
+        // Review of #1870: only the shifts whose hours the leave holds. A part-day leave keeps the shifts of its
+        // days that it does not touch; a night shift begun the day before that runs into the leave is one it holds
+        // (the same reading as the shift check and the slot inventory).
+        List<StaffLeaveRequest> held = List.of(leave);
         List<StaffShift> shifts = shiftRepository.findActiveShiftsBetween(
-            leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate(), leave.getEndDate());
+                leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate().minusDays(1),
+                leave.getEndDate())
+            .stream()
+            .filter(shift -> shift.getShiftDate() != null && shift.getStartTime() != null
+                && shift.getEndTime() != null
+                && com.example.hms.service.support.ApprovedLeave.covers(held,
+                    shift.getShiftDate().atTime(shift.getStartTime()),
+                    StaffShiftRepository.shiftEnd(shift.getShiftDate(), shift.getStartTime(), shift.getEndTime())))
+            .toList();
         if (shifts.isEmpty()) {
             return;
         }

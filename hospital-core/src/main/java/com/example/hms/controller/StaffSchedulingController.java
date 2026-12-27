@@ -153,10 +153,11 @@ public class StaffSchedulingController {
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST','STAFF','PHARMACIST','RADIOLOGIST','LAB_SCIENTIST')")
     public ResponseEntity<StaffLeaveResponseDTO> cancelLeave(
         @PathVariable UUID leaveId,
+        @RequestParam(required = false) com.example.hms.enums.StaffLeaveStatus expectedStatus,
         @RequestHeader(name = "Accept-Language", required = false) String lang
     ) {
         Locale locale = parseLocale(lang);
-        return ResponseEntity.ok(schedulingService.cancelLeave(leaveId, locale));
+        return ResponseEntity.ok(schedulingService.cancelLeave(leaveId, expectedStatus, locale));
     }
 
     @Operation(summary = "List leave requests", description = "Filter by hospital, department, staff, and date range")

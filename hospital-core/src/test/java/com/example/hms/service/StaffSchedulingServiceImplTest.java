@@ -911,7 +911,99 @@ class StaffSchedulingServiceImplTest {
         // Review of #1829: read under the lock a shift being completed holds, never before it.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, shiftRepository);
         order.verify(staffRepository).findLockedById(leave.getStaff().getId());
-        order.verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY, TODAY.plusDays(2));
+        // Review of #1870: from the day before, for a night shift that runs into the leave.
+        order.verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY.minusDays(1),
+            TODAY.plusDays(2));
+    }
+
+    private static com.example.hms.model.StaffShift plannedShift(LocalDate day, int fromHour, int toHour) {
+        com.example.hms.model.StaffShift shift = new com.example.hms.model.StaffShift();
+        shift.setId(UUID.randomUUID());
+        shift.setShiftDate(day);
+        shift.setStartTime(java.time.LocalTime.of(fromHour, 0));
+        shift.setEndTime(java.time.LocalTime.of(toHour, 0));
+        shift.setStatus(com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+        return shift;
+    }
+
+    /**
+     * Review of #1870: approving a leave cancels the shifts whose hours it holds, and no other. A part-day leave
+     * keeps the day's shifts it does not touch; a whole-day leave takes the night shift of the eve that runs into it.
+     */
+    @Test
+    void approvingALeaveCancelsOnlyTheShiftsWhoseHoursItHolds() {
+        UUID here = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(actor);
+        when(roleValidator.isHospitalAdmin(any(), eq(here))).thenReturn(true);
+        when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
+        when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.payload.dto.StaffLeaveDecisionDTO approve = new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.APPROVED, null);
+        LocalDate day = TODAY.plusDays(3);
+
+        // 09:00 to 10:00 on one day.
+        com.example.hms.model.StaffLeaveRequest partDay = approvedLeave(here, buildUser(UUID.randomUUID(), "a@example.com"),
+            day, day);
+        partDay.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        partDay.setStaff(buildStaff(UUID.randomUUID(), here));
+        partDay.setStartTime(java.time.LocalTime.of(9, 0));
+        partDay.setEndTime(java.time.LocalTime.of(10, 0));
+        com.example.hms.model.StaffShift morning = plannedShift(day, 8, 12);
+        com.example.hms.model.StaffShift afternoon = plannedShift(day, 14, 18);
+        com.example.hms.model.StaffShift nightBefore = plannedShift(day.minusDays(1), 22, 6);
+        com.example.hms.model.StaffShift nightAfter = plannedShift(day, 22, 6);
+        when(shiftRepository.findActiveShiftsBetween(partDay.getStaff().getId(), here, day.minusDays(1), day))
+            .thenReturn(List.of(nightBefore, morning, afternoon, nightAfter));
+
+        service.decideLeave(partDay.getId(), approve, Locale.ENGLISH);
+
+        assertThat(morning.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        assertThat(List.of(afternoon, nightBefore, nightAfter))
+            .allMatch(shift -> shift.getStatus() == com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+
+        // The whole day.
+        com.example.hms.model.StaffLeaveRequest wholeDay = approvedLeave(here, buildUser(UUID.randomUUID(), "b@example.com"),
+            day, day);
+        wholeDay.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        wholeDay.setStaff(buildStaff(UUID.randomUUID(), here));
+        com.example.hms.model.StaffShift eveNight = plannedShift(day.minusDays(1), 22, 6);
+        com.example.hms.model.StaffShift eveDay = plannedShift(day.minusDays(1), 8, 16);
+        com.example.hms.model.StaffShift onTheDay = plannedShift(day, 14, 18);
+        when(shiftRepository.findActiveShiftsBetween(wholeDay.getStaff().getId(), here, day.minusDays(1), day))
+            .thenReturn(List.of(eveNight, eveDay, onTheDay));
+
+        service.decideLeave(wholeDay.getId(), approve, Locale.ENGLISH);
+
+        assertThat(List.of(eveNight, onTheDay))
+            .allMatch(shift -> shift.getStatus() == com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        assertThat(eveDay.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+    }
+
+    /**
+     * Review of #1870: a cancellation confirmed on a pending request does not withdraw the leave approved meanwhile.
+     */
+    @Test
+    void cancellingARequestDecidedSinceItWasShownIsRefused() {
+        UUID here = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(requesterId);
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(requesterId);
+        lenient().when(userRepository.findById(requesterId)).thenReturn(Optional.of(requester));
+        lenient().when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, requester, TODAY.plusDays(2), TODAY.plusDays(5));
+
+        assertThatThrownBy(() -> service.cancelLeave(leave.getId(), com.example.hms.enums.StaffLeaveStatus.PENDING,
+                Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
+        verify(leaveRepository, never()).save(any());
+
+        service.cancelLeave(leave.getId(), com.example.hms.enums.StaffLeaveStatus.APPROVED, Locale.ENGLISH);
+        assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.CANCELLED);
     }
 
     private com.example.hms.model.StaffLeaveRequest approvedLeave(UUID hospitalId, com.example.hms.model.User requester,
