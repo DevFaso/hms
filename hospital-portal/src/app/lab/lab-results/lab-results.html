@@ -94,6 +94,7 @@
     </button>
     @if (canEnterResults()) {
       <button
+        class="tab"
         [class.active]="activeTab() === 'corrections'"
         (click)="setTab('corrections')"
         [attr.aria-pressed]="activeTab() === 'corrections'"
