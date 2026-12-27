@@ -15163,6 +15163,7 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "¿Finalizar el informe de {{patient}}, muestra {{specimen}}?",
     "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta con muestra tomada. Un informe de cultivo necesita una orden abierta de una prueba configurada como cultivo, con su muestra registrada.",
     "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo, con la muestra tomada.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",

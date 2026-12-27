@@ -15163,6 +15163,7 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "Finalize the report for {{patient}}, specimen {{specimen}}?",
     "ORDERS_NONE_OPEN": "No open culture order with a collected specimen. A culture report needs an open order of a test configured as a culture, with its specimen recorded.",
     "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture, with a collected specimen, are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
