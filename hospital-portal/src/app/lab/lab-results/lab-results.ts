@@ -443,6 +443,7 @@ export class LabResultsComponent implements OnInit {
   /* ── CRUD signals ── */
   showModal = signal(false);
   editing = signal(false);
+  readonly editReason = signal<string | null>(null);
   editingId = signal<string | null>(null);
   /** D81: the released result a new entry corrects; null for an ordinary entry. */
   correcting = signal<LabResultResponse | null>(null);
@@ -594,12 +595,16 @@ export class LabResultsComponent implements OnInit {
       return;
     }
     this.orders.set(this.pickableOrders(r.labOrderId));
+    this.editReason.set(r.returnReason ?? null);
     this.form = {
       workflowVersion: r.workflowVersion,
       labOrderId: r.labOrderId ?? '',
       assignmentId: this.activeAssignmentId,
       patientId: r.patientId ?? '',
-      resultValue: r.resultValue ?? '',
+      resultValue:
+        r.resultValue && /^-?\d+\.\d+$/.test(r.resultValue)
+          ? this.labValue.transform(r.resultValue)
+          : (r.resultValue ?? ''),
       resultUnit: r.resultUnit ?? '',
       resultDate: r.resultDate ? toLocalInputValue(r.resultDate) : nowLocalDatetime(),
       notes: r.notes ?? '',
@@ -737,6 +742,10 @@ export class LabResultsComponent implements OnInit {
     const id = this.editingId();
     const payload: LabResultRequest = {
       ...this.form,
+      resultValue:
+        this.editing() && /^-?\d+,\d+$/.test(this.form.resultValue)
+          ? this.form.resultValue.replace(',', '.')
+          : this.form.resultValue,
       resultDate: toServerDateTime(this.form.resultDate),
       // QA D4143: the reason travels with a correction only.
       correctionReason: this.correcting()
