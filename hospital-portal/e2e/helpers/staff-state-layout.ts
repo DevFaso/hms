@@ -210,8 +210,9 @@ export function registerStaffStateLayoutChecks(): void {
         await page.route(/\/api\/roles(?:\?.*)?$/, (route) => route.fulfill({ json: [] }));
         await page.route(/\/api\/hospitals(?:\?.*)?$/, (route) => route.fulfill({ json: [] }));
         await page.goto('/users');
-        const choices = page.locator('[data-testid="user-recovery-options"]');
-        await choices.locator('summary').click();
+        // The choice is a row menu, opened above the table from its button.
+        await page.locator('[data-testid="user-recovery-options"]').click();
+        const choices = page.locator('[data-testid="user-recovery-menu"]');
         await expect(choices.locator('a')).toHaveCount(2);
         await expect(choices).toContainText('Hospital A');
         expect(writes).toEqual([]);

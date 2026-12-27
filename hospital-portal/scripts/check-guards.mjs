@@ -10,6 +10,7 @@ import { checkFrenchGlossary } from './check-french-glossary.mjs';
 import { checkServerActionFlags } from './check-server-action-flags.mjs';
 import { checkTreatmentDuration } from './check-treatment-duration.mjs';
 import { checkLoadErrorAbsence } from './check-load-error-absence.mjs';
+import { checkLeaveCancelKind } from './check-leave-cancel-kind.mjs';
 /**
  * The round-16 regression gates (and the round-17 person-search and translate-params gates, and
  * the round-18 required-refusal gate, the round-29 form-behaviour gate, the
@@ -68,6 +69,7 @@ if (!checkBrowserStorage(ctx)) failed++;
 if (!checkServerActionFlags()) failed++;
 if (!checkTreatmentDuration()) failed++;
 if (!checkLoadErrorAbsence(ctx)) failed++;
+if (!checkLeaveCancelKind()) failed++;
 for (const gate of [
   dialogs,
   names,
