@@ -67,6 +67,17 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     component = fixture.componentInstance;
   });
 
+  it('clears refusal state when switching dose', () => {
+    component['selectTask'](sampleTask);
+    component['givenBeforeError'].set('previous');
+    component['earlyDoseError'].set('previous');
+    component['givenBeforeAt'].set('2026-12-26T12:00');
+    component['selectTask']({ ...sampleTask, id: 'second' });
+    expect(component['givenBeforeError']()).toBeNull();
+    expect(component['earlyDoseError']()).toBeNull();
+    expect(component['givenBeforeAt']()).toBe('');
+  });
+
   it('allows administrative review of a dose without offering or sending clinical verification or administration', () => {
     TestBed.inject(RoleContextService).hasAnyActiveRole = () => false;
     nurseSpy.administerMedication.and.returnValue(of({} as any));
