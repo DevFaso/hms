@@ -14439,6 +14439,7 @@
     "OPEN_IMAGING": "Consultar las solicitudes de imagenología"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "¿Descartar los cambios sin guardar del plan de parto?",
     "TITLE": "Plan de parto",
     "NEW": "Nuevo plan de parto",
     "EDIT": "Editar plan",

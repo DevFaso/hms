@@ -14439,6 +14439,7 @@
     "OPEN_IMAGING": "View imaging requests"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Discard unsaved changes to the birth plan?",
     "TITLE": "Birth plan",
     "NEW": "New birth plan",
     "EDIT": "Edit birth plan",

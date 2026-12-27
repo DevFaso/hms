@@ -14439,6 +14439,7 @@
     "OPEN_IMAGING": "Consulter les demandes d’imagerie"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Abandonner les modifications non enregistrées du projet de naissance ?",
     "TITLE": "Plan de naissance",
     "NEW": "Nouveau plan de naissance",
     "EDIT": "Modifier le plan",
