@@ -1669,8 +1669,17 @@ export class TransfusionComponent implements OnInit {
     return systolic != null && diastolic != null && diastolic >= systolic;
   }
 
+  temperatureTooPrecise(): boolean {
+    const value = this.hangForm.temperature;
+    return value != null && !Number.isInteger(value * 10);
+  }
+
   hangVitalsInvalid(): boolean {
-    return this.hangVitalsOutOfBounds().length > 0 || this.hangPressureSwapped();
+    return (
+      this.temperatureTooPrecise() ||
+      this.hangVitalsOutOfBounds().length > 0 ||
+      this.hangPressureSwapped()
+    );
   }
 
   hangIncomplete(): boolean {

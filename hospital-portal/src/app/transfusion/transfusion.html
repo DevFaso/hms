@@ -2467,9 +2467,11 @@
             @if (hangVitalsInvalid()) {
               <p class="field-error" role="alert" data-testid="hang-vitals-invalid">
                 {{
-                  (hangPressureSwapped() && hangVitalsOutOfBounds().length === 0
-                    ? 'TRANSFUSION.BASELINE_VITALS.PRESSURE_SWAPPED'
-                    : 'TRANSFUSION.BASELINE_VITALS.OUT_OF_BOUNDS'
+                  (temperatureTooPrecise()
+                    ? 'TRANSFUSION.TEMPERATURE_PRECISION'
+                    : hangPressureSwapped() && hangVitalsOutOfBounds().length === 0
+                      ? 'TRANSFUSION.BASELINE_VITALS.PRESSURE_SWAPPED'
+                      : 'TRANSFUSION.BASELINE_VITALS.OUT_OF_BOUNDS'
                   ) | translate
                 }}
               </p>

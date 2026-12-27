@@ -341,6 +341,9 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     expect(q('hang-vitals-missing')).not.toBeNull();
     expect(component.hangIncomplete()).toBeFalse();
 
+    component.hangForm.temperature = 37.25;
+    expect(component.hangVitalsInvalid()).withContext('precision must be preserved').toBeTrue();
+    expect(component.hangIncomplete()).toBeTrue();
     component.hangForm.temperature = 37.2;
     component.hangForm.heartRate = 88;
     component.hangForm.systolic = 118;

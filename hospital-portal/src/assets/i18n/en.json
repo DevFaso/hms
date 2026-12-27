@@ -15573,6 +15573,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
+    "TEMPERATURE_PRECISION": "Enter the temperature with at most one decimal place.",
     "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
     "ISSUE_CHECK": "Issue unit {{unit}} ({{group}}) to {{patient}}?",
     "OPOS": {

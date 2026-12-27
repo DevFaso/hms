@@ -15573,6 +15573,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} créneau fermé par une désactivation est de nouveau réservable."
   },
   "TRANSFUSION": {
+    "TEMPERATURE_PRECISION": "Saisissez la température avec une décimale au maximum.",
     "CHART_MISSING_LAB_KNOWN": "Non renseigné au dossier, déterminé au laboratoire",
     "ISSUE_CHECK": "Délivrer la poche {{unit}} ({{group}}) à {{patient}} ?",
     "OPOS": {

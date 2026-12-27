@@ -3695,6 +3695,10 @@ class TransfusionServiceImplTest {
             assertThat(validator.validate(slips)).extracting(violation -> violation.getPropertyPath().toString())
                 .containsExactlyInAnyOrder("baselineTemperatureCelsius", "baselineHeartRateBpm", "baselineSpo2Percent",
                     "bloodPressureOrdered");
+            none.setBaselineTemperatureCelsius(new java.math.BigDecimal("37.25"));
+            assertThat(validator.validate(none)).extracting(v -> v.getPropertyPath().toString())
+                .containsExactly("baselineTemperatureCelsius");
+            none.setBaselineTemperatureCelsius(null);
             assertThat(validator.validate(none)).isEmpty();
         }
     }

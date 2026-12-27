@@ -15573,6 +15573,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} espacio cerrado por una desactivación vuelve a estar disponible."
   },
   "TRANSFUSION": {
+    "TEMPERATURE_PRECISION": "Introduzca la temperatura con un decimal como máximo.",
     "CHART_MISSING_LAB_KNOWN": "Sin registrar en la historia, determinado en el laboratorio",
     "ISSUE_CHECK": "¿Entregar la unidad {{unit}} ({{group}}) a {{patient}}?",
     "OPOS": {
