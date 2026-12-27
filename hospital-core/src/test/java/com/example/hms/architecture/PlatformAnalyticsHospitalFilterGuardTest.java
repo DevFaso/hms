@@ -29,8 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * other figure stayed the platform's under that hospital's name: 72 patients for a hospital with 7.
  *
  * <p>The rule, for the service behind the page: every repository read of
- * {@code PlatformAnalyticsServiceImpl} is handed the chosen hospital, and the query it runs uses it; a
- * read that is right for the whole platform is listed in {@link #NETWORK_WIDE_READS} with its reason. And
+ * {@code PlatformAnalyticsServiceImpl} is handed the chosen hospital, and the query it runs uses it (or it
+ * is the "no hospital" arm of a conditional whose other arm is); a read that is right for the whole
+ * platform is listed in {@link #NETWORK_WIDE_READS} with its reason. And
  * every figure the answer carries is declared here as following the hospital or as network-wide
  * ({@link #NETWORK_WIDE_FIGURES}, which the screen labels: the portal's {@code analytics.spec.ts} holds
  * that half). A new figure fails until it is counted for the hospital or declared.
@@ -84,7 +85,10 @@ class PlatformAnalyticsHospitalFilterGuardTest {
         Map<String, String> reads = new TreeMap<>();
         Matcher call = CALL.matcher(service);
         while (call.find()) {
-            if (!fields.containsKey(call.group(1))) {
+            // The whole network's read in the arm taken with no hospital (hospitalId == null ? all : ofThisOne)
+            // is the other half of a scoped figure: HospitalCountScopeGuardTest's rule, applied here too.
+            if (!fields.containsKey(call.group(1))
+                    || HospitalCountScopeGuardTest.isTheNoHospitalArm(service, call.start())) {
                 continue;
             }
             int close = SourceScan.closingParen(service, call.end() - 1);
@@ -192,6 +196,14 @@ class PlatformAnalyticsHospitalFilterGuardTest {
         assertThat(readsWithoutTheHospital(fields
             + "Dto get(UUID hospitalId) { return new Dto(things.countAt(hospitalId), things.countAt(null)); } }"))
             .containsExactly("ThingRepository.countAt");
+        // The network's read as the arm taken with no hospital is the other half of a scoped figure...
+        assertThat(readsWithoutTheHospital(fields
+            + "List<Row> perDay(UUID hospitalId) { return hospitalId == null ? others.perDay(from, to) "
+            + ": things.perDay(from, to, hospitalId); } }")).isEmpty();
+        // ...and in the arm taken WITH a hospital it is the defect.
+        assertThat(readsWithoutTheHospital(fields
+            + "List<Row> perDay(UUID hospitalId) { return hospitalId != null ? others.perDay(from, to) "
+            + ": things.perDay(from, to, hospitalId); } }")).containsExactly("OtherRepository.perDay");
         // Another variable is not the hospital.
         assertThat(readsWithoutTheHospital(fields
             + "Dto get(UUID hospitalId) { return new Dto(things.countAt(otherHospitalId)); } }"))

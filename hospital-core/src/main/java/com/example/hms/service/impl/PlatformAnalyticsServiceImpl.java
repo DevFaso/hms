@@ -34,6 +34,7 @@ public class PlatformAnalyticsServiceImpl implements PlatformAnalyticsService {
     private static final String STATUS_UNKNOWN = "UNKNOWN";
 
     private final PatientRepository patientRepository;
+    private final PatientHospitalRegistrationRepository registrationRepository;
     private final AppointmentRepository appointmentRepository;
     private final EncounterRepository encounterRepository;
     private final BillingInvoiceRepository billingInvoiceRepository;
@@ -66,14 +67,23 @@ public class PlatformAnalyticsServiceImpl implements PlatformAnalyticsService {
                         appointmentRepository.countPerDay(firstDay, lastDay, hospitalId)))
                 .encounterTrend(trendOf(trendDays, lastDay, encounterRepository.countVisitsPerDay(
                         firstDay.atStartOfDay(), afterLast.atStartOfDay(), hospitalId)))
-                .patientRegistrationTrend(trendOf(trendDays, lastDay, patientRepository.countRegistrationsPerDay(
-                        firstDay.atStartOfDay(), afterLast.atStartOfDay(), hospitalId)))
+                .patientRegistrationTrend(trendOf(trendDays, lastDay, registrationsPerDay(firstDay, lastDay, hospitalId)))
                 .appointmentsByStatus(statusBreakdown(appointmentRepository.countPerStatus(hospitalId)))
                 .encountersByStatus(statusBreakdown(encounterRepository.countVisitsPerStatus(hospitalId)))
                 .invoicesByStatus(statusBreakdown(billingInvoiceRepository.countPerStatus(hospitalId)))
                 .departmentUtilization(buildDepartmentUtilization(hospitalId))
                 .hospitalMetrics(buildHospitalMetrics(hospitalId))
                 .build();
+    }
+
+    /**
+     * The network's trend counts new patient records; a hospital's counts the registrations made there, by
+     * the day of each (a patient created elsewhere last month who registers here today is today's).
+     */
+    private List<PlatformCountRows.DayCount> registrationsPerDay(LocalDate firstDay, LocalDate lastDay, UUID hospitalId) {
+        return hospitalId == null
+                ? patientRepository.countRegistrationsPerDay(firstDay.atStartOfDay(), lastDay.plusDays(1).atStartOfDay())
+                : registrationRepository.countRegistrationsPerDay(firstDay, lastDay, hospitalId);
     }
 
     /** One point per day of the window, oldest first; a day with no record is a true zero. */

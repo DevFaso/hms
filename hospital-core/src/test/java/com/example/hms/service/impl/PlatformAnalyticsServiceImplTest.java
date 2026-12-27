@@ -44,6 +44,7 @@ import static org.mockito.Mockito.when;
 class PlatformAnalyticsServiceImplTest {
 
     @Mock private PatientRepository patientRepository;
+    @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository registrationRepository;
     @Mock private AppointmentRepository appointmentRepository;
     @Mock private EncounterRepository encounterRepository;
     @Mock private BillingInvoiceRepository billingInvoiceRepository;
@@ -135,7 +136,7 @@ class PlatformAnalyticsServiceImplTest {
             when(appointmentRepository.countPerDay(today.minusDays(2), today, null))
                 .thenReturn(List.of(dayCount(today, 5L), dayCount(today.minusDays(2), 1L)));
             when(encounterRepository.countVisitsPerDay(any(), any(), any())).thenReturn(List.of(dayCount(today, 4L)));
-            when(patientRepository.countRegistrationsPerDay(any(), any(), any()))
+            when(patientRepository.countRegistrationsPerDay(any(), any()))
                 .thenReturn(List.of(dayCount(today.minusDays(1), 2L)));
 
             PlatformAnalyticsDTO result = service.getAnalytics(3, null);
@@ -271,7 +272,7 @@ class PlatformAnalyticsServiceImplTest {
             when(appointmentRepository.countPerDay(today, today, chosen)).thenReturn(List.of(dayCount(today, 5L)));
             when(encounterRepository.countVisitsPerDay(any(), any(), org.mockito.ArgumentMatchers.eq(chosen)))
                 .thenReturn(List.of(dayCount(today, 6L)));
-            when(patientRepository.countRegistrationsPerDay(any(), any(), org.mockito.ArgumentMatchers.eq(chosen)))
+            when(registrationRepository.countRegistrationsPerDay(today, today, chosen))
                 .thenReturn(List.of(dayCount(today, 7L)));
             when(appointmentRepository.countPerStatus(chosen)).thenReturn(List.of(statusCount("SCHEDULED", 5L)));
             when(encounterRepository.countVisitsPerStatus(chosen)).thenReturn(List.of(statusCount("COMPLETED", 6L)));
@@ -301,7 +302,9 @@ class PlatformAnalyticsServiceImplTest {
             assertThat(result.getActiveHospitals()).as("the platform's: the screen labels it").isEqualTo(9L);
             assertThat(result.getAppointmentTrend().get(0).getCount()).isEqualTo(5L);
             assertThat(result.getEncounterTrend().get(0).getCount()).isEqualTo(6L);
-            assertThat(result.getPatientRegistrationTrend().get(0).getCount()).isEqualTo(7L);
+            assertThat(result.getPatientRegistrationTrend().get(0).getCount())
+                .as("the registrations made at the hospital, not the records created anywhere").isEqualTo(7L);
+            verify(patientRepository, never()).countRegistrationsPerDay(any(), any());
             assertThat(result.getAppointmentsByStatus()).containsExactly(java.util.Map.entry("SCHEDULED", 5L));
             assertThat(result.getEncountersByStatus()).containsExactly(java.util.Map.entry("COMPLETED", 6L));
             assertThat(result.getInvoicesByStatus()).containsExactly(java.util.Map.entry("PAID", 4L));
@@ -319,6 +322,7 @@ class PlatformAnalyticsServiceImplTest {
         @DisplayName("the platform view names no hospital")
         void thePlatformViewNamesNoHospital() {
             assertThat(service.getAnalytics(1, null).getHospitalId()).isNull();
+            verify(registrationRepository, never()).countRegistrationsPerDay(any(), any(), any());
         }
 
         @Test
