@@ -19556,6 +19556,7 @@
     "INCOMPLETE": "Primero lea las dos declaraciones al paciente y certifique su acuerdo."
   },
   "KEY_RING": {
+    "CONFIRM_TITLE_ONE": "¿Volver a cifrar como máximo un valor con la clave activa?",
     "TITLE": "Llavero de claves de cifrado",
     "SUBTITLE": "Compruebe qué claves usan los datos almacenados y mueva los valores a la clave activa.",
     "RING_FIELD": "Llavero de cifrado de campos",

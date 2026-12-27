@@ -19556,6 +19556,7 @@
     "INCOMPLETE": "Read both statements to the patient and attest their agreement first."
   },
   "KEY_RING": {
+    "CONFIRM_TITLE_ONE": "Re-encrypt up to one value with the active key?",
     "TITLE": "Encryption key ring",
     "SUBTITLE": "Check which keys the stored data uses and move values to the active key.",
     "RING_FIELD": "Field encryption ring",

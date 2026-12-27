@@ -19556,6 +19556,7 @@
     "INCOMPLETE": "Lisez d’abord les deux mentions au patient et attestez son accord."
   },
   "KEY_RING": {
+    "CONFIRM_TITLE_ONE": "Rechiffrer au maximum une valeur avec la clé active ?",
     "TITLE": "Trousseau de clés de chiffrement",
     "SUBTITLE": "Vérifiez quelles clés les données stockées utilisent et déplacez les valeurs vers la clé active.",
     "RING_FIELD": "Trousseau de chiffrement des champs",
