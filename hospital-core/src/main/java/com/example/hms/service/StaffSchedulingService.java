@@ -16,6 +16,16 @@ import java.util.UUID;
 
 public interface StaffSchedulingService {
 
+    /** The roles that may ask for a leave: those of the gate of {@code POST /staff/scheduling/leaves}. */
+    List<String> LEAVE_REQUEST_ROLES = List.of("HOSPITAL_ADMIN", "DOCTOR", "NURSE", "MIDWIFE", "STAFF",
+        "RECEPTIONIST", "PHARMACIST", "RADIOLOGIST", "LAB_SCIENTIST");
+
+    /** The roles that may approve or refuse a leave: those of the gate of the decision endpoint. */
+    List<String> LEAVE_DECISION_ROLES = List.of("HOSPITAL_ADMIN", "DOCTOR", "NURSE", "MIDWIFE");
+
+    /** The roles that may cancel a leave: those of the gate of the cancellation endpoint. */
+    List<String> LEAVE_CANCELLATION_ROLES = LEAVE_REQUEST_ROLES;
+
     StaffShiftResponseDTO scheduleShift(StaffShiftRequestDTO dto, Locale locale);
 
     /**
@@ -29,6 +39,13 @@ public interface StaffSchedulingService {
 
     /** QA D878: true when the caller's shift-planning writes for others can succeed (administrator or department head). */
     boolean canManageSchedules();
+
+    /**
+     * Whether the caller may ask for a leave where the request acts: they hold one of
+     * {@link #LEAVE_REQUEST_ROLES} there themselves (never a platform administrator's inherited role, never a
+     * support session). The portal offers "Request leave" only then.
+     */
+    boolean canRequestLeave();
 
     StaffShiftResponseDTO updateShift(UUID shiftId, StaffShiftRequestDTO dto, Locale locale);
 

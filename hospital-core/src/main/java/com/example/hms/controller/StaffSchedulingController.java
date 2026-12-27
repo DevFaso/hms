@@ -97,11 +97,14 @@ public class StaffSchedulingController {
 
     @Operation(summary = "What the caller may do on the planning page",
         description = "QA D878: canManageSchedules is true for an administrator of the acting hospital "
-            + "or a department head, the callers whose shift and bulk-planning writes succeed.")
+            + "or a department head, the callers whose shift and bulk-planning writes succeed. "
+            + "canRequestLeave is true for a caller whose leave request is accepted where they act.")
     @GetMapping("/capabilities")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_RECEPTIONIST','ROLE_STAFF','ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN','ROLE_QUALITY_MANAGER')")
     public ResponseEntity<java.util.Map<String, Boolean>> capabilities() {
-        return ResponseEntity.ok(java.util.Map.of("canManageSchedules", schedulingService.canManageSchedules()));
+        return ResponseEntity.ok(java.util.Map.of(
+            "canManageSchedules", schedulingService.canManageSchedules(),
+            "canRequestLeave", schedulingService.canRequestLeave()));
     }
 
     @Operation(summary = "Submit a leave request")

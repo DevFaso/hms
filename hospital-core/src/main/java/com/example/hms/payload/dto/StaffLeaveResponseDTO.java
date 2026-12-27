@@ -14,6 +14,9 @@ import java.util.UUID;
  * is the real type (a {@code StaffLeaveType} name) only for the person on leave, whoever filed the request, and
  * those who decide it or administer the hospital; every other reader of the planning gets
  * {@link #NEUTRAL_LEAVE_TYPE} (« Absence ») and neither the reason nor the manager's note.
+ *
+ * <p>{@code canDecide} and {@code canCancel} say whether this reader's approval or refusal, and their
+ * cancellation, of this request would be accepted now: the portal offers an action only then.
  */
 public record StaffLeaveResponseDTO(
     UUID id,
@@ -39,7 +42,9 @@ public record StaffLeaveResponseDTO(
     String reviewedByName,
     LocalDateTime reviewedAt,
     LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    LocalDateTime updatedAt,
+    boolean canDecide,
+    boolean canCancel
 ) {
 
     /** What a reader who may not know why reads in place of the leave type. */
