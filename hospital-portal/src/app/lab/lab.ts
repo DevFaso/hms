@@ -1706,6 +1706,7 @@ export class LabComponent implements OnInit {
           this.specimenSaving.set(false);
           if (!this.specimensSession.isCurrent(session)) return;
           this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_COLLECTED'));
+          this.loadOrders();
           this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
           this.loadSpecimens(order.id);
         },
@@ -1760,6 +1761,7 @@ export class LabComponent implements OnInit {
         this.receivingSpecimenId.set(null);
         if (!this.specimensSession.isCurrent(session)) return;
         this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_RECEIVED'));
+        this.loadOrders();
         this.loadSpecimens(order.id);
       },
       error: (err: unknown) => {

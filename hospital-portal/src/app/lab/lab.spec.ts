@@ -653,6 +653,16 @@ describe('LabComponent — performing laboratory', () => {
       expectReadableSeparator(buttons.item(0), buttons.item(1));
     });
 
+    it('reloads the order list when a specimen is received', async () => {
+      await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'COLLECTED' })]);
+      labService.listSpecimens.and.returnValue(of([received]));
+      labService.receiveSpecimen.and.returnValue(of(received));
+      component.openSpecimens(order({ status: 'COLLECTED' }));
+      labService.listOrders.calls.reset();
+      component.receiveSpecimen({ ...received, status: 'COLLECTED' });
+      expect(labService.listOrders).toHaveBeenCalled();
+    });
+
     it('the bench rejects a received specimen with a reason; the list reloads', async () => {
       await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'RECEIVED' })]);
       labService.listSpecimens.and.returnValue(of([received]));
