@@ -254,7 +254,7 @@ private struct EducationQuestionCard: View {
             } else {
                 // While asking is hidden, an unanswered question never reached the team: say so,
                 // and say what to do instead.
-                Text((EducationQuestions.available ? "awaiting_answer" : "question_not_delivered").localized)
+                Text(EducationQuestions.available ? "awaiting_answer".localized : "question_not_delivered".localized)
                     .font(.caption).foregroundColor(.secondary)
             }
         }

@@ -26,16 +26,24 @@ const read = (path) => readFileSync(path, 'utf8');
 /** Every `@if (...) {` block of a template that tests `flag`, as [start, end) ranges. */
 function gatedRanges(template, flag) {
   const ranges = [];
-  const opener = /@if \(([^)]*(?:\([^)]*\)[^)]*)*)\) \{/g;
-  for (const match of template.matchAll(opener)) {
-    if (!new RegExp(`(^|[^!\\w])${flag}(?!\\w)`).test(match[1])) continue;
-    let depth = 1;
-    let i = match.index + match[0].length;
-    for (; i < template.length && depth > 0; i++) {
+  const tested = new RegExp(`(^|[^!\\w])${flag}(?!\\w)`);
+  for (let at = template.indexOf('@if ('); at >= 0; at = template.indexOf('@if (', at + 1)) {
+    // The condition runs to the parenthesis that closes it (it may hold calls of its own).
+    let i = at + '@if ('.length;
+    for (let depth = 1; i < template.length && depth > 0; i++) {
+      if (template[i] === '(') depth++;
+      else if (template[i] === ')') depth--;
+    }
+    if (!tested.test(template.slice(at + '@if ('.length, i - 1))) continue;
+    const open = template.indexOf('{', i);
+    if (open < 0) continue;
+    // The block runs to the brace that closes it; `{{ }}` of an interpolation is not a block.
+    i = open + 1;
+    for (let depth = 1; i < template.length && depth > 0; i++) {
       if (template[i] === '{' && template[i + 1] !== '{' && template[i - 1] !== '{') depth++;
       else if (template[i] === '}' && template[i + 1] !== '}' && template[i - 1] !== '}') depth--;
     }
-    ranges.push([match.index, i]);
+    ranges.push([at, i]);
   }
   return ranges;
 }

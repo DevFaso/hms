@@ -357,6 +357,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         // Scorecard K4: the activation link carries its token alone; a sample token names no live link.
         Map.entry("POST /auth/verify-email", "state: the sample token is no live activation link"),
         Map.entry("POST /high-risk-care-plans", "role: the sweep's caller is not obstetric clinical staff"),
+        // Owner decision 2026-12-26: a patient's education question is refused for now (it reached nobody);
+        // the refusal tells the patient to contact the clinic and names no field.
+        Map.entry("POST /me/patient/education/questions",
+            "state: questions are refused until one really reaches staff (hms.patient-education.questions-enabled)"),
         // QA D4803 (r82): the desk path is a minor's; the sweep's sample patient is an adult.
         Map.entry("POST /patients/{patientId}/guardian-access/holder-code", "state: the sample patient is an adult"),
         Map.entry("POST /patients/{patientId}/guardian-access/grants", "state: the sample patient is an adult"),
