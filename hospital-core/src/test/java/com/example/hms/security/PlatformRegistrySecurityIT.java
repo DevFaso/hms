@@ -81,10 +81,7 @@ class PlatformRegistrySecurityIT extends BaseIT {
             post(API + "/platform/departments/{d}/services/{s}", departmentId, serviceId).contentType(MediaType.APPLICATION_JSON).content("{}"),
             delete(API + "/platform/departments/{d}/services/{s}", departmentId, serviceId),
             get(API + "/super-admin/platform/registry/summary"),
-            get(API + "/super-admin/platform/registry/snapshot"),
-            get(API + "/super-admin/platform/release-windows"),
-            post(API + "/super-admin/platform/release-windows").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"w\",\"environment\":\"staging\",\"startsAt\":\"2099-01-01T10:00:00\",\"endsAt\":\"2099-01-01T12:00:00\"}"));
+            get(API + "/super-admin/platform/registry/snapshot"));
     }
 
     @Test

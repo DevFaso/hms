@@ -1319,7 +1319,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         route: '/clinical-rules',
       });
     }
-    // Governance console — SUPER_ADMIN-only backends (matrix, /super-admin/**)
+    // Governance console — SUPER_ADMIN-only backends (/super-admin/**)
     if (this.hasAnyRole(['ROLE_SUPER_ADMIN'])) {
       items.push({
         icon: 'gavel',

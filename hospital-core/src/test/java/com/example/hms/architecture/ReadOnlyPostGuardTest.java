@@ -111,7 +111,6 @@ class ReadOnlyPostGuardTest {
         "SuperAdminAuditSearchController#exportCsv",
         "SuperAdminAuditSearchController#search",
         "UserController#searchUsers",
-        "SuperAdminSecurityRuleController#simulatePolicyImpact",
         // QA D3750: a list's typed term left its query string for the body.
         "AppointmentController#termSearchAppointments",
         "AuditEventLogController#termSearchAuditLogs",

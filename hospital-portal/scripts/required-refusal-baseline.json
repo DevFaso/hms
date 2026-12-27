@@ -33,30 +33,6 @@
       "count": 1,
       "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
     },
-    "src/app/admin-governance/matrix-tab.ts::unmarked-refusal::submitCreate::ADMIN_GOV.MATRIX_ROWS_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/admin-governance/policies-tab.ts::unmarked-refusal::submitPolicy::ADMIN_GOV.POLICY_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/admin-governance/policies-tab.ts::unmarked-refusal::submitRule::ADMIN_GOV.RULE_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/admin-governance/security-tab.ts::unmarked-refusal::runSimulation::ADMIN_GOV.SCENARIO_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/admin-governance/security-tab.ts::unmarked-refusal::runSimulation::ADMIN_GOV.SIM_RULES_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
-    "src/app/admin-governance/security-tab.ts::unmarked-refusal::submitBaseline::ADMIN_GOV.BASELINE_TITLE_REQUIRED": {
-      "count": 1,
-      "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"
-    },
     "src/app/admin-governance/users-tab.ts::unmarked-refusal::submitImport::ASSIGN_ADMIN.IMPORT_FILE_REQUIRED": {
       "count": 1,
       "why": "QA D1072 class, pre-existing outside the round-18 front-desk forms; shrinks only"

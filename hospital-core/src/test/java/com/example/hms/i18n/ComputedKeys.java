@@ -310,8 +310,6 @@ final class ComputedKeys {
             "PrescriptionServiceImpl.java|cds.severity.");
         site(r, d, "com/example/hms/service/ResultReviewServiceImpl.java|\"signature.type.\" + type.name()",
             "ResultReviewServiceImpl.java|signature.type.");
-        site(r, d, "com/example/hms/service/SecurityRuleGovernanceServiceImpl.java|\"security.template.\" + code + \".\" + field",
-            "SecurityRuleGovernanceServiceImpl.java|security.template.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"users.assignment.reference.\" + entity",
             "UserRoleHospitalAssignmentServiceImpl.java|users.assignment.reference.");
         // QA r117: the registrar's and the hospital's copies, one per outcome of the person's message.
@@ -842,8 +840,6 @@ final class ComputedKeys {
         r.put("HospitalLifecycleServiceImpl.java|hospital.lifecycle.action.", union(
             callers("HospitalLifecycleServiceImpl.java", "requireTransition", 2, a -> "hospital.lifecycle.action." + a.replace(' ', '-')),
             callers("HospitalLifecycleServiceImpl.java", "requireReason", 1, a -> "hospital.lifecycle.action." + a.replace(' ', '-'))));
-        r.put("SecurityRuleGovernanceServiceImpl.java|security.template.",
-            callers("SecurityRuleGovernanceServiceImpl.java", "templateText", "security.template.{0}.{1}"));
         r.put("SuperAdminPlatformRegistryServiceImpl.java|.title",
             callers("SuperAdminPlatformRegistryServiceImpl.java", "buildModule", "{0}.title"));
         r.put("SuperAdminPlatformRegistryServiceImpl.java|.description",

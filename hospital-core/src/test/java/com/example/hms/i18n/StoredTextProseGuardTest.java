@@ -222,7 +222,6 @@ class StoredTextProseGuardTest {
 
     /** Sites as they stand: {@code file::literal}, how many places write it, why. Shrink only. */
     private static final Map<String, Allowance> ALLOWED = GuardAllowlist.allow(
-        "service/SecurityPolicyGovernanceServiceImpl.java::Security baseline", 1, PRE_EXISTING,
         "service/impl/PrescriptionSmsDispatchServiceImpl.java::Superseded: re-dispatched by SMS to ", 1, PRE_EXISTING,
         "service/impl/PrescriptionSmsDispatchServiceImpl.java::Not delivered: the SMS to the pharmacy failed", 1, PRE_EXISTING,
         "service/pharmacy/DispenseServiceImpl.java::Dispense for prescription ", 1, PRE_EXISTING,
@@ -238,18 +237,7 @@ class StoredTextProseGuardTest {
         "fhir/mapper/DiagnosticReportFhirMapper.java::Imaging report", 1, FHIR_DISPLAY,
         "fhir/mapper/DiagnosticReportFhirMapper.java::Microbiology culture", 1, FHIR_DISPLAY,
         "fhir/mapper/ObservationFhirMapper.java::Laboratory result", 1, FHIR_DISPLAY,
-        "seed/OrganizationSecuritySeeder.java::Audit all sensitive medical operations", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Controls access to administrative endpoints", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Controls access to patient data based on role", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default access control rules for healthcare organizations", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default audit logging requirements", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default data protection and privacy rules", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default organization for hospitals without specific organization assignment", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default password strength requirements", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default role assignment and management rules", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Default session management and timeout rules", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Minimum password length requirement", 1, SEEDED_DESCRIPTION,
-        "seed/OrganizationSecuritySeeder.java::Session timeout in minutes", 1, SEEDED_DESCRIPTION);
+        "seed/OrganizationSecuritySeeder.java::Default organization for hospitals without specific organization assignment", 1, SEEDED_DESCRIPTION);
 
     /** {@code file::literal} → how many places write it: every English literal reaching a text sink, every section header. */
     static Map<String, Integer> sites(String file, String rawSource) {

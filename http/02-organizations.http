@@ -45,11 +45,6 @@ Content-Type: application/json
   "contactPhone": "+1-555-100-0002"
 }
 
-### Apply default security policies to organization
-POST {{baseUrl}}/organizations/{{organizationId}}/apply-default-security
-Authorization: Bearer {{superAdminToken}}
-Accept: application/json
-
 ### Delete organization
 DELETE {{baseUrl}}/organizations/{{organizationId}}
 Authorization: Bearer {{superAdminToken}}

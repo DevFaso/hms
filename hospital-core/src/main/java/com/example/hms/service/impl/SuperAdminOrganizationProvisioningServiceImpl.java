@@ -8,7 +8,6 @@ import com.example.hms.model.embedded.PlatformOwnership;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminCreateOrganizationRequestDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.service.OrganizationSecurityService;
 import com.example.hms.service.RegionRoutingResolver;
 import com.example.hms.service.SuperAdminOrganizationProvisioningService;
 import com.example.hms.service.platform.OrganizationPlatformBootstrapService;
@@ -32,7 +31,6 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
     private static final String DEFAULT_OWNER_TEAM = "Super Admin Onboarding";
 
     private final OrganizationRepository organizationRepository;
-    private final OrganizationSecurityService organizationSecurityService;
     private final OrganizationPlatformBootstrapService organizationPlatformBootstrapService;
     private final OrganizationMapper organizationMapper;
     private final RegionRoutingResolver regionRoutingResolver;
@@ -94,7 +92,6 @@ public class SuperAdminOrganizationProvisioningServiceImpl implements SuperAdmin
 
         organization = organizationRepository.save(organization);
 
-        organizationSecurityService.applyDefaultSecurityPolicies(organization.getId(), type);
         organizationPlatformBootstrapService.bootstrapDefaultIntegrations(
             organization.getId(),
             LocaleContextHolder.getLocale()

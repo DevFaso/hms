@@ -129,7 +129,6 @@ class ActingScopeCoverageTest {
                 "service/impl/ConsultationServiceImpl.java", 1,
                 VERIFIED_SIGNAL + "; the consultation service is owned by another PR of this batch",
                 "service/impl/FeatureFlagServiceImpl.java", 1, VERIFIED_SIGNAL,
-                "service/impl/OrganizationSecurityPolicyServiceImpl.java", 3, VERIFIED_SIGNAL,
                 "service/support/PatientChartAccess.java", 1, VERIFIED_SIGNAL)),
         new Rule("findAllDetailedByUserId( (the \"newest assignment\" pick)",
             Pattern.compile("findAllDetailedByUserId\\("),
