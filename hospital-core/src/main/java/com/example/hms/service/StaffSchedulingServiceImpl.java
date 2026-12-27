@@ -231,6 +231,21 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     }
 
     /**
+     * Review of #1872 (Rex): a cancelled shift recorded as worked without being put back first. Its day lost the
+     * hours written for it when it was cancelled, and only the way back to SCHEDULED writes them again: the shift
+     * counted on a day with no record. The day gets them here too, unless its hospital entered it meanwhile (or
+     * the record has moved to another hospital: that day is no longer planned for it).
+     */
+    private void writeDayOfAShiftNoLongerCancelled(StaffShift shift, StaffShiftStatus newStatus, Locale locale) {
+        if (shift.getStatus() == StaffShiftStatus.CANCELLED && newStatus == StaffShiftStatus.COMPLETED
+            && staffRepository.belongsToHospitalNow(shift.getStaff().getId(), shift.getHospital().getId())
+            && !staffAvailabilityRepository.existsByStaff_IdAndHospital_IdAndDate(shift.getStaff().getId(),
+                shift.getHospital().getId(), shift.getShiftDate())) {
+            provisionAvailabilityForShift(windowOf(shift), shift.getStaff(), locale);
+        }
+    }
+
+    /**
      * The day record the rota wrote follows the shifts left on that day: its hours, or gone with the last one. A
      * day the hospital entered itself is never touched. Called by every write that ends or changes a shift.
      */
@@ -319,16 +334,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             validateShiftWindow(windowOf(shift), shift.getStaff(), effectiveLocale, shift.getId());
         }
 
-        // Review of #1872 (Rex): a cancelled shift recorded as worked without being put back first. Its day lost
-        // the hours written for it when it was cancelled, and only the way back to SCHEDULED writes them again:
-        // the shift counted on a day with no record. The day gets them here too, unless its hospital entered it
-        // meanwhile (or the record has moved to another hospital: that day is no longer planned for it).
-        if (shift.getStatus() == StaffShiftStatus.CANCELLED && newStatus == StaffShiftStatus.COMPLETED
-            && staffRepository.belongsToHospitalNow(shift.getStaff().getId(), shift.getHospital().getId())
-            && !staffAvailabilityRepository.existsByStaff_IdAndHospital_IdAndDate(shift.getStaff().getId(),
-                shift.getHospital().getId(), shift.getShiftDate())) {
-            provisionAvailabilityForShift(windowOf(shift), shift.getStaff(), effectiveLocale);
-        }
+        writeDayOfAShiftNoLongerCancelled(shift, newStatus, effectiveLocale);
 
         shift.setStatus(newStatus);
         shift.setCancellationReason(newStatus == StaffShiftStatus.CANCELLED ? dto.cancellationReason() : null);
