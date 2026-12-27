@@ -870,6 +870,12 @@ public class SecurityConfig {
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN, ROLE_QUALITY_MANAGER)
                 .requestMatchers(HttpMethod.PUT, API_HOSPITAL_ADOLESCENT_AGE)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.POST, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.PATCH, "/hospitals/*/visit-questionnaires/*/retire")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
                 // V317 PACS connection: ahead of the /hospitals matchers, as the posture.
                 .requestMatchers(HttpMethod.GET, API_HOSPITAL_PACS_SETTINGS)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)

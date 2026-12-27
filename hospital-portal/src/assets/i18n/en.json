@@ -11504,6 +11504,13 @@
     "CURRENT_HINT_GENERIC": "The temporary password you were given"
   },
   "SETTINGS_HUB": {
+    "VISIT_FORMS": "Pre-check-in questionnaires",
+    "FORM_TITLE": "Questionnaire title",
+    "QUESTIONS": "Enter 1 to 30 questions, one per line, up to 500 characters each.",
+    "PUBLISH_FORM": "Publish for all departments",
+    "RETIRE_FORM": "Retire questionnaire",
+    "RETIRE_CONFIRM": "Stop offering this questionnaire?",
+    "FORM_FAILURE": "Could not complete the questionnaire request. Try again.",
     "ACCOUNT_DESC": "Update your name, contact details, photo, and other personal information.",
     "ACCOUNT_TITLE": "Account & Profile",
     "ACTIVITY_DESC": "Review recent sign-ins and security events on your account.",

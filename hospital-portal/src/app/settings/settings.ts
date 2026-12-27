@@ -1,3 +1,4 @@
+import { VisitFormsComponent } from './visit-forms';
 import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { Router, RouterLink } from '@angular/router';
@@ -32,7 +33,7 @@ const SUPPORTED_LANGS = [
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [RouterLink, TranslatePipe],
+  imports: [RouterLink, TranslatePipe, VisitFormsComponent],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings.scss',
@@ -41,7 +42,7 @@ export class SettingsComponent {
   private readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
   private readonly router = inject(Router);
-  private readonly roles = inject(RoleContextService);
+  readonly roles = inject(RoleContextService);
 
   readonly languages = SUPPORTED_LANGS;
   currentLang = signal<string>(storedLang());

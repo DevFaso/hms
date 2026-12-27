@@ -58,4 +58,18 @@
       </div>
     </div>
   </section>
+  @if (roles.hasAnyActiveRoleExactly(['ROLE_HOSPITAL_ADMIN']) && roles.activeHospitalIdSignal()) {
+    @for (id of [roles.activeHospitalIdSignal()]; track id) {
+      @if (id) {
+        <section class="settings-card visit-editor">
+          <div class="settings-card-body">
+            <h2 class="settings-card-title">
+              {{ 'SETTINGS_HUB.VISIT_FORMS' | translate }} · {{ roles.activeHospitalName() }}
+            </h2>
+            <app-visit-forms [hospital]="id" />
+          </div>
+        </section>
+      }
+    }
+  }
 </div>

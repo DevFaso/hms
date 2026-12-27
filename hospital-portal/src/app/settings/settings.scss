@@ -180,3 +180,20 @@
     grid-template-columns: auto 1fr;
   }
 }
+
+.visit-editor {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+  input,
+  textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  button {
+    white-space: normal;
+  }
+}
