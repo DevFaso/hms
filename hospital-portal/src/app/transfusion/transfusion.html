@@ -558,7 +558,10 @@
                   req.patientDeclaredBloodType
                     ? ('TRANSFUSION.DECLARED_VALUE'
                       | translate: { group: req.patientDeclaredBloodType })
-                    : ('PATIENT_SAFETY.NOT_DOCUMENTED' | translate)
+                    : ((req.patientAboGroup && req.patientRhFactor
+                        ? 'TRANSFUSION.CHART_MISSING_LAB_KNOWN'
+                        : 'PATIENT_SAFETY.NOT_DOCUMENTED'
+                      ) | translate)
                 }}
               </span>
             </div>
@@ -1075,7 +1078,10 @@
                 selectedPatient()!.bloodType
                   ? ('TRANSFUSION.DECLARED_VALUE'
                     | translate: { group: selectedPatient()!.bloodType })
-                  : ('PATIENT_SAFETY.NOT_DOCUMENTED' | translate)
+                  : ((patientGroup()
+                      ? 'TRANSFUSION.CHART_MISSING_LAB_KNOWN'
+                      : 'PATIENT_SAFETY.NOT_DOCUMENTED'
+                    ) | translate)
               }}
             </p>
             @if (
@@ -1105,7 +1111,7 @@
                 >
                 <span
                   >{{ 'TRANSFUSION.SCREEN' | translate }}{{ 'COMMON.COLON' | translate }}
-                  {{ g.antibodyScreen }}</span
+                  {{ 'TRANSFUSION.SCREEN_' + g.antibodyScreen | translate }}</span
                 >
                 @if (!g.screenCurrent) {
                   <span class="warn-inline">{{ 'TRANSFUSION.SCREEN_LAPSED' | translate }}</span>

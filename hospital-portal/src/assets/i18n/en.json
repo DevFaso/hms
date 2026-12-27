@@ -15810,6 +15810,7 @@
     "ADMIN_COMPLETE": "Complete the transfusion",
     "ADMIN_COMPLETE_TITLE": "Complete this transfusion?",
     "ADMIN_COMPLETE_MESSAGE": "Unit {{unit}} will be recorded as fully given. This cannot be undone.",
+    "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
     "ADMIN_STOP": "Stop the transfusion",
     "ADMIN_STOP_TITLE": "Stop this transfusion?",
     "ADMIN_STOP_MESSAGE": "The unit cannot be used again and is discarded. If you suspect a reaction, cancel and use the suspected reaction button instead.",
