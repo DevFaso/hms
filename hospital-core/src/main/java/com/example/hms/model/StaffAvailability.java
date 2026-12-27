@@ -27,7 +27,10 @@ import java.time.LocalTime;
     name = "staff_availability",
     schema = "hospital",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uq_staff_availability_staff_date", columnNames = {"staff_id", "date"})
+        // One day record per staff record AT A HOSPITAL (V791): a record moved to another hospital keeps its id, and
+        // the hospital it joined enters its own day off or hours for a date the one it left already used.
+        @UniqueConstraint(name = "uq_staff_availability_hospital_staff_date",
+            columnNames = {"hospital_id", "staff_id", "date"})
     },
     indexes = {
         @Index(name = "idx_staff_availability_staff", columnList = "staff_id"),

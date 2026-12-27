@@ -4840,4 +4840,11 @@
         <sqlFile path="V790__visit_types_bookable_online_backfill.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V791: a day record (day off, working hours) is unique per hospital, staff record and date, so the hospital a
+         staff record moved to enters its own. One hospital's duplicates of a day are kept aside, never lost.
+         splitStatements=false: the file is one DO block. -->
+    <changeSet id="V791-staff-availability-unique-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V791__staff_availability_unique_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
 </databaseChangeLog>

@@ -76,6 +76,9 @@ class StaffAvailabilityServiceImplTest {
         staff.setHospital(hospital);
         staff.setDepartment(department);
         staff.setName("Dr. Smith");
+        // The record serves the test hospital: the day read is that hospital's.
+        org.mockito.Mockito.lenient().when(staffRepository.findHospitalIdAndUserIdById(staffId))
+            .thenReturn(servesHere());
     }
 
     private StaffAvailabilityRequestDTO buildDto(boolean dayOff) {
@@ -100,7 +103,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(false);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(false);
         when(mapper.toEntity(dto, staff, hospital)).thenReturn(entity);
         when(availabilityRepository.save(entity)).thenReturn(entity);
         when(mapper.toDto(entity)).thenReturn(responseDTO);
@@ -122,7 +125,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(false);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(false);
         when(mapper.toEntity(dto, staff, hospital)).thenReturn(entity);
         when(availabilityRepository.save(entity)).thenReturn(entity);
         when(mapper.toDto(entity)).thenReturn(responseDTO);
@@ -234,7 +237,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(true);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(true);
 
         assertThatThrownBy(() -> service.create(dto, locale))
             .isInstanceOf(BusinessRuleException.class)
@@ -250,7 +253,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(false);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(false);
         // QA round 29 (assertion changed): a field refusal on availableFrom (it was a field-less BusinessRuleException).
         assertThatThrownBy(() -> service.create(dto, locale))
             .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
@@ -266,7 +269,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(false);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(false);
         // QA round 29 (assertion changed): a field refusal on availableTo (it was a field-less BusinessRuleException).
         assertThatThrownBy(() -> service.create(dto, locale))
             .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
@@ -282,7 +285,7 @@ class StaffAvailabilityServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
-        when(availabilityRepository.existsByStaff_IdAndDate(staffId, dto.date())).thenReturn(false);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date())).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(dto, locale))
             .isInstanceOf(BusinessRuleException.class)
@@ -300,7 +303,7 @@ class StaffAvailabilityServiceImplTest {
         avail.setDayOff(false);
 
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, appointmentTime.toLocalDate()))
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, appointmentTime.toLocalDate()))
             .thenReturn(Optional.of(avail));
 
         assertThat(service.isStaffAvailable(staffId, appointmentTime)).isTrue();
@@ -315,7 +318,7 @@ class StaffAvailabilityServiceImplTest {
         avail.setDayOff(false);
 
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, appointmentTime.toLocalDate()))
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, appointmentTime.toLocalDate()))
             .thenReturn(Optional.of(avail));
 
         assertThat(service.isStaffAvailable(staffId, appointmentTime)).isFalse();
@@ -328,7 +331,7 @@ class StaffAvailabilityServiceImplTest {
         avail.setDayOff(true);
 
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, appointmentTime.toLocalDate()))
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, appointmentTime.toLocalDate()))
             .thenReturn(Optional.of(avail));
 
         assertThat(service.isStaffAvailable(staffId, appointmentTime)).isFalse();
@@ -338,7 +341,7 @@ class StaffAvailabilityServiceImplTest {
     void isStaffAvailable_noRecord_returnsTrue() {
         LocalDateTime appointmentTime = LocalDateTime.of(LocalDate.now().plusDays(1), LocalTime.of(10, 0));
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, appointmentTime.toLocalDate()))
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, appointmentTime.toLocalDate()))
             .thenReturn(Optional.empty());
 
         // No availability record = open schedule → staff is available by default
@@ -362,7 +365,7 @@ class StaffAvailabilityServiceImplTest {
         avail.setAvailableTo(null);
 
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, appointmentTime.toLocalDate()))
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, appointmentTime.toLocalDate()))
             .thenReturn(Optional.of(avail));
 
         assertThat(service.isStaffAvailable(staffId, appointmentTime)).isFalse();
@@ -405,7 +408,7 @@ class StaffAvailabilityServiceImplTest {
     void isStaffAvailable_partDayLeave_holdsItsHoursOnly() {
         LocalDate day = LocalDate.now().plusDays(3);
         onLeave(approvedLeave(day, LocalTime.of(13, 0), LocalTime.of(17, 0), hospital));
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day)).thenReturn(Optional.empty());
 
         assertThat(service.isStaffAvailable(staffId, day.atTime(14, 0))).isFalse();
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
@@ -418,7 +421,7 @@ class StaffAvailabilityServiceImplTest {
         Hospital elsewhere = new Hospital();
         elsewhere.setId(UUID.randomUUID());
         onLeave(approvedLeave(day, null, null, elsewhere));
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day)).thenReturn(Optional.empty());
 
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
     }
@@ -428,7 +431,7 @@ class StaffAvailabilityServiceImplTest {
         LocalDate day = LocalDate.now().plusDays(3);
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
         when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day)).thenReturn(Optional.empty());
 
         // A pending or refused request is never read: the query is asked for APPROVED alone.
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
@@ -467,7 +470,7 @@ class StaffAvailabilityServiceImplTest {
         LocalDate day = LocalDate.now().plusDays(3);
         when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day)).thenReturn(Optional.empty());
 
         actingAt(hospitalId);
         assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
@@ -497,10 +500,114 @@ class StaffAvailabilityServiceImplTest {
         dayOffThere.setDayOff(true);
         when(staffRepository.findHospitalIdAndUserIdById(staffId)).thenReturn(servesHere());
         when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
-        when(availabilityRepository.findByStaff_IdAndDate(staffId, day)).thenReturn(Optional.of(dayOffThere));
+        org.mockito.Mockito.lenient()
+            .when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, left.getId(), day))
+            .thenReturn(Optional.of(dayOffThere));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.empty());
 
         actingAt(hospitalId);
         assertThat(service.isStaffAvailableAtActingHospital(staffId, day.atTime(10, 0))).isTrue();
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+        // Read at the hospital served, never by staff record and date alone.
+        verify(availabilityRepository, never())
+            .findByStaff_IdAndHospital_IdAndDate(staffId, left.getId(), day);
+    }
+
+    @Test
+    void theDayThisHospitalEntered_isTheOneRead_whenTheHospitalLeftAlsoHoldsOne() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        UUID left = UUID.randomUUID();
+        StaffAvailability dayOffThere = new StaffAvailability();
+        dayOffThere.setDayOff(true);
+        StaffAvailability morningHere = new StaffAvailability();
+        morningHere.setHospital(hospital);
+        morningHere.setAvailableFrom(LocalTime.of(8, 0));
+        morningHere.setAvailableTo(LocalTime.of(12, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        org.mockito.Mockito.lenient()
+            .when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, left, day))
+            .thenReturn(Optional.of(dayOffThere));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(morningHere));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(15, 0))).isFalse();
+    }
+
+    /** Review of #1869 (Rex): the day a night shift writes for the hospital a staff record moved to (22:00-06:00). */
+    @Test
+    void hoursThatRunPastMidnight_holdFromTheirStart_andNotBeforeIt() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        UUID left = UUID.randomUUID();
+        StaffAvailability nightThere = new StaffAvailability();
+        nightThere.setAvailableFrom(LocalTime.of(22, 0));
+        nightThere.setAvailableTo(LocalTime.of(6, 0));
+        StaffAvailability nightHere = new StaffAvailability();
+        nightHere.setHospital(hospital);
+        nightHere.setAvailableFrom(LocalTime.of(22, 0));
+        nightHere.setAvailableTo(LocalTime.of(6, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        org.mockito.Mockito.lenient()
+            .when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, left, day))
+            .thenReturn(Optional.of(nightThere));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(nightHere));
+        // The day before has no record here, the day after has the same night.
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.minusDays(1)))
+            .thenReturn(Optional.empty());
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.plusDays(1)))
+            .thenReturn(Optional.of(nightHere));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(22, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(23, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(21, 59))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isFalse();
+        // No night began the day before: 05:00 of this date is before these hours start.
+        assertThat(service.isStaffAvailable(staffId, day.atTime(5, 0))).isFalse();
+        // The hours after midnight fall on the next date: inside the night that began this date, until its end.
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(5, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(6, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(6, 1))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(23, 0))).isTrue();
+    }
+
+    @Test
+    void theMorningBeforeDayHours_isNotOpenedByADayRecordOfTheDayBefore() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        StaffAvailability office = new StaffAvailability();
+        office.setHospital(hospital);
+        office.setAvailableFrom(LocalTime.of(9, 0));
+        office.setAvailableTo(LocalTime.of(17, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(office));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.minusDays(1)))
+            .thenReturn(Optional.of(office));
+
+        assertThat(service.isStaffAvailable(staffId, day.atTime(8, 0))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.atTime(9, 0))).isTrue();
+    }
+
+    @Test
+    void create_aDayTheHospitalLeftEntered_doesNotStopThisHospitalEnteringItsOwn() {
+        StaffAvailabilityRequestDTO dto = buildDto(true);
+        UUID left = UUID.randomUUID();
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(departmentRepository.findById(departmentId)).thenReturn(Optional.of(department));
+        // The record keeps a day off for that date from the hospital it left; this hospital has none.
+        org.mockito.Mockito.lenient()
+            .when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, left, dto.date()))
+            .thenReturn(true);
+        when(availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, dto.date()))
+            .thenReturn(false);
+        StaffAvailability entity = new StaffAvailability();
+        when(mapper.toEntity(dto, staff, hospital)).thenReturn(entity);
+        when(availabilityRepository.save(entity)).thenReturn(entity);
+
+        service.create(dto, locale);
+
+        verify(availabilityRepository).save(entity);
     }
 }

@@ -230,7 +230,7 @@ class StaffSchedulingServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(shiftRepository.existsOverlappingShift(staffId, shiftDate, startTime, endTime, null)).thenReturn(false);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staffId, shiftDate)).thenReturn(Optional.empty());
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, shiftDate)).thenReturn(Optional.empty());
         when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(invocation -> {
             StaffAvailability availability = invocation.getArgument(0);
             availability.setId(UUID.randomUUID());
@@ -303,7 +303,7 @@ class StaffSchedulingServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(shiftRepository.existsOverlappingShift(staffId, shiftDate, startTime, endTime, null)).thenReturn(false);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staffId, shiftDate)).thenReturn(Optional.of(availability));
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, shiftDate)).thenReturn(Optional.of(availability));
         // Every day the shift touches, and the day before (review of #1739).
         when(leaveRepository.findLeavesOverlappingDate(eq(staffId), any(), any()))
             .thenReturn(Collections.emptyList());
@@ -724,8 +724,8 @@ class StaffSchedulingServiceImplTest {
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(List.of());
         StaffAvailability off = window(staff, night.shiftDate().plusDays(1), null, null);
         off.setDayOff(true);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(eq(staff.getId()), any())).thenAnswer(i ->
-            night.shiftDate().equals(i.getArgument(1))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(eq(staff.getId()), any(), any())).thenAnswer(i ->
+            night.shiftDate().equals(i.getArgument(2))
                 ? Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0)))
                 : Optional.of(off));
 
@@ -740,7 +740,7 @@ class StaffSchedulingServiceImplTest {
     void r112_aNightShiftIsRefusedWhenTheNextDayIsOnLeave() {
         Staff staff = buildStaff(UUID.randomUUID(), UUID.randomUUID());
         StaffShiftRequestDTO night = nightShiftFor(staff);
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         StaffLeaveRequest nextDay = new StaffLeaveRequest();
         nextDay.setStartDate(night.shiftDate().plusDays(1));
@@ -752,6 +752,9 @@ class StaffSchedulingServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
         verify(messageSource).getMessage(eq("schedule.shift.leaveConflict"), any(), anyString(), any());
         verify(shiftRepository, never()).save(any(StaffShift.class));
+        // Review of #1869 (Rex): a refused shift leaves no working hours behind for its day (a bulk date that is
+        // skipped commits what was written before the refusal).
+        verify(staffAvailabilityRepository, never()).save(any(StaffAvailability.class));
     }
 
     /** Review of #1739 (Rex): a night shift does not fit a 09:00-17:00 window; it does fit a 20:00-08:00 one. */
@@ -760,7 +763,7 @@ class StaffSchedulingServiceImplTest {
         Staff staff = buildStaff(UUID.randomUUID(), UUID.randomUUID());
         StaffShiftRequestDTO night = nightShiftFor(staff);
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(List.of());
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate()))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate()))
             .thenReturn(Optional.of(window(staff, night.shiftDate(), LocalTime.of(9, 0), LocalTime.of(17, 0))));
 
         assertThatThrownBy(() -> service.scheduleShift(night, Locale.ENGLISH))
@@ -768,9 +771,9 @@ class StaffSchedulingServiceImplTest {
         verify(messageSource).getMessage(eq("schedule.shift.availability.end"), any(), anyString(), any());
         verify(shiftRepository, never()).save(any(StaffShift.class));
 
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate()))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate()))
             .thenReturn(Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0))));
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate().plusDays(1)))
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate().plusDays(1)))
             .thenReturn(Optional.empty());
         lenient().when(userRepository.findById(any())).thenReturn(Optional.of(buildUser(UUID.randomUUID(), "m@example.test")));
         when(shiftRepository.save(any(StaffShift.class))).thenAnswer(i -> {
@@ -959,7 +962,7 @@ class StaffSchedulingServiceImplTest {
         when(roleValidator.isHospitalAdmin(any(), eq(hospitalA))).thenReturn(true);
         when(staffRepository.findById(doctorA.getId())).thenReturn(Optional.of(doctorA));
         when(hospitalRepository.findClinicalById(hospitalA)).thenReturn(Optional.of(doctorA.getHospital()));
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(Collections.emptyList());
         when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
@@ -1009,7 +1012,7 @@ class StaffSchedulingServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(staff.getHospital()));
         when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
         when(roleValidator.getCurrentUserId()).thenReturn(actorId);
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(Collections.emptyList());
         when(userRepository.findById(actorId)).thenReturn(Optional.of(buildUser(actorId, "a@example.com")));
