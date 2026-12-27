@@ -67,7 +67,6 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
         service = new SuperAdminOrganizationProvisioningServiceImpl(
             organizationRepository,
             organizationSecurityService,
-            organizationPlatformBootstrapService,
             organizationMapper,
             regionRoutingResolver,
             tenantProvisioningClient
@@ -160,7 +159,8 @@ class SuperAdminOrganizationProvisioningServiceImplTest {
         verify(organizationRepository).existsByCode("BH-NORTH");
         verify(organizationRepository).save(organizationCaptor.capture());
         verify(organizationSecurityService).applyDefaultSecurityPolicies(generatedId, OrganizationType.HEALTHCARE_NETWORK);
-        verify(organizationPlatformBootstrapService).bootstrapDefaultIntegrations(generatedId, Locale.CANADA);
+        // No platform service is registered for a new organization (owner decision 2026-12-26).
+        verifyNoInteractions(organizationPlatformBootstrapService);
         verify(organizationMapper).toResponseDTO(savedReference.get());
 
         Organization persisted = organizationCaptor.getValue();

@@ -11,6 +11,7 @@ import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointme
 import { unknownAddressGuard } from './errors/unknown-address.guard';
 import { hospitalScopeFromUrlGuard } from './core/hospital-scope-gate.service';
 import { featureFlagsUiGuard } from './core/feature-flags-ui';
+import { platformRegistryUiGuard } from './core/platform-registry-ui';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -1185,7 +1186,12 @@ export const routes: Routes = [
       // namespace consistency; ADMIN keeps the legacy /platform path.
       {
         path: 'platform',
-        canActivate: [superAdminPathRewriteGuard('/super-admin/platform'), RoleGuard],
+        // Hidden for now (core/platform-registry-ui.ts): the address lands on the dashboard.
+        canActivate: [
+          platformRegistryUiGuard,
+          superAdminPathRewriteGuard('/super-admin/platform'),
+          RoleGuard,
+        ],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () => import('./platform/platform').then((m) => m.PlatformComponent),
       },
@@ -2193,7 +2199,8 @@ export const routes: Routes = [
       },
       {
         path: 'super-admin/platform',
-        canActivate: [RoleGuard],
+        // Hidden for now (core/platform-registry-ui.ts): the address lands on the dashboard.
+        canActivate: [platformRegistryUiGuard, RoleGuard],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () => import('./platform/platform').then((m) => m.PlatformComponent),
       },

@@ -68,7 +68,8 @@ fun EducationScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPrimary, titleContentColor = Color.White),
                 actions = {
-                    if (state.reading == null) {
+                    // Hidden for now (EducationQuestions): a question reaches nobody yet.
+                    if (EducationQuestions.AVAILABLE && state.reading == null) {
                         TextButton(onClick = { viewModel.openAsk(null) }) {
                             Text(stringResource(R.string.ask_question), color = Color.White)
                         }
@@ -206,7 +207,9 @@ private fun ItemCard(item: EducationItemDto, viewModel: EducationViewModel) {
                 LinearProgressIndicator(progress = { (item.progressPercentage ?: 0) / 100f }, modifier = Modifier.fillMaxWidth())
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { viewModel.openAsk(item) }) { Text(stringResource(R.string.ask_about_this)) }
+                if (EducationQuestions.AVAILABLE) {
+                    TextButton(onClick = { viewModel.openAsk(item) }) { Text(stringResource(R.string.ask_about_this)) }
+                }
                 Button(onClick = { viewModel.openReader(item) }, colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)) {
                     Text(stringResource(if (item.isCompleted) R.string.education_review else R.string.education_open))
                 }
@@ -231,8 +234,10 @@ private fun QuestionList(state: EducationViewModel.UiState, viewModel: Education
         state.questions.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                 Text(stringResource(R.string.education_no_questions), style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(16.dp))
-                FilledTonalButton(onClick = { viewModel.openAsk(null) }) { Text(stringResource(R.string.ask_question)) }
+                if (EducationQuestions.AVAILABLE) {
+                    Spacer(Modifier.height(16.dp))
+                    FilledTonalButton(onClick = { viewModel.openAsk(null) }) { Text(stringResource(R.string.ask_question)) }
+                }
             }
         }
         else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -265,7 +270,10 @@ private fun QuestionCard(q: EducationQuestionDto) {
                 Text(stringResource(R.string.education_answer), style = MaterialTheme.typography.labelLarge, color = SuccessGreen)
                 Text(q.answerText ?: "", style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(stringResource(R.string.awaiting_answer), style = MaterialTheme.typography.bodySmall,
+                // While asking is hidden, an unanswered question never reached the team: say so,
+                // and say what to do instead.
+                Text(stringResource(if (EducationQuestions.AVAILABLE) R.string.awaiting_answer else R.string.question_not_delivered),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -342,8 +350,10 @@ private fun Reader(item: EducationItemDto, state: EducationViewModel.UiState, vi
                 }
             }
         }
-        OutlinedButton(onClick = { viewModel.openAsk(item) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.ask_about_this))
+        if (EducationQuestions.AVAILABLE) {
+            OutlinedButton(onClick = { viewModel.openAsk(item) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.ask_about_this))
+            }
         }
         when {
             !item.isCompleted -> Button(

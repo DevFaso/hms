@@ -21,7 +21,6 @@ test.describe('Role-Based Access Control', () => {
       { path: '/organizations', title: 'Organizations' },
       { path: '/users', title: 'Users' },
       { path: '/roles', title: 'Roles' },
-      { path: '/platform', title: 'Platform' },
       { path: '/encounters', title: 'Encounters' },
       { path: '/admissions', title: 'Admissions' },
       { path: '/prescriptions', title: 'Prescriptions' },

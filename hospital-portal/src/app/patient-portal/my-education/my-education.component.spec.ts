@@ -8,6 +8,10 @@ import {
   PatientEducationQuestion,
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
+import {
+  EDUCATION_QUESTIONS_UI,
+  EDUCATION_QUESTIONS_UI_AVAILABLE,
+} from '../../core/education-questions-ui';
 import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyEducationComponent', () => {
@@ -77,6 +81,9 @@ describe('MyEducationComponent', () => {
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ToastService, useValue: toast },
+        // Asking is hidden for now (core/education-questions-ui.ts); these specs keep the
+        // dialog under test with the switch on. The hidden state has its own suite below.
+        { provide: EDUCATION_QUESTIONS_UI, useValue: true },
       ],
     }).compileComponents();
 
@@ -238,5 +245,124 @@ describe('MyEducationComponent', () => {
 
     expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
     expect(component.questions().length).toBe(1);
+  });
+});
+
+/**
+ * Owner decision 2026-12-26: a saved question reaches nobody (no notification, no in-basket
+ * item, urgent or not), so asking is hidden until it does. Guard: with the app's own switch, no
+ * control on the page can open the ask dialog or post a question, and what the patient already
+ * asked stays readable with an honest label.
+ */
+describe('MyEducationComponent while asking is hidden (core/education-questions-ui.ts)', () => {
+  let portal: jasmine.SpyObj<PatientPortalService>;
+  let fixture: ComponentFixture<MyEducationComponent>;
+  const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  const assigned = {
+    progressId: 'p-1',
+    resourceId: 'r-1',
+    title: 'Warning signs in pregnancy',
+    completedAt: null,
+    progressPercentage: 0,
+  } as unknown as PatientEducationItem;
+  const saved = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'q-1',
+      questionText: 'Is this bleeding normal?',
+      isUrgent: true,
+      isAnswered: false,
+      answerText: null,
+      createdAt: '2026-12-01T10:00:00',
+      ...overrides,
+    }) as never;
+
+  function boot(questions: unknown[]): MyEducationComponent {
+    portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
+      'getMyEducation',
+      'getMyEducationItem',
+      'updateMyEducationProgress',
+      'getMyEducationQuestions',
+      'submitMyEducationQuestion',
+    ]);
+    portal.getMyEducation.and.returnValue(of([assigned]));
+    portal.getMyEducationQuestions.and.returnValue(of(questions as PatientEducationQuestion[]));
+    portal.updateMyEducationProgress.and.returnValue(of(assigned));
+    TestBed.configureTestingModule({
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: PatientPortalService, useValue: portal },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', [
+            'success',
+            'error',
+            'info',
+          ]),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MyEducationComponent);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('the switch is off', () => {
+    expect(EDUCATION_QUESTIONS_UI_AVAILABLE).toBeFalse();
+  });
+
+  it('offers no way to ask: no button on the page, on a card or in the reader, and no urgent box', () => {
+    const component = boot([]);
+    expect(host().querySelector('[data-testid="ask-general"]')).toBeNull();
+    component.openReader(assigned);
+    fixture.detectChanges();
+    const labels = Array.from(host().querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.filter((label) => /PORTAL\.EDUCATION\.ASK/.test(label))).toEqual([]);
+    expect(host().querySelector('[data-testid="edu-ask-overlay"]')).toBeNull();
+    expect(host().querySelector('.edu-urgent-check')).toBeNull();
+  });
+
+  it('the dialog cannot be opened and nothing is posted, even when called directly', () => {
+    const component = boot([]);
+    component.openAsk(null);
+    component.openAsk(assigned);
+    fixture.detectChanges();
+    expect(component.askOpen()).toBeFalse();
+    expect(host().querySelector('[data-testid="edu-ask-overlay"]')).toBeNull();
+    component.askText = 'Is this bleeding normal?';
+    component.askUrgent = true;
+    component.submitQuestion();
+    expect(portal.submitMyEducationQuestion).not.toHaveBeenCalled();
+  });
+
+  it('a patient who never asked sees no questions tab', () => {
+    boot([]);
+    expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
+    expect(host().querySelector('[data-testid="tab-questions"]')).toBeNull();
+    expect(host().querySelector('[data-testid="tab-assigned"]')).not.toBeNull();
+  });
+
+  it('saved questions stay readable: what to do instead, an honest label, and any answer', () => {
+    const component = boot([
+      saved(),
+      saved({ id: 'q-2', isAnswered: true, answerText: 'Come in today.' }),
+    ]);
+    const tab = host().querySelector<HTMLButtonElement>('[data-testid="tab-questions"]');
+    expect(tab).withContext('the tab is kept for a patient with a history').not.toBeNull();
+    tab!.click();
+    fixture.detectChanges();
+    expect(portal.getMyEducationQuestions).toHaveBeenCalledTimes(1);
+    expect(component.questions().length).toBe(2);
+    const note = host().querySelector('[data-testid="edu-questions-closed"]');
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('PORTAL.EDUCATION.QUESTIONS_CLOSED');
+    const list = host().querySelector('[data-testid="edu-questions-list"]')!;
+    expect(list.textContent).toContain('Is this bleeding normal?');
+    expect(list.textContent).toContain('Come in today.');
+    expect(list.textContent).toContain('PORTAL.EDUCATION.QUESTION_NOT_DELIVERED');
+    // Nobody is waiting on an answer that cannot come.
+    expect(list.textContent).not.toContain('PORTAL.EDUCATION.AWAITING_ANSWER');
   });
 });

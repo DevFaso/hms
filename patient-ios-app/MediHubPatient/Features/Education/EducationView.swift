@@ -41,8 +41,11 @@ struct EducationView: View {
         .navigationTitle("education".localized)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("ask_question".localized) { vm.openAsk(nil) }
+            // Hidden for now (EducationQuestions): a question reaches nobody yet.
+            if EducationQuestions.available {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("ask_question".localized) { vm.openAsk(nil) }
+                }
             }
         }
         .task { await vm.loadIfNeeded() }
@@ -152,7 +155,9 @@ struct EducationView: View {
                 ContentUnavailableView {
                     Label("education_no_questions".localized, systemImage: "questionmark.bubble")
                 } actions: {
-                    Button("ask_question".localized) { vm.openAsk(nil) }
+                    if EducationQuestions.available {
+                        Button("ask_question".localized) { vm.openAsk(nil) }
+                    }
                 }
             } refresh: {
                 await vm.loadQuestions()
@@ -205,8 +210,10 @@ private struct EducationItemCard: View {
             }
             HStack {
                 Spacer()
-                Button("ask_about_this".localized) { vm.openAsk(item) }
-                    .buttonStyle(.bordered)
+                if EducationQuestions.available {
+                    Button("ask_about_this".localized) { vm.openAsk(item) }
+                        .buttonStyle(.bordered)
+                }
                 Button(item.isCompleted ? "education_review".localized : "education_open".localized) {
                     vm.openReader(item)
                 }
@@ -245,7 +252,10 @@ private struct EducationQuestionCard: View {
                 Text("education_answer".localized).font(.subheadline.weight(.semibold)).foregroundColor(.green)
                 Text(question.answerText ?? "").font(.body)
             } else {
-                Text("awaiting_answer".localized).font(.caption).foregroundColor(.secondary)
+                // While asking is hidden, an unanswered question never reached the team: say so,
+                // and say what to do instead.
+                Text((EducationQuestions.available ? "awaiting_answer" : "question_not_delivered").localized)
+                    .font(.caption).foregroundColor(.secondary)
             }
         }
         .padding(16)
@@ -365,9 +375,11 @@ struct EducationReaderView: View {
                     .accessibilityLabel(String(format: "education_rate_star".localized, star))
                 }
             }
-            Button("ask_about_this".localized) { vm.openAsk(item) }
-                .buttonStyle(.bordered)
-                .frame(maxWidth: .infinity)
+            if EducationQuestions.available {
+                Button("ask_about_this".localized) { vm.openAsk(item) }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+            }
             if !item.isCompleted {
                 Button {
                     vm.markComplete(item)
@@ -559,6 +571,18 @@ private extension View {
     }
 }
 
+// MARK: - Hidden for now
+
+/// Owner decision 2026-12-26: asking the care team a question from the education screen (with its
+/// "This is urgent" toggle) is hidden for now. A saved question reaches nobody: no notification and
+/// no in-basket item, urgent or not. The server refuses a new question as well.
+///
+/// This is the one switch in the app: set it to `true` (together with the server's and the portal's)
+/// once a question really reaches staff. The questions already saved stay readable.
+enum EducationQuestions {
+    static let available = false
+}
+
 // MARK: - View model
 
 @MainActor
@@ -742,6 +766,7 @@ final class EducationViewModel: ObservableObject {
     // MARK: Questions
 
     func openAsk(_ item: EducationItem?) {
+        guard EducationQuestions.available else { return }
         askTarget = item
         askError = nil
         askOpen = true
@@ -759,6 +784,7 @@ final class EducationViewModel: ObservableObject {
     }
 
     func submitQuestion(text: String, urgent: Bool) {
+        guard EducationQuestions.available else { return }
         guard !askSubmitting else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.utf16.count < Self.questionMin {

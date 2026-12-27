@@ -27,6 +27,7 @@ import {
 import { IntegrationHealthService } from '../services/integration-health.service';
 import { IntegrationHealthSummary } from '../services/integration-health.model';
 import { ActionPanel, PlatformService, PlatformSummary } from '../services/platform.service';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
@@ -130,6 +131,8 @@ export class SuperAdminComponent implements OnInit {
   }
 
   private readonly platform = inject(PlatformService);
+  /** Whether the services register is offered at all (core/platform-registry-ui.ts). */
+  readonly platformRegistryUi = inject(PLATFORM_REGISTRY_UI);
   private readonly integrationHealth = inject(IntegrationHealthService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -518,7 +521,9 @@ export class SuperAdminComponent implements OnInit {
         this.healthUnavailable.set(health === null);
       });
     const summaryFailed = signal(false);
-    const platformFailed = signal(false);
+    // The register is hidden (core/platform-registry-ui.ts): its counts are neither read nor
+    // shown, so the page stands on the network summary alone and fails with it.
+    const platformFailed = signal(!this.platformRegistryUi);
 
     // takeUntilDestroyed wired on every subscription so navigating away
     // from the super-admin route during an in-flight request tears down
@@ -545,21 +550,25 @@ export class SuperAdminComponent implements OnInit {
         this.loading.set(false);
       });
 
-    this.platform
-      .getSummary()
-      .pipe(
-        catchError(() => of(null)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((res) => {
-        if (request !== this.loadRequest) return;
-        if (res === null) {
-          platformFailed.set(true);
-        }
-        this.platformSummary.set(res);
-        this.platformUnavailable.set(res?.actions == null);
-        this.errored.set(summaryFailed() && platformFailed());
-      });
+    if (this.platformRegistryUi) {
+      this.platform
+        .getSummary()
+        .pipe(
+          catchError(() => of(null)),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((res) => {
+          if (request !== this.loadRequest) return;
+          if (res === null) {
+            platformFailed.set(true);
+          }
+          this.platformSummary.set(res);
+          this.platformUnavailable.set(res?.actions == null);
+          this.errored.set(summaryFailed() && platformFailed());
+        });
+    } else {
+      this.platformSummary.set(null);
+    }
 
     // A failed aggregate feed is unavailable, not a successful empty response.
     this.dashboard

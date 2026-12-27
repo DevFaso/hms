@@ -17,6 +17,7 @@ import {
   SuperAdminSummary,
 } from '../services/dashboard.service';
 import { PlatformService, PlatformSummary } from '../services/platform.service';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { IntegrationHealthService } from '../services/integration-health.service';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
@@ -111,6 +112,11 @@ describe('SuperAdminComponent', () => {
   let audits: jasmine.SpyObj<AuditSearchService>;
   let rows: AuditSearchRow[];
   let platform: jasmine.SpyObj<PlatformService>;
+  /**
+   * The services register is hidden for now (core/platform-registry-ui.ts). The specs below keep
+   * the register strip under test with the switch on; `undefined` is the app's own value.
+   */
+  let registryUi: boolean | undefined;
   let health: jasmine.SpyObj<IntegrationHealthService>;
   let fixture: ComponentFixture<SuperAdminComponent>;
 
@@ -136,6 +142,9 @@ describe('SuperAdminComponent', () => {
           useValue: { selectedHospitalId: () => null, effectiveHospitalIdForRequest: () => null },
         },
         { provide: PlatformService, useValue: platform },
+        ...(registryUi === undefined
+          ? []
+          : [{ provide: PLATFORM_REGISTRY_UI, useValue: registryUi }]),
         { provide: IntegrationHealthService, useValue: health },
       ],
     });
@@ -146,6 +155,7 @@ describe('SuperAdminComponent', () => {
 
   beforeEach(() => {
     rows = [];
+    registryUi = true;
     audits = jasmine.createSpyObj<AuditSearchService>('AuditSearchService', ['search']);
     audits.search.and.callFake(() =>
       of({ content: rows, totalElements: rows.length, pageSize: 5, pageNumber: 0, totalPages: 1 }),
@@ -243,6 +253,44 @@ describe('SuperAdminComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-test="activity-list"]').textContent,
     ).toContain('SUPER_ADMIN.CONTROL.ACTIVITY_UNAVAILABLE');
+  });
+
+  describe('while the services register is hidden (core/platform-registry-ui.ts)', () => {
+    beforeEach(() => {
+      registryUi = undefined;
+      platform.getSummary.and.returnValue(of(fakePlatformSummary()));
+    });
+
+    it('neither reads nor shows the register counts, and links to no hidden page', () => {
+      dashboard.getSummary.and.returnValue(of(fakeSummary()));
+      const c = setup();
+      const dom: HTMLElement = fixture.nativeElement;
+      expect(platform.getSummary).not.toHaveBeenCalled();
+      expect(c.platformActions()).toBeNull();
+      expect(dom.querySelector('[data-test="platform-strip"]')).toBeNull();
+      expect(dom.querySelector('.platform-panel')).toBeNull();
+      expect(dom.querySelector('.insights-grid--single')).not.toBeNull();
+      expect(dom.querySelector('a[href*="/platform"]')).toBeNull();
+      // No « unavailable » or perpetual « loading » note stands in for the hidden panel.
+      expect(dom.textContent).not.toContain('SUPER_ADMIN.PLATFORM_UNAVAILABLE');
+      expect(c.errored()).toBeFalse();
+      // Integration Health is a different feed and stays.
+      expect(health.getInventory).toHaveBeenCalled();
+      expect(dom.querySelector('.integration-overview')).not.toBeNull();
+    });
+
+    it('shows the page error when the network summary fails: no hidden call can mask it', () => {
+      dashboard.getSummary.and.returnValue(throwError(() => new Error('boom')));
+      const c = setup();
+      expect(c.errored()).toBeTrue();
+      expect(fixture.nativeElement.querySelector('[data-test="error"]')).not.toBeNull();
+      // Retry works the same way.
+      dashboard.getSummary.and.returnValue(of(fakeSummary()));
+      c.loadAll();
+      fixture.detectChanges();
+      expect(c.errored()).toBeFalse();
+      expect(platform.getSummary).not.toHaveBeenCalled();
+    });
   });
 
   it('uses registered canonical destinations and warns only for nonzero attention counts', () => {
@@ -684,6 +732,9 @@ describe('SuperAdminComponent', () => {
           useValue: { selectedHospitalId: () => null, effectiveHospitalIdForRequest: () => null },
         },
         { provide: PlatformService, useValue: platform },
+        ...(registryUi === undefined
+          ? []
+          : [{ provide: PLATFORM_REGISTRY_UI, useValue: registryUi }]),
         { provide: IntegrationHealthService, useValue: health },
       ],
     });

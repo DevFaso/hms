@@ -175,7 +175,8 @@
               {{ 'TENANT_LIFECYCLE.ACTION.ARCHIVE' | translate }}
             </button>
           }
-          @if (lc.canSchedulePurge) {
+          <!-- Hidden for now (core/purge-scheduling-ui.ts): a scheduled purge deletes nothing yet. -->
+          @if (purgeSchedulingUi && lc.canSchedulePurge) {
             <button
               class="btn-danger"
               (click)="openAction('schedule-purge')"

@@ -170,6 +170,7 @@ class EducationViewModel @Inject constructor(
     // ── Questions ────────────────────────────────────────────────────────────
 
     fun openAsk(item: EducationItemDto?) {
+        if (!EducationQuestions.AVAILABLE) return
         _state.update { it.copy(askTarget = item, askOpen = true, askError = null) }
     }
 
@@ -179,6 +180,7 @@ class EducationViewModel @Inject constructor(
     }
 
     fun submitQuestion(text: String, urgent: Boolean) {
+        if (!EducationQuestions.AVAILABLE) return
         val trimmed = text.trim()
         val s = _state.value
         if (s.askSubmitting) return

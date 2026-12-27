@@ -4,15 +4,18 @@
       <span class="material-symbols-outlined">school</span>
       {{ 'PORTAL.EDUCATION.TITLE' | translate }}
     </h1>
-    <button
-      *appPortalWrite="'note'"
-      class="btn-primary"
-      data-testid="ask-general"
-      (click)="openAsk(null)"
-    >
-      <span class="material-symbols-outlined">help</span>
-      {{ 'PORTAL.EDUCATION.ASK_QUESTION' | translate }}
-    </button>
+    <!-- Hidden for now (core/education-questions-ui.ts): a question reaches nobody yet. -->
+    @if (questionsUi) {
+      <button
+        *appPortalWrite="'note'"
+        class="btn-primary"
+        data-testid="ask-general"
+        (click)="openAsk(null)"
+      >
+        <span class="material-symbols-outlined">help</span>
+        {{ 'PORTAL.EDUCATION.ASK_QUESTION' | translate }}
+      </button>
+    }
   </div>
 
   @if (loading()) {
@@ -51,15 +54,17 @@
         <span class="material-symbols-outlined">task_alt</span>
         {{ 'PORTAL.EDUCATION.COMPLETED_TAB' | translate }} ({{ completed().length }})
       </button>
-      <button
-        class="rec-tab"
-        [class.active]="activeTab() === 'questions'"
-        data-testid="tab-questions"
-        (click)="selectTab('questions')"
-      >
-        <span class="material-symbols-outlined">forum</span>
-        {{ 'PORTAL.EDUCATION.QUESTIONS_TAB' | translate }}
-      </button>
+      @if (questionsTabShown()) {
+        <button
+          class="rec-tab"
+          [class.active]="activeTab() === 'questions'"
+          data-testid="tab-questions"
+          (click)="selectTab('questions')"
+        >
+          <span class="material-symbols-outlined">forum</span>
+          {{ 'PORTAL.EDUCATION.QUESTIONS_TAB' | translate }}
+        </button>
+      }
     </div>
 
     <!-- ASSIGNED -->
@@ -117,9 +122,11 @@
                 >
                   {{ 'PORTAL.EDUCATION.OPEN' | translate }}
                 </button>
-                <button *appPortalWrite class="btn-ghost" (click)="openAsk(item)">
-                  {{ 'PORTAL.EDUCATION.ASK' | translate }}
-                </button>
+                @if (questionsUi) {
+                  <button *appPortalWrite class="btn-ghost" (click)="openAsk(item)">
+                    {{ 'PORTAL.EDUCATION.ASK' | translate }}
+                  </button>
+                }
               </div>
             </article>
           }
@@ -166,6 +173,12 @@
 
     <!-- QUESTIONS -->
     @if (activeTab() === 'questions') {
+      @if (!questionsUi) {
+        <p class="edu-questions-closed" role="note" data-testid="edu-questions-closed">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <span>{{ 'PORTAL.EDUCATION.QUESTIONS_CLOSED' | translate }}</span>
+        </p>
+      }
       @if (!questions().length) {
         <div class="portal-empty" data-testid="edu-no-questions">
           <span class="material-symbols-outlined">forum</span>
@@ -188,7 +201,10 @@
                   </div>
                 } @else {
                   <span class="edu-awaiting">{{
-                    'PORTAL.EDUCATION.AWAITING_ANSWER' | translate
+                    (questionsUi
+                      ? 'PORTAL.EDUCATION.AWAITING_ANSWER'
+                      : 'PORTAL.EDUCATION.QUESTION_NOT_DELIVERED'
+                    ) | translate
                   }}</span>
                 }
               </div>
@@ -276,9 +292,11 @@
           </div>
 
           <div class="booking-actions">
-            <button *appPortalWrite class="booking-cancel-btn" (click)="openAsk(item)">
-              {{ 'PORTAL.EDUCATION.ASK' | translate }}
-            </button>
+            @if (questionsUi) {
+              <button *appPortalWrite class="booking-cancel-btn" (click)="openAsk(item)">
+                {{ 'PORTAL.EDUCATION.ASK' | translate }}
+              </button>
+            }
             @if (!item.completedAt) {
               <button
                 *appPortalWrite

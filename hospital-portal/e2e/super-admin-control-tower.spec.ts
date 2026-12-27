@@ -77,18 +77,6 @@ test.describe('super-admin control tower', () => {
         },
       }),
     );
-    await page.route('**/api/super-admin/platform/registry/summary', (route) =>
-      route.fulfill({
-        json: {
-          actions: {
-            totalIntegrations: 4,
-            pendingIntegrations: 1,
-            disabledLinks: 0,
-            activeReleaseWindows: 0,
-          },
-        },
-      }),
-    );
     await page.route('**/api/super-admin/integrations', (route) =>
       route.fulfill({
         json: {

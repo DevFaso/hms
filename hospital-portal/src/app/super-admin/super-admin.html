@@ -113,7 +113,7 @@
         }
       </div>
     </section>
-    <div class="insights-grid">
+    <div class="insights-grid" [class.insights-grid--single]="!platformRegistryUi">
       <section class="dashboard-panel">
         <!-- Clinical stats grid -->
         <h2 class="section-heading" id="clinical-heading">
@@ -145,46 +145,52 @@
           </p>
         }
       </section>
-      <section class="dashboard-panel platform-panel">
-        <!-- Platform integrations strip -->
-        @if (platformActions(); as actions) {
-          <h2 class="section-heading">{{ 'SUPER_ADMIN.CONTROL.CONFIGURATION' | translate }}</h2>
-          <div class="platform-strip" data-test="platform-strip">
-            <a class="strip-card" routerLink="/super-admin/platform">
-              <span class="strip-value">{{ actions.totalIntegrations }}</span>
-              <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.INTEGRATIONS' | translate }}</span>
-            </a>
-            <a
-              class="strip-card"
-              [class.warn]="actions.pendingIntegrations > 0"
-              routerLink="/super-admin/platform"
-            >
-              <span class="strip-value">{{ actions.pendingIntegrations }}</span>
-              <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.PENDING' | translate }}</span>
-            </a>
-            <a
-              class="strip-card"
-              [class.warn]="actions.disabledLinks > 0"
-              routerLink="/super-admin/platform"
-            >
-              <span class="strip-value">{{ actions.disabledLinks }}</span>
-              <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.DISABLED' | translate }}</span>
-            </a>
-            <a class="strip-card" routerLink="/super-admin/platform">
-              <span class="strip-value">{{ actions.activeReleaseWindows }}</span>
-              <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.RELEASES' | translate }}</span>
-            </a>
-          </div>
-        } @else {
-          <h2 class="section-heading">{{ 'SUPER_ADMIN.CONTROL.CONFIGURATION' | translate }}</h2>
-          <p class="availability-note" role="status">
-            {{
-              (platformUnavailable() ? 'SUPER_ADMIN.PLATFORM_UNAVAILABLE' : 'COMMON.LOADING')
-                | translate
-            }}
-          </p>
-        }
-      </section>
+      <!-- Hidden for now (core/platform-registry-ui.ts): nothing connects through the
+           services register yet, so its counts are not shown. -->
+      @if (platformRegistryUi) {
+        <section class="dashboard-panel platform-panel">
+          <!-- Platform integrations strip -->
+          @if (platformActions(); as actions) {
+            <h2 class="section-heading">{{ 'SUPER_ADMIN.CONTROL.CONFIGURATION' | translate }}</h2>
+            <div class="platform-strip" data-test="platform-strip">
+              <a class="strip-card" routerLink="/super-admin/platform">
+                <span class="strip-value">{{ actions.totalIntegrations }}</span>
+                <span class="strip-label">{{
+                  'SUPER_ADMIN.PLATFORM.INTEGRATIONS' | translate
+                }}</span>
+              </a>
+              <a
+                class="strip-card"
+                [class.warn]="actions.pendingIntegrations > 0"
+                routerLink="/super-admin/platform"
+              >
+                <span class="strip-value">{{ actions.pendingIntegrations }}</span>
+                <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.PENDING' | translate }}</span>
+              </a>
+              <a
+                class="strip-card"
+                [class.warn]="actions.disabledLinks > 0"
+                routerLink="/super-admin/platform"
+              >
+                <span class="strip-value">{{ actions.disabledLinks }}</span>
+                <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.DISABLED' | translate }}</span>
+              </a>
+              <a class="strip-card" routerLink="/super-admin/platform">
+                <span class="strip-value">{{ actions.activeReleaseWindows }}</span>
+                <span class="strip-label">{{ 'SUPER_ADMIN.PLATFORM.RELEASES' | translate }}</span>
+              </a>
+            </div>
+          } @else {
+            <h2 class="section-heading">{{ 'SUPER_ADMIN.CONTROL.CONFIGURATION' | translate }}</h2>
+            <p class="availability-note" role="status">
+              {{
+                (platformUnavailable() ? 'SUPER_ADMIN.PLATFORM_UNAVAILABLE' : 'COMMON.LOADING')
+                  | translate
+              }}
+            </p>
+          }
+        </section>
+      }
     </div>
     <div class="workspace-grid">
       <section class="dashboard-panel clinical-activity">
