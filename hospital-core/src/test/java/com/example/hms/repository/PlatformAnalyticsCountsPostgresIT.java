@@ -347,6 +347,11 @@ class PlatformAnalyticsCountsPostgresIT {
             assertThat(access.summary(hospitalB).allowed()).isOne();
 
             // R115-P4b-M1: the platform reads the same overage for every organisation, no hospital picked.
+            // Earlier activity must not contribute to the current subscription, even on the same plan.
+            jdbc.update("""
+                insert into platform.out_of_plan_usage(hospital_id, module_key, plan_name, occurred_at)
+                values (?, 'imaging', 'Test', current_timestamp - interval '1 day')
+                """, hospitalA);
             var fixture = access.organizations().stream()
                 .filter(row -> row.organizationId().equals(organizationId)).findFirst().orElseThrow();
             assertThat(fixture.planName()).isEqualTo("Test");
