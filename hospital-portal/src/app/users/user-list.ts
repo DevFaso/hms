@@ -300,17 +300,6 @@ export class UserListComponent implements OnInit, OnDestroy {
 
   // Lookup data for dropdowns
   availableRoles = signal<RoleResponse[]>([]);
-  readonly filterRoles = computed(() => {
-    const roles = this.availableRoles();
-    if (this.roleContext.isSuperAdmin()) return roles;
-    return roles.filter(
-      (role) =>
-        ![role.code, role.name, role.authority].some((value) => {
-          const token = bareRole(value?.toUpperCase());
-          return token === 'SUPER_ADMIN' || token === 'PATIENT';
-        }),
-    );
-  });
 
   /**
    * The roles the create modal offers (QA D189). Only a super-admin grants an

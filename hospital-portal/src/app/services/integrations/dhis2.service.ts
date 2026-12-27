@@ -22,9 +22,9 @@ export class Dhis2Service {
   private readonly base = '/admin/integrations/dhis2';
   private readonly exportsBase = '/admin/integrations/dhis2/exports';
 
-  getFacilityConfig(hospitalId: string): Observable<Dhis2FacilityConfig | null> {
+  getFacilityConfig(hospitalId: string): Observable<Dhis2FacilityConfig> {
     const params = new HttpParams().set('hospitalId', hospitalId);
-    return this.http.get<Dhis2FacilityConfig | null>(`${this.base}/facility`, { params });
+    return this.http.get<Dhis2FacilityConfig>(`${this.base}/facility`, { params });
   }
 
   upsertFacilityConfig(

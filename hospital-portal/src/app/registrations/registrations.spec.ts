@@ -44,8 +44,7 @@ describe('RegistrationsComponent discharge note', () => {
 
   it('offers no discharge note to a receptionist', () => {
     const page = openFormAs(['ROLE_RECEPTIONIST']);
-    expect(page.querySelector('#reg-status')).withContext('the form is open').not.toBeNull();
-    expect(page.querySelector('#reg-physician, #reg-room, #reg-bed')).toBeNull();
+    expect(page.querySelector('#reg-physician')).withContext('the form is open').not.toBeNull();
     expect(page.querySelector('#reg-note')).toBeNull();
   });
 

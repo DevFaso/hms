@@ -319,7 +319,6 @@ export class Dhis2AdminPageComponent implements OnInit {
     this.dhis2.getFacilityConfig(hospitalId).subscribe({
       next: (cfg) => {
         this.loadedConfig.set(cfg);
-        if (!cfg) return;
         this.configForm = {
           baseUrl: cfg.baseUrl,
           authMode: cfg.authMode,
@@ -329,6 +328,7 @@ export class Dhis2AdminPageComponent implements OnInit {
           active: cfg.active,
         };
       },
+      // 404 just means "not configured yet" — leave the empty form.
       error: () => this.loadedConfig.set(null),
     });
   }

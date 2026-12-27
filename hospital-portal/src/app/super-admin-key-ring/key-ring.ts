@@ -101,7 +101,7 @@ export class KeyRingComponent {
     if (this.refuseUnreadableNumbers()) return;
     if (this.running() || !this.maxRowsValid() || rows === null) return;
     const confirmed = await this.confirmService.ask({
-      titleKey: rows === 1 ? 'KEY_RING.CONFIRM_TITLE_ONE' : 'KEY_RING.CONFIRM_TITLE',
+      titleKey: 'KEY_RING.CONFIRM_TITLE',
       messageKey: 'KEY_RING.CONFIRM_MESSAGE',
       params: { rows },
       confirmKey: 'KEY_RING.REENCRYPT',

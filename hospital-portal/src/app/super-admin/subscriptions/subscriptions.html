@@ -223,6 +223,7 @@
                 (change)="toggleFeatureKey(key, $any($event.target).checked)"
               />
               <span>{{ featureLabel(key) }}</span>
+              <code>{{ key }}</code>
             </label>
           } @empty {
             <p class="hint">{{ 'SUBSCRIPTIONS.FORM.FEATURE_KEYS_NONE' | translate }}</p>

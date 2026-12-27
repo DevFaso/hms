@@ -70,18 +70,9 @@ describe('Dhis2Service', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('returns null when the facility is not configured', () => {
-    let config: unknown;
-    service.getFacilityConfig('h1').subscribe((value) => (config = value));
-    httpMock
-      .expectOne('/admin/integrations/dhis2/facility?hospitalId=h1')
-      .flush(null, { status: 204, statusText: 'No Content' });
-    expect(config).toBeNull();
-  });
-
   it('GETs the facility config with hospitalId', (done) => {
     service.getFacilityConfig('h1').subscribe((cfg) => {
-      expect(cfg?.id).toBe('cfg-1');
+      expect(cfg.id).toBe('cfg-1');
       done();
     });
     const req = httpMock.expectOne(

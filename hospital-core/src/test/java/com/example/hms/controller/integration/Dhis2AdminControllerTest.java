@@ -77,12 +77,12 @@ class Dhis2AdminControllerTest {
     }
 
     @Test
-    void getFacilityReturnsNoContentWhenConfigMissing() throws Exception {
+    void getFacilityReturns404WhenConfigMissing() throws Exception {
         when(configService.getFacilityConfig(hospitalId)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString()))
-            .andExpect(status().isNoContent());
+            .andExpect(status().isNotFound());
     }
 
     @Test

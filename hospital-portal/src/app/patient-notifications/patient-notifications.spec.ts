@@ -402,7 +402,7 @@ describe('PatientNotificationsComponent', () => {
       expect(row).toContain('Patient FICTIF');
       expect(row).toContain('SMS');
       expect(row).toContain('non envoyé');
-      expect(row).toContain('Numéro non autorisé sur ce serveur');
+      expect(row).toContain('numéro non autorisé sur ce serveur');
       expect(row).toContain('2026');
       const link = host.querySelector(
         '[data-testid="pn-activation-open-a-1"]',

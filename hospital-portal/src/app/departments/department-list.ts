@@ -153,7 +153,7 @@ export class DepartmentListComponent implements OnInit {
   }
 
   /** Receptionist gets read-only access — no create/edit/delete */
-  canManage = this.roleContext.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
+  canManage = !this.roleContext.isReceptionist();
 
   // Delete
   showDeleteConfirm = signal(false);

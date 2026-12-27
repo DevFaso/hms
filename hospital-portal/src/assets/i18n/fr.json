@@ -648,7 +648,6 @@
     }
   },
   "SUPER_ADMIN": {
-    "CLINICAL_PINNED": "Hôpital sélectionné. Le catalogue des analyses couvre tout le réseau.",
     "TITLE": "Tour de contrôle du super-administrateur",
     "SUBTITLE": "Vue d’ensemble des établissements et état de la plateforme",
     "AS_OF": "Au",
@@ -814,7 +813,7 @@
       "FROM_DATE": "Du",
       "TO_DATE": "Au",
       "ANY": "Tout",
-      "TENANT_REGION": "Région de l’organisation"
+      "TENANT_REGION": "Région du tenant"
     },
     "EXPORT": {
       "CSV": "Exporter en CSV",
@@ -1136,7 +1135,7 @@
     "FIELD": {
       "RETENTION": "Rétention (jours)",
       "RETENTION_PLACEHOLDER": "ex. 365",
-      "RETENTION_HELP": "À titre indicatif. Cette valeur ne modifie pas la durée de conservation des données.",
+      "RETENTION_HELP": "Laisser vide pour utiliser la politique de rétention globale.",
       "EXPORT": "Format d’export par défaut",
       "EXPORT_PLACEHOLDER": "ex. GDPR_PORTABILITY",
       "EXPORT_HELP": "Laisser vide pour utiliser le format d’export par défaut global.",
@@ -1317,7 +1316,6 @@
     }
   },
   "INTEGRATION_MESSAGES": {
-    "SENDER_UNAVAILABLE": "Expéditeur inconnu",
     "TITLE": "Journal des messages d’intégration",
     "SUBTITLE": "Consultez les messages des partenaires et les échecs. Cette page enregistre une demande dans le journal ; elle ne renvoie pas le message au partenaire.",
     "DLQ_BADGE": "{{ count }} messages en échec à traiter",
@@ -4653,9 +4651,9 @@
     "BACK_TO_LIST": "Retour aux services",
     "CODE": "Code",
     "CODE_HINT": "Lettres majuscules, chiffres, - et _ uniquement",
-    "BED_CAPACITY": "Capacité en lits (à titre indicatif)",
+    "BED_CAPACITY": "Capacité en lits",
     "NAMES_PER_LANGUAGE": "Noms par langue",
-    "NAMES_PER_LANGUAGE_HINT": "Ces noms sont conservés à titre indicatif. Laissez une langue vide pour garder son nom actuel.",
+    "NAMES_PER_LANGUAGE_HINT": "Laissez une langue vide pour garder son nom actuel.",
     "NAME_IN_EN": "Nom en anglais",
     "NAME_IN_ES": "Nom en espagnol",
     "NAME_IN_FR": "Nom en français",
@@ -14754,7 +14752,7 @@
         "UNKNOWN": "remise non confirmée"
       },
       "REASON": {
-        "RECIPIENT_NOT_ALLOWED": "Numéro non autorisé sur ce serveur",
+        "RECIPIENT_NOT_ALLOWED": "numéro non autorisé sur ce serveur",
         "NO_CONTACT": "aucun contact enregistré",
         "MOCK_CHANNEL": "l’envoi de SMS est désactivé sur ce serveur",
         "TRANSPORT_NOT_CONFIGURED": "l’envoi n’est pas configuré sur ce serveur",
@@ -19551,7 +19549,6 @@
     "INCOMPLETE": "Lisez d’abord les deux mentions au patient et attestez son accord."
   },
   "KEY_RING": {
-    "CONFIRM_TITLE_ONE": "Rechiffrer au maximum une valeur avec la clé active ?",
     "TITLE": "Trousseau de clés de chiffrement",
     "SUBTITLE": "Vérifiez quelles clés les données stockées utilisent et déplacez les valeurs vers la clé active.",
     "RING_FIELD": "Trousseau de chiffrement des champs",

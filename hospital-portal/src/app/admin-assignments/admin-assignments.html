@@ -47,7 +47,7 @@
         class="filter-select"
         data-testid="assignments-hospital-filter"
         [ngModel]="filterHospitalId()"
-        [attr.aria-label]="filterHospitalName() || ('ASSIGN_ADMIN.ALL_HOSPITALS' | translate)"
+        [attr.aria-label]="'ASSIGN_ADMIN.ALL_HOSPITALS' | translate"
         (ngModelChange)="filterHospitalId.set($event)"
       >
         <option value="">{{ 'ASSIGN_ADMIN.ALL_HOSPITALS' | translate }}</option>
