@@ -10081,6 +10081,8 @@
     }
   },
   "PRESCRIPTIONS": {
+    "CANCELLED_OK": "Prescripción cancelada",
+    "STOPPED_OK": "Prescripción interrumpida",
     "ALLERGY_STOPPED": "Suspendido tras la revisión de alergias",
     "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
     "QUEUE_DIFFERENCE": "El total incluye borradores y prescripciones cerradas. La cola de dispensación excluye algunas prescripciones de estancias finalizadas.",

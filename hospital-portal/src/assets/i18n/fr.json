@@ -10081,6 +10081,8 @@
     }
   },
   "PRESCRIPTIONS": {
+    "CANCELLED_OK": "Prescription annulée",
+    "STOPPED_OK": "Prescription interrompue",
     "ALLERGY_STOPPED": "Arrêté après revue d’allergie",
     "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistr\u00e9es.",
     "QUEUE_DIFFERENCE": "Le total inclut les brouillons et les ordonnances clôturées. La file de dispensation exclut certaines ordonnances de séjours terminés.",
