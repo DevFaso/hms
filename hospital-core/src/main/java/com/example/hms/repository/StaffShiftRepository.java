@@ -28,6 +28,16 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
                                            @Param("excludeId") UUID excludeId);
 
     /**
+     * The shifts of one hospital, staff record and date that are not cancelled: the ones the day record the rota
+     * wrote for that date follows ({@link com.example.hms.service.support.ShiftDayRecord}). The status is asked
+     * of the database, so a shift cancelled by a bulk statement in this transaction is not among them.
+     */
+    @Query("SELECT s FROM StaffShift s WHERE s.staff.id = :staffId AND s.hospital.id = :hospitalId"
+        + " AND s.shiftDate = :date AND s.status <> com.example.hms.enums.StaffShiftStatus.CANCELLED")
+    List<StaffShift> findLiveShiftsOfDay(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                         @Param("date") LocalDate date);
+
+    /**
      * Review of #1739 (Rex): overlap on the full date-time intervals, across the day before and the day after. The
      * former query compared shifts of the same start date only, so a Monday 22:00-06:00 night and a Tuesday
      * 02:00-08:00 shift for the same person were both let in. Every shift write goes through here: creation, bulk

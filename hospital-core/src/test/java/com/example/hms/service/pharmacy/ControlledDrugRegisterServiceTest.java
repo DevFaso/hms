@@ -417,6 +417,21 @@ class ControlledDrugRegisterServiceTest {
     }
 
     @Test
+    void frenchExportsUseDecimalCommasForMovementsAndBalances() throws Exception {
+        when(ledger.sumByItemAndTypeBefore(eq(List.of(morphine.getId())), any())).thenReturn(List.<Object[]>of(
+                new Object[] {morphine.getId(), StockTransactionType.RECEIPT, new BigDecimal("3.25")}));
+        when(ledger.findRegisterRows(eq(List.of(morphine.getId())), any(), any(), any()))
+                .thenReturn(List.of(tx(StockTransactionType.RECEIPT, "0.50", null, null, 1)));
+
+        String csv = new String(service.exportCsv(pharmacy.getId(), null, from, to),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(csv).contains(";3,25;").contains(";0,5;;3,75;");
+        try (PDDocument doc = PDDocument.load(service.exportPdf(pharmacy.getId(), null, from, to))) {
+            assertThat(new PDFTextStripper().getText(doc)).contains("3,25", "0,5", "3,75");
+        }
+    }
+
+    @Test
     void theQuarantineBalanceIsPrintedWhenUnitsWaitForDestruction() throws Exception {
         when(ledger.sumByItemAndTypeBefore(eq(List.of(morphine.getId())), any())).thenReturn(List.<Object[]>of(
                 new Object[] {morphine.getId(), StockTransactionType.QUARANTINE, new BigDecimal("3")}));

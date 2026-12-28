@@ -720,4 +720,8 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
         + "com.example.hms.enums.PrescriptionStatus.PENDING_SIGNATURE)")
     int keepSigningCredentials(@Param("staffId") UUID staffId, @Param("licence") String licence,
                                @Param("specialization") String specialization, @Param("at") java.time.LocalDateTime at);
+
+    /** The analytics' prescription total: one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(rx) FROM Prescription rx WHERE (:hospitalId IS NULL OR rx.hospital.id = :hospitalId)")
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
 }

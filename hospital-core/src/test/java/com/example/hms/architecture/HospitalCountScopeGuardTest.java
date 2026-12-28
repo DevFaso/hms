@@ -83,9 +83,7 @@ class HospitalCountScopeGuardTest {
     static final Map<String, String> PLATFORM_TOTALS = new TreeMap<>();
 
     static {
-        for (String platform : List.of("PlatformAnalyticsServiceImpl.getAnalytics",
-                "PlatformAnalyticsServiceImpl.buildDepartmentUtilization",
-                "SuperAdminDashboardServiceImpl.getSummary",
+        for (String platform : List.of("SuperAdminDashboardServiceImpl.getSummary",
                 "SuperAdminPlatformRegistryServiceImpl.getRegistrySummary",
                 "SuperAdminIntegrationMessageServiceImpl.search",
                 "SuperAdminAuditAggregationServiceImpl.fetchFrontendRows",

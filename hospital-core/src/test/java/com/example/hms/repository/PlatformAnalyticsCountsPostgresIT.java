@@ -72,6 +72,7 @@ class PlatformAnalyticsCountsPostgresIT {
     private static final int TREND_DAYS = 3;
 
     @Autowired private PatientRepository patients;
+    @Autowired private PatientHospitalRegistrationRepository registrations;
     @Autowired private AppointmentRepository appointments;
     @Autowired private EncounterRepository encounters;
     @Autowired private BillingInvoiceRepository invoices;
@@ -162,9 +163,116 @@ class PlatformAnalyticsCountsPostgresIT {
     }
 
     private PlatformAnalyticsDTO analytics() {
+        return analytics(null);
+    }
+
+    private PlatformAnalyticsDTO analytics(UUID hospital) {
         return new TransactionTemplate(transactionManager).execute(status -> new PlatformAnalyticsServiceImpl(
-            patients, appointments, encounters, invoices, labOrders, prescriptions, users, hospitals,
-            departments, staff).getAnalytics(TREND_DAYS));
+            patients, registrations, appointments, encounters, invoices, labOrders, prescriptions, users, hospitals,
+            departments, staff).getAnalytics(TREND_DAYS, hospital));
+    }
+
+    @Test
+    @DisplayName("QA analytics-scope: with a hospital chosen, every figure is that hospital's own")
+    void everyFigureFollowsTheChosenHospital() {
+        PlatformAnalyticsDTO atA = analytics(hospitalA);
+        PlatformAnalyticsDTO atB = analytics(hospitalB);
+        PlatformAnalyticsDTO platform = analytics();
+
+        assertThat(atA.getHospitalId()).isEqualTo(hospitalA);
+        assertThat(platform.getHospitalId()).isNull();
+
+        // Hospital A holds the patient, the three visits (the anchor left out) and the two appointments.
+        assertThat(atA.getTotalPatients()).isEqualTo(1);
+        assertThat(atA.getTotalEncounters()).isEqualTo(3);
+        assertThat(atA.getTotalAppointments()).isEqualTo(2);
+        assertThat(atA.getTotalUsers()).as("four accounts assigned at A, one of them deleted").isEqualTo(3);
+        assertThat(atA.getTotalInvoices()).isZero();
+        assertThat(atA.getTotalLabOrders()).isZero();
+        assertThat(atA.getTotalPrescriptions()).isZero();
+        assertThat(atA.getEncountersByStatus()).containsOnly(
+            java.util.Map.entry("COMPLETED", 2L), java.util.Map.entry("IN_PROGRESS", 1L));
+        assertThat(atA.getAppointmentsByStatus()).containsOnly(java.util.Map.entry("SCHEDULED", 2L));
+        assertThat(atA.getInvoicesByStatus()).isEmpty();
+        assertThat(atA.getEncounterTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getAppointmentTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getPatientRegistrationTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+        assertThat(atA.getDepartmentUtilization()).as("A's departments, and no other hospital's")
+            .hasSize(DEPARTMENTS_AT_A)
+            .allSatisfy(d -> assertThat(departmentRows).contains(d.getDepartmentId()));
+        assertThat(atA.getHospitalMetrics()).singleElement().satisfies(row -> {
+            assertThat(row.getHospitalId()).isEqualTo(hospitalA);
+            assertThat(row.getPatientCount()).isEqualTo(1);
+            assertThat(row.getAppointmentCount()).isEqualTo(2);
+            assertThat(row.getStaffCount()).isEqualTo(3);
+        });
+
+        // Hospital B has one staff member and one department: nothing of A's is shown under its name.
+        assertThat(atB.getTotalPatients()).isZero();
+        assertThat(atB.getTotalEncounters()).isZero();
+        assertThat(atB.getTotalAppointments()).isZero();
+        assertThat(atB.getTotalUsers()).isEqualTo(1);
+        assertThat(atB.getEncountersByStatus()).isEmpty();
+        assertThat(atB.getAppointmentsByStatus()).isEmpty();
+        assertThat(atB.getEncounterTrend()).hasSize(TREND_DAYS).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getAppointmentTrend()).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getPatientRegistrationTrend()).allSatisfy(p -> assertThat(p.getCount()).isZero());
+        assertThat(atB.getDepartmentUtilization()).singleElement()
+            .satisfies(d -> assertThat(d.getEncounterCount()).isZero());
+        assertThat(atB.getHospitalMetrics()).singleElement().satisfies(row -> {
+            assertThat(row.getHospitalId()).isEqualTo(hospitalB);
+            assertThat(row.getPatientCount()).isZero();
+            assertThat(row.getStaffCount()).isEqualTo(1);
+        });
+
+        // The platform view still counts every hospital, and the one network-wide figure is the same in all three.
+        assertThat(platform.getTotalPatients()).isGreaterThanOrEqualTo(atA.getTotalPatients() + atB.getTotalPatients());
+        assertThat(platform.getTotalEncounters()).isGreaterThanOrEqualTo(3);
+        assertThat(platform.getTotalUsers()).isGreaterThanOrEqualTo(5);
+        assertThat(platform.getHospitalMetrics()).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(atA.getActiveHospitals()).isEqualTo(platform.getActiveHospitals()).isEqualTo(atB.getActiveHospitals());
+    }
+
+    @Test
+    @DisplayName("a hospital's registration trend counts the day the patient registered there, not the day the record was created")
+    void aHospitalsRegistrationTrendReadsItsOwnRegistrations() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
+            // The record was created at A before the window; the patient registers at B today.
+            entityManager.createNativeQuery("UPDATE clinical.patients SET created_at = now() - INTERVAL '30 days' WHERE id = :p")
+                .setParameter("p", patient).executeUpdate();
+            entityManager.createNativeQuery("""
+                UPDATE clinical.patient_hospital_registrations SET registration_date = CURRENT_DATE - 30
+                WHERE patient_id = :p AND hospital_id = :h
+                """).setParameter("p", patient).setParameter("h", hospitalA).executeUpdate();
+            registrationAt(hospitalB, "PB-" + tag);
+        });
+
+        PlatformAnalyticsDTO atB = analytics(hospitalB);
+        assertThat(atB.getTotalPatients()).isEqualTo(1);
+        assertThat(atB.getPatientRegistrationTrend().get(TREND_DAYS - 1).getCount()).as("registered at B today").isEqualTo(1);
+        assertThat(atB.getPatientRegistrationTrend().get(0).getCount()).isZero();
+
+        PlatformAnalyticsDTO atA = analytics(hospitalA);
+        assertThat(atA.getTotalPatients()).isEqualTo(1);
+        assertThat(atA.getPatientRegistrationTrend()).as("registered at A a month ago: nothing in the window")
+            .allSatisfy(p -> assertThat(p.getCount()).isZero());
+
+        // The registration at B is deactivated: the patient leaves B's total, the day it happened stays on the trend.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createNativeQuery("""
+            UPDATE clinical.patient_hospital_registrations SET is_active = false WHERE patient_id = :p AND hospital_id = :h
+            """).setParameter("p", patient).setParameter("h", hospitalB).executeUpdate());
+        PlatformAnalyticsDTO afterLeaving = analytics(hospitalB);
+        assertThat(afterLeaving.getTotalPatients()).isZero();
+        assertThat(afterLeaving.getPatientRegistrationTrend().get(TREND_DAYS - 1).getCount()).isEqualTo(1);
+    }
+
+    private void registrationAt(UUID hospital, String mrn) {
+        entityManager.createNativeQuery("""
+            INSERT INTO clinical.patient_hospital_registrations (id, patient_id, hospital_id, mrn, is_active, stay_status,
+                registration_date, created_at, updated_at)
+            VALUES (gen_random_uuid(), :p, :h, :mrn, true, 'REGISTERED', CURRENT_DATE, now(), now())
+            """).setParameter("p", patient).setParameter("h", hospital).setParameter("mrn", mrn).executeUpdate();
     }
 
     private PlatformAnalyticsDTO.HospitalMetric metricOf(PlatformAnalyticsDTO result, UUID hospital) {

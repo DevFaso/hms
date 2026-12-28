@@ -2090,6 +2090,7 @@
   },
   "ANALYTICS": {
     "LOAD_FAILED": "Impossible de charger les indicateurs. Réessayez.",
+    "NETWORK_WIDE": "Tout le réseau",
     "APPOINTMENTS": "Rendez-vous",
     "APPOINTMENTS_BY_STATUS": "Rendez-vous par statut",
     "APPOINTMENT_TREND": "Tendance des rendez-vous",
@@ -12606,8 +12607,8 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
-    "FORMULARY_UNKNOWN": "Formulaire non connu",
-    "FORMULARY_UNKNOWN_NOTICE": "Le formulaire de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
+    "FORMULARY_UNKNOWN": "Livret thérapeutique non renseigné",
+    "FORMULARY_UNKNOWN_NOTICE": "Le livret thérapeutique de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }} : la délivrance est retenue pour une allergie. Rouvrez l’ordonnance pour en voir le détail.",
     "ORDER_WRITTEN": "prescrite le {{ date }}",
@@ -12799,7 +12800,7 @@
     "OFFLINE_SYNCED_WITH_PENDING": "{{count}} dispensations synchronisées — encore en attente : {{failed}}",
     "OFFLINE_SYNC_FAILED": "Échec de la synchronisation — {{count}} dispensations restent en file d’attente",
     "OFFLINE_SYNC_NOW": "Synchroniser maintenant",
-    "ON_FORMULARY": "Au formulaire",
+    "ON_FORMULARY": "Au livret thérapeutique",
     "OUT_OF_STOCK": "En rupture de stock",
     "OVERRIDDEN": "Dérogation",
     "PARTNER": "Partenaire",
@@ -19098,6 +19099,7 @@
       "PRESCRIBER": "Nom du prescripteur",
       "DATE": "Date de l’ordonnance",
       "REFERENCE": "Structure ou numéro d’ordre du prescripteur",
+      "REFERENCE_INVALID": "La référence doit contenir au moins une lettre ou un chiffre.",
       "PRESCRIBER_REQUIRED": "Saisissez le nom du prescripteur inscrit sur l’ordonnance papier.",
       "DATE_REQUIRED": "Saisissez la date inscrite sur l’ordonnance papier.",
       "DATE_FUTURE": "La date de l’ordonnance papier ne peut pas être dans le futur.",
