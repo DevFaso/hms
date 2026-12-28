@@ -104,6 +104,8 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     createdAt: '2026-08-01T10:00:00',
   };
 
+  const grantorView = { ...received, proxyDisplayName: received.proxyUsername };
+
   beforeEach(async () => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
       'getMyProxies',
@@ -149,9 +151,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   });
 
   it('shows the grantor name on received access and the supplied identifier on granted access', () => {
-    portal.getMyProxies.and.returnValue(
-      of([{ ...received, id: 'granted', proxyDisplayName: received.proxyUsername }]),
-    );
+    portal.getMyProxies.and.returnValue(of([{ ...grantorView, id: 'granted' }]));
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent;
     component.switchToReceived();
@@ -302,7 +302,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
 
   // QA D1197 (round 22): "Révoquer" acted on one click and dropped focus to BODY.
   it('QA D1197: revoking asks for a confirmation; Cancel keeps the access, Confirm revokes', async () => {
-    const granted = { ...received, id: 'proxy-9', proxyDisplayName: 'Salif Ouédraogo' };
+    const granted = { ...grantorView, id: 'proxy-9' };
     portal.getMyProxies.and.returnValue(of([granted]));
     portal.revokeProxy.and.returnValue(of(undefined));
     const host = fixture.nativeElement as HTMLElement;
@@ -316,7 +316,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
       expect(portal.revokeProxy).withContext('one click no longer revokes').not.toHaveBeenCalled();
       const dialog = host.querySelector<HTMLElement>('[data-testid="confirm-dialog"]')!;
       expect(dialog.getAttribute('role')).toBe('dialog');
-      expect(dialog.textContent).toContain('Salif Ouédraogo');
+      expect(dialog.textContent).toContain(received.proxyUsername);
       host.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click();
       fixture.detectChanges();
       expect(host.querySelector('[data-testid="confirm-dialog"]')).toBeNull();
@@ -353,7 +353,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   }
 
   it('QA D4269: a child under 13 is offered no grant and no withdrawal, and is told who acts', () => {
-    portal.getMyProxies.and.returnValue(of([{ ...received, id: 'g-1' }]));
+    portal.getMyProxies.and.returnValue(of([{ ...grantorView, id: 'g-1' }]));
     portal.getMyProfile.and.returnValue(
       of({ id: 'p-1', portalRights: rightsOf('UNDER_13', false) } as PatientProfileDTO),
     );
@@ -369,7 +369,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   });
 
   it('QA D4269: at 15 to 17 a grant is not offered, a withdrawal is, with the explanation', () => {
-    portal.getMyProxies.and.returnValue(of([{ ...received, id: 'g-1' }]));
+    portal.getMyProxies.and.returnValue(of([{ ...grantorView, id: 'g-1' }]));
     portal.getMyProfile.and.returnValue(
       of({ id: 'p-1', portalRights: rightsOf('AGE_15_17', true) } as PatientProfileDTO),
     );
@@ -383,8 +383,8 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   it("QA D4269: at 15 to 17 a verified parent's access offers no withdrawal; an adult's does", () => {
     portal.getMyProxies.and.returnValue(
       of([
-        { ...received, id: 'g-1' },
-        { ...received, id: 'g-2', verifiedParentOrGuardian: true },
+        { ...grantorView, id: 'g-1' },
+        { ...grantorView, id: 'g-2', verifiedParentOrGuardian: true },
       ]),
     );
     portal.getMyProfile.and.returnValue(
@@ -400,7 +400,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   });
 
   it('QA D4269: an adult, and an account whose rights are not known, keep every action and see no notice', () => {
-    portal.getMyProxies.and.returnValue(of([{ ...received, id: 'g-1' }]));
+    portal.getMyProxies.and.returnValue(of([{ ...grantorView, id: 'g-1' }]));
     fixture.detectChanges();
     expect(testId('grant-access-toggle')).not.toBeNull();
     expect(testId('revoke-proxy-g-1')).not.toBeNull();
@@ -414,16 +414,16 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   it('QA D6404/D6503: each access says who gave it and whether the parent was verified; a verified one ends at the desk', () => {
     portal.getMyProxies.and.returnValue(
       of([
-        { ...received, id: 'g-1', relationship: 'PARENT' },
+        { ...grantorView, id: 'g-1', relationship: 'PARENT' },
         {
-          ...received,
+          ...grantorView,
           id: 'g-2',
           relationship: 'PARENT',
           verifiedParentOrGuardian: true,
           grantedAtDesk: true,
           relationshipVerifiedAt: '2026-11-25T10:00:00',
         },
-        { ...received, id: 'g-3' },
+        { ...grantorView, id: 'g-3' },
       ]),
     );
     portal.getMyProfile.and.returnValue(
@@ -448,7 +448,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   });
 
   it("QA D6404: the server's own « not revocable by me » hides the withdrawal", () => {
-    portal.getMyProxies.and.returnValue(of([{ ...received, id: 'g-1', revocableByMe: false }]));
+    portal.getMyProxies.and.returnValue(of([{ ...grantorView, id: 'g-1', revocableByMe: false }]));
     fixture.detectChanges();
     expect(testId('revoke-proxy-g-1')).toBeNull();
   });
@@ -457,7 +457,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     portal.getMyEndedProxies.and.returnValue(
       of([
         {
-          ...received,
+          ...grantorView,
           id: 'g-9',
           relationship: 'PARENT',
           status: 'REVOKED',
@@ -469,7 +469,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     const row = testId('ended-proxy-g-9');
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain('PORTAL.FAMILY.ENDED_REVOKED');
-    expect(row?.textContent).toContain(received.proxyDisplayName);
-    expect(row?.textContent).not.toContain(received.proxyUsername);
+    expect(row?.textContent).toContain(received.proxyUsername);
+    expect(row?.textContent).not.toContain(received.proxyDisplayName);
   });
 });
