@@ -866,9 +866,14 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     public BloodUnitResponseDTO recordUnitReturn(UUID unitId,
             com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO request) {
+        UUID requestId = unitRepository.findRequestIdForReturn(unitId).orElse(null);
+        if (requestId != null) {
+            requestRepository.lockById(requestId);
+        }
         unitRepository.lockById(unitId);
         BloodUnit unit = loadUnitScoped(unitId);
-        if (unit.getStatus() != BloodUnitStatus.ISSUED) {
+        UUID currentRequestId = unit.getRequest() == null ? null : unit.getRequest().getId();
+        if (!Objects.equals(requestId, currentRequestId) || unit.getStatus() != BloodUnitStatus.ISSUED) {
             throw new BusinessException("transfusion.unit.return.notIssued", unit.getUnitNumber());
         }
         // A bag that was hung is opened: it is stopped or completed at the bedside, never returned.
@@ -912,8 +917,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         unit.setReturnNote(note);
         BloodUnit saved = unitRepository.save(unit);
         TransfusionRequest parent = saved.getRequest();
-        if (parent != null && !parent.isTerminal() && parent.getStatus() == TransfusionRequestStatus.ISSUED
-                && outcome != com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED) {
+        if (parent != null && parent.getStatus() == TransfusionRequestStatus.ISSUED) {
             completeRequestIfDone(parent);
         }
         // The « bag to recover » task is done: the laboratory has recorded what became of the bag.
@@ -2577,7 +2581,8 @@ public class TransfusionServiceImpl implements TransfusionService {
             request.setStatus(anyOutstanding ? TransfusionRequestStatus.CROSSMATCHED : TransfusionRequestStatus.REQUESTED);
             requestRepository.save(request);
         }
-        if (accounted > 0 && !anyOutstanding) {
+        // An unrecovered bag counts toward exposure, but is not evidence of administration.
+        if (!anyOutstanding && accounted > 0 && administrationRepository.existsByRequest_Id(request.getId())) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
             if (eventPublisher != null && request.getHospital() != null) {

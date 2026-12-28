@@ -624,6 +624,34 @@ class TransfusionEmergencyReleasePostgresIT {
     }
 
     @Test
+    void twoConcurrentUnusedReturnsReopenTheRequest() throws Exception {
+        UUID requestId = emergencyRequest().getId();
+        UUID first = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
+        UUID second = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
+        service.issueUnit(requestId, first);
+        service.issueUnit(requestId, second);
+        var fit = com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO.builder()
+            .outcome(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK)
+            .coldChainKept(true).bagIntact(true).build();
+        var other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            var concurrent = new TransactionTemplate(transactionManager).execute(status -> {
+                service.recordUnitReturn(first, fit);
+                var pending = other.submit(() -> service.recordUnitReturn(second, fit));
+                assertThatThrownBy(() -> pending.get(1, java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                return pending;
+            });
+            java.util.Objects.requireNonNull(concurrent).get(20, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(status(first)).isEqualTo("RETURNED");
+        assertThat(status(second)).isEqualTo("RETURNED");
+        assertThat(service.getRequest(requestId).getStatus().name()).isEqualTo("REQUESTED");
+    }
+
+    @Test
     @DisplayName("independent review: finishing the last bag waits for a release in flight, so the request stays open and the new bag can hang")
     void aCompletionWaitsForTheRelease() throws Exception {
         TransfusionRequestResponseDTO request = emergencyRequest();
