@@ -1212,7 +1212,7 @@ public class LabOrderServiceImpl implements LabOrderService {
                 throw new com.example.hms.exception.FieldBusinessException(REASON_FIELD, "lab.order.cancelReasonTooLong", MAX_CANCELLATION_REASON);
             }
             labOrder.setCancellationReason(cancelReason);
-            labOrder.setCancelledAt(LocalDateTime.now());
+            labOrder.setCancelledAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }
         labOrder.setStatus(toStatus);
         LabOrder saved = labOrderRepository.save(labOrder);
@@ -1249,7 +1249,7 @@ public class LabOrderServiceImpl implements LabOrderService {
         // The cancel's own steps: CANCELLED with its reason (it then leaves every bill, LabOrderChargeSource),
         // and the prescriber told (QA D4149); no person cancelled it, so they are always told.
         labOrder.setStatus(LabOrderStatus.CANCELLED);
-        labOrder.setCancelledAt(LocalDateTime.now());
+        labOrder.setCancelledAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
         LabOrder saved = labOrderRepository.save(labOrder);
         // QA R116-P2-01: a reflex order billed before its parent's correction leaves the invoice too.
         releaseInvoiceLines(saved.getId(), saved.getHospital());
