@@ -86,8 +86,14 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
     this.hospitalDay.today();
     return this.read().filter((m) => isActiveMedication(m));
   });
-  /** QA J125-04: the hospital the chart review was read at; its own lines carry no hospital. */
-  readonly readerHospitalId = signal<string | null>(null);
+  /**
+   * QA J125-04: the hospital the reader acts at; its own lines carry no hospital. Never the hospital
+   * the read was scoped to (review of #1922): a platform administrator with no hospital selected reads
+   * with the patient's registration hospital, and its lines would then lose their hospital.
+   */
+  readonly readerHospitalId = computed(
+    () => this.roleContext.effectiveHospitalIdForRequest() ?? null,
+  );
   /** The lines shown come from more than one hospital: each names its own, the reader's included. */
   readonly mixed = computed(() => mixesHospitals(this.medications()));
   /** The patient has more prescriptions than one page: older ones were not looked at. */
@@ -102,7 +108,6 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
   load(): void {
     this.request?.unsubscribe();
     this.read.set([]);
-    this.readerHospitalId.set(null);
     this.partial.set(false);
     if (!this.canRead || !this.patientId) return;
     this.state.set('loading');
@@ -113,7 +118,6 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
         next: (chart) => {
           const all = chart?.medications ?? [];
           this.read.set(all);
-          this.readerHospitalId.set(chart?.hospitalId ?? null);
           this.partial.set((chart?.totals?.medications ?? all.length) > all.length);
           this.state.set('ready');
         },

@@ -122,14 +122,21 @@ describe('active medications (QA R96-N5)', () => {
       return { patientId: 'p1', medications, totals: { medications: total } } as ChartReview;
     }
 
-    function render(roles: string[], hospitalId: string | null = 'h1') {
+    function render(
+      roles: string[],
+      hospitalId: string | null = 'h1',
+      reader: { superAdmin: boolean; hospitalId: string | null } = {
+        superAdmin: false,
+        hospitalId: 'h1',
+      },
+    ) {
       TestBed.configureTestingModule({
         imports: [ActiveMedicationsSummaryComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: ChartReviewService, useValue: service },
           {
             provide: RoleContextService,
-            useValue: roleContextStub({ superAdmin: false, hospitalId: 'h1', roles }),
+            useValue: roleContextStub({ ...reader, roles }),
           },
         ],
       });
@@ -210,13 +217,19 @@ describe('active medications (QA R96-N5)', () => {
       expect(page.querySelector('[data-testid="source-hospital-chip"]')).toBeNull();
     });
 
-    it('QA r125: with no reader hospital (platform view), every line names its hospital', () => {
+    it('review of #1922: a platform administrator with no hospital selected sees the hospital of every line, the registration hospital’s included', () => {
+      // The read is scoped to the patient's registration hospital (h1) and the server answers for
+      // it; the administrator acts at no hospital, so h1's own lines still name it.
       service.getChartReview.and.returnValue(
-        of(chart([med({ id: 'a', hospitalId: 'h2', hospitalName: 'Clinique Ailleurs' })])),
+        of({
+          ...chart([med({ id: 'a', hospitalId: 'h1', hospitalName: 'Clinique Ici' })]),
+          hospitalId: 'h1',
+        }),
       );
-      const page = render(['ROLE_DOCTOR']);
+      const page = render(['ROLE_SUPER_ADMIN'], 'h1', { superAdmin: true, hospitalId: null });
+      expect(service.getChartReview).toHaveBeenCalledOnceWith('p1', 'h1', 100, 'MEDICATIONS');
       expect(page.querySelector('[data-testid="source-hospital-chip"]')?.textContent).toContain(
-        'Clinique Ailleurs',
+        'Clinique Ici',
       );
     });
 

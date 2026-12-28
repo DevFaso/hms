@@ -80,9 +80,14 @@ test('QA J125-04: the current-medications summary names the hospital of each lin
   assert.ok(loop.includes('[hospitalId]="m.hospitalId"'), 'the line’s hospital');
   assert.ok(loop.includes('[readerHospitalId]="readerHospitalId()"'), 'the reader’s hospital');
   assert.ok(loop.includes('[mixed]="mixed()"'), 'the mixed-list rule');
-  // The reader's hospital is the one the server answered for, never one the page assumed.
+  // The reader's hospital is the one the reader acts at, never the one the read was scoped to: a
+  // platform administrator with no hospital selected reads with the patient's registration hospital.
   const component = read(`${dir}active-medications-summary.component.ts`);
-  assert.match(component, /readerHospitalId\.set\(chart\?\.hospitalId \?\? null\)/);
+  assert.match(
+    component,
+    /readerHospitalId = computed\(\s*\(\) => this\.roleContext\.effectiveHospitalIdForRequest\(\) \?\? null,?\s*\)/,
+  );
+  assert.doesNotMatch(component, /chart\?\.hospitalId/);
 });
 
 test('QA r125: the journey tables (visits, appointments) name the hospital of each row', () => {
