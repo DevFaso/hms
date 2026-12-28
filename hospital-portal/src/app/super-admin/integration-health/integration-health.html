@@ -103,7 +103,7 @@
                 {{ 'INTEGRATION_HEALTH.ACTION.TEST' | translate }}
               </button>
             }
-            @if (row.resyncSupported) {
+            @if (!row.stub && row.enabled && row.resyncSupported) {
               <button
                 type="button"
                 class="action-btn"
@@ -115,7 +115,7 @@
                 {{ 'INTEGRATION_HEALTH.ACTION.RESYNC' | translate }}
               </button>
             }
-            @if (!row.probeSupported && !row.resyncSupported) {
+            @if (!row.probeSupported && (row.stub || !row.enabled || !row.resyncSupported)) {
               <span class="action-status" [attr.data-test]="'no-actions-' + row.integrationId">
                 {{ 'INTEGRATION_HEALTH.ACTION.NONE' | translate }}
               </span>
@@ -223,7 +223,11 @@
                               : '—'
                           }}
                           @if (org.lastErrorMessage) {
-                            <span class="last-error">{{ org.lastErrorMessage }}</span>
+                            <span class="last-error">{{
+                              org.lastErrorMessage === 'hl7.message.unreadable'
+                                ? ('PLATFORM_QA.REFUSED' | translate)
+                                : org.lastErrorMessage
+                            }}</span>
                           }
                         </td>
                         <td>{{ org.successCount24h }}</td>

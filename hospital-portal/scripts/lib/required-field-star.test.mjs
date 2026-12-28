@@ -57,7 +57,6 @@ const PINNED = new Map([
   // A one-time code: a secondary step of the profile form, refused by its own
   // short reason; `required` would make the profile's save refuse it too.
   ['profile/profile.html emailChangeCode', 'secondary verification step of the profile form'],
-  ['profile/profile.html verification-code', 'secondary verification step of the profile form'],
 ]);
 
 // QA D1280 (D1272 NOT_FIXED in round 27): the round-26 list of "another

@@ -101,4 +101,11 @@ public interface StaffLeaveRequestRepository extends JpaRepository<StaffLeaveReq
         @Param("startDate") LocalDate startDate,
         @Param("endDate") LocalDate endDate
     );
+
+    @Query("SELECT COUNT(DISTINCT l.staff.id) FROM StaffLeaveRequest l WHERE l.hospital.id = :hospitalId "
+        + "AND l.status = com.example.hms.enums.StaffLeaveStatus.APPROVED "
+        + "AND l.startDate <= :toDate AND (l.endDate IS NULL OR l.endDate >= :fromDate)")
+    long countStaffOnApprovedLeave(@Param("hospitalId") UUID hospitalId,
+                                   @Param("fromDate") LocalDate fromDate,
+                                   @Param("toDate") LocalDate toDate);
 }

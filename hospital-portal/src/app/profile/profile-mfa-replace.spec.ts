@@ -125,7 +125,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
   const el = (selector: string): HTMLElement | null =>
     fixture.nativeElement.querySelector(selector);
 
-  it('counts the recovery contacts in French (QA D917)', async () => {
+  it('keeps recovery counts out of the French security view', async () => {
     await setUp(false);
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
@@ -133,7 +133,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('0 configuré(s), 0 vérifié(s)');
+    expect(text).not.toContain('0 configuré(s), 0 vérifié(s)');
     expect(text).not.toContain('configured');
   });
 

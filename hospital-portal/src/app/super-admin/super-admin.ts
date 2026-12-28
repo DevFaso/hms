@@ -157,6 +157,7 @@ export class SuperAdminComponent implements OnInit {
   ]);
   private loadRequest = 0;
 
+  readonly clinicalScopePinned = signal(false);
   private readonly summary = signal<SuperAdminSummary | null>(null);
   private readonly platformSummary = signal<PlatformSummary | null>(null);
 
@@ -530,6 +531,7 @@ export class SuperAdminComponent implements OnInit {
     // the subscription instead of leaking it into the global Subscription
     // tree. Mirrors the pattern used in HospitalScopeChipComponent /
     // HospitalTypeaheadComponent. (Copilot review 2026-05-06.)
+    const pinned = !!this.roleContext.selectedHospitalId();
     this.dashboard
       .getSummary(10)
       .pipe(
@@ -541,6 +543,7 @@ export class SuperAdminComponent implements OnInit {
         if (res === null) {
           summaryFailed.set(true);
         }
+        this.clinicalScopePinned.set(pinned);
         this.summary.set(res);
         this.summaryUnavailable.set(res === null);
         this.errored.set(summaryFailed() && platformFailed());

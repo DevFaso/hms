@@ -296,6 +296,10 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                 provider != null && provider.getAssignment() != null);
             return null;
         }
+        if (!department.isActive()) {
+            log.info("Referral scheduled without an appointment because the department is inactive");
+            return null;
+        }
 
         // QA D1013 (sibling): the same overlap rule as every booking path. A
         // provider already booked at that time keeps the referral scheduled

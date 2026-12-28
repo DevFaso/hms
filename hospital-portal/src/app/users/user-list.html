@@ -117,7 +117,7 @@
           (ngModelChange)="onRoleFilterChange()"
         >
           <option value="">{{ 'USERS.ALL_ROLES' | translate }}</option>
-          @for (role of availableRoles(); track role.id) {
+          @for (role of filterRoles(); track role.id) {
             <!-- The VALUE stays the wire token; only the text is translated. -->
             <option [value]="role.name">{{ role.name | roleLabel }}</option>
           }

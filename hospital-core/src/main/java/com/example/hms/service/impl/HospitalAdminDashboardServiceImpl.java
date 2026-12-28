@@ -22,6 +22,7 @@ import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.ConsultationRepository;
 import com.example.hms.repository.PaymentTransactionRepository;
 import com.example.hms.repository.StaffAvailabilityRepository;
+import com.example.hms.repository.StaffLeaveRequestRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.StaffShiftRepository;
 import com.example.hms.repository.platform.HospitalPlatformServiceLinkRepository;
@@ -60,6 +61,7 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
     private final BillingInvoiceRepository billingInvoiceRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final StaffRepository staffRepository;
+    private final StaffLeaveRequestRepository leaveRepository;
     private final StaffAvailabilityRepository staffAvailabilityRepository;
     private final AuditEventLogRepository auditEventLogRepository;
     private final com.example.hms.security.audit.AuditSubjectNames auditSubjectNames;
@@ -71,13 +73,14 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
     @Override
     public HospitalAdminSummaryDTO getSummary(UUID hospitalId, LocalDate asOfDate, int auditLimit) {
         Object[] collection = collectionAtHospital(hospitalId);
+        var leave = buildLeaveMetrics(hospitalId, asOfDate);
         return HospitalAdminSummaryDTO.builder()
             .hospitalId(hospitalId)
             .asOfDate(asOfDate)
             .appointments(buildAppointmentMetrics(hospitalId, asOfDate))
             .admissions(buildAdmissionMetrics(hospitalId, asOfDate))
             .consultations(buildConsultationMetrics(hospitalId))
-            .staffing(buildStaffingMetrics(hospitalId, asOfDate))
+            .staffing(buildStaffingMetrics(hospitalId, asOfDate, leave))
             .billing(buildBillingMetrics(hospitalId))
             .recentAuditEvents(buildAuditSnippets(hospitalId, auditLimit))
             .staffingByDepartment(buildStaffingByDepartment(hospitalId, asOfDate))
@@ -87,7 +90,7 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .integrations(buildIntegrationStatus(hospitalId))
             .paymentCollectionRate(buildPaymentCollectionRate(collection))
             .licenseAlerts(buildLicenseAlerts(hospitalId))
-            .leave(buildLeaveMetrics(hospitalId, asOfDate))
+            .leave(leave)
             .paymentTrend(buildPaymentTrend(hospitalId, asOfDate))
             .paymentMethodBreakdown(buildPaymentMethodBreakdown(hospitalId, asOfDate))
             .writeOffs(buildWriteOffs(collection))
@@ -165,7 +168,8 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .build();
     }
 
-    private HospitalAdminSummaryDTO.StaffingMetrics buildStaffingMetrics(UUID hospitalId, LocalDate date) {
+    private HospitalAdminSummaryDTO.StaffingMetrics buildStaffingMetrics(UUID hospitalId, LocalDate date,
+            HospitalAdminSummaryDTO.LeaveMetrics leave) {
         long activeStaff = staffRepository.findByHospitalIdAndActiveTrueExcludingDeletedUsers(
             hospitalId, PageRequest.of(0, 1)).getTotalElements();
 
@@ -177,15 +181,11 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .filter(sa -> sa.isActive())
             .count();
 
-        long onLeave = staffAvailabilityRepository.findOnLeaveByHospitalAndDate(hospitalId, date).size();
-        long upcomingLeave = staffAvailabilityRepository.findOnLeaveByHospitalAndDateRange(
-            hospitalId, date.plusDays(1), date.plusDays(7)).size();
-
         return HospitalAdminSummaryDTO.StaffingMetrics.builder()
             .activeStaff(activeStaff)
             .onShiftToday(onShift)
-            .staffOnLeaveToday(onLeave)
-            .upcomingLeave(upcomingLeave)
+            .staffOnLeaveToday(leave.getOnLeaveToday())
+            .upcomingLeave(leave.getUpcomingLeaveNext7Days())
             .build();
     }
 
@@ -501,9 +501,9 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
     // ── MVP 19: Leave metrics ───────────────────────────────────────────
 
     private HospitalAdminSummaryDTO.LeaveMetrics buildLeaveMetrics(UUID hospitalId, LocalDate date) {
-        long onLeaveToday = staffAvailabilityRepository.findOnLeaveByHospitalAndDate(hospitalId, date).size();
-        long upcoming = staffAvailabilityRepository.findOnLeaveByHospitalAndDateRange(
-            hospitalId, date.plusDays(1), date.plusDays(7)).size();
+        long onLeaveToday = leaveRepository.countStaffOnApprovedLeave(hospitalId, date, date);
+        long upcoming = leaveRepository.countStaffOnApprovedLeave(
+            hospitalId, date.plusDays(1), date.plusDays(7));
         return HospitalAdminSummaryDTO.LeaveMetrics.builder()
             .onLeaveToday(onLeaveToday)
             .upcomingLeaveNext7Days(upcoming)

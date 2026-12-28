@@ -648,6 +648,7 @@
     }
   },
   "SUPER_ADMIN": {
+    "CLINICAL_PINNED": "Selected hospital. The test catalogue covers the whole network.",
     "TITLE": "Super-Admin Control Tower",
     "SUBTITLE": "Cross-tenant operations and platform health at a glance",
     "AS_OF": "As of",
@@ -813,7 +814,7 @@
       "FROM_DATE": "From",
       "TO_DATE": "To",
       "ANY": "Any",
-      "TENANT_REGION": "Tenant region"
+      "TENANT_REGION": "Organization region"
     },
     "EXPORT": {
       "CSV": "Export CSV",
@@ -1135,7 +1136,7 @@
     "FIELD": {
       "RETENTION": "Retention (days)",
       "RETENTION_PLACEHOLDER": "e.g. 365",
-      "RETENTION_HELP": "Leave empty to fall back to the global retention policy.",
+      "RETENTION_HELP": "For information only. This value does not change how long data is kept.",
       "EXPORT": "Default export format",
       "EXPORT_PLACEHOLDER": "e.g. GDPR_PORTABILITY",
       "EXPORT_HELP": "Leave empty to fall back to the global export-format default.",
@@ -1316,6 +1317,7 @@
     }
   },
   "INTEGRATION_MESSAGES": {
+    "SENDER_UNAVAILABLE": "Unknown sender",
     "TITLE": "Integration message log",
     "SUBTITLE": "Review partner messages and failures. This page records an event in the log; it does not resend the message to the partner.",
     "DLQ_BADGE": "{{ count }} failed messages to handle",
@@ -4657,9 +4659,9 @@
     "BACK_TO_LIST": "Back to Departments",
     "CODE": "Code",
     "CODE_HINT": "Uppercase letters, digits, - and _ only",
-    "BED_CAPACITY": "Bed capacity",
+    "BED_CAPACITY": "Bed capacity (for information only)",
     "NAMES_PER_LANGUAGE": "Names per language",
-    "NAMES_PER_LANGUAGE_HINT": "Leave a language blank to keep its current name.",
+    "NAMES_PER_LANGUAGE_HINT": "These names are stored for reference. Leave a language blank to keep its current name.",
     "NAME_IN_EN": "Name in English",
     "NAME_IN_ES": "Name in Spanish",
     "NAME_IN_FR": "Name in French",
@@ -11512,6 +11514,13 @@
     "CURRENT_HINT_GENERIC": "The temporary password you were given"
   },
   "SETTINGS_HUB": {
+    "VISIT_FORMS": "Pre-check-in questionnaires",
+    "FORM_TITLE": "Questionnaire title",
+    "QUESTIONS": "Enter 1 to 30 questions, one per line, up to 500 characters each.",
+    "PUBLISH_FORM": "Publish for all departments",
+    "RETIRE_FORM": "Retire questionnaire",
+    "RETIRE_CONFIRM": "Stop offering this questionnaire?",
+    "FORM_FAILURE": "Could not complete the questionnaire request. Try again.",
     "ACCOUNT_DESC": "Update your name, contact details, photo, and other personal information.",
     "ACCOUNT_TITLE": "Account & Profile",
     "ACTIVITY_DESC": "Review recent sign-ins and security events on your account.",
@@ -14766,7 +14775,7 @@
         "UNKNOWN": "delivery not confirmed"
       },
       "REASON": {
-        "RECIPIENT_NOT_ALLOWED": "number not allowed on this server",
+        "RECIPIENT_NOT_ALLOWED": "Number not allowed on this server",
         "NO_CONTACT": "no contact on file",
         "MOCK_CHANNEL": "SMS sending is switched off on this server",
         "TRANSPORT_NOT_CONFIGURED": "sending is not set up on this server",
@@ -18463,6 +18472,7 @@
       "OVER_SEATS": "Seat limit exceeded",
       "ENDS": "Ends on {{date}}",
       "OUT_OF_PLAN": "Outside the plan, access kept",
+      "USAGE": "Usage count",
       "LAST_USE": "last used outside the plan on {{date}}",
       "WITHIN": "Within the plan",
       "NONE": "No organization has an active plan.",
@@ -19569,6 +19579,7 @@
     "INCOMPLETE": "Read both statements to the patient and attest their agreement first."
   },
   "KEY_RING": {
+    "CONFIRM_TITLE_ONE": "Re-encrypt up to one value with the active key?",
     "TITLE": "Encryption key ring",
     "SUBTITLE": "Check which keys the stored data uses and move values to the active key.",
     "RING_FIELD": "Field encryption ring",

@@ -1436,6 +1436,35 @@ class GeneralReferralServiceImplTest {
         verify(appointmentRepository, never()).save(any(com.example.hms.model.Appointment.class));
     }
 
+    @Test
+    void scheduleReferral_inactiveDepartmentDoesNotCreateAnAppointment() {
+        UUID referralId = UUID.randomUUID();
+        GeneralReferral referral = buildReferral(referralId);
+        referral.setStatus(ReferralStatus.ACKNOWLEDGED);
+        com.example.hms.model.UserRoleHospitalAssignment assignment =
+            com.example.hms.model.UserRoleHospitalAssignment.builder().build();
+        assignment.setId(UUID.randomUUID());
+        com.example.hms.model.Staff provider = com.example.hms.model.Staff.builder().assignment(assignment).build();
+        provider.setId(UUID.randomUUID());
+        com.example.hms.model.Department department = new com.example.hms.model.Department();
+        department.setId(UUID.randomUUID());
+        department.setActive(false);
+        referral.setReceivingProvider(provider);
+        referral.setTargetDepartment(department);
+        LocalDateTime appointmentTime = LocalDateTime.now().plusDays(5)
+            .withHour(10).withMinute(0).withSecond(0).withNano(0);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(referralRepository.save(referral)).thenReturn(referral);
+
+        GeneralReferralResponseDTO response = generalReferralService.scheduleReferral(referralId,
+            com.example.hms.payload.dto.referral.ScheduleReferralRequestDTO.builder()
+                .appointmentTime(appointmentTime).location("Clinic 7").build());
+
+        assertEquals(ReferralStatus.SCHEDULED, response.getStatus());
+        assertNull(response.getAppointmentId());
+        verify(appointmentRepository, never()).save(any(com.example.hms.model.Appointment.class));
+    }
+
     /** Approved leave blocks every new booking: the referral still schedules, with no appointment inside it. */
     @Test
     void scheduleReferral_aProviderOnApprovedLeaveThenGetsNoAppointment() {

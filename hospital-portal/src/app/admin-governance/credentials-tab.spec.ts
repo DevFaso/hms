@@ -12,22 +12,12 @@ import es from '../../assets/i18n/es.json';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D2006: recovery types on the administrator detail', () => {
-  for (const [language, bundle, expected] of [
-    ['en', en, ['Email', 'Phone', 'Security key', 'Personal contact', 'Other contact']],
-    ['fr', fr, ['E-mail', 'Téléphone', 'Clé de sécurité', 'Contact personnel', 'Autre contact']],
-    [
-      'es',
-      es,
-      [
-        'Correo electrónico',
-        'Teléfono',
-        'Llave de seguridad',
-        'Contacto personal',
-        'Otro contacto',
-      ],
-    ],
+  for (const [language, bundle] of [
+    ['en', en],
+    ['fr', fr],
+    ['es', es],
   ] as const) {
-    it(`labels every backend type in ${language}`, () => {
+    it('hides stored recovery contacts in ' + language, () => {
       TestBed.configureTestingModule({
         imports: [CredentialsTabComponent, TranslateTestingModule.forRoot()],
         providers: [
@@ -63,12 +53,9 @@ describe('D2006: recovery types on the administrator detail', () => {
       };
       fixture.componentInstance.openDetail(health);
       fixture.detectChanges();
-      const rows = Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll('[role="dialog"] tbody tr'),
-      );
-      expect(rows.map((row) => row.querySelector('td')?.textContent?.trim())).toEqual([
-        ...expected,
-      ]);
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(host.textContent).not.toContain('synthetic@example.test');
       fixture.destroy();
     });
   }

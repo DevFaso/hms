@@ -10,7 +10,6 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import {
   CredentialHealth,
   SuperAdminGovernanceService,
@@ -27,7 +26,6 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
   standalone: true,
   imports: [
     DateTimePipe,
-    EnumLabelPipe,
     ModalDialogDirective,
     ServerTimePipe,
     CommonModule,

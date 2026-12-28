@@ -116,8 +116,18 @@ public class HospitalPlanAccess {
 
         Map<String, Observed> observed = new HashMap<>();
         jdbc.query("""
-            select hospital_id, module_key, count(*) as uses, max(occurred_at) as last_at
-            from platform.out_of_plan_usage group by hospital_id, module_key
+            select u.hospital_id, u.module_key, count(*) as uses, max(u.occurred_at) as last_at
+            from platform.out_of_plan_usage u
+            join hospital.hospitals h on h.id = u.hospital_id
+            join (
+                select organization_id, max(started_at) as started_at
+                from platform.organization_subscriptions
+                where status = 'ACTIVE' and started_at <= current_timestamp
+                  and (ends_at is null or ends_at > current_timestamp)
+                group by organization_id
+            ) current_plan on current_plan.organization_id = h.organization_id
+            where u.occurred_at >= current_plan.started_at and u.occurred_at <= current_timestamp
+            group by u.hospital_id, u.module_key
             """, rs -> {
             var last = rs.getTimestamp("last_at");
             observed.put(rs.getObject("hospital_id", UUID.class) + "/" + rs.getString("module_key"),
