@@ -1311,7 +1311,7 @@ public class DispenseServiceImpl implements DispenseService {
             // serious interaction stopped the dispense for good.
             throw new com.example.hms.cdshooks.CdsCriticalBlockException(
                     MessageUtil.resolveOrRaw("pharmacy.dispense.cdsOverrideRequired",
-                            String.join(" | ", cdsResult.alerts())),
+                            String.join(" | ", cdsResult.alerts()).replaceFirst("[.]$", "")),
                     DispenseAlertCards.of(cdsResult));
         }
         if (cdsResult.requiresOverride()
