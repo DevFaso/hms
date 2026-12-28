@@ -143,8 +143,7 @@ public class ImagingCriticalNotificationService {
     }
 
     /**
-     * QA R117-D-14: a report signed without a critical finding, in the In-Basket and the bell of the clinician who
-     * ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
+     * QA R117-D-14: a signed report, in the In-Basket and the bell of the clinician who ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
      * again. Acknowledged in the In-Basket as any result is: nothing escalates.
      */
     public static final String SIGNED_REFERENCE_TYPE = "IMAGING_REPORT_SIGNED";
@@ -162,17 +161,23 @@ public class ImagingCriticalNotificationService {
      * critical finding was signalled to nobody: the doctor who asked for the study learnt of the read only by
      * opening the order again.
      *
-     * <p>Not for a critical finding, which has its own notice and its ladder ({@link #notifyIfCritical}); not to
-     * the author of the report when they ordered the study themselves; and only to an orderer who still holds a
-     * clinical role at the hospital of the order. In the application only, after the signature commits: no SMS,
-     * no e-mail, and nothing of the report's text. Never fails the signature.
+     * <p>QA R125 (R117-D-14 seen again): a report whose critical finding was announced while it was a
+     * preliminary read was signed in silence, because "a critical finding has its own notice". That notice told
+     * of the finding, days or minutes before; the signature is later news (the read is final, and may differ),
+     * so it is told too. Only a critical alert raised by this very signature stands for it: one notice, the
+     * critical one, which escalates.
+     *
+     * <p>Not to the author of the report when they ordered the study themselves; and only to an orderer who
+     * still holds a clinical role at the hospital of the order. In the application only, after the signature
+     * commits: no SMS, no e-mail, and nothing of the report's text. Never fails the signature.
      *
      * @param signedByUserId the user who signed the report
+     * @param criticalAlertRaisedNow the critical finding of this report was first announced by this signature
      */
-    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId) {
+    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId, boolean criticalAlertRaisedNow) {
         if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
-                // A critical finding has its own notice: that is the one the clinician acknowledges.
-                || report.isCriticalFlagged()) {
+                // The critical alert sent with this signature is the notice of it: the clinician acknowledges that one.
+                || (report.isCriticalFlagged() && criticalAlertRaisedNow)) {
             return;
         }
         ImagingOrder order = report.getImagingOrder();
