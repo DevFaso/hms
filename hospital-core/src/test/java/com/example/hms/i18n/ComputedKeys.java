@@ -219,6 +219,11 @@ final class ComputedKeys {
             new Open("stored free text (address, allergies, history) translated only when it is a key; resolveMessage keeps it as written"));
         r.put("com/example/hms/mapper/PatientMapper.java|patient.getMedicalHistorySummary()",
             new Open("stored free text (address, allergies, history) translated only when it is a key; resolveMessage keeps it as written"));
+        // QA R117-D-13: why a colleague cannot be the second person of a stock adjustment, one refusal per request.
+        r.put("com/example/hms/service/pharmacy/StockAdjustmentSecondPerson.java|refusal",
+            values("stockTransaction.secondPerson.", List.of("required", "notSelf", "invalid", "notConfirmed")));
+        r.put("com/example/hms/service/pharmacy/StockAdjustmentSecondPerson.java|refusal #2",
+            values("stockTransaction.secondPerson.", List.of("required", "notSelf", "invalid")));
         r.put("com/example/hms/mapper/pharmacy/PrescriptionRoutingMapper.java|entity.getReason()",
             new Open("a stored routing reason sentence; translated only when it matches a known shape"));
         r.put("com/example/hms/mapper/pharmacy/RoutingReasonText.java|legacy[1]",

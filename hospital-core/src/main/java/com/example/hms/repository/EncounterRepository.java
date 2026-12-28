@@ -514,6 +514,18 @@ public interface EncounterRepository
                                                 @Param("from") java.time.LocalDateTime from,
                                                 @Param("to") java.time.LocalDateTime to);
 
+    /**
+     * QA r125 I-02: the visits of this patient held here since a date (checked out after a consultation: neither
+     * cancelled nor left without being seen), the oldest first. A hospital stay's own visits and a prescription's
+     * anchor are not consultations and are left out. Read by the prenatal calendar's count of contacts held.
+     */
+    @Query("SELECT e FROM Encounter e LEFT JOIN FETCH e.department LEFT JOIN FETCH e.appointment "
+        + "WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId "
+        + "AND e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND e.admissionId IS NULL "
+        + "AND e.encounterDate >= :since AND " + NOT_PRESCRIPTION_ANCHOR + " ORDER BY e.encounterDate, e.id")
+    List<Encounter> findHeldVisitsSince(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
+                                        @Param("since") java.time.LocalDateTime since);
+
     /** V742: {@code id} was billed without a consultation because {@code feeVisitId}'s invoice carries the fee. */
     @org.springframework.data.jpa.repository.Modifying
     @Query("UPDATE Encounter e SET e.consultationFeeVisitId = :feeVisitId WHERE e.id = :id")

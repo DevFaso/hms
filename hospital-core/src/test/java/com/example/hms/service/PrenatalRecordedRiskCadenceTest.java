@@ -139,7 +139,9 @@ class PrenatalRecordedRiskCadenceTest {
         service = new PrenatalSchedulingServiceImpl(appointmentRepository, patientRepository, hospitalRepository,
             staffRepository, appointmentService, notificationService,
             Clock.fixed(Instant.parse("2024-04-01T10:00:00Z"), ZoneId.of("UTC")), TestMessageSources.bundles(),
-            deliveryRecordRepository, laborEpisodeRepository, maternalHistoryRepository, carePlanRepository);
+            deliveryRecordRepository, laborEpisodeRepository, maternalHistoryRepository, carePlanRepository,
+            org.mockito.Mockito.mock(com.example.hms.repository.EncounterRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.service.billing.TariffResolver.class));
 
         Hospital hospital = Hospital.builder().name("Central").code("CENTRAL").build();
         hospital.setId(hospitalId);

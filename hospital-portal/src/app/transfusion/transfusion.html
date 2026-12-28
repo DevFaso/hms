@@ -441,6 +441,8 @@
           <ng-container [ngTemplateOutlet]="refusalBox" />
           <!-- QA R117: read before a unit is issued on this request. -->
           <app-previous-reactions [reactions]="req.previousReactions" />
+          <!-- QA r125 I-01: typed at another hospital, not here: said, and it changes no rule. -->
+          <app-group-known-elsewhere [known]="req.groupKnownElsewhere" />
           <!-- V380: the permanent flag of an emergency RhD positive exposure; it follows the patient. -->
           @if (req.rhdPositiveExposed) {
             <div class="warn-banner" role="alert" data-testid="rhd-exposed">
@@ -1098,6 +1100,10 @@
             }
             <!-- QA R117: every earlier reaction, severe or not, before blood is asked for again. -->
             <app-previous-reactions [reactions]="requestAntibody()?.previousReactions" />
+            <!-- The two reads are independent: a grouping recorded here in between wins, alone. -->
+            @if (!patientGroup()) {
+              <app-group-known-elsewhere [known]="requestAntibody()?.groupKnownElsewhere" />
+            }
             <div class="group-summary">
               @if (patientGroup(); as g) {
                 <span class="group-badge"
@@ -1852,6 +1858,11 @@
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'TRANSFUSION.EMERGENCY_RELEASE_HINT' | translate }}</p>
+          <!-- QA r125 I-01: known RhD negative elsewhere is said before an O positive bag goes out. -->
+          <app-group-known-elsewhere
+            [known]="selectedRequest()?.groupKnownElsewhere"
+            [unitRh]="emergencyUnitRh()"
+          />
           @if (selectedRequest()?.alloImmunised) {
             <div class="emergency-banner" role="alert" data-testid="haemolysis-warning">
               <span class="material-symbols-outlined" aria-hidden="true">warning</span>
@@ -2304,6 +2315,10 @@
         <div class="modal-body">
           <ng-container [ngTemplateOutlet]="refusalBox" />
           <app-previous-reactions [reactions]="selectedRequest()?.previousReactions" />
+          <app-group-known-elsewhere
+            [known]="selectedRequest()?.groupKnownElsewhere"
+            [unitRh]="hangUnit()?.rhFactor"
+          />
           <p class="modal-hint">{{ 'TRANSFUSION.HANG_HINT' | translate }}</p>
           <!-- QA r117: what is being compared, side by side: the patient on the left, the unit on the right. -->
           <div class="bedside-identity" data-testid="hang-identity">

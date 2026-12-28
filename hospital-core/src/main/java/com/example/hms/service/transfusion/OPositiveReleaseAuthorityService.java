@@ -698,7 +698,7 @@ public class OPositiveReleaseAuthorityService {
     }
 
     /** A countersignature, a review, or the follow-up of a bag that was not returned unused. */
-    private static boolean owesSomething(OPositiveReleaseDecisionDTO row) {
+    public static boolean owesSomething(OPositiveReleaseDecisionDTO row) {
         boolean followUp = row.isFollowUpRequired() && !ExposureState.NOT_GIVEN.name().equals(row.getExposureState())
             && (row.getAntiDDecision() == null || row.getPatientInformedAt() == null || row.getAntibodyScreenDoneAt() == null);
         return row.getReviewedAt() == null || (row.getCountersignDueAt() != null && row.getCountersignedAt() == null) || followUp;

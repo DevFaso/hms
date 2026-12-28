@@ -89,6 +89,10 @@ class UrgentClinicalMessageGuardTest {
         sources.put("service/transfusion/OPositiveReleaseNotices.java", ON_THE_LADDER);
         sources.put("service/pharmacy/LowStockAlertDelivery.java",
             "REORDER_ALERT: a stock level for the pharmacy's own staff, not a message about a patient");
+        sources.put("service/notification/UrgentOrderNotices.java",
+            "LAB_ORDER_URGENT / IMAGING_ORDER_URGENT (QA R125-D-01): an urgent ORDER is work, told to the laboratory "
+                + "or imaging staff, and it stays on their worklist until it is done; it is no result about a patient "
+                + "waiting to be acknowledged (the critical RESULT of that order is on the ladder)");
         sources.put("service/impl/InBasketServiceImpl.java",
             "the in-basket itself: it stores and acknowledges the CRITICAL items the sources file");
         return sources;

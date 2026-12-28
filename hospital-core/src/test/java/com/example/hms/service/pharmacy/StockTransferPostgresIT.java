@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({StockTransactionServiceImpl.class, StockTransferBooking.class, PharmacyPriceHistory.class, StockTransactionMapper.class,
+@Import({StockTransactionServiceImpl.class, StockAdjustmentSecondPerson.class, StockTransferBooking.class, PharmacyPriceHistory.class, StockTransactionMapper.class,
     com.example.hms.security.EncryptionKeyHolder.class})
 @org.junit.jupiter.api.extension.ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
 class StockTransferPostgresIT {
@@ -70,6 +70,7 @@ class StockTransferPostgresIT {
     @MockitoBean AuditEventLogService audit;
     @MockitoBean FefoLotPolicy fefo;
     @MockitoBean ControlledStockWitness witness;
+    @MockitoBean ControlledWitnessConfirmation witnessConfirmation;
     @MockitoBean StockQuarantine quarantine;
     private UUID hospitalId;
     private UUID sourceItemId;

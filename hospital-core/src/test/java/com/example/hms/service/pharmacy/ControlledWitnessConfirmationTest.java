@@ -80,6 +80,39 @@ class ControlledWitnessConfirmationTest {
     }
 
     @Test
+    @DisplayName("QA R117-D-13: the second person of an adjustment confirms for that purpose only, and the audit row says which")
+    void theSecondPersonOfAnAdjustmentHasItsOwnPurpose() {
+        when(passwordEncoder.matches("s3cret", "{bcrypt}witness-hash")).thenReturn(true);
+
+        StockWitnessConfirmation saved = confirmation.confirmForAdjustment(witness, performer, hospitalId, "s3cret");
+
+        assertThat(saved.getPurpose()).isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT);
+        assertThat(audited().getEventDescription()).isEqualTo("Stock adjustment second person confirmed by PASSWORD");
+        // It stands for an adjustment, never for a controlled drug's movement or a bedside dose.
+        when(confirmations.consumeStockAdjustment(eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            any(LocalDateTime.class))).thenReturn(1, 0);
+        // One confirmation, one adjustment: spent by the first, absent for the second.
+        assertThat(confirmation.consumeAdjustment(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        assertThat(confirmation.consumeAdjustment(witness.getId(), performer.getId(), hospitalId)).isFalse();
+        assertThat(confirmation.consumeAdjustment(witness.getId(), null, hospitalId)).isFalse();
+        assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isFalse();
+        assertThat(confirmation.isConfirmedForAdministration(witness.getId(), performer.getId(), hospitalId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("QA R117-D-13: a second person's wrong password confirms nothing and is audited as theirs")
+    void theSecondPersonsWrongPasswordIsRefused() {
+        when(passwordEncoder.matches("wrong", "{bcrypt}witness-hash")).thenReturn(false);
+
+        assertThatThrownBy(() -> confirmation.confirmForAdjustment(witness, performer, hospitalId, "wrong"))
+            .isInstanceOf(FieldBusinessException.class);
+
+        verify(confirmations, never()).save(any());
+        assertThat(audited().getEventDescription())
+            .isEqualTo("Stock adjustment second person confirmation refused (PASSWORD_INVALID)");
+    }
+
+    @Test
     @DisplayName("the witness's right password writes a confirmation for this performer at this hospital")
     void rightPasswordConfirms() {
         when(passwordEncoder.matches("s3cret", "{bcrypt}witness-hash")).thenReturn(true);
@@ -128,6 +161,26 @@ class ControlledWitnessConfirmationTest {
         assertThatThrownBy(() -> confirmation.confirm(witness, performer, hospitalId, "s3cret"))
             .isInstanceOf(FieldBusinessException.class);
         verify(confirmations, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("review of #1926: the authenticator step-up is named for what is confirmed, one name per purpose")
+    void theStepUpIsNamedForItsPurpose() {
+        when(mfaService.isMfaEnabled(witness.getId())).thenReturn(true);
+
+        confirmation.confirm(witness, performer, hospitalId, "123456");
+        confirmation.confirmForAdministration(witness, performer, hospitalId, "123456");
+        confirmation.confirmForAdjustment(witness, performer, hospitalId, "123456");
+
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456", ControlledWitnessConfirmation.ACTION);
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456",
+            ControlledWitnessConfirmation.ADMINISTRATION_ACTION);
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456",
+            ControlledWitnessConfirmation.ADJUSTMENT_ACTION);
+        assertThat(java.util.Set.of(ControlledWitnessConfirmation.ACTION,
+            ControlledWitnessConfirmation.ADMINISTRATION_ACTION, ControlledWitnessConfirmation.ADJUSTMENT_ACTION))
+            .hasSize(3);
+        assertThat(ControlledWitnessConfirmation.ADJUSTMENT_ACTION).doesNotContain("controlled");
     }
 
     @Test

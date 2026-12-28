@@ -135,7 +135,7 @@ public class LabResultReleaseNotifier {
             return;
         }
         LabOrder order = correction.getLabOrder();
-        User clinician = order != null && order.getOrderingStaff() != null ? order.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(order);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()) {
             return;
         }
@@ -180,7 +180,7 @@ public class LabResultReleaseNotifier {
      * a void of an order with none speaks of the order, never of « this result ».
      */
     public void prescriberOrderWithdrawn(LabOrder order, boolean voided, boolean hadResult, UUID actorUserId) {
-        User clinician = order != null && order.getOrderingStaff() != null ? order.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(order);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()
                 || (actorUserId != null && actorUserId.equals(clinician.getId()))) {
             return;
@@ -210,8 +210,7 @@ public class LabResultReleaseNotifier {
      * names are read here, the notice is written after the commit.
      */
     public void prescriberReflexOrderAdded(LabOrder reflexOrder) {
-        User clinician = reflexOrder != null && reflexOrder.getOrderingStaff() != null
-            ? reflexOrder.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(reflexOrder);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()) {
             return;
         }
@@ -303,5 +302,12 @@ public class LabResultReleaseNotifier {
         return order != null && order.getPatient() != null
             ? order.getPatient().getFullName()
             : NotificationLocalizer.key("patient.fallback.generic");
+    }
+
+    /** The order's prescriber, while their record, account and role are switched on; nobody otherwise. */
+    private static User currentPrescriber(LabOrder order) {
+        com.example.hms.model.Staff prescriber = order != null ? order.getOrderingStaff() : null;
+        return order != null && com.example.hms.service.support.ActivePractitionerGuard.stillAt(prescriber, order.getHospital())
+            ? prescriber.getUser() : null;
     }
 }

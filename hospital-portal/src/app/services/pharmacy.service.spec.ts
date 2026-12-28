@@ -89,4 +89,18 @@ describe('PharmacyService', () => {
     expect(call.request.urlWithParams).not.toContain('s3cret');
     call.flush({ success: true, data: null });
   });
+
+  it('QA R117-D-13: the second person of an adjustment is listed and confirms through their own calls', () => {
+    service.listAdjustmentSecondPersons().subscribe();
+    const list = http.expectOne('/pharmacy/stock-transactions/second-person-candidates');
+    expect(list.request.method).toBe('GET');
+    list.flush({ success: true, data: [] });
+
+    service.confirmAdjustmentSecondPerson('u-3', 's3cret').subscribe();
+    const call = http.expectOne('/pharmacy/stock-transactions/second-person-confirmations');
+    expect(call.request.method).toBe('POST');
+    expect(call.request.body).toEqual({ witnessedBy: 'u-3', secret: 's3cret' });
+    expect(call.request.urlWithParams).not.toContain('s3cret');
+    call.flush({ success: true, data: null });
+  });
 });
