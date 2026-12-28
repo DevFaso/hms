@@ -570,6 +570,7 @@ public interface EncounterRepository
     interface HospitalVisitCount {
         UUID getHospitalId();
         String getHospitalName();
+        String getHospitalCode();
         long getTotal();
     }
 
@@ -579,10 +580,10 @@ public interface EncounterRepository
      * {@code notAVisit} are the statuses left out (not arrived yet, or closed without a consultation);
      * prescription anchors are never visits.
      */
-    @Query("SELECT h.id AS hospitalId, h.name AS hospitalName, COUNT(e) AS total FROM Encounter e JOIN e.hospital h "
+    @Query("SELECT h.id AS hospitalId, h.name AS hospitalName, h.code AS hospitalCode, COUNT(e) AS total FROM Encounter e JOIN e.hospital h "
         + "WHERE e.encounterDate >= :from AND e.encounterDate < :to AND e.status NOT IN :notAVisit AND "
         + NOT_PRESCRIPTION_ANCHOR + " AND " + HospitalRepository.CLINICAL_ONLY
-        + " GROUP BY h.id, h.name ORDER BY COUNT(e) DESC, h.name ASC")
+        + " GROUP BY h.id, h.name, h.code ORDER BY COUNT(e) DESC, h.name ASC, h.code ASC")
     List<HospitalVisitCount> countReceivedVisitsByHospital(@Param("from") java.time.LocalDateTime from,
                                                            @Param("to") java.time.LocalDateTime to,
                                                            @Param("notAVisit") Collection<EncounterStatus> notAVisit);

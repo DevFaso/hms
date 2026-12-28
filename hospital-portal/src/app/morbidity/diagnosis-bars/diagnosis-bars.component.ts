@@ -69,7 +69,7 @@ export class DiagnosisBarsComponent {
 
   /** Stable track key — a listed disease, else its ICD code, else the display text. */
   trackKey(slice: DiagnosisSlice): string {
-    return slice.diseaseKey ?? slice.code ?? slice.display;
+    return slice.rowId ?? slice.diseaseKey ?? slice.code ?? slice.display;
   }
 
   /** QA D4087: the row's name (a listed disease in the reader's language). */

@@ -13,6 +13,7 @@ import { Observable } from 'rxjs';
 export type MorbidityScope = 'HOSPITAL' | 'NETWORK';
 
 export interface DiagnosisSlice {
+  rowId?: string;
   /** ICD code as recorded; null when the diagnosis was free-text. */
   code: string | null;
   display: string;
@@ -59,6 +60,7 @@ export interface MorbidityDashboard {
 
 /** One hospital and the visits it received in the period. */
 export interface HospitalVisits {
+  hospitalCode?: string;
   hospitalId: string;
   hospitalName: string;
   visits: number;

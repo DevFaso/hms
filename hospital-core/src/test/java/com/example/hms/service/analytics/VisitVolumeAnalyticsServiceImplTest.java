@@ -74,6 +74,7 @@ class VisitVolumeAnalyticsServiceImplTest {
         assertThat(result.scope()).isEqualTo(Scope.NETWORK);
         assertThat(result.period()).isEqualTo("2026-11");
         assertThat(result.totalVisits()).isEqualTo(533);
+        assertThat(result.hospitals()).allMatch(row -> "A1".equals(row.hospitalCode()));
         assertThat(result.hospitals()).extracting(HospitalVisitsDTO.HospitalVisits::hospitalName)
             .containsExactly("Hospital A", "Hospital B");
         assertThat(result.hospitals()).extracting(HospitalVisitsDTO.HospitalVisits::visits).containsExactly(412L, 121L);
@@ -156,6 +157,7 @@ class VisitVolumeAnalyticsServiceImplTest {
     private static HospitalVisitCount row(UUID id, String name, long total) {
         return new HospitalVisitCount() {
             @Override public UUID getHospitalId() { return id; }
+            @Override public String getHospitalCode() { return "A1"; }
             @Override public String getHospitalName() { return name; }
             @Override public long getTotal() { return total; }
         };
