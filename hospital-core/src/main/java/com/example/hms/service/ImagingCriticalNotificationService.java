@@ -534,8 +534,21 @@ public class ImagingCriticalNotificationService {
             return Optional.empty();
         }
         // The orderer, while they hold a clinical role at the study's hospital: the test the In-Basket applies.
-        return userRepository.findById(userId).filter(user -> hospitalId == null || assignmentRepository == null
-            || assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES));
+        return userRepository.findById(userId).filter(user -> holdsAClinicalRoleAt(user, hospitalId));
+    }
+
+    /**
+     * Read apart from the caller's transaction (review of #1923): this runs inside the write of the report, and a
+     * read that fails must not undo it. A read that could not be made leaves the orderer told, as before.
+     */
+    private boolean holdsAClinicalRoleAt(User user, UUID hospitalId) {
+        if (hospitalId == null || assignmentRepository == null || isolatedReads == null) {
+            return true;
+        }
+        java.util.concurrent.atomic.AtomicBoolean here = new java.util.concurrent.atomic.AtomicBoolean(true);
+        isolatedReads.attempt("orderer of an imaging study still at its hospital", () -> here.set(
+            assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES)));
+        return here.get();
     }
 
     private String resolveOrderingUsername(ImagingReport report) {

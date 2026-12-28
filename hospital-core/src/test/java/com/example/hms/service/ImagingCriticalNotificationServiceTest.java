@@ -631,6 +631,53 @@ class ImagingCriticalNotificationServiceTest {
     }
 
     @Test
+    void aCoverThatCannotBeReadLeavesTheStepToTheSweepAndTheFindingStamped() {
+        inBasketWired(false);
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER, null))
+            .thenThrow(new IllegalStateException("rota unavailable"));
+        ImagingReport report = flagged();
+
+        assertThatCode(() -> service.notifyIfCritical(report)).doesNotThrowAnyException();
+
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        // The step is not marked as taken: the sweep takes it at its usual delay.
+        assertThat(report.getCriticalEscalationLevel()).isNotEqualTo((short) 1);
+        assertThat(report.getCriticalEscalatedAt()).isNull();
+    }
+
+    @Test
+    void aFindingWithNobodyCoveringKeepsItsFirstStepForTheSweep() {
+        inBasketWired(false);
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        verify(ladder, never()).smsAfterCommit(any(), any(), any());
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        assertThat(report.getCriticalEscalationLevel()).isNotEqualTo((short) 1);
+    }
+
+    @Test
+    void aRoleLookupThatFailsLeavesTheOrdererToldAndTheWriteStanding() {
+        com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+        com.example.hms.service.support.IsolatedReads reads =
+            org.mockito.Mockito.mock(com.example.hms.service.support.IsolatedReads.class);
+        // The read fails in its own transaction: nothing is run in the caller's, and the answer is "unknown".
+        when(reads.attempt(any(), any())).thenReturn(false);
+        service.setStaffNotices(
+            org.mockito.Mockito.mock(com.example.hms.service.support.StaffNoticeDelivery.class), assignments, reads);
+        ImagingReport report = flagged();
+
+        assertThatCode(() -> service.notifyIfCritical(report)).doesNotThrowAnyException();
+
+        verify(assignments, never()).existsActiveWitness(any(), any(), any());
+        verify(notificationService).created(anyString(), eq("dr.ordering"), eq("CRITICAL_IMAGING_FINDING"));
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+    }
+
+    @Test
     void r117_eachStepOfTheLadderFilesItForThoseItAdds() {
         com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
         ImagingReport report = flagged();
