@@ -152,6 +152,10 @@ public class BedAssignmentService {
         if (!bed.isActive() || !claimableFrom.contains(bed.getStatus())) {
             throw refusal(field, "bed.r7.notAvailable", bedLabel(bed));
         }
+        if ((isNeonatal(bed) || isCot(bed))
+                && admission.getAdmissionType() != com.example.hms.enums.AdmissionType.NEWBORN) {
+            throw refusal(field, "bed.ward.newbornOnly", bedLabel(bed));
+        }
         requireWardFitsPatient(bed, admission.getPatient(), field);
 
         if (current != null) {

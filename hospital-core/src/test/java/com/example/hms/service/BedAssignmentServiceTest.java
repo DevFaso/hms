@@ -68,6 +68,18 @@ class BedAssignmentServiceTest {
     }
 
     @Test
+    void cotRequiresNewbornStay() {
+        Bed cot = bed("B01", BedStatus.AVAILABLE);
+        cot.setBedType("Berceau");
+        when(bedRepository.findByIdAndWard_Hospital_Id(cot.getId(), hospitalId)).thenReturn(Optional.of(cot));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.assignBed(admission, cot.getId()))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.NEWBORN);
+        service.assignBed(admission, cot.getId());
+        assertThat(admission.getBed()).isSameAs(cot);
+    }
+
+    @Test
     void assignBedOccupiesBedAndDerivesRoomBedLabel() {
         Bed bed = bed("B03", BedStatus.AVAILABLE);
         when(bedRepository.findByIdAndWard_Hospital_Id(bed.getId(), hospitalId))

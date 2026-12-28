@@ -202,6 +202,13 @@ describe('AdmissionsComponent', () => {
       });
     });
 
+    it('offers cots only on newborn stays',()=>{
+      component.newAdmissionBeds.set([{bedType:'Berceau'} as BedResponse]);
+      expect(component.availableNewAdmissionBeds()).toEqual([]);
+      component.form.admissionType='NEWBORN';
+      expect(component.availableNewAdmissionBeds().length).toBe(1);
+    });
+
     it('a doctor keeps every admission action', () => {
       activeRoles = ['ROLE_DOCTOR'];
       expect(Object.values(gates()).every(Boolean)).toBeTrue();
