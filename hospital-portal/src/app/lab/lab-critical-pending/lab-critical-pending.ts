@@ -63,7 +63,7 @@ export class LabCriticalPendingComponent implements OnInit {
       return;
     }
     this.noScope.set(false);
-    this.settingsHospitalId.set(hospitalId);
+    this.settingsHospitalId.set(this.roleContext.hasAnyActiveRoleExactly(['ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN']) ? hospitalId : null);
     this.loading.set(true);
     this.failed.set(false);
     this.labService.criticalUnacknowledged(hospitalId).subscribe({
