@@ -184,6 +184,21 @@ class NewbornAssessmentServiceImplTest {
     }
 
     @Test
+    void anExplicitEscalationCreatesAnAlertEvenWithStableReadings() {
+        var request = NewbornAssessmentRequestDTO.builder().hospitalId(hospitalId)
+            .apgarOneMinute(8).apgarFiveMinute(9).temperatureCelsius(36.9).heartRateBpm(140)
+            .respirationsPerMin(48).oxygenSaturationPercent(95).glucoseMgDl(60)
+            .escalationRecommended(true).build();
+        var response = service.recordAssessment(patientId, request, recorderId);
+        assertEquals(1, response.getAlerts().size());
+        verify(obstetricAlertEscalation).raiseAfterCommit(org.mockito.ArgumentMatchers.argThat(alert ->
+            hospitalId.equals(alert.hospitalId()) && patientId.equals(alert.patientId())
+                && com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_NEWBORN.equals(alert.sourceType())
+                && "newborn.alert.msg.ESCALATION_REQUESTED".equals(
+                    com.example.hms.service.escalation.UrgentAlertReading.ruleKey(alert.alertMessageKey(), alert.alertMessageArgs()))));
+    }
+
+    @Test
     void recordAssessmentStableDoesNotTriggerAlert() {
         NewbornAssessmentRequestDTO request = NewbornAssessmentRequestDTO.builder()
             .hospitalId(hospitalId)

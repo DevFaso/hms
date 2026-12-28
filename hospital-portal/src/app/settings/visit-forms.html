@@ -1,0 +1,48 @@
+<div class="visit-editor" data-submit-scope>
+  @if (failed()) {
+    <p role="alert">{{ 'SETTINGS_HUB.FORM_FAILURE' | translate }}</p>
+  }
+  @if (forms(); as rows) {
+    @for (row of rows; track row.id) {
+      <div>
+        {{ row.title }}
+        <button type="button" class="lang-chip" [disabled]="busy()" (click)="retire(row)">
+          {{ 'SETTINGS_HUB.RETIRE_FORM' | translate }}
+        </button>
+      </div>
+    }
+    <label for="visit-title">{{ 'SETTINGS_HUB.FORM_TITLE' | translate }} *</label>
+    <input
+      id="visit-title"
+      class="keneya-form-control"
+      required
+      maxlength="255"
+      [(ngModel)]="title"
+      [disabled]="busy()"
+    />
+    <label for="visit-questions">{{ 'SETTINGS_HUB.QUESTIONS' | translate }} *</label>
+    <textarea
+      id="visit-questions"
+      class="keneya-form-control"
+      required
+      rows="4"
+      [(ngModel)]="prompts"
+      [disabled]="busy()"
+    ></textarea>
+    <button
+      type="button"
+      class="lang-chip lang-chip-active"
+      [disabled]="busy()"
+      submitGuardRequired
+      [appSubmitGuard]="!valid && ('SETTINGS_HUB.QUESTIONS' | translate)"
+      data-testid="publish-visit-form"
+      (click)="publish()"
+    >
+      {{ 'SETTINGS_HUB.PUBLISH_FORM' | translate }}
+    </button>
+  } @else if (failed()) {
+    <button type="button" class="lang-chip" (click)="load()">
+      {{ 'COMMON.RETRY' | translate }}
+    </button>
+  }
+</div>

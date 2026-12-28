@@ -367,19 +367,6 @@
                       </span>
                       <span>{{ 'PROFILE.MFA' | translate }}</span>
                     </div>
-                    <div
-                      class="check-item"
-                      [class.checked]="(credentials()?.verifiedRecoveryContacts ?? 0) > 0"
-                    >
-                      <span class="material-symbols-outlined">
-                        {{
-                          (credentials()?.verifiedRecoveryContacts ?? 0) > 0
-                            ? 'check_circle'
-                            : 'radio_button_unchecked'
-                        }}
-                      </span>
-                      <span>{{ 'PROFILE.RECOVERY_CONTACT' | translate }}</span>
-                    </div>
                     <div class="check-item" [class.checked]="!credentials()?.forcePasswordChange">
                       <span class="material-symbols-outlined">
                         {{
@@ -659,7 +646,7 @@
                       required
                       name="pwdCurrent"
                       autocomplete="current-password"
-                      class="form-control"
+                      class="form-control keneya-form-control"
                       [ngModel]="pwdCurrent()"
                       (ngModelChange)="pwdCurrent.set($event)"
                     />
@@ -674,7 +661,7 @@
                       name="pwdNew"
                       autocomplete="new-password"
                       minlength="8"
-                      class="form-control"
+                      class="form-control keneya-form-control"
                       aria-describedby="profilePasswordRules"
                       [ngModel]="pwdNew()"
                       (ngModelChange)="pwdNew.set($event)"
@@ -689,7 +676,7 @@
                       required
                       name="pwdConfirm"
                       autocomplete="new-password"
-                      class="form-control"
+                      class="form-control keneya-form-control"
                       [ngModel]="pwdConfirm()"
                       (ngModelChange)="pwdConfirm.set($event)"
                     />
@@ -937,238 +924,6 @@
             </div>
           </div>
 
-          <!-- Recovery Contacts -->
-          <div class="card">
-            <div class="card-header">
-              <span class="material-symbols-outlined card-icon">contact_phone</span>
-              <h3>{{ 'PROFILE.RECOVERY_CONTACTS' | translate }}</h3>
-            </div>
-            <div class="card-body">
-              @if (showAddRecovery()) {
-                <!-- Add Recovery Contact Form -->
-                <div class="recovery-form">
-                  <h4>{{ 'PROFILE.ADD_RECOVERY_CONTACT' | translate }}</h4>
-                  <div class="form-row">
-                    <label class="form-label" for="recovery-type">{{
-                      'COMMON.TYPE' | translate
-                    }}</label>
-                    <select
-                      id="recovery-type"
-                      class="form-control"
-                      [ngModel]="newRecoveryType()"
-                      (ngModelChange)="newRecoveryType.set($event)"
-                    >
-                      <option value="EMAIL">{{ 'PROFILE.EMAIL' | translate }}</option>
-                      @if (phoneRecoveryAvailable()) {
-                        <option value="PHONE">{{ 'PROFILE.PHONE' | translate }}</option>
-                      }
-                    </select>
-                    @if (!phoneRecoveryAvailable()) {
-                      <span class="form-hint" id="recovery-phone-unavailable">{{
-                        'PROFILE.RECOVERY_PHONE_UNAVAILABLE' | translate
-                      }}</span>
-                    }
-                  </div>
-                  <div class="form-row">
-                    <label class="form-label" for="recovery-value"
-                      >{{
-                        (newRecoveryType() === 'EMAIL'
-                          ? 'PROFILE.EMAIL_ADDRESS'
-                          : 'PROFILE.PHONE_NUMBER'
-                        ) | translate
-                      }}
-                      *</label
-                    >
-                    <input
-                      required
-                      id="recovery-value"
-                      class="form-control"
-                      [type]="newRecoveryType() === 'EMAIL' ? 'email' : 'tel'"
-                      [placeholder]="
-                        newRecoveryType() === 'EMAIL'
-                          ? 'recovery@example.com'
-                          : ('PROFILE.RECOVERY_PHONE_EXAMPLE' | translate)
-                      "
-                      [ngModel]="newRecoveryValue()"
-                      (ngModelChange)="newRecoveryValue.set($event)"
-                    />
-                  </div>
-                  <div class="form-row">
-                    <label class="form-label">
-                      <input
-                        type="checkbox"
-                        [ngModel]="newRecoveryPrimary()"
-                        (ngModelChange)="newRecoveryPrimary.set($event)"
-                      />
-                      {{ 'PROFILE.SET_PRIMARY_CONTACT' | translate }}
-                    </label>
-                  </div>
-                  @if (recoveryError()) {
-                    <div class="form-error">{{ recoveryError() }}</div>
-                  }
-                  <div class="form-actions">
-                    <button
-                      class="btn-primary"
-                      (click)="saveRecoveryContact()"
-                      [disabled]="recoverySaving()"
-                    >
-                      {{ (recoverySaving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate }}
-                    </button>
-                    <button class="btn-secondary" (click)="cancelAddRecovery()">
-                      {{ 'COMMON.CANCEL' | translate }}
-                    </button>
-                  </div>
-                </div>
-              } @else {
-                @if (credentials()?.recoveryContacts?.length) {
-                  <div class="recovery-list">
-                    @for (rc of credentials()!.recoveryContacts; track rc.id ?? rc.contactValue) {
-                      <div class="recovery-item">
-                        <span class="material-symbols-outlined recovery-icon">
-                          {{ rc.contactType === 'EMAIL' ? 'mail' : 'phone' }}
-                        </span>
-                        <div class="recovery-details">
-                          <span class="recovery-type">{{
-                            rc.contactType | enumLabel: 'recoveryContactType'
-                          }}</span>
-                          <span class="recovery-value">{{ rc.contactValue }}</span>
-                        </div>
-                        <div class="recovery-badges">
-                          @if (rc.verified) {
-                            <span class="badge-verified">{{ 'PROFILE.VERIFIED' | translate }}</span>
-                          } @else {
-                            <span class="badge-unverified">{{
-                              'PROFILE.UNVERIFIED' | translate
-                            }}</span>
-                            @if (rc.contactType !== 'PHONE' && rc.contactType !== 'EMAIL') {
-                              {{ ' '
-                              }}<span class="form-hint">{{
-                                'PROFILE.RECOVERY_TYPE_UNVERIFIABLE' | translate
-                              }}</span>
-                            } @else if (rc.contactType === 'PHONE' && !phoneRecoveryAvailable()) {
-                              <!-- D2000: no SMS transport, so no code to promise; the reason is shown instead of Verify. -->
-                              {{ ' '
-                              }}<span class="form-hint" data-testid="recovery-phone-unverifiable">{{
-                                'PROFILE.RECOVERY_PHONE_UNAVAILABLE' | translate
-                              }}</span>
-                            } @else if (verifyingContactId() !== rc.id) {
-                              <button
-                                *appPortalWrite
-                                class="btn-sm-primary"
-                                (click)="confirmRecoveryContact(rc)"
-                                [disabled]="verificationSending()"
-                              >
-                                {{ 'PROFILE.VERIFY' | translate }}
-                              </button>
-                            }
-                          }
-                          @if (rc.primaryContact) {
-                            <span class="badge-primary">{{ 'PROFILE.PRIMARY' | translate }}</span>
-                          }
-                        </div>
-                        <button
-                          *appPortalWrite
-                          class="btn-icon-danger"
-                          [title]="'COMMON.REMOVE' | translate"
-                          [attr.aria-label]="'COMMON.REMOVE' | translate"
-                          (click)="removeRecoveryContact(rc)"
-                          [disabled]="recoverySaving()"
-                        >
-                          <span class="material-symbols-outlined">delete</span>
-                        </button>
-                      </div>
-                      @if (verifyingContactId() === rc.id && verificationCodeSent()) {
-                        <div class="verification-form">
-                          <p class="verification-hint">
-                            {{
-                              'PROFILE.ENTER_CODE_SENT_TO' | translate: { contact: rc.contactValue }
-                            }}
-                          </p>
-                          <div class="form-row">
-                            <label class="form-label" for="verification-code">{{
-                              'PROFILE.VERIFICATION_CODE' | translate
-                            }}</label>
-                            <input
-                              appFormControl
-                              id="verification-code"
-                              class="form-control verification-input"
-                              type="text"
-                              maxlength="6"
-                              placeholder="000000"
-                              [ngModel]="verificationCode()"
-                              (ngModelChange)="verificationCode.set($event)"
-                            />
-                          </div>
-                          @if (verificationError()) {
-                            <div class="form-error">{{ verificationError() }}</div>
-                          }
-                          <div class="form-actions">
-                            <button
-                              class="btn-primary"
-                              (click)="submitVerificationCode()"
-                              [disabled]="verificationSending()"
-                              [appSubmitGuard]="
-                                verificationCode().length < 6 && ('SUBMIT_GUARD.CODE' | translate)
-                              "
-                              [submitGuardFields]="['verification-code']"
-                            >
-                              {{
-                                (verificationSending()
-                                  ? 'MFA.CHALLENGE_VERIFYING'
-                                  : 'COMMON.CONFIRM'
-                                ) | translate
-                              }}
-                            </button>
-                            <button class="btn-secondary" (click)="cancelVerification()">
-                              {{ 'COMMON.CANCEL' | translate }}
-                            </button>
-                            <button
-                              class="btn-link"
-                              (click)="sendVerificationCode(rc)"
-                              [disabled]="verificationSending()"
-                            >
-                              {{ 'PROFILE.RESEND_CODE' | translate }}
-                            </button>
-                          </div>
-                        </div>
-                      } @else if (verifyingContactId() === rc.id && verificationError()) {
-                        <!-- D2000: the FIRST send refused (429, 503, 400): say why and offer a way on. -->
-                        <div class="verification-form" data-testid="recovery-send-refused">
-                          <div class="form-error" role="alert">{{ verificationError() }}</div>
-                          <div class="form-actions">
-                            <button
-                              class="btn-secondary"
-                              data-testid="recovery-send-retry"
-                              (click)="sendVerificationCode(rc)"
-                              [disabled]="verificationSending()"
-                            >
-                              {{ 'PROFILE.RESEND_CODE' | translate }}
-                            </button>
-                            <button class="btn-link" (click)="cancelVerification()">
-                              {{ 'COMMON.CANCEL' | translate }}
-                            </button>
-                          </div>
-                        </div>
-                      }
-                    }
-                  </div>
-                } @else {
-                  <div class="empty-security-state">
-                    <span class="material-symbols-outlined">contact_phone</span>
-                    <p>{{ 'PROFILE.NO_RECOVERY_CONTACTS' | translate }}</p>
-                    <span class="hint">{{ 'PROFILE.ADD_RECOVERY_HINT' | translate }}</span>
-                  </div>
-                }
-                <div class="card-actions">
-                  <button *appPortalWrite="'note'" class="btn-primary" (click)="openAddRecovery()">
-                    <span class="material-symbols-outlined">add</span>
-                    {{ 'PROFILE.ADD_CONTACT' | translate }}
-                  </button>
-                </div>
-              }
-            </div>
-          </div>
-
           <!-- Credential Health Summary -->
           @if (credentials()) {
             <div class="card">
@@ -1214,33 +969,6 @@
                       <!-- QA D2403: one status, by the list's rule (no « 0 inscrit(s) » beside a listed row). -->
                       <p class="health-value" data-testid="mfa-state">
                         {{ 'PROFILE.MFA_STATE_' + mfaState() | translate }}
-                      </p>
-                    </div>
-                  </div>
-                  <div class="health-item">
-                    <span
-                      class="health-icon"
-                      [class.good]="credentials()!.verifiedRecoveryContacts > 0"
-                      [class.bad]="credentials()!.verifiedRecoveryContacts === 0"
-                    >
-                      <span class="material-symbols-outlined">
-                        {{ credentials()!.verifiedRecoveryContacts > 0 ? 'check_circle' : 'error' }}
-                      </span>
-                    </span>
-                    <div>
-                      <p class="health-title">{{ 'PROFILE.RECOVERY_CONTACTS' | translate }}</p>
-                      <p class="health-value">
-                        {{
-                          'PROFILE.RECOVERY_COUNTS'
-                            | translate
-                              : {
-                                  configured: credentials()!.recoveryContactCount,
-                                  verified: credentials()!.verifiedRecoveryContacts,
-                                }
-                        }}
-                      </p>
-                      <p class="form-hint" data-testid="recovery-contact-scope">
-                        {{ 'PROFILE.RECOVERY_CONTACT_SCOPE' | translate }}
                       </p>
                     </div>
                   </div>

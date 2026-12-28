@@ -160,7 +160,7 @@ public class News2CareTeam {
     }
 
     /** The doctors on call now at the hospital; nobody when the rota is empty. */
-    private Set<String> onCallDoctors(UUID hospitalId) {
+    public Set<String> onCallDoctors(UUID hospitalId) {
         Set<String> doctors = new LinkedHashSet<>();
         for (String role : DOCTOR_ROLES) {
             doctors.addAll(staffRepository.findActiveUsernamesByHospitalAndRole(hospitalId, role));

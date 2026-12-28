@@ -1,3 +1,4 @@
+import { RoleContextService } from '../core/role-context.service';
 import { allRows } from '../shared/all-pages';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { isCriticalNotification, notificationIcon } from '../core/notification-icon';
@@ -29,6 +30,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
   styleUrl: './notification-list.scss',
 })
 export class NotificationListComponent implements OnInit {
+  readonly roles = inject(RoleContextService);
   private readonly notifService = inject(NotificationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);

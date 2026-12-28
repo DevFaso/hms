@@ -1661,16 +1661,6 @@
     "evidence": [".mfa-enroll-inline .mfa-verify-form .totp-input"],
     "control": "mfaTotpCode"
   },
-  "src/app/profile/profile.html::select::2b8e607bb11741ade9e8::0": {
-    "reason": "Existing module-specific control styling supplies padding via .recovery-form .form-control. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".recovery-form .form-control"],
-    "control": "recovery-type"
-  },
-  "src/app/profile/profile.html::input::686ef2326a638fca85ad::0": {
-    "reason": "Existing module-specific control styling supplies padding via .recovery-form .form-control. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".recovery-form .form-control"],
-    "control": "recovery-value"
-  },
   "src/app/reception/empi-candidates-panel/empi-candidates-panel.component.html::input::b2f061363702b687f4ec::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-row input,\n.form-row select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-row input,\n.form-row select"],

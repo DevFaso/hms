@@ -254,7 +254,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     /** QA R117: an emergency request that is answered (a bag out, or cancelled) waits on nobody any more. */
     private void emergencyAnswered(TransfusionRequest request) {
-        if (bloodBankNotices != null && request.isEmergency()) {
+        if (bloodBankNotices != null && (request.isEmergency() || request.getUrgency() == TransfusionUrgency.URGENT)) {
             bloodBankNotices.emergencyAnswered(request.getId());
         }
     }
@@ -705,7 +705,7 @@ public class TransfusionServiceImpl implements TransfusionService {
             log.warn("EMERGENCY transfusion request {} raised with no type and screen on file; "
                 + "only group O red cells can be released", saved.getId());
         }
-        if (emergency && bloodBankNotices != null) {
+        if ((emergency || urgency == TransfusionUrgency.URGENT) && bloodBankNotices != null) {
             notifySafely(() -> bloodBankNotices.emergencyRequested(saved), saved.getId());
         }
         return toDetail(saved);

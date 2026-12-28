@@ -440,7 +440,6 @@ const LISTED_UNDECLARED_ALLOWED = new Map([
   ['patients/patient-form.html:otpCode', SECONDARY],
   ['profile/profile.html:editEmail', CONDITIONAL],
   ['profile/profile.html:emailChangeCode', SECONDARY],
-  ['profile/profile.html:verification-code', SECONDARY],
 ]);
 
 test('QA D1272: a field its guard refuses blank declares itself required (pins shrink only)', () => {

@@ -84,6 +84,9 @@ describe('PlanUsageComponent (R115-P4b-M1)', () => {
     expect(lines[0].textContent).toContain('Clinique fictive');
     expect(lines[0].querySelectorAll('.pu-module').length).toBe(2);
     expect(lines[0].textContent).toContain('PLATFORM_SETUP.PLAN_USE.LAST_USE');
+    const counts = all(fixture, 'module-uses');
+    expect(counts[0].textContent?.trim()).toMatch(/4$/);
+    expect(counts[1].textContent?.trim()).toMatch(/0$/);
     expect(all(fixture, 'plan-usage-flag').length).toBe(1);
     expect(all(fixture, 'plan-usage-within').length).toBe(0);
     // Seats are within the plan here: only the modules are flagged.

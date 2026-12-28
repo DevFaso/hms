@@ -582,7 +582,9 @@
               <span class="field-label">{{ 'COMMON.STATUS' | translate }}</span>
               <span class="field-value">
                 <span class="status-badge {{ statusClass(req.status) }}">{{
-                  'TRANSFUSION.REQUEST_STATUS_' + req.status | translate
+                  requestNeedsRepeat()
+                    ? ('TRANSFUSION.CROSSMATCH_REDO' | translate)
+                    : ('TRANSFUSION.REQUEST_STATUS_' + req.status | translate)
                 }}</span>
               </span>
             </div>
@@ -979,7 +981,9 @@
                       </td>
                       <td>
                         <span class="status-badge {{ statusClass(u.status) }}">{{
-                          'TRANSFUSION.UNIT_STATUS_' + u.status | translate
+                          u.status === 'CROSSMATCHED' && crossmatchBlocks(u.id)
+                            ? ('TRANSFUSION.CROSSMATCH_REDO' | translate)
+                            : ('TRANSFUSION.UNIT_STATUS_' + u.status | translate)
                         }}</span>
                       </td>
                       <td>

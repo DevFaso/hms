@@ -54,7 +54,12 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
     { id: 's-2', name: 'Boukary Sawadogo', email: 'bou@h.bf', active: true },
   ];
 
-  function setup(superAdmin: boolean, query: Record<string, string> = {}, depts = [apiDept]): void {
+  function setup(
+    superAdmin: boolean,
+    query: Record<string, string> = {},
+    depts = [apiDept],
+    roles = ['ROLE_HOSPITAL_ADMIN'],
+  ): void {
     TestBed.configureTestingModule({
       imports: [DepartmentListComponent, TranslateTestingModule.forRoot()],
       providers: [
@@ -70,7 +75,7 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
           useValue: roleContextStub({
             superAdmin,
             hospitalId: 'h-1',
-            roles: ['ROLE_HOSPITAL_ADMIN'],
+            roles,
           }),
         },
         {
@@ -109,6 +114,16 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
     else localStorage.setItem('lang', previousLang);
     resetStoredLangForTests();
   });
+
+  for (const role of ['ROLE_LAB_MANAGER', 'ROLE_RECEPTIONIST']) {
+    it('renders the list without create, edit or delete for ' + role, () => {
+      TestBed.resetTestingModule();
+      setup(false, {}, [apiDept], [role]);
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.dept-card')).not.toBeNull();
+      expect(el.querySelector('button.btn-primary, button.action-link')).toBeNull();
+    });
+  }
 
   it('QA D3058: opened from a hospital checklist, it lists that hospital and starts the form there', () => {
     TestBed.resetTestingModule();

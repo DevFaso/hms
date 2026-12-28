@@ -65,7 +65,7 @@ public class SuperAdminCredentialLifecycleController {
 
     @PutMapping("/{userId}/recovery")
     @PreAuthorize("hasAuthority('ROLE_SUPER_ADMIN')")
-    @Operation(summary = "Upsert recovery contacts for a user")
+    @Operation(summary = "Recovery contact updates are unavailable")
     public ResponseEntity<List<UserRecoveryContactDTO>> upsertRecoveryContacts(
         @PathVariable UUID userId,
         @Valid @RequestBody List<UserRecoveryContactRequestDTO> payload
