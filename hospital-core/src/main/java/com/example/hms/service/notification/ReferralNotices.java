@@ -2,6 +2,7 @@ package com.example.hms.service.notification;
 
 import com.example.hms.model.GeneralReferral;
 import com.example.hms.model.Staff;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.NotificationService;
 import com.example.hms.service.vitals.News2CareTeam;
@@ -56,10 +57,10 @@ public class ReferralNotices {
     }
 
     private static void addActive(Set<String> readers, Staff provider, UUID hospital) {
-        if (provider == null || !provider.isActive() || hospital == null || provider.getHospital() == null
-                || !hospital.equals(provider.getHospital().getId())) return;
+        if (hospital == null || !ActivePractitionerGuard.stillAt(provider, hospital)
+                || provider.getHospital() == null || provider.getHospital().getId() == null) return;
         var user = provider.getUser();
-        if (user != null && user.isActive() && !user.isDeleted() && user.getUsername() != null) {
+        if (user != null && user.getUsername() != null && !user.getUsername().isBlank()) {
             readers.add(user.getUsername());
         }
     }

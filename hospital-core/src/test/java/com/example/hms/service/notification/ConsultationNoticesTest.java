@@ -36,13 +36,13 @@ class ConsultationNoticesTest {
     @Test
     void urgentRequestsUseTheConsultantOrOnCallCoverage() {
         Staff consultant = reader();
-        notices.requested(ConsultationUrgency.ROUTINE, consultant, site, id);
+        notices.requested(ConsultationUrgency.ROUTINE, consultant, site, id, "requester");
         verifyNoInteractions(bell);
-        notices.requested(ConsultationUrgency.URGENT, consultant, site, id);
+        notices.requested(ConsultationUrgency.URGENT, consultant, site, id, "requester");
         verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "reader", "CONSULTATION_UPDATE", id);
         consultant.setActive(false);
         when(teams.onCallDoctors(site)).thenReturn(Set.of("cover"));
-        notices.requested(ConsultationUrgency.STAT, consultant, site, id);
+        notices.requested(ConsultationUrgency.STAT, consultant, site, id, "requester");
         verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "cover", "CONSULTATION_UPDATE", id);
         verifyNoMoreInteractions(bell);
     }
@@ -50,8 +50,8 @@ class ConsultationNoticesTest {
 
     @Test
     void incompleteRequestsDoNotPageAnyone() {
-        notices.requested(null, reader(), site, id);
-        notices.requested(ConsultationUrgency.URGENT, reader(), null, id);
+        notices.requested(null, reader(), site, id, "requester");
+        notices.requested(ConsultationUrgency.URGENT, reader(), null, id, "requester");
         verifyNoInteractions(teams, bell);
     }
 
@@ -81,8 +81,27 @@ class ConsultationNoticesTest {
         verifyNoInteractions(bell);
     }
 
+    @Test
+    void excludesRequesterFromBothRoutes() {
+        when(teams.onCallDoctors(site)).thenReturn(Set.of("reader", "cover"), Set.of("reader"), Set.of());
+        notices.requested(ConsultationUrgency.STAT, reader(), site, id, "READER");
+        verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "cover", "CONSULTATION_UPDATE", id);
+        notices.requested(ConsultationUrgency.STAT, null, site, id, "reader");
+        notices.requested(ConsultationUrgency.URGENT, null, site, id, "reader");
+        verifyNoMoreInteractions(bell);
+    }
+
+    @Test
+    void inactiveAssignmentFallsBack() {
+        var provider = reader();
+        var assignment = new com.example.hms.model.UserRoleHospitalAssignment();
+        assignment.setActive(false);
+        provider.setAssignment(assignment);
+        checkUnavailable(provider);
+    }
+
     private void checkUnavailable(Staff provider) {
-        notices.requested(ConsultationUrgency.STAT, provider, site, id);
+        notices.requested(ConsultationUrgency.STAT, provider, site, id, "requester");
         verify(teams).onCallDoctors(site);
         clearInvocations(teams);
     }

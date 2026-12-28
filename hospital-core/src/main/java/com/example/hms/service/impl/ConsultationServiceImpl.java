@@ -176,7 +176,8 @@ public class ConsultationServiceImpl implements ConsultationService {
 
         Consultation saved = consultationRepository.save(consultation);
         if (workNotices != null) {
-            workNotices.requested(saved.getUrgency(), consultant, hospital.getId(), saved.getId());
+            workNotices.requested(saved.getUrgency(), consultant, hospital.getId(), saved.getId(),
+                requestingProvider.getUser() == null ? null : requestingProvider.getUser().getUsername());
         }
         log.info("Created consultation ID {} for patient {} requesting {} specialty", 
             saved.getId(), patient.getId(), request.getSpecialtyRequested());
