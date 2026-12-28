@@ -285,4 +285,13 @@ class SuperAdminIntegrationHealthServiceImplTest {
                 .build();
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void expiredCountsAreZeroWithoutAnotherMessage() {
+        var sample = IntegrationHealthSnapshot.builder().countsWindowStartedAt(java.time.LocalDateTime.now().minusDays(2))
+            .successCount24h(5).failureCount24h(3).build();
+        var row = new IntegrationHealthSnapshotMapper().toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(row.getSuccessCount24h()).isZero();
+        org.assertj.core.api.Assertions.assertThat(row.getFailureCount24h()).isZero();
+    }
 }
