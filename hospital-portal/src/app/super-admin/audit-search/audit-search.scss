@@ -120,6 +120,7 @@
   padding: 20px;
   margin-bottom: 24px;
 
+  .filter-field + .filter-grid { margin-block-start: 16px; }
   .filter-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
