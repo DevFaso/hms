@@ -1914,7 +1914,7 @@ export class TransfusionComponent implements OnInit {
   unitStatusLabel(unit: BloodUnitResponse): string {
     return unit.expired && unit.status === 'AVAILABLE'
       ? 'TRANSFUSION.EXPIRED'
-      : 'TRANSFUSION.UNIT_STATUS_' + unit.status;
+      : `TRANSFUSION.UNIT_STATUS_${unit.status}`;
   }
 
   statusClass(status: string): string {
