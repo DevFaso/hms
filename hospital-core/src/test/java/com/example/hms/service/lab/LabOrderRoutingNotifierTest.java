@@ -130,6 +130,18 @@ class LabOrderRoutingNotifierTest {
     }
 
     @Test
+    void aMissingDestinationOrAFailedLookupDoesNotInterruptTheCorrection() {
+        UUID author = UUID.randomUUID();
+        UUID site = ordering.getId();
+        notifier.notifyReturnedResult(null, author);
+        notifier.notifyReturnedResult(site, null);
+        org.mockito.Mockito.verifyNoInteractions(staffRepository);
+        when(staffRepository.findActiveResultAuthor(site, author)).thenThrow(new IllegalStateException());
+        assertThatCode(() -> notifier.notifyReturnedResult(site, author)).doesNotThrowAnyException();
+        org.mockito.Mockito.verifyNoInteractions(notificationService);
+    }
+
+    @Test
     void aCorrectionGoesOnlyToTheActiveAuthorAtTheLab() {
         UUID author = UUID.randomUUID();
         when(staffRepository.findActiveResultAuthor(ordering.getId(), author))
