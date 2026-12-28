@@ -60,6 +60,9 @@ describe('LabCriticalPendingComponent', () => {
   it('omits settings for laboratory directors', () => {
     setup('h-1', 'ROLE_LAB_DIRECTOR');
     fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/lab-results/hospital/h-1/critical/unacknowledged')
+      .flush([]);
     expect(fixture.componentInstance.settingsHospitalId()).toBeNull();
   });
   it('lists the hospital critical results still paging, longest first, with no acknowledge control', () => {
