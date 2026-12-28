@@ -107,6 +107,6 @@ public class RoleController {
     @Operation(summary = "Role permission updates are unavailable")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<RoleResponseDTO> setPermissions(@PathVariable UUID id, @RequestBody Set<UUID> permissionIds) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        return ResponseEntity.ok(roleService.assignPermissions(id, permissionIds));
     }
 }

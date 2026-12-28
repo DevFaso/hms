@@ -14,6 +14,7 @@ public interface RoleService {
     void delete(UUID id);
     RoleResponseDTO getById(UUID id);
     List<RoleResponseDTO> list();
+    @org.springframework.security.access.prepost.PreAuthorize("denyAll()")
     RoleResponseDTO assignPermissions(UUID roleId, Set<UUID> permissionIds);
     List<RoleBlueprintDTO> listBlueprints();
     byte[] exportMatrixCsv();

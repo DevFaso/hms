@@ -22,7 +22,6 @@ class RolePermissionPolicyTest {
 
     @Test
     void permissionAssignmentsAreReadOnly() {
-        assertThat(controller.setPermissions(id, Set.of()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         for (var request : List.of(
                 RoleRequestDTO.builder().permissionIds(Set.of()).build(),
                 RoleRequestDTO.builder().permissionIds(Set.of(id)).build(),

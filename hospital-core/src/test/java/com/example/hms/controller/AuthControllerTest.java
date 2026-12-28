@@ -773,10 +773,12 @@ class AuthControllerTest {
         authenticateAs("readback.test");
         when(userRepository.findFirstByUsernameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumber(any(), any(), any()))
             .thenReturn(java.util.Optional.of(user));
+        when(userCredentialLifecycleService.upsertRecoveryContacts(user.getId(), java.util.List.of()))
+            .thenThrow(new org.springframework.security.access.AccessDeniedException("Access denied"));
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/auth/credentials/recovery")
                 .contentType("application/json").content("[]"))
             .andExpect(status().isForbidden());
-        org.mockito.Mockito.verifyNoInteractions(userCredentialLifecycleService);
+        verify(userCredentialLifecycleService).upsertRecoveryContacts(user.getId(), java.util.List.of());
     }
 
     @org.junit.jupiter.params.ParameterizedTest

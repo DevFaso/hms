@@ -39,6 +39,7 @@ public interface UserCredentialLifecycleService {
     List<UserMfaEnrollmentDTO> upsertOwnMfaEnrollments(UUID userId, List<UserMfaEnrollmentRequestDTO> payload,
                                                        Authentication caller, String stepUpCode);
 
+    @org.springframework.security.access.prepost.PreAuthorize("denyAll()")
     List<UserRecoveryContactDTO> upsertRecoveryContacts(UUID userId, List<UserRecoveryContactRequestDTO> payload);
 
     String sendRecoveryContactVerificationCode(UUID userId, UUID contactId, String confirmedContactValue);

@@ -70,6 +70,6 @@ public class SuperAdminCredentialLifecycleController {
         @PathVariable UUID userId,
         @Valid @RequestBody List<UserRecoveryContactRequestDTO> payload
     ) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).build();
+        return ResponseEntity.ok(userCredentialLifecycleService.upsertRecoveryContacts(userId, payload));
     }
 }

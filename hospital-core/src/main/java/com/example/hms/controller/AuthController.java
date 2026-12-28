@@ -2399,7 +2399,7 @@ public class AuthController {
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        return ResponseEntity.ok(userCredentialLifecycleService.upsertRecoveryContacts(userId, payload));
     }
 
     @PostMapping("/credentials/recovery/{contactId}/send-code")
