@@ -143,8 +143,7 @@ public class ImagingCriticalNotificationService {
     }
 
     /**
-     * QA R117-D-14: a report signed without a critical finding, in the In-Basket and the bell of the clinician who
-     * ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
+     * QA R117-D-14: a signed report, in the In-Basket and the bell of the clinician who ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
      * again. Acknowledged in the In-Basket as any result is: nothing escalates.
      */
     public static final String SIGNED_REFERENCE_TYPE = "IMAGING_REPORT_SIGNED";
@@ -162,17 +161,24 @@ public class ImagingCriticalNotificationService {
      * critical finding was signalled to nobody: the doctor who asked for the study learnt of the read only by
      * opening the order again.
      *
-     * <p>Not for a critical finding, which has its own notice and its ladder ({@link #notifyIfCritical}); not to
-     * the author of the report when they ordered the study themselves; and only to an orderer who still holds a
-     * clinical role at the hospital of the order. In the application only, after the signature commits: no SMS,
-     * no e-mail, and nothing of the report's text. Never fails the signature.
+     * <p>QA R125 (R117-D-14 seen again): a report whose critical finding was announced while it was a
+     * preliminary read was signed in silence, because "a critical finding has its own notice". That notice told
+     * of the finding, days or minutes before; the signature is later news (the read is final, and may differ),
+     * so it is told too. Only a critical alert raised by this very signature stands for it: one notice, the
+     * critical one, which escalates.
+     *
+     * <p>Not to the author of the report when they ordered the study themselves; and only to an orderer who
+     * still holds a clinical role at the hospital of the order. In the application only, after the signature
+     * commits: no SMS, no e-mail, and nothing of the report's text. Never fails the signature.
      *
      * @param signedByUserId the user who signed the report
+     * @param criticalAlertRaisedNow this signature's critical alert told the ordering clinician
+     *                               ({@link #notifyIfCritical} answered true)
      */
-    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId) {
+    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId, boolean criticalAlertRaisedNow) {
         if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
-                // A critical finding has its own notice: that is the one the clinician acknowledges.
-                || report.isCriticalFlagged()) {
+                // The critical alert sent with this signature is the notice of it: the clinician acknowledges that one.
+                || (report.isCriticalFlagged() && criticalAlertRaisedNow)) {
             return;
         }
         ImagingOrder order = report.getImagingOrder();
@@ -225,11 +231,17 @@ public class ImagingCriticalNotificationService {
      * <p>Idempotent on {@code criticalNotifiedAt}, so authoring, revising and
      * signing the same report raises exactly one first alert rather than one
      * per save.
+     *
+     * @return true only when this call told the ordering clinician: their bell notice was created. False when
+     *         nothing was due, when the orderer could not be resolved (the cover is told instead), and when the
+     *         notice failed. The stamp that hands the finding to the escalation sweep is written in every one
+     *         of the last two cases; it says the finding is on the ladder, not that the orderer was told.
      */
-    public void notifyIfCritical(ImagingReport report) {
+    public boolean notifyIfCritical(ImagingReport report) {
+        boolean ordererTold = false;
         try {
             if (report == null || !report.isCriticalFlagged() || report.getCriticalNotifiedAt() != null) {
-                return;
+                return false;
             }
             String username = resolveOrderingUsername(report);
             if (username == null) {
@@ -241,7 +253,7 @@ public class ImagingCriticalNotificationService {
                     report.getId());
                 tellTheCoverNowBestEffort(report);
             } else {
-                sendFirstAlertBestEffort(report, username);
+                ordererTold = sendFirstAlertBestEffort(report, username);
             }
             report.setCriticalNotifiedAt(LocalDateTime.now(clock));
             imagingReportRepository.save(report);
@@ -249,6 +261,7 @@ public class ImagingCriticalNotificationService {
             log.warn("Critical-imaging notification failed for report {}: {}",
                 report != null ? report.getId() : null, ex.getMessage(), ex);
         }
+        return ordererTold;
     }
 
     /**
@@ -300,16 +313,19 @@ public class ImagingCriticalNotificationService {
      * permanently silent — the exact failure this service exists to prevent.
      * Stamping means the sweep still owns the row and round 1 retries it.
      */
-    private void sendFirstAlertBestEffort(ImagingReport report, String username) {
+    private boolean sendFirstAlertBestEffort(ImagingReport report, String username) {
         NotificationText message = buildMessage(report, false);
+        boolean told = false;
         try {
             notificationService.createNotification(message.key(), message.args(), username, NOTIFICATION_TYPE);
+            told = true;
         } catch (RuntimeException ex) {
             log.warn("Critical-imaging notification failed for report {}; stamping anyway so the "
                 + "escalation sweep still owns it: {}", report.getId(), ex.getMessage(), ex);
         }
         resolveOrderingUser(report).ifPresent(orderer -> fileInBasket(report, List.of(orderer)));
         sendSmsBestEffort(report, false);
+        return told;
     }
 
     /**

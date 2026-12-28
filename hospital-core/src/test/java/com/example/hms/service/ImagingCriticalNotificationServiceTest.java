@@ -248,6 +248,31 @@ class ImagingCriticalNotificationServiceTest {
         verify(imagingReportRepository).save(report);
     }
 
+    /**
+     * Review of #1926: the alert answers whether it told the ordering clinician. The stamp is written in every
+     * case (the sweep owns the finding); only a notice that was really created for the orderer answers true.
+     */
+    @Test
+    void theAlertSaysWhetherTheOrderingClinicianWasTold() {
+        assertThat(service.notifyIfCritical(flagged())).as("told").isTrue();
+
+        ImagingReport already = flagged();
+        already.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(5));
+        assertThat(service.notifyIfCritical(already)).as("announced earlier: nothing sent now").isFalse();
+
+        ImagingReport failing = flagged();
+        when(notificationService.created(anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("notification bus down"));
+        assertThat(service.notifyIfCritical(failing)).as("the notice failed").isFalse();
+        assertThat(failing.getCriticalNotifiedAt()).as("stamped for the sweep all the same").isNotNull();
+
+        ImagingReport nobody = flagged();
+        order.setOrderingProviderUserId(null);
+        assertThat(service.notifyIfCritical(nobody)).as("no orderer to tell").isFalse();
+        assertThat(nobody.getCriticalNotifiedAt()).isNotNull();
+        assertThat(service.notifyIfCritical(null)).isFalse();
+    }
+
     @Test
     void neverRoutesClinicalAlertsThroughTheMockSmsTransport() {
         service.notifyIfCritical(flagged());
@@ -778,7 +803,7 @@ class ImagingCriticalNotificationServiceTest {
         ImagingReport report = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
         order.setEncounterId(UUID.randomUUID());
 
-        service.tellOrdererOfSignedReport(report, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(report, UUID.randomUUID(), true);
 
         com.example.hms.service.support.StaffNoticeDelivery.Notice notice = signedNotice(delivery, "dr.ordering");
         assertThat(notice.hospitalId()).isEqualTo(hospitalId);
@@ -814,8 +839,8 @@ class ImagingCriticalNotificationServiceTest {
         ImagingReport addendum = signed(com.example.hms.enums.ImagingReportStatus.ADDENDUM);
         UUID radiologist = UUID.randomUUID();
 
-        service.tellOrdererOfSignedReport(original, radiologist);
-        service.tellOrdererOfSignedReport(addendum, radiologist);
+        service.tellOrdererOfSignedReport(original, radiologist, true);
+        service.tellOrdererOfSignedReport(addendum, radiologist, true);
 
         ArgumentCaptor<com.example.hms.service.support.StaffNoticeDelivery.Notice> notices =
             ArgumentCaptor.forClass(com.example.hms.service.support.StaffNoticeDelivery.Notice.class);
@@ -830,7 +855,7 @@ class ImagingCriticalNotificationServiceTest {
     void r117d14_theAuthorWhoOrderedTheStudyThemselvesIsNotTold() {
         com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
 
-        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), orderingUserId);
+        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), orderingUserId, true);
 
         verify(delivery, never()).afterCommit(any(), any());
         verify(delivery, never()).afterCommit(any(), any(), any());
@@ -840,7 +865,7 @@ class ImagingCriticalNotificationServiceTest {
     void r117d14_nobodyIsToldAtAHospitalTheOrdererNoLongerWorksAt() {
         com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(false);
 
-        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), UUID.randomUUID());
+        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), UUID.randomUUID(), true);
 
         verify(delivery, never()).afterCommit(any(), any());
     }
@@ -854,9 +879,32 @@ class ImagingCriticalNotificationServiceTest {
         other.setId(UUID.randomUUID());
         report.setHospital(other);
 
-        service.tellOrdererOfSignedReport(report, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(report, UUID.randomUUID(), true);
 
         assertThat(signedNotice(delivery, "dr.ordering").hospitalId()).isEqualTo(hospitalId);
+    }
+
+    /**
+     * QA R125 (R117-D-14 seen again, twice): the finding was announced on the preliminary read and acknowledged;
+     * the report was then signed, and the clinician who ordered the study heard nothing of the signature.
+     */
+    @Test
+    void r125_aSignedReportWhoseCriticalFindingWasAnnouncedEarlierIsToldToo() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport critical = flagged();
+        critical.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(40));
+        critical.setReportStatus(com.example.hms.enums.ImagingReportStatus.FINAL);
+        critical.setSignedAt(LocalDateTime.now());
+
+        service.tellOrdererOfSignedReport(critical, UUID.randomUUID(), false);
+
+        com.example.hms.service.support.StaffNoticeDelivery.Notice notice = signedNotice(delivery, "dr.ordering");
+        assertThat(notice.referenceType()).isEqualTo("IMAGING_REPORT_SIGNED");
+        assertThat(notice.referenceId()).isEqualTo(critical.getId());
+        assertThat(notice.bodyKey()).isEqualTo("imaging.signed.inBasketBody");
+        // The critical finding keeps its own item and its ladder: the signed notice is no second alarm.
+        assertThat(notice.priority()).isEqualTo(com.example.hms.enums.InBasketPriority.NORMAL);
+        verify(smsService, never()).send(anyString(), anyString());
     }
 
     @Test
@@ -868,11 +916,11 @@ class ImagingCriticalNotificationServiceTest {
         ImagingReport draft = report();
         ImagingReport noOrderer = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
 
-        service.tellOrdererOfSignedReport(critical, UUID.randomUUID());
-        service.tellOrdererOfSignedReport(draft, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(critical, UUID.randomUUID(), true);
+        service.tellOrdererOfSignedReport(draft, UUID.randomUUID(), true);
         order.setOrderingProviderUserId(null);
-        service.tellOrdererOfSignedReport(noOrderer, UUID.randomUUID());
-        service.tellOrdererOfSignedReport(null, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(noOrderer, UUID.randomUUID(), true);
+        service.tellOrdererOfSignedReport(null, UUID.randomUUID(), true);
 
         verify(delivery, never()).afterCommit(any(), any());
         verify(delivery, never()).afterCommit(any(), any(), any());

@@ -87,6 +87,8 @@ class DispenseWriteRoleGuardTest {
         Map.entry("StockCountController", STOCK),
         Map.entry("StockTransactionController#destroyQuarantined", STOCK),
         Map.entry("StockTransactionController#confirmWitness", "a witness confirms their presence"),
+        Map.entry("StockTransactionController#confirmAdjustmentSecondPerson",
+            "the second person of a stock adjustment confirms (QA R117-D-13)"),
         Map.entry("StockTransactionController#recordTransaction", "a stock movement; the return of a patient's fill or"
             + " a customer's sale is refused to an administrator alone in the service (requirePatientReturnRole)"),
         Map.entry("PartnerSmsWebhookController", "the partner's own reply, admitted by the gateway's shared secret"));

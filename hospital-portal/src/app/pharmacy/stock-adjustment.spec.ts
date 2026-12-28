@@ -39,6 +39,8 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       'recordTransaction',
       'receiveStock',
       'listWitnessCandidates',
+      'listAdjustmentSecondPersons',
+      'confirmAdjustmentSecondPerson',
       'listReturnableDispenses',
       'listReturnableTransfers',
       'listQuarantine',
@@ -47,6 +49,8 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     svc.listReturnableDispenses.and.returnValue(of({ data: [] }) as never);
     svc.listReturnableTransfers.and.returnValue(of({ data: [] }) as never);
     svc.listQuarantine.and.returnValue(of({ data: [] }) as never);
+    // QA R117-D-13: nobody else holds a stock role unless a test says so.
+    svc.listAdjustmentSecondPersons.and.returnValue(of({ data: [] }) as never);
     svc.listWitnessCandidates.and.returnValue(
       of({ data: [{ userId: 'u-2', displayName: 'Awa Traore' }] } as unknown as ReturnType<
         PharmacyService['listWitnessCandidates']
@@ -319,6 +323,162 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
 
     expect(toast.error).toHaveBeenCalledWith('PHARMACY.WITNESS_REQUIRED');
     expect(svc.recordTransaction).not.toHaveBeenCalled();
+  });
+
+  describe('QA R117-D-13: a manual adjustment has a second person', () => {
+    function adjusting(c: StockAdjustmentComponent): void {
+      svc.recordTransaction.and.returnValue(of({}) as never);
+      svc.listTransactionsByPharmacy.and.returnValue(of({}) as never);
+      svc.listInventoryByPharmacy.and.returnValue(of({}) as never);
+      c.inventoryItems.set([{ id: 'para', controlled: false, quantityOnHand: 10 } as never]);
+      c.openForm();
+      c.onTypeChange('ADJUSTMENT');
+      c.onItemChange('para');
+      c.form.stockLotId = 'lot-1';
+      c.form.quantity = -1;
+      c.adjustmentReasonCode = 'CONTROLLED_DISCREPANCY';
+      c.adjustmentNotes = 'count';
+    }
+
+    it('with a colleague at the hospital, nothing is sent until one is chosen; then they are sent', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(
+        of({ data: [{ userId: 'u-3', displayName: 'Binta Store' }] }) as never,
+      );
+      adjusting(c);
+
+      expect(c.needsSecondPerson()).toBeTrue();
+      expect(c.needsWitness()).toBeFalse();
+      c.submitForm();
+      expect(toast.error).toHaveBeenCalledWith('PHARMACY.SECOND_PERSON_REQUIRED');
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+
+      // Review of #1926: picked is not confirmed; nothing is sent on a name alone.
+      c.form.witnessedBy = 'u-3';
+      c.submitForm();
+      expect(toast.error).toHaveBeenCalledWith('PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED');
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+
+      c.onSecondPersonConfirmed({ witnessedBy: 'u-3' });
+      c.submitForm();
+      expect(svc.recordTransaction).toHaveBeenCalledWith(
+        jasmine.objectContaining({ transactionType: 'ADJUSTMENT', witnessedBy: 'u-3' }),
+      );
+    });
+
+    it('review of #1926: one confirmation, one adjustment: after a save the second person is asked again', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(
+        of({ data: [{ userId: 'u-3', displayName: 'Binta Store' }] }) as never,
+      );
+      adjusting(c);
+      c.form.witnessedBy = 'u-3';
+      c.onSecondPersonConfirmed({ witnessedBy: 'u-3' });
+      c.submitForm();
+      expect(svc.recordTransaction).toHaveBeenCalledTimes(1);
+      expect(c.secondPersonHasConfirmed()).toBeFalse();
+
+      // The next adjustment, the same colleague picked again: not sent until they confirm again.
+      adjusting(c);
+      c.form.witnessedBy = 'u-3';
+      c.submitForm();
+      expect(toast.error).toHaveBeenCalledWith('PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED');
+      expect(svc.recordTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('review of #1926: a confirmation stands for the colleague who gave it, and ends when it runs out', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(
+        of({
+          data: [
+            { userId: 'u-3', displayName: 'Binta Store' },
+            { userId: 'u-4', displayName: 'Awa Clerk' },
+          ],
+        }) as never,
+      );
+      adjusting(c);
+      c.form.witnessedBy = 'u-3';
+      c.onSecondPersonConfirmed({ witnessedBy: 'u-3' });
+      c.form.witnessedBy = 'u-4';
+      expect(c.secondPersonHasConfirmed()).toBeFalse();
+
+      c.form.witnessedBy = 'u-3';
+      expect(c.secondPersonHasConfirmed()).toBeTrue();
+      c.secondPersonConfirmedId.set(null);
+      c.submitForm();
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+    });
+
+    it('review of #1926: a save the server refuses keeps the confirmation: it was not spent', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(
+        of({ data: [{ userId: 'u-3', displayName: 'Binta Store' }] }) as never,
+      );
+      adjusting(c);
+      svc.recordTransaction.and.returnValue(throwError(() => ({ status: 400 })) as never);
+      c.form.witnessedBy = 'u-3';
+      c.onSecondPersonConfirmed({ witnessedBy: 'u-3' });
+      c.submitForm();
+
+      expect(c.secondPersonHasConfirmed()).toBeTrue();
+    });
+
+    it('where nobody else holds a stock role, the adjustment is sent by one person and no name with it', () => {
+      const c = create();
+      adjusting(c);
+      c.form.witnessedBy = 'left-over';
+
+      expect(c.needsSecondPerson()).toBeFalse();
+      c.submitForm();
+
+      expect(toast.error).not.toHaveBeenCalled();
+      const sent = svc.recordTransaction.calls.mostRecent().args[0] as { witnessedBy?: string };
+      expect(sent.witnessedBy).toBeUndefined();
+    });
+
+    it('colleagues that could not be read are not « nobody »: a second person is still asked for', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(throwError(() => ({ status: 504 })) as never);
+      adjusting(c);
+
+      expect(c.secondPersonLoadFailed()).toBeTrue();
+      expect(c.needsSecondPerson()).toBeTrue();
+      c.submitForm();
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+    });
+
+    it('another movement, or a controlled drug, is not asked for a second person', () => {
+      const c = create();
+      svc.listAdjustmentSecondPersons.and.returnValue(
+        of({ data: [{ userId: 'u-3', displayName: 'Binta Store' }] }) as never,
+      );
+      adjusting(c);
+      c.onTypeChange('TRANSFER');
+      expect(c.needsSecondPerson()).toBeFalse();
+
+      c.inventoryItems.set([{ id: 'morph', controlled: true, quantityOnHand: 10 } as never]);
+      c.onTypeChange('ADJUSTMENT');
+      c.onItemChange('morph');
+      expect(c.needsSecondPerson()).toBeFalse();
+      expect(c.needsWitness()).toBeTrue();
+    });
+
+    it('the second person’s secret goes through the pharmacy service’s own call', () => {
+      const c = create();
+      svc.confirmAdjustmentSecondPerson.and.returnValue(
+        of({ data: { witnessedBy: 'u-3' } }) as never,
+      );
+      let confirmed: unknown;
+      (
+        c as unknown as {
+          confirmSecondPerson: (id: string, secret: string) => Observable<unknown>;
+        }
+      )
+        .confirmSecondPerson('u-3', 's3cret')
+        .subscribe((value) => (confirmed = value));
+      expect(svc.confirmAdjustmentSecondPerson).toHaveBeenCalledWith('u-3', 's3cret');
+      expect(confirmed).toEqual({ witnessedBy: 'u-3' });
+    });
   });
 
   it('QA D655: a controlled receipt needs a witness and sends it with the lot', () => {

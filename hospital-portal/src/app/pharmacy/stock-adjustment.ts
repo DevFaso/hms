@@ -122,6 +122,8 @@ const TX_FIELD_IDS = [
   'txItem',
   'txQty',
   'txWitness',
+  'txSecondPerson',
+  'txSecondPersonSecret',
   'txLot',
   'trFefo',
   'trDest',
@@ -153,6 +155,8 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
   'PHARMACY.RECEIPT_LOT_EXPIRED': 'rxExpiry',
   'PHARMACY.LOT_REQUIRED_FOR_MOVEMENT': 'txLot',
   'PHARMACY.WITNESS_REQUIRED': 'txWitness',
+  'PHARMACY.SECOND_PERSON_REQUIRED': 'txSecondPerson',
+  'PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED': 'txSecondPersonSecret',
 };
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
@@ -273,6 +277,19 @@ export class StockAdjustmentComponent implements OnInit {
   readonly adjustmentReasonCodes = ADJUSTMENT_REASON_CODES;
   /** QA D157: colleagues who may witness a controlled-substance movement. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
+  /**
+   * QA R117-D-13: colleagues who may be the second person of a manual adjustment (a drug that is not
+   * controlled). Empty once read: nobody else holds a stock role here, and the adjustment is recorded alone.
+   */
+  secondPersonCandidates = signal<StockWitnessCandidate[]>([]);
+  readonly secondPersonLoadFailed = signal(false);
+  readonly secondPersonLoading = signal(false);
+  /**
+   * Review of #1926: who has confirmed, with their own password or code, for the adjustment being typed. One
+   * confirmation allows one adjustment: it is spent by the save, and forgotten here when the form opens, when
+   * another colleague is picked, and when it runs out.
+   */
+  readonly secondPersonConfirmedId = signal<string | null>(null);
 
   // Form
   showForm = signal(false);
@@ -585,6 +602,59 @@ export class StockAdjustmentComponent implements OnInit {
     this.itemLots.set([]);
     this.showForm.set(true);
     this.loadWitnessCandidates();
+    this.loadSecondPersons();
+    this.secondPersonConfirmedId.set(null);
+  }
+
+  /** The second person picked has confirmed for this adjustment, and the confirmation still stands. */
+  secondPersonHasConfirmed(): boolean {
+    const confirmed = this.secondPersonConfirmedId();
+    return !!confirmed && confirmed === this.form.witnessedBy;
+  }
+
+  onSecondPersonConfirmed(confirmation: { witnessedBy?: string } | null): void {
+    this.secondPersonConfirmedId.set(confirmation?.witnessedBy ?? this.form.witnessedBy ?? null);
+  }
+
+  /** QA R117-D-13: who may confirm an adjustment; a failed read is not « nobody else works here ». */
+  loadSecondPersons(): void {
+    this.secondPersonLoading.set(true);
+    this.svc.listAdjustmentSecondPersons().subscribe({
+      next: (res) => {
+        this.secondPersonCandidates.set(res?.data ?? []);
+        this.secondPersonLoadFailed.set(false);
+        this.secondPersonLoading.set(false);
+      },
+      error: () => {
+        this.secondPersonCandidates.set([]);
+        this.secondPersonLoadFailed.set(true);
+        this.secondPersonLoading.set(false);
+      },
+    });
+  }
+
+  /** The second person's own confirmation, in the body of the pharmacy service's one call for it. */
+  protected readonly confirmSecondPerson = (secondPersonId: string, secret: string) =>
+    this.svc
+      .confirmAdjustmentSecondPerson(secondPersonId, secret)
+      .pipe(map((res) => res?.data ?? null));
+
+  /** QA R117-D-13: a manual adjustment of a drug that is not controlled (a controlled one has its witness). */
+  adjustsUncontrolledStock(): boolean {
+    const item = this.selectedItem();
+    return this.isAdjustment() && !!item && !item.controlled;
+  }
+
+  /**
+   * QA R117-D-13: such an adjustment is confirmed by a second person, as a count's variance is, unless nobody
+   * else holds a stock role at this hospital. While the colleagues cannot be read, one is still asked for: the
+   * server decides.
+   */
+  needsSecondPerson(): boolean {
+    return (
+      this.adjustsUncontrolledStock() &&
+      (this.secondPersonCandidates().length > 0 || this.secondPersonLoadFailed())
+    );
   }
 
   loadWitnessCandidates(): void {
@@ -650,7 +720,12 @@ export class StockAdjustmentComponent implements OnInit {
 
   onItemChange(itemId: string): void {
     ++this.returnableSeq;
+    const wasControlled = !!this.selectedItem()?.controlled;
     this.form.inventoryItemId = itemId;
+    // QA R117-D-13: the witness of a controlled drug is not the second person of another item's adjustment.
+    if (wasControlled !== !!this.selectedItem()?.controlled) {
+      this.form.witnessedBy = undefined;
+    }
     this.form.stockLotId = undefined;
     this.itemLots.set([]);
     // QA D932: another item's fills are not this return's; choose again.
@@ -933,6 +1008,8 @@ export class StockAdjustmentComponent implements OnInit {
         this.refundReasonCode = '';
         if (this.refundPrompt()) this.loadRefundReasons();
         this.loadRefundProposed();
+        // The save spent the second person's confirmation: the next adjustment asks for it again.
+        this.secondPersonConfirmedId.set(null);
         this.closeForm();
         this.saving.set(false);
         this.loadTransactions();
@@ -1104,6 +1181,14 @@ export class StockAdjustmentComponent implements OnInit {
     if (this.needsWitness() && !this.form.witnessedBy) {
       return 'PHARMACY.WITNESS_REQUIRED';
     }
+    if (this.needsSecondPerson() && !this.form.witnessedBy) {
+      return 'PHARMACY.SECOND_PERSON_REQUIRED';
+    }
+    // Review of #1926: picked is not confirmed. Nothing is sent until the second person has typed their own
+    // password or code for this adjustment.
+    if (this.needsSecondPerson() && !this.secondPersonHasConfirmed()) {
+      return 'PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED';
+    }
     return null;
   }
 
@@ -1126,7 +1211,7 @@ export class StockAdjustmentComponent implements OnInit {
       this.earlierTransferLot() || (this.isReturn() && this.returnTransferId)
         ? this.fefoReason.trim() || undefined
         : undefined;
-    if (!this.needsWitness()) {
+    if (!this.needsWitness() && !this.needsSecondPerson()) {
       this.form.witnessedBy = undefined;
     }
 

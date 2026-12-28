@@ -21,6 +21,28 @@ public interface StockTransactionService {
     List<StockWitnessCandidateDTO> listWitnessCandidates();
 
     /**
+     * QA R117-D-13: the adjustment a confirmed stock count applies. The count has its own second person (whoever
+     * confirms is not whoever counted, while anybody else can), so the adjustment asks for no other. Every other
+     * rule of {@link #recordTransaction} holds, the witness of a controlled drug included. Called by
+     * {@code StockCountService.confirm} alone; no endpoint reaches it.
+     */
+    StockTransactionResponseDTO recordConfirmedCountAdjustment(StockTransactionRequestDTO dto);
+
+    /**
+     * QA R117-D-13: the colleagues of the active hospital who may be the second person of the caller's manual
+     * stock adjustment. Empty where nobody else holds a stock role there: the adjustment is then recorded alone.
+     */
+    List<StockWitnessCandidateDTO> listAdjustmentSecondPersons();
+
+    /**
+     * QA R117-D-13: the second person of the caller's next manual stock adjustments at the active hospital
+     * confirms with their own password or authenticator code. Until they have, an adjustment naming them is
+     * refused.
+     */
+    com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmAdjustmentSecondPerson(
+            com.example.hms.payload.dto.pharmacy.SecondPersonConfirmationRequestDTO dto);
+
+    /**
      * QA D932: the fills a return of this item (and lot) can be booked
      * against, newest first, each with what can still come back.
      */
