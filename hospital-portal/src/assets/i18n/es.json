@@ -12647,6 +12647,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
+    "REVIEW_UNAVAILABLE": "Revisión de interacciones no disponible.",
+    "PRESCRIBER_REASON": "Motivo del prescriptor:",
     "SHORT_DATED_RECEIPT": "Este lote caduca en los próximos 30 días. Revise la fecha antes de la recepción.",
     "AUDIT_UNITS": "unidades",
     "AUDIT_UNIT": "unidad",

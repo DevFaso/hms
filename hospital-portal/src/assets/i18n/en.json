@@ -12647,6 +12647,8 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
+    "REVIEW_UNAVAILABLE": "Interaction review unavailable.",
+    "PRESCRIBER_REASON": "Prescriber’s reason:",
     "SHORT_DATED_RECEIPT": "This lot expires within 30 days. Check the date before receipt.",
     "AUDIT_UNITS": "units",
     "AUDIT_UNIT": "unit",

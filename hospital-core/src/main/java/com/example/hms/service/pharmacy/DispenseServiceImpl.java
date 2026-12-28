@@ -2511,6 +2511,20 @@ public class DispenseServiceImpl implements DispenseService {
 
     @Override
     @Transactional(readOnly = true)
+    public DispenseService.Review reviewForDispense(UUID prescriptionId) {
+        UUID site = roleValidator.requireActiveHospitalId();
+        if (site == null) throw new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND);
+        var rx = prescriptionRepository.findById(prescriptionId)
+            .filter(row -> row.getHospital() != null && site.equals(row.getHospital().getId()))
+            .filter(row -> row.getPatient() != null && WORK_QUEUE_STATUSES.contains(row.getStatus()))
+            .filter(row -> !com.example.hms.service.InpatientOrderEnd.endedWithItsStay(row))
+            .orElseThrow(() -> new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND));
+        var result = cdsCheckService.checkAtDispense(rx, rx.getPatient().getId());
+        return new DispenseService.Review(result.alerts(), rx.getOverrideReason());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<WorkQueuePrescriptionDTO> getWorkQueue(Pageable pageable, QueueClaimFilter claimFilter) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         return toWorkQueueRows(workQueuePage(hospitalId, claimFilter, null, pageable), hospitalId);
