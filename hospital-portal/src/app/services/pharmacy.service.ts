@@ -1561,6 +1561,30 @@ export class PharmacyService {
     );
   }
 
+  /**
+   * QA R117-D-13: colleagues of the active hospital who may be the second person of a manual stock adjustment.
+   * Empty where nobody else holds a stock role there: the adjustment is then recorded by one person.
+   */
+  listAdjustmentSecondPersons(): Observable<ApiResponse<StockWitnessCandidate[]>> {
+    return this.http.get<ApiResponse<StockWitnessCandidate[]>>(
+      '/pharmacy/stock-transactions/second-person-candidates',
+    );
+  }
+
+  /**
+   * QA R117-D-13: the second person of an adjustment confirms with their own password, or the code of their
+   * authenticator. The secret is posted in the body of this one call, checked and dropped by the server.
+   */
+  confirmAdjustmentSecondPerson(
+    witnessedBy: string,
+    secret: string,
+  ): Observable<ApiResponse<WitnessConfirmation>> {
+    return this.http.post<ApiResponse<WitnessConfirmation>>(
+      '/pharmacy/stock-transactions/second-person-confirmations',
+      { witnessedBy, secret },
+    );
+  }
+
   /** QA D967: the controlled-drug register (dates are ISO YYYY-MM-DD). */
   getControlledRegister(
     pharmacyId: string,

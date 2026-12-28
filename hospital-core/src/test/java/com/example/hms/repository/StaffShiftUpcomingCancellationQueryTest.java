@@ -45,6 +45,7 @@ class StaffShiftUpcomingCancellationQueryTest {
     @Autowired private RoleRepository roleRepository;
     @Autowired private UserRoleHospitalAssignmentRepository assignmentRepository;
     @Autowired private EntityManager entityManager;
+    @Autowired private StaffAvailabilityRepository dayRepository;
 
     private final AtomicInteger sequence = new AtomicInteger();
 
@@ -190,6 +191,55 @@ class StaffShiftUpcomingCancellationQueryTest {
         entityManager.clear();
         assertThat(shiftRepository.existsOverlappingShift(id, TODAY, LocalTime.of(22, 0), LocalTime.of(8, 0), null))
             .as("a cancelled shift holds no hours").isFalse();
+    }
+
+    /**
+     * QA on dev: the hours the rota wrote for a day follow the shifts left on it, read from the database: the
+     * shifts a deactivation cancels in one statement are no longer among them, though the copies loaded before it
+     * still read "scheduled". Seeded: today 08:00-12:00 (started) and 14:00-18:00, tomorrow 07:00-11:00 and a
+     * completed 19:00-23:00, yesterday 14:00-18:00.
+     */
+    @Test
+    @DisplayName("the day record written for shifts follows the ones left after a cancellation in one statement")
+    void theDayRecordFollowsTheShiftsLeftInTheDatabase() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        com.example.hms.model.StaffAvailability today = day(TODAY, 8, 18, true);
+        com.example.hms.model.StaffAvailability next = day(TODAY.plusDays(1), 7, 23, true);
+        com.example.hms.model.StaffAvailability own = day(TODAY.plusDays(2), 9, 17, false);
+        StaffShift later = shift(hospital, thisMorning.getDepartment(), TODAY.plusDays(3), LocalTime.of(8, 0),
+            StaffShiftStatus.SCHEDULED);
+        com.example.hms.model.StaffAvailability last = day(TODAY.plusDays(3), 8, 12, true);
+        entityManager.flush();
+
+        assertThat(shiftRepository.findLiveShiftsOfDay(staff.getId(), hospital.getId(), TODAY))
+            .extracting(StaffShift::getId).containsExactlyInAnyOrder(thisMorning.getId(), thisAfternoon.getId());
+
+        // No clear: the copies of the shifts in this context still say SCHEDULED.
+        shiftRepository.cancelUpcomingScheduled(staff.getId(), hospital.getId(), TODAY, NOON, "x", NOW);
+        for (int offset = 0; offset <= 3; offset++) {
+            com.example.hms.service.support.ShiftDayRecord.reconcile(shiftRepository, dayRepository, staff.getId(),
+                hospital.getId(), TODAY.plusDays(offset));
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(hours(today)).as("this morning's shift is left").isEqualTo("08:00-12:00");
+        assertThat(hours(next)).as("the completed evening is left").isEqualTo("19:00-23:00");
+        assertThat(hours(own)).as("entered by the hospital: untouched").isEqualTo("09:00-17:00");
+        assertThat(dayRepository.findById(last.getId())).as("its only shift is cancelled").isEmpty();
+        assertThat(status(later)).isEqualTo(StaffShiftStatus.CANCELLED);
+        HospitalContextHolder.clear();
+    }
+
+    private com.example.hms.model.StaffAvailability day(LocalDate date, int fromHour, int toHour, boolean byTheRota) {
+        return dayRepository.save(com.example.hms.model.StaffAvailability.builder()
+            .staff(staff).hospital(hospital).date(date).availableFrom(LocalTime.of(fromHour, 0))
+            .availableTo(LocalTime.of(toHour, 0)).writtenForShift(byTheRota).build());
+    }
+
+    private String hours(com.example.hms.model.StaffAvailability day) {
+        com.example.hms.model.StaffAvailability stored = dayRepository.findById(day.getId()).orElseThrow();
+        return stored.getAvailableFrom() + "-" + stored.getAvailableTo();
     }
 
     private StaffShiftStatus status(StaffShift shift) {

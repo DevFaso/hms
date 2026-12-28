@@ -104,7 +104,7 @@ public class PatientStoryboardDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "Active allergy entry rendered as a chip.")
-    public static class AllergySummaryDTO {
+    public static class AllergySummaryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         private UUID id;
         /** Hospital that recorded the allergy (E9 #56 provenance); null only for legacy rows without one. */
         private UUID hospitalId;
@@ -123,7 +123,7 @@ public class PatientStoryboardDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "Active problem-list entry rendered as a chip.")
-    public static class ProblemSummaryDTO {
+    public static class ProblemSummaryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         private UUID id;
         /** Hospital that recorded the row (E9 #59 provenance). */
         private UUID hospitalId;
@@ -177,7 +177,7 @@ public class PatientStoryboardDTO {
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "Advance directive surfaced alongside the code status.")
-    public static class DirectiveSummaryDTO {
+    public static class DirectiveSummaryDTO implements com.example.hms.payload.dto.SourceHospitalRow {
         private UUID id;
         /** Hospital that recorded the row (E9 #59 provenance). */
         private UUID hospitalId;

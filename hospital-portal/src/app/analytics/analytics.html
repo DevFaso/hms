@@ -22,9 +22,12 @@
   }
 
   @if (!loading() && !analytics()) {
-    <p class="form-error" role="alert" data-testid="analytics-load-failed">
-      {{ 'ANALYTICS.LOAD_FAILED' | translate }}
-    </p>
+    <div class="load-failed" role="alert" data-testid="analytics-load-failed">
+      <p class="form-error">{{ 'ANALYTICS.LOAD_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary" data-testid="analytics-retry" (click)="load()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
   }
 
   @if (!loading() && analytics()) {
@@ -41,6 +44,11 @@
           <div class="stat-info">
             <span class="stat-value">{{ card.value | number }}</span>
             <span class="stat-label">{{ card.labelKey | translate }}</span>
+            @if (card.networkWide) {
+              <span class="stat-scope" data-testid="analytics-network-wide">{{
+                'ANALYTICS.NETWORK_WIDE' | translate
+              }}</span>
+            }
           </div>
         </div>
       }

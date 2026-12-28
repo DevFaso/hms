@@ -380,4 +380,15 @@ public interface PatientHospitalRegistrationRepository
         + "ORDER BY r.id")
     List<PatientHospitalRegistration> lockForBilling(@Param("patientId") UUID patientId,
                                                      @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * The analytics' registration trend of one hospital: its registrations per day of a window, both ends
+     * included, by the day the patient was registered THERE. A registration since deactivated still happened
+     * that day, so it stays on the trend.
+     */
+    @Query("SELECT r.registrationDate AS day, COUNT(r) AS total FROM PatientHospitalRegistration r "
+        + "WHERE r.hospital.id = :hospitalId AND r.registrationDate BETWEEN :from AND :to GROUP BY r.registrationDate")
+    List<PlatformCountRows.DayCount> countRegistrationsPerDay(@Param("from") java.time.LocalDate from,
+                                                              @Param("to") java.time.LocalDate to,
+                                                              @Param("hospitalId") UUID hospitalId);
 }

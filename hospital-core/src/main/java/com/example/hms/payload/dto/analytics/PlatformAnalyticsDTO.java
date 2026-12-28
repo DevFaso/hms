@@ -16,6 +16,12 @@ import java.util.UUID;
 @AllArgsConstructor
 public class PlatformAnalyticsDTO {
 
+    /**
+     * The hospital every figure below is counted for, or null for the whole platform. The one
+     * exception is {@code activeHospitals}, the platform's in both cases.
+     */
+    private UUID hospitalId;
+
     private long totalPatients;
     private long totalEncounters;
     private long totalAppointments;

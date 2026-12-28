@@ -70,6 +70,62 @@ describe('ChartReviewComponent', () => {
     ).not.toBeNull();
   });
 
+  describe('QA r125: every row names its hospital when the reader needs it', () => {
+    function chips(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll(
+          '[data-testid="chart-review-panel-timeline"] [data-testid="source-hospital-chip"]',
+        ) as NodeListOf<HTMLElement>,
+      ).map((el) => el.textContent ?? '');
+    }
+
+    function chartOf(readerHospitalId: string | null, rowHospitals: string[]): ChartReview {
+      const base = populatedChart();
+      const event = base.timeline[0];
+      return {
+        ...base,
+        hospitalId: readerHospitalId,
+        timeline: rowHospitals.map((h, i) => ({
+          ...event,
+          id: `t-${i}`,
+          hospitalId: h,
+          hospitalName: `Clinique ${h}`,
+        })),
+      };
+    }
+
+    it('read at no single hospital (platform view), every row is named', () => {
+      chartSpy.getChartReview.and.returnValue(of(chartOf(null, ['A', 'B'])));
+      setPatient('p-1');
+      expect(chips().length).toBe(2);
+      expect(chips()[0]).toContain('Clinique A');
+      expect(chips()[1]).toContain('Clinique B');
+    });
+
+    it('in a chart that mixes hospitals, the reader’s own rows are named too', () => {
+      chartSpy.getChartReview.and.returnValue(of(chartOf('A', ['A', 'B'])));
+      setPatient('p-1');
+      expect(chips().length).toBe(2);
+    });
+
+    it('a chart of the reader’s hospital alone carries no hospital', () => {
+      const own = chartOf('A', ['A', 'A']);
+      chartSpy.getChartReview.and.returnValue(
+        of({
+          ...own,
+          encounters: [],
+          notes: [],
+          results: [],
+          medications: [],
+          imaging: [],
+          procedures: [],
+        }),
+      );
+      setPatient('p-1');
+      expect(chips().length).toBe(0);
+    });
+  });
+
   it('uses the available width for a single imaging report', () => {
     chartSpy.getChartReview.and.returnValue(of(populatedChart()));
     const wrapper = document.createElement('div');

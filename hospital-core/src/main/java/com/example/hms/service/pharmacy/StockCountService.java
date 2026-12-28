@@ -38,7 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StockCountService {
     private static final Set<String> WRITERS = Set.of("PHARMACIST", "INVENTORY_CLERK", "STORE_MANAGER", "HOSPITAL_ADMIN");
-    private static final Set<String> CONFIRMER_ROLE_CODES = WRITERS.stream()
+    /**
+     * Who may confirm a count somebody else recorded; the second person of a manual adjustment is one of the
+     * same people ({@link StockAdjustmentSecondPerson}, QA R117-D-13).
+     */
+    static final Set<String> CONFIRMER_ROLE_CODES = WRITERS.stream()
         .flatMap(role -> java.util.stream.Stream.of(role, "ROLE_" + role))
         .collect(java.util.stream.Collectors.toUnmodifiableSet());
     private final StockCountRepository counts;
@@ -112,7 +116,8 @@ public class StockCountService {
             throw new FieldBusinessException("confirmed", "stockCount.otherConfirmerRequired");
         }
         if (count.getVariance().signum() != 0) {
-            StockTransactionResponseDTO adjustment = movements.recordTransaction(StockTransactionRequestDTO.builder()
+            // QA R117-D-13: the count's own second person stands for the adjustment's (recordConfirmedCountAdjustment).
+            StockTransactionResponseDTO adjustment = movements.recordConfirmedCountAdjustment(StockTransactionRequestDTO.builder()
                 .inventoryItemId(item.getId()).stockLotId(lot == null ? null : lot.getId())
                 .transactionType(StockTransactionType.ADJUSTMENT).quantity(count.getVariance())
                 .reason(MessageUtil.resolve("stockCount.adjustmentReason", count.getReason()))

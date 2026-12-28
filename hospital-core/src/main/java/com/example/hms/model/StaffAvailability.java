@@ -73,6 +73,15 @@ public class StaffAvailability extends WorkOfStaff {
 
     private String note;
 
+    /**
+     * V792: written by the rota for the day's shifts, not entered by the hospital. Such a record follows those
+     * shifts (its hours widen and narrow with them, and it goes with the last one); one the hospital entered
+     * (a day off, its own hours) has this false and is never changed by a shift.
+     */
+    @Builder.Default
+    @Column(name = "written_for_shift", nullable = false)
+    private boolean writtenForShift = false;
+
     @Builder.Default
     @Column(name = "is_active", nullable = false)
     private boolean active = true;

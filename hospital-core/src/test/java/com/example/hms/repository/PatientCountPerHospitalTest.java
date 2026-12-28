@@ -61,7 +61,13 @@ class PatientCountPerHospitalTest {
     }
 
     private long counted(Hospital hospital) {
-        return patients.countPerHospital().stream()
+        // The same hospital asked for alone (the analytics of one hospital) answers the same count, and no other row.
+        assertThat(patients.countPerHospital(hospital.getId()))
+            .allSatisfy(row -> assertThat(row.getOwnerId()).isEqualTo(hospital.getId()));
+        assertThat(patients.countPerHospital(hospital.getId()).stream()
+            .mapToLong(PlatformCountRows.IdCount::getTotal).sum())
+            .isEqualTo(patients.countForAnalytics(hospital.getId()));
+        return patients.countPerHospital(null).stream()
             .filter(row -> hospital.getId().equals(row.getOwnerId()))
             .mapToLong(PlatformCountRows.IdCount::getTotal).sum();
     }

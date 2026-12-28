@@ -503,8 +503,13 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     boolean hasItems(@Param("invoiceId") UUID invoiceId);
 
     /** QA CX-002: invoices per status, by the database. */
-    @org.springframework.data.jpa.repository.Query("SELECT CAST(i.status AS string) AS label, COUNT(i) AS total FROM BillingInvoice i GROUP BY i.status")
-    java.util.List<PlatformCountRows.StatusCount> countPerStatus();
+    @org.springframework.data.jpa.repository.Query("SELECT CAST(i.status AS string) AS label, COUNT(i) AS total FROM BillingInvoice i "
+        + "WHERE (:hospitalId IS NULL OR i.hospital.id = :hospitalId) GROUP BY i.status")
+    java.util.List<PlatformCountRows.StatusCount> countPerStatus(@Param("hospitalId") UUID hospitalId);
+
+    /** The analytics' invoice total: one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(i) FROM BillingInvoice i WHERE (:hospitalId IS NULL OR i.hospital.id = :hospitalId)")
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
 
     /** QA r115: this patient's unpaid drafts of the day that hold orders carried out without a visit, the oldest first. */
     @org.springframework.data.jpa.repository.Query("""

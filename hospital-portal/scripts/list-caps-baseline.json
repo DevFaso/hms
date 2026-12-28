@@ -62,7 +62,7 @@
       "count": 1,
       "why": "open D1347 sibling found by the round-33 server-query-top rule, tasklist.md round-33 (fix/r33-followup): the newest 50 nursing notes of a patient with no total"
     },
-    "src/app/analytics/analytics.ts::fixed-limit::ngOnInit:getAnalytics:14": {
+    "src/app/analytics/analytics.ts::fixed-limit::load:getAnalytics:14": {
       "count": 1,
       "why": "not a row cap: 14 is the trend window in DAYS (getAnalytics(trendDays)); every day of it is drawn"
     },
