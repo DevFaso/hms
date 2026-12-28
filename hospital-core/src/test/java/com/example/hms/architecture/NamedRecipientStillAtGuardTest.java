@@ -37,6 +37,7 @@ class NamedRecipientStillAtGuardTest {
 
     /** The services that tell a person named on a record, with the number of places each checks them. */
     private static final Map<String, Integer> NAMED_RECIPIENT_SITES = Map.ofEntries(
+        Map.entry("impl/PatientEducationServiceImpl.java", 1),
         Map.entry("CriticalValueNotificationService.java", 1),
         Map.entry("EncounterServiceImpl.java", 1),
         Map.entry("LabResultServiceImpl.java", 1),
@@ -49,7 +50,7 @@ class NamedRecipientStillAtGuardTest {
         Map.entry("lab/LabSpecimenRejectionNotifier.java", 1),
         Map.entry("pro/ProScreeningEscalationService.java", 1),
         Map.entry("vitals/MaternalEarlyWarningService.java", 2),
-        Map.entry("vitals/News2CareTeam.java", 1),
+        Map.entry("vitals/News2CareTeam.java", 2),
         Map.entry("vitals/News2EscalationService.java", 1));
 
     /** Uses of {@code isActive} that do not pick a person to tell about a record: file, count, what it decides. */

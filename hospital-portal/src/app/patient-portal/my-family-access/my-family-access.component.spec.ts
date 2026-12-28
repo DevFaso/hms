@@ -148,6 +148,19 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     values.forEach((v) => expect(v.startsWith('VIEW_')).toBeTrue());
   });
 
+  it('shows the grantor name on received access and the supplied identifier on granted access', () => {
+    portal.getMyProxies.and.returnValue(
+      of([{ ...received, id: 'granted', proxyDisplayName: received.proxyUsername }]),
+    );
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    component.switchToReceived();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(received.grantorName);
+    expect(text).toContain(received.proxyUsername);
+    expect(text).not.toContain(received.proxyDisplayName);
+  });
+
   it('grants access with the selected canonical scope', () => {
     fixture.detectChanges();
     portal.grantProxy.and.returnValue(of(received));

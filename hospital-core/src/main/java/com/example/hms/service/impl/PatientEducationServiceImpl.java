@@ -396,6 +396,12 @@ public class PatientEducationServiceImpl implements PatientEducationService {
         }
     }
 
+    private UUID educationStaffId(UUID userId, UUID hospitalId) {
+        return staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
+            .filter(person -> com.example.hms.service.support.ActivePractitionerGuard.stillAt(person, hospitalId))
+            .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", userId)).getId();
+    }
+
     // ==================== Visit Education Documentation ====================
 
     @Override
@@ -403,8 +409,7 @@ public class PatientEducationServiceImpl implements PatientEducationService {
             UUID userId, VisitEducationDocumentationRequestDTO requestDTO, UUID hospitalId) {
         log.info("Documenting visit education for encounter: {}", requestDTO.getEncounterId());
 
-        UUID staffId = staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
-            .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", userId)).getId();
+        UUID staffId = educationStaffId(userId, hospitalId);
 
         patientRepository.findById(requestDTO.getPatientId())
             .orElseThrow(() -> new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, requestDTO.getPatientId()));
@@ -412,7 +417,8 @@ public class PatientEducationServiceImpl implements PatientEducationService {
         Encounter encounter = encounterRepository.findById(requestDTO.getEncounterId())
             .orElseThrow(() -> new ResourceNotFoundException("encounter.notfound", requestDTO.getEncounterId()));
         // QA r5 tenancy sweep: the documented encounter is one of this hospital's.
-        if (encounter.getHospital() == null || !encounter.getHospital().getId().equals(hospitalId)) {
+        if (encounter.getHospital() == null || !hospitalId.equals(encounter.getHospital().getId())
+                || encounter.getPatient() == null || !requestDTO.getPatientId().equals(encounter.getPatient().getId())) {
             throw new ResourceNotFoundException("encounter.notfound", requestDTO.getEncounterId());
         }
 
@@ -473,11 +479,13 @@ public class PatientEducationServiceImpl implements PatientEducationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<VisitEducationDocumentationResponseDTO> getRecentProviderDocumentation(UUID staffId, int daysBack) {
+    public List<VisitEducationDocumentationResponseDTO> getRecentProviderDocumentation(UUID userId, UUID hospitalId, int daysBack) {
+        UUID staffId = educationStaffId(userId, hospitalId);
         LocalDateTime since = LocalDateTime.now().minusDays(daysBack);
         // The caller's own notes, at the hospital they are acting at: not the ones they wrote elsewhere.
         UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
         return documentationRepository.findRecentByProvider(staffId, since).stream()
+            .filter(row -> hospitalId.equals(row.getHospitalId()))
             .filter(row -> recordedAt(actingHospitalId, row.getHospitalId()))
             .map(documentationMapper::toResponseDTO)
             .toList();

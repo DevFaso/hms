@@ -9,6 +9,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AdmissionInstructionsTest {
     @Test
+    void clinicianCanReadInstructions() {
+        var admission = new Admission();
+        admission.setCustomOrders(List.of(Map.of("sourceOrderSetId", "example", "type", "DIET")));
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var prior = context.getAuthentication();
+        try {
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "clinician", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DOCTOR"))));
+            assertThat(AdmissionMapper.visibleOrders(admission)).isEqualTo(admission.getCustomOrders());
+        } finally {
+            context.setAuthentication(prior);
+        }
+    }
+
+    @Test
     void keepsPriorEntriesAndOmitsClinicalInstructionsWithoutClinicalAccess() {
         var admission = new Admission();
         admission.setCustomOrders(List.of(Map.of("existing", true), Map.of("sourceOrderSetId", "example")));

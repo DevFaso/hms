@@ -53,6 +53,7 @@ describe('PatientChartComponent — timeline provenance', () => {
       'listAllergies',
       'listDiagnoses',
       'listChartUpdates',
+      'createChartUpdate',
     ]);
     patientService.getDoctorTimeline.and.returnValue(of(timeline));
     patientService.listAllergies.and.returnValue(of({ items: [], withheld: false }));
@@ -90,6 +91,7 @@ describe('PatientChartComponent — timeline provenance', () => {
             'success',
             'error',
             'info',
+            'warning',
           ]),
         },
       ],
@@ -99,6 +101,18 @@ describe('PatientChartComponent — timeline provenance', () => {
     component = fixture.componentInstance;
     component.patientId = 'p-1';
   }
+
+  it('warns when the requested care team notice has no recipient', () => {
+    setup([]);
+    const patients = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    patients.createChartUpdate.and.returnValue(of({ notifyCareTeam: false }) as never);
+    component.updateForm.updateReason = 'Update';
+    component.updateForm.notifyCareTeam = true;
+    component.submitUpdate();
+    const toast = TestBed.inject(ToastService);
+    expect(toast.warning).toHaveBeenCalledOnceWith('CHART.UPDATE_NO_RECIPIENT');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
 
   it('an unscoped chart is readable but cannot submit local clinical writes', () => {
     setup([], null);

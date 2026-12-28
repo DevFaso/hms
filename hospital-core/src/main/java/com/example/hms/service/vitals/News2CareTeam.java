@@ -124,12 +124,18 @@ public class News2CareTeam {
     public Set<String> chartReaders(UUID hospitalId, UUID patientId) {
         Set<String> readers = new LinkedHashSet<>();
         openStay(patientId, hospitalId).ifPresent(stay -> {
-            String doctor = activeUsername(stay.getAttendingPhysician());
-            if (doctor == null) doctor = activeUsername(stay.getAdmittingProvider());
+            String doctor = chartDoctor(stay.getAttendingPhysician(), hospitalId);
+            if (doctor == null) doctor = chartDoctor(stay.getAdmittingProvider(), hospitalId);
             if (doctor != null) readers.add(doctor);
             readers.addAll(departmentNurses(hospitalId, departmentIdOf(stay)));
         });
         return readers;
+    }
+
+    private static String chartDoctor(Staff doctor, UUID hospitalId) {
+        if (!com.example.hms.service.support.ActivePractitionerGuard.stillAt(doctor, hospitalId)) return null;
+        var user = doctor.getUser();
+        return user == null ? null : user.getUsername();
     }
 
     private Optional<Admission> openStay(UUID patientId, UUID hospitalId) {

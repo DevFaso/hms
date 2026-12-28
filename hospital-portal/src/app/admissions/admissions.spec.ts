@@ -1084,6 +1084,7 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
           patientName: 'Awa Traore',
           status,
           chiefComplaint: 'Fever',
+          customOrders: [{ sourceOrderSetId: 'set', orderType: 'DIET', dietType: 'Test diet' }],
           admissionDateTime,
         } as AdmissionResponse,
       ]),
@@ -1244,6 +1245,15 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.picker-chip .chip-sub')?.textContent?.trim()).toBe('CHW2572');
   });
+
+  for (const role of ['ROLE_NURSE', 'ROLE_RECEPTIONIST']) {
+    it('applies order set visibility to diet instructions for ' + role, () => {
+      const fixture = mount([role]);
+      const instructions = fixture.nativeElement.querySelector('.care-instructions');
+      if (role === 'ROLE_NURSE') expect(instructions?.textContent).toContain('Test diet');
+      else expect(instructions).toBeNull();
+    });
+  }
 
   it('shows a nurse edit, order sets and beds, but not New, Discharge or Delete', () => {
     const el = render(['ROLE_NURSE']);

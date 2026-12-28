@@ -46,7 +46,7 @@ public interface PatientEducationService {
         UUID documentationId, VisitEducationDocumentationRequestDTO requestDTO);
     VisitEducationDocumentationResponseDTO getVisitDocumentationById(UUID documentationId);
     List<VisitEducationDocumentationResponseDTO> getPatientVisitDocumentation(UUID patientId);
-    List<VisitEducationDocumentationResponseDTO> getRecentProviderDocumentation(UUID staffId, int daysBack);
+    List<VisitEducationDocumentationResponseDTO> getRecentProviderDocumentation(UUID userId, UUID hospitalId, int daysBack);
     boolean hasDiscussedCategory(UUID patientId, EducationCategory category);
 
     // Patient Questions

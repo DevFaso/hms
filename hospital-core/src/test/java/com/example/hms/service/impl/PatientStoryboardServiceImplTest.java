@@ -266,6 +266,39 @@ class PatientStoryboardServiceImplTest {
     }
 
     @Test
+    void precautionsAreLocalToTheClinicalChart() {
+        var repository = org.mockito.Mockito.mock(com.example.hms.repository.IsolationPrecautionRepository.class);
+        service.setPrecautions(repository);
+        var patient = buildPatient("MRN-9999", null);
+        when(patientChartAccess.require(PATIENT_ID, HOSPITAL_ID)).thenReturn(patient);
+        when(patientChartAccess.requireForRelease(PATIENT_ID, HOSPITAL_ID)).thenReturn(patient);
+        var hospital = new com.example.hms.model.Hospital();
+        hospital.setId(HOSPITAL_ID);
+        var local = new com.example.hms.model.IsolationPrecaution();
+        local.setHospital(hospital);
+        local.setPrecautionType(com.example.hms.enums.IsolationPrecautionType.CONTACT);
+        var other = new com.example.hms.model.IsolationPrecaution();
+        other.setHospital(new com.example.hms.model.Hospital());
+        other.setPrecautionType(com.example.hms.enums.IsolationPrecautionType.DROPLET);
+        when(repository.findActiveForPatient(PATIENT_ID)).thenReturn(List.of(local, other, local));
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var prior = context.getAuthentication();
+        try {
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "clinician", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DOCTOR"))));
+            assertThat(service.getStoryboard(PATIENT_ID, HOSPITAL_ID).getIsolationPrecautions())
+                .containsExactly(com.example.hms.enums.IsolationPrecautionType.CONTACT);
+            assertThat(service.getHospitalReleaseStoryboard(PATIENT_ID, HOSPITAL_ID).getIsolationPrecautions()).isEmpty();
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "viewer", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_RECEPTIONIST"))));
+            assertThat(service.getStoryboard(PATIENT_ID, HOSPITAL_ID).getIsolationPrecautions()).isEmpty();
+            org.mockito.Mockito.verify(repository).findActiveForPatient(PATIENT_ID);
+        } finally {
+            context.setAuthentication(prior);
+        }
+    }
+
+    @Test
     void emptyChartRendersWithoutCrashing() {
         when(allergyRepo.findVisibleAt(eq(PATIENT_ID), any())).thenReturn(List.of());
         when(problemRepo.findByPatient_IdAndHospital_IdIn(PATIENT_ID, Set.of(HOSPITAL_ID))).thenReturn(List.of());
