@@ -1620,7 +1620,7 @@ class ImagingReportServiceImplTest {
         imagingReportService.signReport(reportId);
 
         assertThat(addendum.getReportStatus()).isEqualTo(ImagingReportStatus.ADDENDUM);
-        verify(criticalNotificationService).tellOrdererOfSignedReport(addendum, callerUserId, true);
+        verify(criticalNotificationService).tellOrdererOfSignedReport(addendum, callerUserId, false);
     }
 
     /**
@@ -1645,11 +1645,29 @@ class ImagingReportServiceImplTest {
         ImagingReport report = persistedReport();
         report.setImpression("Right pneumothorax.");
         report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        // The alert is raised: it stamps the report, as the real service does.
+        org.mockito.Mockito.doAnswer(call -> {
+            report.setCriticalNotifiedAt(java.time.LocalDateTime.now());
+            return null;
+        }).when(criticalNotificationService).notifyIfCritical(report);
 
         imagingReportService.signReport(reportId);
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(criticalNotificationService);
         order.verify(criticalNotificationService).notifyIfCritical(report);
         order.verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, true);
+    }
+
+    /** Review of #1926: an alert that was not raised (nothing stamped) does not stand for the signature. */
+    @Test
+    void aCriticalAlertThatWasNotRaisedLeavesTheSignatureNotice() {
+        ImagingReport report = persistedReport();
+        report.setImpression("Right pneumothorax.");
+        report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+
+        imagingReportService.signReport(reportId);
+
+        // The mocked alert stamps nothing, as a failed one: the signed notice is not skipped.
+        verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, false);
     }
 }
