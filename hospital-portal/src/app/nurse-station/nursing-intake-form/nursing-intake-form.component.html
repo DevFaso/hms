@@ -153,6 +153,7 @@
                 <li>
                   <span>
                     <strong>{{ rx.medicationDisplayName || rx.medicationName }}</strong>
+                @if (rx.hospitalName) { · {{ rx.hospitalName }} }
                     @if (rx.dosage) {
                       {{ rx.dosage }}
                     }

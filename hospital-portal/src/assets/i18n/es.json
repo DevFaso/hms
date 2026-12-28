@@ -12062,7 +12062,7 @@
     "COMPLETED": "Admisión de enfermería completada exitosamente",
     "DOCUMENTED_ALLERGIES": "Alergias ya registradas en la historia",
     "DOCUMENTED_ALLERGIES_HINT": "Permanecen en la historia. Añada abajo solo una alergia que no figure en esta lista.",
-    "DOCUMENTED_MEDICATIONS": "Medicamentos prescritos aquí",
+    "DOCUMENTED_MEDICATIONS": "Medicamentos recetados",
     "ENCOUNTER": "Consulta",
     "FALL_RISK": "Evaluación de riesgo de caída",
     "FALL_RISK_PLACEHOLDER": "Resultado de la escala de Morse, nivel de riesgo...",

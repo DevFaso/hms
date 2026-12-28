@@ -258,7 +258,7 @@ describe('NursingIntakeFormComponent — carried-in chart data (QA D951/D992)', 
       of([
         {
           id: 'rx1',
-          medicationName: 'Amoxicilline',
+          medicationName: 'Amoxicilline', hospitalName:'Site B',
           dosage: '500 mg',
           frequency: '3x/j',
           route: 'PO',
@@ -331,7 +331,7 @@ describe('NursingIntakeFormComponent — carried-in chart data (QA D951/D992)', 
     expect(component.documentedMedications().length).toBe(1);
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Pénicilline');
-    expect(text).toContain('Amoxicilline');
+    expect(text).toContain('Amoxicilline'); expect(text).toContain('Site B');
   });
 
   it('never re-sends a documented allergy, which the server would duplicate', () => {

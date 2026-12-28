@@ -12062,7 +12062,7 @@
     "COMPLETED": "Nursing intake completed successfully",
     "DOCUMENTED_ALLERGIES": "Allergies already on the chart",
     "DOCUMENTED_ALLERGIES_HINT": "These stay on the chart. Add below only an allergy that is not listed.",
-    "DOCUMENTED_MEDICATIONS": "Medicines prescribed here",
+    "DOCUMENTED_MEDICATIONS": "Documented prescriptions",
     "ENCOUNTER": "Encounter",
     "FALL_RISK": "Fall Risk Assessment",
     "FALL_RISK_PLACEHOLDER": "Morse Fall Scale result, risk level...",

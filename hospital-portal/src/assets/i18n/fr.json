@@ -12062,7 +12062,7 @@
     "COMPLETED": "Admission infirmière enregistrée avec succès",
     "DOCUMENTED_ALLERGIES": "Allergies déjà au dossier",
     "DOCUMENTED_ALLERGIES_HINT": "Elles restent au dossier. Ajoutez ci-dessous seulement une allergie absente de cette liste.",
-    "DOCUMENTED_MEDICATIONS": "Médicaments prescrits ici",
+    "DOCUMENTED_MEDICATIONS": "Médicaments prescrits",
     "ENCOUNTER": "Consultation",
     "FALL_RISK": "Évaluation du risque de chute",
     "FALL_RISK_PLACEHOLDER": "Résultat de l’échelle de Morse, niveau de risque...",
