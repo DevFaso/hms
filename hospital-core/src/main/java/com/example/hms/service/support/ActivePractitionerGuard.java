@@ -54,14 +54,18 @@ public final class ActivePractitionerGuard {
      * about a move.
      */
     public static boolean stillAt(Staff staff, com.example.hms.model.Hospital hospital) {
+        return stillAt(staff, hospital == null ? null : hospital.getId());
+    }
+
+    /** {@link #stillAt(Staff, com.example.hms.model.Hospital)}, for a record that holds its hospital as an id. */
+    public static boolean stillAt(Staff staff, java.util.UUID hospitalId) {
         if (!isActive(staff)) {
             return false;
         }
-        if (hospital == null || hospital.getId() == null || staff.getHospital() == null
-                || staff.getHospital().getId() == null) {
+        if (hospitalId == null || staff.getHospital() == null || staff.getHospital().getId() == null) {
             return true;
         }
-        return hospital.getId().equals(staff.getHospital().getId());
+        return hospitalId.equals(staff.getHospital().getId());
     }
 
     /** {@link #require}, and the practitioner must belong to {@code hospital} (review of #1734). */

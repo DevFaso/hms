@@ -45,9 +45,17 @@ class ActivePractitionerGuardStillAtTest {
 
     @Test
     void aRecordWithNoHospitalSaysNothingAboutAMove() {
-        assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, true), null)).isTrue();
+        assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, true), (Hospital) null)).isTrue();
         assertThat(ActivePractitionerGuard.stillAt(staff(null, true, true, true), here)).isTrue();
         assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, true), new Hospital())).isTrue();
+    }
+
+    @Test
+    void aRecordHoldingItsHospitalAsAnIdIsReadTheSameWay() {
+        assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, true), here.getId())).isTrue();
+        assertThat(ActivePractitionerGuard.stillAt(staff(elsewhere, true, true, true), here.getId())).isFalse();
+        assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, false), here.getId())).isFalse();
+        assertThat(ActivePractitionerGuard.stillAt(staff(here, true, true, true), (UUID) null)).isTrue();
     }
 
     private static Hospital hospital() {
