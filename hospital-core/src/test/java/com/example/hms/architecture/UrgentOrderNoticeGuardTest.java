@@ -88,6 +88,14 @@ class UrgentOrderNoticeGuardTest {
         assertThat(notices).contains("staffRepository.findActiveUsernamesByHospitalAndRole(hospitalId, role)");
         assertThat(count(notices, "staffRepository.")).as("recipient reads").isEqualTo(1);
         assertThat(notices).doesNotContain("SmsService", "EmailService", "getFullName", "getPatient()");
+        // « Does this request wait for a physician » has one answer (ImagingOrderAuthorisation.awaitsPhysician),
+        // which also knows an unsigned nurse's or midwife's request with no explicit flag; the notice is handed it.
+        assertThat(notices).doesNotContain("getPhysicianAuthorisationRequired", "getProviderSignedAt");
+        String imaging = SourceScan.stripComments(Files.readString(
+            SERVICES.resolve("impl/ImagingOrderServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(imaging).contains("imagingOrderSaved(saved, authorisation().awaitsPhysician(saved), before)");
+        assertThat(count(imaging, "ImagingBefore.of(order,")).isEqualTo(count(imaging, "ImagingBefore.of("));
+        assertThat(count(imaging, "authorisation().awaitsPhysician(order));")).isGreaterThanOrEqualTo(3);
         String repository = Files.readString(
             Path.of("src/main/java/com/example/hms/repository/StaffRepository.java"), StandardCharsets.UTF_8);
         int query = repository.lastIndexOf("@Query", repository.indexOf("findActiveUsernamesByHospitalAndRole("));

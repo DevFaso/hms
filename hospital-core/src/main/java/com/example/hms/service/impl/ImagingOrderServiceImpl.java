@@ -179,7 +179,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     private void tellImagingIfUrgent(ImagingOrder saved,
                                      com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore before) {
         if (urgentOrderNotices != null) {
-            urgentOrderNotices.imagingOrderSaved(saved, before);
+            urgentOrderNotices.imagingOrderSaved(saved, authorisation().awaitsPhysician(saved), before);
         }
     }
 
@@ -306,7 +306,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         roles().requireOrderer(order);
         requireEditableBy(order, callerUserId);
         com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
-            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order,
+                authorisation().awaitsPhysician(order));
         // QA D1066 class: a cancelled order is not edited back to life either.
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
@@ -408,7 +409,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         ImagingOrderStatus from = order.getStatus();
         com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
-            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order,
+                authorisation().awaitsPhysician(order));
         ImagingPreAuthorisationPolicy.requireStartAllowed(request.getStatus(), order.getPriority(),
             request.getRequiresAuthorization() != null ? request.getRequiresAuthorization() : order.getRequiresAuthorization(),
             request.getAuthorizationNumber() != null ? request.getAuthorizationNumber() : order.getAuthorizationNumber());
@@ -671,7 +673,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // physician of the order's hospital (the prescription rule, QA D934).
         requireSignatureAuthor(order, signer.getId());
         com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
-            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order,
+                authorisation().awaitsPhysician(order));
         order.setOrderingProviderName(displayName(signer));
         order.setOrderingProviderNpi(request.getProviderNpi());
         order.setOrderingProviderUserId(signer.getId());

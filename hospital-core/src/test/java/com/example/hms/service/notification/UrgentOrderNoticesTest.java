@@ -186,7 +186,7 @@ class UrgentOrderNoticesTest {
         lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(here.getId(), "ROLE_RADIOLOGIST"))
             .thenReturn(List.of("radio"));
 
-        notices.imagingOrderSaved(imagingOrder, UrgentOrderNotices.ImagingBefore.NEW);
+        notices.imagingOrderSaved(imagingOrder, false, UrgentOrderNotices.ImagingBefore.NEW);
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(notificationService).createNotification(eq(UrgentOrderNotices.IMAGING_KEY), args.capture(), eq("manip"),
@@ -208,15 +208,15 @@ class UrgentOrderNoticesTest {
         imagingOrder.setPhysicianAuthorisationRequired(true);
 
         // Placed by a nurse: the physicians have their own task; the imaging team has no order yet.
-        notices.imagingOrderSaved(imagingOrder, UrgentOrderNotices.ImagingBefore.NEW);
+        notices.imagingOrderSaved(imagingOrder, true, UrgentOrderNotices.ImagingBefore.NEW);
         verifyNoInteractions(staffRepository, notificationService);
 
-        UrgentOrderNotices.ImagingBefore waiting = UrgentOrderNotices.ImagingBefore.of(imagingOrder);
+        UrgentOrderNotices.ImagingBefore waiting = UrgentOrderNotices.ImagingBefore.of(imagingOrder, true);
         imagingOrder.setProviderSignedAt(LocalDateTime.now());
         imagingOrder.setStatus(ImagingOrderStatus.ORDERED);
         lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(here.getId()), any())).thenReturn(List.of("manip"));
 
-        notices.imagingOrderSaved(imagingOrder, waiting);
+        notices.imagingOrderSaved(imagingOrder, false, waiting);
 
         verify(notificationService).createNotification(eq(UrgentOrderNotices.IMAGING_KEY), any(), eq("manip"),
             eq(UrgentOrderNotices.IMAGING_TYPE), eq(imagingOrder.getId()));
@@ -224,23 +224,23 @@ class UrgentOrderNoticesTest {
 
     @Test
     void anImagingOrderIsToldOnceHoweverManyWritesFollow() {
-        UrgentOrderNotices.ImagingBefore ordered = UrgentOrderNotices.ImagingBefore.of(imagingOrder);
+        UrgentOrderNotices.ImagingBefore ordered = UrgentOrderNotices.ImagingBefore.of(imagingOrder, false);
 
         // Scheduled, then started, then cancelled: it was urgent work before each of these writes, or is none now.
         imagingOrder.setStatus(ImagingOrderStatus.SCHEDULED);
-        notices.imagingOrderSaved(imagingOrder, ordered);
-        UrgentOrderNotices.ImagingBefore scheduled = UrgentOrderNotices.ImagingBefore.of(imagingOrder);
+        notices.imagingOrderSaved(imagingOrder, false, ordered);
+        UrgentOrderNotices.ImagingBefore scheduled = UrgentOrderNotices.ImagingBefore.of(imagingOrder, false);
         imagingOrder.setStatus(ImagingOrderStatus.IN_PROGRESS);
-        notices.imagingOrderSaved(imagingOrder, scheduled);
+        notices.imagingOrderSaved(imagingOrder, false, scheduled);
         imagingOrder.setStatus(ImagingOrderStatus.CANCELLED);
-        notices.imagingOrderSaved(imagingOrder, scheduled);
+        notices.imagingOrderSaved(imagingOrder, false, scheduled);
         // A routine order, and a draft the doctor has not placed yet.
         imagingOrder.setStatus(ImagingOrderStatus.ORDERED);
         imagingOrder.setPriority(ImagingOrderPriority.ROUTINE);
-        notices.imagingOrderSaved(imagingOrder, UrgentOrderNotices.ImagingBefore.NEW);
+        notices.imagingOrderSaved(imagingOrder, false, UrgentOrderNotices.ImagingBefore.NEW);
         imagingOrder.setPriority(ImagingOrderPriority.STAT);
         imagingOrder.setStatus(ImagingOrderStatus.DRAFT);
-        notices.imagingOrderSaved(imagingOrder, UrgentOrderNotices.ImagingBefore.NEW);
+        notices.imagingOrderSaved(imagingOrder, false, UrgentOrderNotices.ImagingBefore.NEW);
 
         verifyNoInteractions(staffRepository, notificationService);
     }
@@ -248,11 +248,11 @@ class UrgentOrderNoticesTest {
     @Test
     void aRoutineImagingOrderRaisedToStatIsTold() {
         imagingOrder.setPriority(ImagingOrderPriority.ROUTINE);
-        UrgentOrderNotices.ImagingBefore routine = UrgentOrderNotices.ImagingBefore.of(imagingOrder);
+        UrgentOrderNotices.ImagingBefore routine = UrgentOrderNotices.ImagingBefore.of(imagingOrder, false);
         imagingOrder.setPriority(ImagingOrderPriority.STAT);
         lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(here.getId()), any())).thenReturn(List.of("manip"));
 
-        notices.imagingOrderSaved(imagingOrder, routine);
+        notices.imagingOrderSaved(imagingOrder, false, routine);
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(notificationService).createNotification(eq(UrgentOrderNotices.IMAGING_KEY), args.capture(), eq("manip"),

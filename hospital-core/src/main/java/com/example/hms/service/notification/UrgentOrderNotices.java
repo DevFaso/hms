@@ -73,8 +73,13 @@ public class UrgentOrderNotices {
 
         public static final ImagingBefore NEW = new ImagingBefore(null, null, false);
 
-        public static ImagingBefore of(ImagingOrder order) {
-            return new ImagingBefore(order.getStatus(), order.getPriority(), awaitsPhysician(order));
+        /**
+         * @param awaitsPhysician {@code ImagingOrderAuthorisation.awaitsPhysician(order)} before the write: the
+         *                        one answer to « does this request wait for a physician », which also knows a
+         *                        nurse's or a midwife's unsigned request that carries no explicit flag
+         */
+        public static ImagingBefore of(ImagingOrder order, boolean awaitsPhysician) {
+            return new ImagingBefore(order.getStatus(), order.getPriority(), awaitsPhysician);
         }
     }
 
@@ -120,9 +125,9 @@ public class UrgentOrderNotices {
      * An imaging order was placed, authorised, edited or moved. Call it inside the transaction that saved it.
      * The imaging team is told when the order is urgent work now and was not before this write.
      */
-    public void imagingOrderSaved(ImagingOrder order, ImagingBefore before) {
+    public void imagingOrderSaved(ImagingOrder order, boolean awaitsPhysician, ImagingBefore before) {
         if (order == null || before == null || !isUrgentWork(order.getStatus(), order.getPriority(),
-                awaitsPhysician(order))
+                awaitsPhysician)
                 || isUrgentWork(before.status(), before.priority(), before.awaitedPhysician())) {
             return;
         }
@@ -150,11 +155,6 @@ public class UrgentOrderNotices {
         }
         String normalized = priority.trim().toUpperCase(Locale.ROOT);
         return "URGENT".equals(normalized) || "STAT".equals(normalized);
-    }
-
-    /** A nurse's or a midwife's request that no physician has authorised yet (ImagingOrderAuthorisation). */
-    private static boolean awaitsPhysician(ImagingOrder order) {
-        return Boolean.TRUE.equals(order.getPhysicianAuthorisationRequired()) && order.getProviderSignedAt() == null;
     }
 
     /** The priority as each reader's language says it. */
