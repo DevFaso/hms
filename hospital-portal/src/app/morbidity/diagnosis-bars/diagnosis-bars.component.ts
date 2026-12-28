@@ -60,7 +60,8 @@ export class DiagnosisBarsComponent {
   /** Bar width as a percentage of the largest count. Zero-safe. */
   widthPercent(count: number): number {
     const max = this.max();
-    if (max <= 0) return 0;
+    // A count of zero is no bar at all: its « 0 » is the text beside it.
+    if (max <= 0 || count <= 0) return 0;
     // Floor at a visible sliver so a count of 1 beside a count of 400
     // still reads as a bar rather than as nothing at all.
     return Math.max((count / max) * 100, 1.5);

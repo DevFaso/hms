@@ -49,6 +49,7 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { MonthlyDeathsComponent } from './monthly-deaths.component';
 /**
  * The mortality register (Tier 2 item 29) — the first and only caller of every
  * `/mortality` endpoint.
@@ -63,6 +64,7 @@ import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-fa
   selector: 'app-mortality',
   standalone: true,
   imports: [
+    MonthlyDeathsComponent,
     ListLoadFailedComponent,
     NumberEntryDirective,
     DateTimeFieldComponent,
@@ -296,8 +298,13 @@ export class MortalityComponent implements OnInit {
 
   /** The register re-read after a record, a dispute or an uphold: the period on screen. */
   reloadRegisterAfterChange(): void {
+    // The monthly chart counts the same records: it is re-read with the register.
+    this.chartVersion.update((v) => v + 1);
     if (this.registerPeriod) this.readRegister(this.registerPeriod);
   }
+
+  /** Bumped after a record, an amendment, a dispute outcome: the monthly chart re-reads. */
+  readonly chartVersion = signal(0);
 
   private readRegister(period: { from: string; to: string }): void {
     const read = ++this.registerRead;

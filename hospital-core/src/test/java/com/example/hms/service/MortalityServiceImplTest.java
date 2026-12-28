@@ -1826,4 +1826,63 @@ class MortalityServiceImplTest {
 
         verify(conflicts).certificateChanged(deathRecord, false, callerUserId);
     }
+
+    /* ── Monthly deaths chart ── */
+
+    @Test
+    void theMonthlyChartCarriesTheRegistersOwnFiguresForEachMonthCurrentMonthLast() {
+        java.time.YearMonth current = java.time.YearMonth.now();
+        LocalDateTime currentStart = current.atDay(1).atStartOfDay();
+        LocalDateTime nextStart = current.plusMonths(1).atDay(1).atStartOfDay();
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+        when(deathRecordRepository.findRegister(hospitalId, currentStart, nextStart)).thenReturn(List.of(
+            death(null, null),
+            death(MaternalDeathTiming.DURING_LABOUR_OR_DELIVERY, null),
+            death(null, PerinatalDeathType.EARLY_NEONATAL),
+            death(null, PerinatalDeathType.STILLBIRTH)));
+
+        var chart = service.getMonthlyDeaths(6);
+        MortalityRegisterDTO register = service.getRegister(current.atDay(1), current.atEndOfMonth());
+
+        assertThat(chart.months()).hasSize(6);
+        assertThat(chart.months().get(0).month()).isEqualTo(current.minusMonths(5).toString());
+        var last = chart.months().get(5);
+        assertThat(last.month()).isEqualTo(current.toString());
+        assertThat(last.deathsAfterLiveBirth()).isEqualTo(3).isEqualTo(register.getDeathsAfterLiveBirth());
+        assertThat(last.stillbirths()).isEqualTo(1).isEqualTo(register.getStillbirths());
+        assertThat(chart.months().subList(0, 5)).allSatisfy(month -> {
+            assertThat(month.deathsAfterLiveBirth()).isZero();
+            assertThat(month.stillbirths()).isZero();
+        });
+    }
+
+    @Test
+    void theMonthlyChartReadsOnlyTheActingHospitalThroughTheRegistersQuery() {
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+
+        service.getMonthlyDeaths(3);
+
+        // findRegister is the register's read: one hospital, rows entered in error left out.
+        verify(deathRecordRepository, org.mockito.Mockito.times(3))
+            .findRegister(org.mockito.ArgumentMatchers.eq(hospitalId), any(), any());
+        verify(deathRecordRepository, never()).findEnteredInError(any(), any(), any());
+        verify(deathRecordRepository, never()).findAll();
+    }
+
+    @Test
+    void theMonthlyChartIsHeldToTwelveMonthsAndAtLeastOne() {
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+
+        assertThat(service.getMonthlyDeaths(500).months()).hasSize(12);
+        assertThat(service.getMonthlyDeaths(0).months()).hasSize(1);
+        assertThat(service.getMonthlyDeaths(-4).months()).hasSize(1);
+    }
+
+    @Test
+    void theMonthlyChartNeedsAHospitalLikeTheRegister() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.getMonthlyDeaths(12)).isInstanceOf(BusinessException.class);
+        verify(deathRecordRepository, never()).findRegister(any(), any(), any());
+    }
 }

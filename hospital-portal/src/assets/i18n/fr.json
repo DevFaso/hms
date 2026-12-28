@@ -15399,6 +15399,13 @@
     "SUBTITLE": "Paires d’interactions utilisées par les contrôles de prescription sur toute la plateforme",
     "TITLE": "Interactions médicamenteuses"
   },
+  "VISITS_CHART": {
+    "TITLE": "Consultations par établissement",
+    "DEFINITION": "Totaux uniquement. Sont comptées les consultations datées dans la période. Ne sont pas comptées : les consultations seulement planifiées (patient pas encore arrivé), les consultations annulées et les patients partis sans avoir été vus.",
+    "TOTAL": "Total : {{total}}",
+    "EMPTY": "Aucune consultation n’a été enregistrée durant cette période.",
+    "LOAD_FAILED": "Le nombre de consultations n’a pas pu être chargé."
+  },
   "MORBIDITY": {
     "TITLE": "Surveillance des maladies",
     "SUBTITLE": "Diagnostics les plus enregistrés ce mois-ci",
@@ -16095,6 +16102,17 @@
     "ANTIBODY_FROM_OTHER_HOSPITAL": "Information de sécurité transfusionnelle enregistrée par : {{hospitals}}",
     "ANTIBODY_KNOWN_IDENTIFIED": "Anticorps identifié : {{antibody}} ({{hospital}}, {{date}}).",
     "ANTIBODY_KNOWN_NOT_IDENTIFIED": "RAI positive, anticorps non identifié ({{hospital}}, {{date}})."
+  },
+  "DEATHS_CHART": {
+    "TITLE": "Décès par mois",
+    "HINT": "Totaux de cet établissement, par mois de décès, avec les mêmes règles que le registre : un enregistrement saisi par erreur n’est pas compté, un décès contesté reste compté jusqu’à la décision, et les mortinaissances sont comptées à part, une seule fois.",
+    "RANGE": "Nombre de mois affichés",
+    "MONTHS": "{{months}} mois",
+    "AFTER_LIVE_BIRTH": "Décès après une naissance vivante",
+    "STILLBIRTHS": "Mortinaissances",
+    "TOTAL": "Total : {{total}}",
+    "EMPTY": "Aucun décès ni mortinaissance n’a été enregistré sur les {{months}} derniers mois.",
+    "LOAD_FAILED": "Les décès par mois n’ont pas pu être chargés."
   },
   "MORTALITY": {
     "DISPUTE": "Contester ce décès",

@@ -436,6 +436,9 @@
     }
   }
 
+  <!-- Deaths per month: totals only, the register's own figures month by month; its own read. -->
+  <app-monthly-deaths [version]="chartVersion()" />
+
   <!-- The urgent dispute: the two outcomes, by an administrator, and never by a timeout. -->
   @if (canReviewDisputes() && disputes().length) {
     <h2 class="error-list-title">{{ 'MORTALITY.DISPUTES_TITLE' | translate }}</h2>

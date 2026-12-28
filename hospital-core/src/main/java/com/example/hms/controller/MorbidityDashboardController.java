@@ -1,8 +1,10 @@
 package com.example.hms.controller;
 
+import com.example.hms.payload.dto.analytics.HospitalVisitsDTO;
 import com.example.hms.payload.dto.analytics.MorbidityDashboardDTO;
 import com.example.hms.service.analytics.MorbidityAnalyticsService;
 import com.example.hms.service.analytics.SurveillancePeriod;
+import com.example.hms.service.analytics.VisitVolumeAnalyticsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,6 +55,7 @@ public class MorbidityDashboardController {
     private static final int MAX_MONTHS_BACK = 36;
 
     private final MorbidityAnalyticsService morbidityAnalyticsService;
+    private final VisitVolumeAnalyticsService visitVolumeAnalyticsService;
 
     @GetMapping("/top-diagnoses")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN')")
@@ -76,6 +79,27 @@ public class MorbidityDashboardController {
         SurveillancePeriod period = hasWeek ? weekPeriod(week) : SurveillancePeriod.ofMonth(monthOf(month));
         int capped = Math.clamp(limit, 1, MAX_LIMIT);
         return ResponseEntity.ok(morbidityAnalyticsService.topDiagnoses(period, capped, hospitalId));
+    }
+
+    @GetMapping("/visits-by-hospital")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN')")
+    @Operation(summary = "Visits per hospital in one month or ISO week, totals only",
+        description = "One total per hospital: every hospital for SUPER_ADMIN in global view, the caller's own "
+            + "hospital for anyone else. Same period and `hospitalId` rules as the top diagnoses (any other "
+            + "hospital answers 404). A visit is an encounter dated in the period, without prescription anchors "
+            + "and without the SCHEDULED, CANCELLED and LEFT_WITHOUT_BEING_SEEN statuses.")
+    public ResponseEntity<HospitalVisitsDTO> visitsByHospital(
+        @RequestParam(value = "month", required = false) String month,
+        @RequestParam(value = "week", required = false) String week,
+        @RequestParam(value = "hospitalId", required = false) UUID hospitalId
+    ) {
+        boolean hasMonth = month != null && !month.isBlank();
+        boolean hasWeek = week != null && !week.isBlank();
+        if (hasMonth && hasWeek) {
+            throw new com.example.hms.exception.FieldBusinessException("week", "query.period.oneOnly");
+        }
+        SurveillancePeriod period = hasWeek ? weekPeriod(week) : SurveillancePeriod.ofMonth(monthOf(month));
+        return ResponseEntity.ok(visitVolumeAnalyticsService.visitsByHospital(period, hospitalId));
     }
 
     private static YearMonth monthOf(String month) {

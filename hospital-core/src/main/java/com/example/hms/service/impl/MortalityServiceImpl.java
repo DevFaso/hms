@@ -710,6 +710,33 @@ public class MortalityServiceImpl implements MortalityService {
             .build();
     }
 
+    /** How many months the monthly chart may cover. */
+    static final int MAX_CHART_MONTHS = 12;
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.mortality.MonthlyDeathsDTO getMonthlyDeaths(int months) {
+        UUID hospitalId = requireHospital();
+        int span = Math.clamp(months, 1, MAX_CHART_MONTHS);
+        java.time.YearMonth current = java.time.YearMonth.now(clock);
+        List<com.example.hms.payload.dto.mortality.MonthlyDeathsDTO.MonthDeaths> rows = new java.util.ArrayList<>(span);
+        for (int back = span - 1; back >= 0; back--) {
+            java.time.YearMonth month = current.minusMonths(back);
+            // The register's own window and reads for this month (getRegister, 1st to last day), so each
+            // figure is the one the register shows: entered-in-error rows out, disputed deaths in, a
+            // stillbirth once.
+            LocalDateTime start = month.atDay(1).atStartOfDay();
+            LocalDateTime end = month.plusMonths(1).atDay(1).atStartOfDay();
+            List<DeathRecord> all = deathRecordRepository.findRegister(hospitalId, start, end);
+            int afterLiveBirth = (int) all.stream()
+                .filter(d -> ofPerinatalType(d) != PerinatalDeathType.STILLBIRTH).count();
+            int stillbirths = stillbirthsOf(hospitalId, start, end, all).rows().size();
+            rows.add(new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO.MonthDeaths(
+                month.toString(), afterLiveBirth, stillbirths));
+        }
+        return new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO(rows);
+    }
+
     // ── Stillbirths (QA D1714) ──────────────────────────────────────────
 
     /** The stillbirths of a period and their named classifications. */
