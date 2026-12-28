@@ -1519,7 +1519,8 @@
       "SAVED": "Configuración del establecimiento DHIS2 guardada",
       "SAVE_FAILED": "No se pudo guardar la configuración del establecimiento DHIS2",
       "SECRET_CONFIGURED": "Variable configurada",
-      "LOAD_FAILED": "No se pudo cargar la configuración de DHIS2. No se ha modificado nada."
+      "LOAD_FAILED": "No se pudo cargar la configuración de DHIS2. No se ha modificado nada.",
+      "LOADING": "Cargando la configuración de DHIS2…"
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "¿Eliminar esta asignación DHIS2?",
@@ -1581,10 +1582,10 @@
       "ACCEPTED": "Aceptado por el servidor DHIS2",
       "NOTHING_TO_SEND": "Ningún valor que enviar para este período",
       "PARTLY_IGNORED": "El servidor DHIS2 ignoró parte de los valores",
-      "NOT_SENT": "No enviado: no se pudo contactar con el servidor DHIS2 o su dirección fue rechazada",
+      "UNCONFIRMED": "Envío no confirmado: no se recibió respuesta del servidor DHIS2. Compruebe su dirección en la configuración y luego compruebe en DHIS2 si los valores llegaron antes de exportar de nuevo este período.",
       "ACCESS_REFUSED": "El servidor DHIS2 rechazó las credenciales de acceso (código {{status}})",
-      "DATA_REFUSED": "El servidor DHIS2 rechazó los datos (código {{status}})",
-      "SERVER_ERROR": "El servidor DHIS2 notificó un error (código {{status}})"
+      "NOT_ACCEPTED": "El servidor DHIS2 no aceptó la exportación (código {{status}}). Compruebe en DHIS2 si se registraron algunos valores.",
+      "SERVER_ERROR": "El servidor DHIS2 notificó un error (código {{status}}). Compruebe en DHIS2 si se registraron algunos valores."
     }
   },
   "BREAK_GLASS": {

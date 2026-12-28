@@ -1,6 +1,16 @@
 import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { FormControlStyleDirective } from '../../../shared/forms/form-control-style.directive';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -8,10 +18,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import {
   DHIS2_UID_REGEX,
-  Dhis2AuthMode,
   Dhis2FacilityConfig,
   Dhis2FacilityConfigRequest,
-  Dhis2PeriodType,
   ENV_VAR_REGEX,
 } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
@@ -25,6 +33,17 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
 import { PageHeaderComponent } from '../../../shared/page-header/page-header.component';
 
 type Tab = 'config' | 'mappings' | 'exports';
+
+function blankConfigForm(): Dhis2FacilityConfigRequest {
+  return {
+    baseUrl: '',
+    authMode: 'PAT',
+    authSecretEnvVar: '',
+    defaultPeriodType: 'MONTHLY',
+    defaultDatasetUid: null,
+    active: true,
+  };
+}
 
 /**
  * Three-tab shell at {@code /admin/integrations/dhis2}: facility
@@ -116,9 +135,15 @@ type Tab = 'config' | 'mappings' | 'exports';
               {{ 'COMMON.RETRY' | translate }}
             </button>
           </div>
+        } @else if (!configReady()) {
+          <p class="dhis2-admin__loading" role="status" data-testid="dhis2-config-loading">
+            {{ 'DHIS2.CONFIG.LOADING' | translate }}
+          </p>
         }
+        <!-- Reachable only once the stored settings were actually read for
+             the active hospital: not while a read (or a retry) is in flight. -->
         <form
-          [hidden]="configLoadFailed()"
+          [hidden]="!configReady()"
           class="dhis2-admin__config-form form-card"
           (ngSubmit)="onSaveConfig()"
           data-testid="dhis2-config-form"
@@ -227,8 +252,12 @@ type Tab = 'config' | 'mappings' | 'exports';
         aria-labelledby="dhis2-tab-mappings"
         [hidden]="activeTab() !== 'mappings'"
       >
-        @if (activeTab() === 'mappings') {
-          <app-dhis2-mapping-editor />
+        <!-- Keyed by hospital: a switch rebuilds the editor, so its list and
+             its actions always concern the same hospital. -->
+        @for (hospital of hospitalKey(); track hospital) {
+          @if (activeTab() === 'mappings') {
+            <app-dhis2-mapping-editor />
+          }
         }
       </section>
 
@@ -238,8 +267,10 @@ type Tab = 'config' | 'mappings' | 'exports';
         aria-labelledby="dhis2-tab-exports"
         [hidden]="activeTab() !== 'exports'"
       >
-        @if (activeTab() === 'exports') {
-          <app-dhis2-export-panel [config]="loadedConfig()" [configKnown]="configLoaded()" />
+        @for (hospital of hospitalKey(); track hospital) {
+          @if (activeTab() === 'exports') {
+            <app-dhis2-export-panel [config]="loadedConfig()" [configKnown]="configReady()" />
+          }
         }
       </section>
     </section>
@@ -300,6 +331,10 @@ type Tab = 'config' | 'mappings' | 'exports';
         max-width: 60rem;
         color: var(--text-secondary, #5f6368);
       }
+      .dhis2-admin__loading {
+        padding: 1.5rem;
+        color: var(--text-secondary, #5f6368);
+      }
       .dhis2-admin__load-error {
         padding: 1.5rem;
         color: var(--danger, #b00020);
@@ -317,12 +352,12 @@ type Tab = 'config' | 'mappings' | 'exports';
     `,
   ],
 })
-export class Dhis2AdminPageComponent implements OnInit {
+export class Dhis2AdminPageComponent implements OnDestroy {
   protected readonly activeTab = signal<Tab>('config');
   protected readonly loadedConfig = signal<Dhis2FacilityConfig | null>(null);
-  /** The stored settings were read (an hospital with none yet counts as read). */
-  protected readonly configLoaded = signal(false);
-  /** The read failed: the form is withheld, since saving it would overwrite settings we could not see. */
+  /** The hospital whose stored settings the form holds; `null` until a read has answered. */
+  private readonly configHospitalId = signal<string | null>(null);
+  /** The last read failed (cleared when a new one starts; the form stays withheld until it answers). */
   protected readonly configLoadFailed = signal(false);
   protected readonly saving = signal(false);
   /**
@@ -331,14 +366,7 @@ export class Dhis2AdminPageComponent implements OnInit {
    */
   protected readonly saveError = signal<string | null>(null);
 
-  protected configForm: Dhis2FacilityConfigRequest = {
-    baseUrl: '',
-    authMode: 'PAT' as Dhis2AuthMode,
-    authSecretEnvVar: '',
-    defaultPeriodType: 'MONTHLY' as Dhis2PeriodType,
-    defaultDatasetUid: null,
-    active: true,
-  };
+  protected configForm: Dhis2FacilityConfigRequest = blankConfigForm();
 
   protected readonly uidPattern = DHIS2_UID_REGEX.source;
   protected readonly envVarPattern = ENV_VAR_REGEX.source;
@@ -347,59 +375,93 @@ export class Dhis2AdminPageComponent implements OnInit {
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private loadSub?: Subscription;
 
-  ngOnInit(): void {
-    this.loadConfig();
+  /**
+   * The stored settings were read for the hospital that is active now
+   * (a hospital with none yet counts as read). Everything that shows or
+   * saves the form asks this, never "the last read did not fail".
+   */
+  protected readonly configReady = computed(() => {
+    const loadedFor = this.configHospitalId();
+    return loadedFor !== null && loadedFor === this.roleContext.activeHospitalIdSignal();
+  });
+  protected readonly hospitalKey = computed(() => {
+    const id = this.roleContext.activeHospitalIdSignal();
+    return id ? [id] : [];
+  });
+
+  constructor() {
+    // Read on arrival and again whenever the active hospital changes: the
+    // form must never hold one hospital's settings while a save targets another.
+    effect(() => {
+      this.roleContext.activeHospitalIdSignal();
+      untracked(() => this.loadConfig());
+    });
   }
 
   protected loadConfig(): void {
     const hospitalId = this.roleContext.activeHospitalId;
-    if (!hospitalId) return;
+    // Until this read answers, nothing is known about the stored settings:
+    // the form is out of reach (no save over what was not seen) and blank
+    // (nothing left from a previous hospital or a previous attempt).
+    this.loadSub?.unsubscribe();
+    this.configHospitalId.set(null);
+    this.loadedConfig.set(null);
     this.configLoadFailed.set(false);
-    this.dhis2.getFacilityConfig(hospitalId).subscribe({
+    this.saveError.set(null);
+    this.configForm = blankConfigForm();
+    if (!hospitalId) return;
+    this.loadSub = this.dhis2.getFacilityConfig(hospitalId).subscribe({
       next: (cfg) => {
         this.loadedConfig.set(cfg);
-        this.configLoaded.set(true);
-        if (!cfg) return;
-        this.configForm = {
-          baseUrl: cfg.baseUrl,
-          authMode: cfg.authMode,
-          authSecretEnvVar: cfg.authSecretEnvVar,
-          defaultPeriodType: cfg.defaultPeriodType,
-          defaultDatasetUid: cfg.defaultDatasetUid,
-          active: cfg.active,
-        };
+        if (cfg) {
+          this.configForm = {
+            baseUrl: cfg.baseUrl,
+            authMode: cfg.authMode,
+            authSecretEnvVar: cfg.authSecretEnvVar,
+            defaultPeriodType: cfg.defaultPeriodType,
+            defaultDatasetUid: cfg.defaultDatasetUid,
+            active: cfg.active,
+          };
+        }
+        // Last: this is what gives the form back. A 204 (nothing stored yet)
+        // arrives here as null and counts as read.
+        this.configHospitalId.set(hospitalId);
       },
-      error: () => {
-        this.loadedConfig.set(null);
-        this.configLoaded.set(false);
-        this.configLoadFailed.set(true);
-      },
+      error: () => this.configLoadFailed.set(true),
     });
+  }
+
+  ngOnDestroy(): void {
+    this.loadSub?.unsubscribe();
   }
 
   protected canSaveConfig(): boolean {
     return (
       !!this.configForm.baseUrl &&
       ENV_VAR_REGEX.test(this.configForm.authSecretEnvVar) &&
-      this.roleContext.activeHospitalId !== null &&
-      !this.configLoadFailed()
+      this.configReady()
     );
   }
 
   protected onSaveConfig(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.configHospitalId();
     if (!hospitalId || !this.canSaveConfig() || this.saving()) return;
     this.saving.set(true);
     this.saveError.set(null);
     this.dhis2.upsertFacilityConfig(hospitalId, this.configForm).subscribe({
       next: (cfg) => {
-        this.loadedConfig.set(cfg);
         this.saving.set(false);
+        // An answer that lands after a hospital switch belongs to the other
+        // hospital: it is not shown as this one's settings.
+        if (this.configHospitalId() !== hospitalId) return;
+        this.loadedConfig.set(cfg);
         this.toast.success(this.translate.instant('DHIS2.CONFIG.SAVED'));
       },
       error: (err) => {
         this.saving.set(false);
+        if (this.configHospitalId() !== hospitalId) return;
         // QA D875: the server's field reason ("must start with http(s)://")
         // says what to fix; the generic text is only the fallback.
         this.saveError.set(

@@ -1519,7 +1519,8 @@
       "SAVED": "DHIS2 facility config saved",
       "SAVE_FAILED": "Could not save DHIS2 facility config",
       "SECRET_CONFIGURED": "Env-var set",
-      "LOAD_FAILED": "Could not load the DHIS2 configuration. Nothing was changed."
+      "LOAD_FAILED": "Could not load the DHIS2 configuration. Nothing was changed.",
+      "LOADING": "Loading the DHIS2 configuration…"
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "Delete this DHIS2 mapping?",
@@ -1581,10 +1582,10 @@
       "ACCEPTED": "Accepted by the DHIS2 server",
       "NOTHING_TO_SEND": "No value to send for this period",
       "PARTLY_IGNORED": "The DHIS2 server ignored some of the values",
-      "NOT_SENT": "Not sent: the DHIS2 server could not be reached, or its address was refused",
+      "UNCONFIRMED": "Delivery not confirmed: no reply was received from the DHIS2 server. Check its address in the configuration, then check in DHIS2 whether the values arrived before exporting this period again.",
       "ACCESS_REFUSED": "The DHIS2 server refused the access credentials (code {{status}})",
-      "DATA_REFUSED": "The DHIS2 server refused the data (code {{status}})",
-      "SERVER_ERROR": "The DHIS2 server reported an error (code {{status}})"
+      "NOT_ACCEPTED": "The DHIS2 server did not accept the export (code {{status}}). Check in DHIS2 whether some values were recorded.",
+      "SERVER_ERROR": "The DHIS2 server reported an error (code {{status}}). Check in DHIS2 whether some values were recorded."
     }
   },
   "BREAK_GLASS": {

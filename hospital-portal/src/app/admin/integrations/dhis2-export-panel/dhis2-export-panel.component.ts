@@ -294,6 +294,12 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
    * What happened to a run, in words. The stored error text is the remote
    * server's raw reply (or an exception message), so it is not shown; the
    * outcome is read from the status and the HTTP code the run recorded.
+   *
+   * <p>Nothing here says "not sent" or "nothing recorded". A run with no HTTP
+   * code covers a refused address and an unreachable server, but also a reply
+   * that timed out after the data left, and the run does not record which; a
+   * refusal code can come with part of the values kept. Each text therefore
+   * says what is known and sends the administrator to check in DHIS2.
    */
   protected outcome(run: Dhis2ExportRun): string {
     const status = run.httpStatus ?? 0;
@@ -307,12 +313,12 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
       case 'PARTIAL':
         return this.translate.instant('DHIS2.RUN_OUTCOME.PARTLY_IGNORED');
       default:
-        if (status === 0) return this.translate.instant('DHIS2.RUN_OUTCOME.NOT_SENT');
+        if (status === 0) return this.translate.instant('DHIS2.RUN_OUTCOME.UNCONFIRMED');
         if (status === 401 || status === 403) {
           return this.translate.instant('DHIS2.RUN_OUTCOME.ACCESS_REFUSED', { status });
         }
         return this.translate.instant(
-          status >= 500 ? 'DHIS2.RUN_OUTCOME.SERVER_ERROR' : 'DHIS2.RUN_OUTCOME.DATA_REFUSED',
+          status >= 500 ? 'DHIS2.RUN_OUTCOME.SERVER_ERROR' : 'DHIS2.RUN_OUTCOME.NOT_ACCEPTED',
           { status },
         );
     }
@@ -349,9 +355,15 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     this.triggering.set(true);
     this.triggerSub?.unsubscribe();
     this.triggerSub = this.dhis2.triggerExport(body).subscribe({
-      next: () => {
+      next: (run) => {
         this.triggering.set(false);
-        this.toast.success(this.translate.instant('DHIS2.PANEL.TRIGGERED'));
+        // The request succeeding only means a run was recorded: a run that
+        // failed or was left unconfirmed is announced as such, not as a success.
+        if (run.status === 'FAILED') {
+          this.toast.error(this.outcome(run));
+        } else {
+          this.toast.success(this.translate.instant('DHIS2.PANEL.TRIGGERED'));
+        }
         this.refreshRuns();
       },
       error: (err) => {

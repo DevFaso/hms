@@ -1,7 +1,8 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { Dhis2AdminPageComponent } from './dhis2-admin-page.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
@@ -14,6 +15,7 @@ describe('Dhis2AdminPageComponent', () => {
   let fixture: ComponentFixture<Dhis2AdminPageComponent>;
   let dhis2: jasmine.SpyObj<Dhis2Service>;
   let toast: jasmine.SpyObj<ToastService>;
+  const activeHospital = signal<string | null>('h1');
 
   const savedConfig = {
     hospitalId: 'h1',
@@ -34,6 +36,7 @@ describe('Dhis2AdminPageComponent', () => {
   }
 
   beforeEach(() => {
+    activeHospital.set('h1');
     dhis2 = jasmine.createSpyObj('Dhis2Service', ['getFacilityConfig', 'upsertFacilityConfig']);
     dhis2.getFacilityConfig.and.returnValue(of(null));
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
@@ -43,10 +46,12 @@ describe('Dhis2AdminPageComponent', () => {
         { provide: Dhis2Service, useValue: dhis2 },
         {
           provide: RoleContextService,
-          useValue: jasmine.createSpyObj('RoleContextService', [], {
-            activeHospitalId: 'h1',
-            activeHospitalIdSignal: () => 'h1',
-          }),
+          useValue: {
+            get activeHospitalId() {
+              return activeHospital();
+            },
+            activeHospitalIdSignal: activeHospital,
+          },
         },
         { provide: ToastService, useValue: toast },
       ],
@@ -108,10 +113,18 @@ describe('Dhis2AdminPageComponent', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  describe('when the stored settings cannot be read', () => {
-    const el = () => fixture.nativeElement as HTMLElement;
-    const find = (id: string) => el().querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const el = () => fixture.nativeElement as HTMLElement;
+  const find = (id: string) => el().querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const exposed = () => fixture.componentInstance as unknown as Exposed;
+  /** Fills a valid form and submits it. */
+  const trySave = () => {
+    const c = exposed();
+    c.configForm.baseUrl = 'https://dhis2.example.org';
+    c.configForm.authSecretEnvVar = 'DHIS2_PAT';
+    c.onSaveConfig();
+  };
 
+  describe('when the stored settings cannot be read', () => {
     beforeEach(() => {
       dhis2.getFacilityConfig.and.returnValue(
         throwError(() => new HttpErrorResponse({ status: 500 })),
@@ -126,10 +139,7 @@ describe('Dhis2AdminPageComponent', () => {
     });
 
     it('does not save over settings it could not read', () => {
-      const c = fixture.componentInstance as unknown as Exposed;
-      c.configForm.baseUrl = 'https://dhis2.example.org';
-      c.configForm.authSecretEnvVar = 'DHIS2_PAT';
-      c.onSaveConfig();
+      trySave();
 
       expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
     });
@@ -141,16 +151,147 @@ describe('Dhis2AdminPageComponent', () => {
 
       expect(find('dhis2-config-load-error')).toBeNull();
       expect(find('dhis2-config-form')?.hidden).toBeFalse();
-      const c = fixture.componentInstance as unknown as Exposed;
-      expect(c.configForm.baseUrl).toBe('https://dhis2.example.org');
+      expect(exposed().configForm.baseUrl).toBe('https://dhis2.example.org');
+    });
+
+    it('a slow retry keeps the form withheld and unsaveable until it answers', () => {
+      const slow = new Subject<Dhis2FacilityConfig | null>();
+      dhis2.getFacilityConfig.and.returnValue(slow);
+      find('dhis2-config-retry')?.click();
+      fixture.detectChanges();
+
+      // In flight: no error any more, but nothing is known yet either.
+      expect(find('dhis2-config-load-error')).toBeNull();
+      expect(find('dhis2-config-loading')?.getAttribute('role')).toBe('status');
+      expect(find('dhis2-config-form')?.hidden).toBeTrue();
+      trySave();
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+
+      slow.next(savedConfig);
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-loading')).toBeNull();
+      expect(find('dhis2-config-form')?.hidden).toBeFalse();
+      expect(exposed().configForm.baseUrl).toBe('https://dhis2.example.org');
+    });
+
+    it('a retry that fails again says so again', () => {
+      const slow = new Subject<Dhis2FacilityConfig | null>();
+      dhis2.getFacilityConfig.and.returnValue(slow);
+      find('dhis2-config-retry')?.click();
+      slow.error(new HttpErrorResponse({ status: 503 }));
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-load-error')).not.toBeNull();
+      expect(find('dhis2-config-form')?.hidden).toBeTrue();
     });
   });
 
-  it('a hospital with nothing configured yet gets the empty form, not an error', () => {
-    const el = fixture.nativeElement as HTMLElement;
+  describe('while the first read is in flight', () => {
+    let slow: Subject<Dhis2FacilityConfig | null>;
 
-    expect(el.querySelector('[data-testid="dhis2-config-load-error"]')).toBeNull();
-    expect(el.querySelector<HTMLElement>('[data-testid="dhis2-config-form"]')?.hidden).toBeFalse();
+    beforeEach(() => {
+      slow = new Subject<Dhis2FacilityConfig | null>();
+      dhis2.getFacilityConfig.and.returnValue(slow);
+      fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+      fixture.detectChanges();
+    });
+
+    it('withholds the form and refuses a save', () => {
+      expect(find('dhis2-config-loading')).not.toBeNull();
+      expect(find('dhis2-config-form')?.hidden).toBeTrue();
+      trySave();
+
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+    });
+
+    it('the "nothing stored yet" answer gives the empty form and allows the first save', () => {
+      slow.next(null);
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-form')?.hidden).toBeFalse();
+      dhis2.upsertFacilityConfig.and.returnValue(of(savedConfig));
+      trySave();
+
+      expect(dhis2.upsertFacilityConfig).toHaveBeenCalledTimes(1);
+      expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[0]).toBe('h1');
+    });
+  });
+
+  describe('when the active hospital changes', () => {
+    const otherConfig = {
+      ...savedConfig,
+      hospitalId: 'h2',
+      baseUrl: 'https://dhis2.other.example.org',
+    } as Dhis2FacilityConfig;
+    let second: Subject<Dhis2FacilityConfig | null>;
+
+    beforeEach(() => {
+      dhis2.getFacilityConfig.and.returnValue(of(savedConfig));
+      fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+      fixture.detectChanges();
+      expect(exposed().configForm.baseUrl).toBe('https://dhis2.example.org');
+
+      second = new Subject<Dhis2FacilityConfig | null>();
+      dhis2.getFacilityConfig.and.returnValue(second);
+      activeHospital.set('h2');
+      fixture.detectChanges();
+    });
+
+    it("reads the new hospital's settings and drops the previous hospital's from the form", () => {
+      expect(dhis2.getFacilityConfig.calls.mostRecent().args[0]).toBe('h2');
+      expect(exposed().configForm.baseUrl).toBe('');
+      expect(find('dhis2-config-form')?.hidden).toBeTrue();
+    });
+
+    it("cannot save the previous hospital's settings onto the new one while its read is slow", () => {
+      trySave();
+
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+    });
+
+    it('once the read answers, the form holds and saves the new hospital only', () => {
+      second.next(otherConfig);
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-form')?.hidden).toBeFalse();
+      expect(exposed().configForm.baseUrl).toBe('https://dhis2.other.example.org');
+      dhis2.upsertFacilityConfig.and.returnValue(of(otherConfig));
+      exposed().onSaveConfig();
+
+      expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[0]).toBe('h2');
+    });
+
+    it('a failed read for the new hospital leaves nothing of the previous one to save', () => {
+      second.error(new HttpErrorResponse({ status: 500 }));
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-load-error')).not.toBeNull();
+      trySave();
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a late answer of the previous hospital never lands in the form of the new one', () => {
+    const first = new Subject<Dhis2FacilityConfig | null>();
+    dhis2.getFacilityConfig.and.returnValue(first);
+    fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+    fixture.detectChanges();
+
+    dhis2.getFacilityConfig.and.returnValue(new Subject<Dhis2FacilityConfig | null>());
+    activeHospital.set('h2');
+    fixture.detectChanges();
+    first.next(savedConfig);
+    fixture.detectChanges();
+
+    expect(exposed().configForm.baseUrl).toBe('');
+    expect(find('dhis2-config-form')?.hidden).toBeTrue();
+  });
+
+  it('a hospital with nothing configured yet gets the empty form, not an error', () => {
+    expect(find('dhis2-config-load-error')).toBeNull();
+    expect(find('dhis2-config-loading')).toBeNull();
+    expect(find('dhis2-config-form')?.hidden).toBeFalse();
   });
 
   it('explains what the page does under its title', () => {

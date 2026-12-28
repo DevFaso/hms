@@ -131,16 +131,43 @@ describe('Dhis2ExportPanelComponent', () => {
       (component as any).outcome({ ...sampleRun, ...over });
 
     it('reads a failure from the recorded HTTP code', () => {
-      expect(outcome({ status: 'FAILED', httpStatus: 0 })).toBe('DHIS2.RUN_OUTCOME.NOT_SENT');
-      expect(outcome({ status: 'FAILED', httpStatus: null })).toBe('DHIS2.RUN_OUTCOME.NOT_SENT');
       expect(outcome({ status: 'FAILED', httpStatus: 401 })).toBe(
         'DHIS2.RUN_OUTCOME.ACCESS_REFUSED',
       );
       expect(outcome({ status: 'FAILED', httpStatus: 403 })).toBe(
         'DHIS2.RUN_OUTCOME.ACCESS_REFUSED',
       );
-      expect(outcome({ status: 'FAILED', httpStatus: 409 })).toBe('DHIS2.RUN_OUTCOME.DATA_REFUSED');
+      expect(outcome({ status: 'FAILED', httpStatus: 409 })).toBe('DHIS2.RUN_OUTCOME.NOT_ACCEPTED');
       expect(outcome({ status: 'FAILED', httpStatus: 502 })).toBe('DHIS2.RUN_OUTCOME.SERVER_ERROR');
+    });
+
+    it('a run with no HTTP code is an unconfirmed delivery, never "not sent"', () => {
+      // The server records code 0 for a refused address and an unreachable
+      // server, but also for a reply that timed out after the data left.
+      for (const errorMessage of ['Read timed out', 'Connection refused', null]) {
+        expect(outcome({ status: 'FAILED', httpStatus: 0, errorMessage })).toBe(
+          'DHIS2.RUN_OUTCOME.UNCONFIRMED',
+        );
+      }
+      expect(outcome({ status: 'FAILED', httpStatus: null })).toBe('DHIS2.RUN_OUTCOME.UNCONFIRMED');
+    });
+
+    it('a triggered export that comes back failed is announced as such, not as a success', () => {
+      dhis2.triggerExport.and.returnValue(
+        of({
+          ...sampleRun,
+          status: 'FAILED' as const,
+          httpStatus: 0,
+          errorMessage: 'Read timed out',
+        }),
+      );
+      fixture.detectChanges();
+      (component as any).datasetUid = 'DS00000DEFK';
+      (component as any).periodIso = '202604';
+      (component as any).onTrigger();
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledOnceWith('DHIS2.RUN_OUTCOME.UNCONFIRMED');
     });
 
     it('tells an accepted export from one that had nothing to send', () => {
