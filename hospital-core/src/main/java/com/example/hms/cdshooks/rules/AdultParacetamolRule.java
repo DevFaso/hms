@@ -422,6 +422,12 @@ public class AdultParacetamolRule implements CdsRule {
             if (gap == null || gap >= least) {
                 return Optional.empty();
             }
+            if (gap >= 0 && gap < 60) {
+                String key = doseJustRecorded ? "cds.adultParacetamol.administration.recordedMinutes"
+                    : "cds.adultParacetamol.administration.elapsedMinutes";
+                return Optional.of(build(text.get(key, "{0}: {1} min between doses; minimum {2} h",
+                    medication, gap, hours(least)), figures, ALERT));
+            }
             return Optional.of(build(doseJustRecorded
                 ? text.get("cds.adultParacetamol.administration.intervalRecorded.summary",
                     "{0}: this dose was recorded {1} h after the previous dose of paracetamol on record, from any order; the minimum between doses is {2} h",

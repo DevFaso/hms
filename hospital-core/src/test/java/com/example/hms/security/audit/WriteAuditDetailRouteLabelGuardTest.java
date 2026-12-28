@@ -38,6 +38,7 @@ class WriteAuditDetailRouteLabelGuardTest {
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).
         Map.entry("ImagingReportServiceImpl.java", List.of("PUT /imaging/results/{reportId}/acknowledge-critical")),
+        Map.entry("LabReflexRuleController.java", List.of("PUT /lab-reflex-rules/{id}")),
         Map.entry("LabSpecimenController.java", List.of("POST /lab-specimens/{id}/reject")),
         Map.entry("LabResultServiceImpl.java", List.of("POST /lab-results/{id}/critical-read-back")),
         Map.entry("PatientPortalController.java", List.of("POST /me/patient/proxies")),

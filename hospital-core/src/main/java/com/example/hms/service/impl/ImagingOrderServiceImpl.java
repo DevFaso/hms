@@ -949,7 +949,23 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     @Override
     @Transactional(readOnly = true)
     public ImagingOrderResponseDTO getOrder(UUID orderId) {
-        return imagingOrderMapper.toResponseDTO(getOrderReadableHere(orderId));
+        ImagingOrder order = getOrderReadableHere(orderId);
+        return chartResponse(order, roleValidator.requireActiveHospitalId());
+    }
+
+    private ImagingOrderResponseDTO chartResponse(ImagingOrder order, UUID hospitalId) {
+        java.util.Objects.requireNonNull(order);
+        ImagingOrderResponseDTO result = imagingOrderMapper.toResponseDTO(order);
+        if (result == null) {
+            throw new ResourceNotFoundException("imaging.order.notFound", order.getId());
+        }
+        if (hospitalId != null && order.getHospital() != null && !hospitalId.equals(order.getHospital().getId())) {
+            result.setPatientMrn(null);
+            result.setPerformedByUserId(null);
+            result.setPerformedByName(null);
+            result.setExamTechnicalNote(null);
+        }
+        return result;
     }
 
     /**
@@ -1052,7 +1068,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             orders = imagingOrderRepository.findByPatient_IdOrderByOrderedAtDesc(patientId);
         }
         return orders.stream()
-            .map(imagingOrderMapper::toResponseDTO)
+            .map(order -> chartResponse(order, activeHospitalId))
             .toList();
     }
 

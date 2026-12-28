@@ -155,6 +155,14 @@ export class LabTestConfigComponent implements OnInit {
     return false;
   }
   private readonly roleContext = inject(RoleContextService);
+  protected scopeName(): string | null {
+    const id = this.roleContext.effectiveHospitalIdForRequest?.();
+    if (!id) return null;
+    return (
+      this.roleContext.workHospitals?.find((h) => h.id === id)?.name ??
+      (this.roleContext.activeHospitalId === id ? this.roleContext.activeHospitalName?.() : null)
+    );
+  }
 
   /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
   readonly canViewReflexRules = this.roleContext.hasAnyActiveRole([
@@ -830,18 +838,17 @@ export class LabTestConfigComponent implements OnInit {
   }
 
   toggleReflexRule(rule: LabReflexRule): void {
-    this.labService
-      .updateReflexRule(rule.id, {
-        triggerTestDefinitionId: rule.triggerTestDefinitionId,
-        reflexTestDefinitionId: rule.reflexTestDefinitionId,
-        condition: rule.condition,
-        active: !rule.active,
-        description: rule.description ?? undefined,
-      })
-      .subscribe({
-        next: () => this.loadReflexRules(),
-        error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
-      });
+    this.labService.updateReflexRule(rule.id, { active: !rule.active }).subscribe({
+      next: (saved) => {
+        this.toast.success(
+          this.translate.instant(
+            saved.active ? 'LAB_TEST_CONFIG.RULE_ON' : 'LAB_TEST_CONFIG.RULE_OFF',
+          ),
+        );
+        this.loadReflexRules();
+      },
+      error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
+    });
   }
 
   describeCondition(rule: LabReflexRule): string {
@@ -856,15 +863,28 @@ export class LabTestConfigComponent implements OnInit {
       }
       if (cond.thresholdOperator) {
         // Review of #975: a value that is not a number is shown as stored, never as "NaN".
+        const operators: Record<string, string> = {
+          '>': 'LAB_TEST_CONFIG.OP_GT',
+          '>=': 'LAB_TEST_CONFIG.OP_GTE',
+          '<': 'LAB_TEST_CONFIG.OP_LT',
+          '<=': 'LAB_TEST_CONFIG.OP_LTE',
+          GT: 'LAB_TEST_CONFIG.OP_GT',
+          GTE: 'LAB_TEST_CONFIG.OP_GTE',
+          LT: 'LAB_TEST_CONFIG.OP_LT',
+          LTE: 'LAB_TEST_CONFIG.OP_LTE',
+        };
+        if (!Object.hasOwn(operators, cond.thresholdOperator)) return rule.condition ?? '—';
         const threshold = Number(cond.thresholdValue);
         return this.translate.instant('LAB_TEST_CONFIG.REFLEX_CONDITION_THRESHOLD', {
-          operator: cond.thresholdOperator,
+          operator: this.translate.instant(operators[cond.thresholdOperator]),
           value:
             cond.thresholdValue !== null &&
             cond.thresholdValue !== undefined &&
             cond.thresholdValue !== '' &&
             Number.isFinite(threshold)
-              ? new Intl.NumberFormat(currentLocale()).format(threshold)
+              ? new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 20 }).format(
+                  threshold,
+                )
               : String(cond.thresholdValue ?? ''),
         });
       }

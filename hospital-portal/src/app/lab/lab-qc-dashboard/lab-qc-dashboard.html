@@ -6,6 +6,9 @@
         ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
       </p>
       <h1 id="diagnostics-lab-qc-dashboard-title">{{ 'LAB_QC.TITLE' | translate }}</h1>
+      @if (scopeName(); as name) {
+        <p class="field-hint">{{ name }}</p>
+      }
       <p>{{ 'LAB_QC.SUBTITLE' | translate }}</p>
     </div>
     @if (canRecord()) {

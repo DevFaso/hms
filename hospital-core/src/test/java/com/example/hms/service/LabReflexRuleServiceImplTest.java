@@ -194,6 +194,28 @@ class LabReflexRuleServiceImplTest {
     // ── updateRule ────────────────────────────────────────────────────────────
 
     @Test
+    void deactivationRetainsTheExistingConditionAndDefinitions() {
+        LabReflexRule rule = LabReflexRule.builder()
+            .triggerTestDefinition(triggerDef)
+            .reflexTestDefinition(reflexDef)
+            .condition("original")
+            .description("unchanged")
+            .active(true)
+            .build();
+        when(reflexRuleRepository.findById(ruleId)).thenReturn(Optional.of(rule));
+        when(reflexRuleRepository.save(rule)).thenReturn(rule);
+        when(reflexRuleMapper.toResponseDTO(rule)).thenReturn(responseDTO);
+        var request = LabReflexRuleRequestDTO.builder().active(false).build();
+
+        assertThat(service.updateRule(ruleId, request, Locale.ENGLISH)).isEqualTo(responseDTO);
+        assertThat(rule.isActive()).isFalse();
+        assertThat(rule.getCondition()).isEqualTo("original");
+        assertThat(rule.getDescription()).isEqualTo("unchanged");
+        assertThat(rule.getTriggerTestDefinition()).isSameAs(triggerDef);
+        assertThat(rule.getReflexTestDefinition()).isSameAs(reflexDef);
+    }
+
+    @Test
     void updateRule_success_updatesAllFields() {
         LabReflexRule existingRule = LabReflexRule.builder()
             .triggerTestDefinition(triggerDef)

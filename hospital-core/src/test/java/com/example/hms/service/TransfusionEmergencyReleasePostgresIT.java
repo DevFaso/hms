@@ -196,9 +196,13 @@ class TransfusionEmergencyReleasePostgresIT {
     }
 
     private TransfusionRequestResponseDTO emergencyRequest() {
+        return emergencyRequest(2);
+    }
+
+    private TransfusionRequestResponseDTO emergencyRequest(int units) {
         actingAs(doctorUser);
         TransfusionRequestResponseDTO request = service.createRequest(TransfusionRequestRequestDTO.builder()
-            .patientId(patient).productType(BloodProductType.PACKED_RED_CELLS).unitsRequested(2)
+            .patientId(patient).productType(BloodProductType.PACKED_RED_CELLS).unitsRequested(units)
             .indication("Haemorrhage").urgency(TransfusionUrgency.EMERGENCY).build());
         actingAs(techUser);
         return request;
@@ -617,6 +621,34 @@ class TransfusionEmergencyReleasePostgresIT {
         }
         assertThat(status(bagId)).isEqualTo("AVAILABLE");
         assertThat(service.getRequest(requestId).getStatus().name()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void twoConcurrentUnusedReturnsReopenTheRequest() throws Exception {
+        UUID requestId = emergencyRequest().getId();
+        UUID first = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
+        UUID second = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
+        service.issueUnit(requestId, first);
+        service.issueUnit(requestId, second);
+        var fit = com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO.builder()
+            .outcome(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK)
+            .coldChainKept(true).bagIntact(true).build();
+        var other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            var concurrent = new TransactionTemplate(transactionManager).execute(status -> {
+                service.recordUnitReturn(first, fit);
+                var pending = other.submit(() -> service.recordUnitReturn(second, fit));
+                assertThatThrownBy(() -> pending.get(1, java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                return pending;
+            });
+            java.util.Objects.requireNonNull(concurrent).get(20, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(status(first)).isEqualTo("RETURNED");
+        assertThat(status(second)).isEqualTo("RETURNED");
+        assertThat(service.getRequest(requestId).getStatus().name()).isEqualTo("REQUESTED");
     }
 
     @Test

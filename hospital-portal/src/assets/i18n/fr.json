@@ -384,8 +384,8 @@
     "ACTIVE_EPISODE": "Travail en cours",
     "FOREIGN": {
       "ORIGIN": "Travail en cours à {{hospital}}, lecture seule ici",
-      "HINT": "Ce travail est suivi par l’hôpital où il a été ouvert. Vous pouvez l’admettre ici pour d’autres soins ; un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours.",
-      "HINT_ARRIVAL": "Ce travail est suivi par l’hôpital où il a été ouvert. Vous pouvez l’admettre ici pour d’autres soins ; un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours. Si elle est arrivée ici sans transmission, choisissez « Arrivée sans transmission »."
+      "HINT": "Ce travail est suivi par l’hôpital où il a été ouvert. Un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours.",
+      "HINT_ARRIVAL": "Ce travail est suivi par l’hôpital où il a été ouvert. Un second épisode de travail ne peut pas être ouvert tant que celui-ci est en cours. Si elle est arrivée ici sans transmission, choisissez « Arrivée sans transmission »."
     },
     "ACTIVE_PHASE_SINCE": "Phase active depuis",
     "ADMITTED": "Admise",
@@ -5458,6 +5458,8 @@
     "VISIBLE_IMAGES": "Images consultables : {{count}}"
   },
   "LAB": {
+    "EXISTING_SPECIMENS_OTHER": "Cette demande possède déjà {{count}} prélèvements. Vérifiez la liste avant d’en recueillir un autre.",
+    "EXISTING_SPECIMENS_ONE": "Cette demande possède déjà {{count}} prélèvement. Vérifiez la liste avant d’en recueillir un autre.",
     "MULTI": {
       "DISMISS_OUTCOME": "Masquer l\u2019avertissement",
       "ADDITIONAL": "Examens suppl\u00e9mentaires",
@@ -5468,7 +5470,6 @@
       "PARTIAL_OR_UNKNOWN": "Demandes confirm\u00e9es : {{count}}. Une autre demande peut avoir \u00e9t\u00e9 cr\u00e9\u00e9e ; v\u00e9rifiez la liste avant de r\u00e9essayer."
     },
     "SPECIMEN_SCROLL_HINT": "Faites défiler horizontalement pour voir le statut du prélèvement et toutes les actions.",
-    "EXISTING_SPECIMENS": "Cette demande possède déjà {{count}} prélèvement(s). Vérifiez la liste avant d’en recueillir un autre.",
     "DUPLICATE": {
       "TITLE": "Demande possiblement en double",
       "BODY": "Ce patient a déjà, ici, une demande du même examen passée dans les dernières 24 heures, en cours ou déjà rendue. Vérifiez qu’une nouvelle demande est vraiment nécessaire.",
@@ -5706,6 +5707,12 @@
     "STAFF_COUNT_OTHER": "{{count}} membres du personnel"
   },
   "LAB_TEST_CONFIG": {
+    "OP_LTE": "inférieure ou égale à",
+    "OP_LT": "inférieure à",
+    "OP_GTE": "supérieure ou égale à",
+    "OP_GT": "supérieure à",
+    "RULE_OFF": "Règle réflexe désactivée",
+    "RULE_ON": "Règle réflexe activée",
     "QUALITATIVE_CHOICES": "Choix du r\u00e9sultat qualitatif",
     "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examin\u00e9es avec la d\u00e9finition du test.",
     "PLATFORM_DEFINITION": "Commune à tous les établissements",
@@ -6064,6 +6071,8 @@
     "ORDERED_BY": "Prescripteur : {{name}}"
   },
   "LAB_INSTRUMENTS": {
+    "COUNT_OTHER": "{{count}} instruments",
+    "COUNT_ONE": "{{count}} instrument",
     "TITLE": "Instruments de laboratoire",
     "SUBTITLE": "Gérer les instruments et équipements de laboratoire",
     "LOADING": "Chargement des instruments…",
@@ -6071,7 +6080,6 @@
     "NO_HOSPITAL": "Aucun contexte hospitalier trouvé. Veuillez sélectionner un hôpital.",
     "LOAD_ERROR": "Impossible de charger les instruments. Veuillez réessayer.",
     "RETRY": "Réessayer",
-    "COUNT": "{{count}} instruments",
     "ADD": "Ajouter un instrument",
     "ADD_TITLE": "Enregistrer un nouvel instrument",
     "EDIT_TITLE": "Modifier l’instrument",
@@ -6183,6 +6191,8 @@
     "COPY_ERROR": "Le message n’a pas pu être copié."
   },
   "LAB_INVENTORY": {
+    "COUNT_OTHER": "{{count}} articles",
+    "COUNT_ONE": "{{count}} article",
     "LOTS": "Lots en stock",
     "LOTS_HINT": "Chaque lot a sa date de péremption et sa quantité ; la quantité de l’article est leur somme.",
     "ADD_LOT": "Ajouter le lot",
@@ -6200,7 +6210,6 @@
     "NO_HOSPITAL": "Aucun contexte hospitalier trouvé. Veuillez sélectionner un hôpital.",
     "LOAD_ERROR": "Impossible de charger l’inventaire. Veuillez réessayer.",
     "RETRY": "Réessayer",
-    "COUNT": "{{count}} articles",
     "ADD": "Ajouter un article",
     "ADD_TITLE": "Ajouter un article d’inventaire",
     "EDIT_TITLE": "Modifier l’article d’inventaire",
@@ -9265,6 +9274,7 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalade — résultat d’analyse critique",
         "DISCHARGE_SUMMARY": "Compte rendu de sortie",
         "LAB_ORDER_RECEIVED": "Demande d’analyse reçue",
+        "LAB_CORRECTION_REQUESTED": "Correction demandée au laboratoire",
         "LAB_ORDER_URGENT": "Demande d’analyse urgente",
         "IMAGING_ORDER_URGENT": "Demande d’imagerie urgente",
         "LAB_REFLEX_ORDER_ADDED": "Analyse réflexe ajoutée",
@@ -14159,6 +14169,7 @@
     "READ_ONLY_ELSEWHERE": "Enregistré à {{hospital}} : modifiable dans cet hôpital uniquement."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Annulées",
     "WORKLIST_COUNT_HELP": "Nombre dans la liste pour l’hôpital et la patiente sélectionnés. — indique un chargement ou un nombre indisponible. La recherche textuelle ne modifie pas ces nombres.",
     "NETWORK_HELP": "Sélectionnez un hôpital pour les antécédents, les orientations et les listes de soins maternels.",
     "FOREIGN_RECORDED_AT": "Enregistré à {{hospital}}, lecture seule ici",
@@ -14468,6 +14479,7 @@
     "OPEN_IMAGING": "Consulter les demandes d’imagerie"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Abandonner les modifications non enregistrées du projet de naissance ?",
     "TITLE": "Plan de naissance",
     "NEW": "Nouveau plan de naissance",
     "EDIT": "Modifier le plan",
@@ -15192,6 +15204,7 @@
     "LATE_ENTRY": "saisie tardive"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "Finaliser le compte rendu pour {{patient}}, prélèvement {{specimen}} ?",
     "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte et prélevée. Un rapport de culture demande une demande ouverte d’un examen configuré en culture, dont le prélèvement est enregistré.",
     "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes et prélevées d’un examen configuré en culture sont proposées.",
     "OTHER_REPORTS_EARLIER_MANY": "Cette demande a aussi des comptes rendus plus anciens :",
@@ -15600,6 +15613,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} créneau fermé par une désactivation est de nouveau réservable."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "Délivrer la poche {{unit}} ({{group}}) à {{patient}} ?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positif pour un patient à risque : cette délivrance exige le médecin ou le directeur du laboratoire nommé ci-dessus, différent de vous. Indiquez comment la prescription a été donnée ; elle est contresignée sous {{hours}} h, et le biologiste la revoit.",
       "BASIS_BIOLOGIST_AUTHORITY": "Sur l’autorité du directeur du laboratoire",
@@ -15839,6 +15853,7 @@
     "ADMIN_COMPLETE": "Terminer la transfusion",
     "ADMIN_COMPLETE_TITLE": "Terminer cette transfusion ?",
     "ADMIN_COMPLETE_MESSAGE": "L’unité {{unit}} sera enregistrée comme entièrement transfusée. Cette action est définitive.",
+    "CHART_MISSING_LAB_KNOWN": "Non renseigné au dossier, déterminé au laboratoire",
     "ADMIN_STOP": "Arrêter la transfusion",
     "ADMIN_STOP_TITLE": "Arrêter cette transfusion ?",
     "ADMIN_STOP_MESSAGE": "L’unité ne pourra plus être utilisée et sera détruite. Si vous suspectez une réaction, annulez et utilisez plutôt le bouton de réaction suspectée.",
@@ -15889,6 +15904,7 @@
     "RECORD_CROSSMATCH": "Saisir une épreuve de compatibilité",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Saisissez la température avec une décimale au maximum.",
     "RUNNING_INCOMPATIBLE": "L’épreuve de compatibilité de la poche {{unit}}, en cours de transfusion, est revenue incompatible. La poche n’a pas été arrêtée : le clinicien décide.",
     "RUNNING_INCOMPATIBLE_SHORT": "Épreuve de compatibilité incompatible en cours de transfusion : le clinicien décide",
     "CROSSMATCH_LAPSED": "réservation expirée",
@@ -19295,8 +19311,8 @@
     "UNACKNOWLEDGED_FOR": "non acquittée depuis {{minutes}} min à ce moment",
     "STEPS": "Étapes franchies",
     "STEPS_UNKNOWN": "Non enregistrées pour cette source",
-    "STEP_COVER": "clinicien de couverture prévenu",
-    "STEP_LEAD": "médecin-chef prévenu",
+    "STEP_COVER": "étape du clinicien de couverture",
+    "STEP_LEAD": "étape du médecin-chef",
     "STEP_INCIDENT": "incident ouvert",
     "REMINDERS_ONE": "{{count}} rappel depuis",
     "REMINDERS_MANY": "{{count}} rappels depuis",

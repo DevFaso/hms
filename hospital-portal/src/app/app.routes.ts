@@ -938,7 +938,7 @@ export const routes: Routes = [
         data: {
           requiresHospitalScope: true,
           hospitalNetworkTitleKey: 'NAV.LAB_CRITICAL_PENDING',
-          roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+          roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_LAB_DIRECTOR'],
         },
         loadComponent: () =>
           import('./lab/lab-critical-pending/lab-critical-pending').then(

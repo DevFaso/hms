@@ -55,6 +55,9 @@ public interface BloodUnitRepository extends JpaRepository<BloodUnit, UUID> {
 
     List<BloodUnit> findByHospital_IdAndStatusOrderByExpiresOnAsc(UUID hospitalId, BloodUnitStatus status);
 
+    @Query("select u.request.id from BloodUnit u where u.id = :unitId")
+    Optional<UUID> findRequestIdForReturn(@Param("unitId") UUID unitId);
+
     List<BloodUnit> findByRequest_IdOrderByUnitNumberAsc(UUID requestId);
 
     /**

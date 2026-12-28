@@ -395,6 +395,14 @@ export class LaborTabComponent {
   episodes = signal<LaborEpisodeResponse[]>([]);
   episodesLoading = signal(false);
   entries = signal<PartographEntryResponse[]>([]);
+  private readonly entriesReadFailed = signal(false);
+  readonly recentLiquor = computed(() => {
+    const episodeId = this.activeEpisode()?.id;
+    if (!episodeId || this.entriesReadFailed()) return undefined;
+    return this.entries()
+      .filter((e) => e.episodeId === episodeId && !!e.liquorColour)
+      .sort((a, b) => b.observationTime.localeCompare(a.observationTime))[0]?.liquorColour;
+  });
   delivery = signal<DeliveryRecordResponse | null>(null);
   saving = signal(false);
 
@@ -601,6 +609,7 @@ export class LaborTabComponent {
     this.patient.set(patient);
     this.episodes.set([]);
     this.entries.set([]);
+    this.entriesReadFailed.set(false);
     this.previousEntries.set([]);
     this.delivery.set(null);
     this.resetDrafts();
@@ -662,10 +671,14 @@ export class LaborTabComponent {
   private loadEntries(current: StillCurrent, patientId: string, episodeId: string): void {
     this.laborService.entries(patientId, episodeId).subscribe({
       next: (entries) => {
-        if (current()) this.entries.set(entries);
+        if (!current()) return;
+        this.entries.set(entries);
+        this.entriesReadFailed.set(false);
       },
       error: () => {
         if (!current()) return;
+        // Keep the earlier partograph with its warning, but omit its colour from the header.
+        this.entriesReadFailed.set(true);
         this.recordReadFailed.set(true);
         this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
       },

@@ -197,6 +197,15 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
+  it('clears the request for another sample after receipt of a replacement', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const rejected = { id: 'first', status: 'REJECTED' } as LabSpecimen;
+    component.detailSpecimens.set([rejected]);
+    expect(component.rejectedDetailSpecimens()).toEqual([rejected]);
+    component.detailSpecimens.set([rejected, { id: 'next', status: 'RECEIVED' } as LabSpecimen]);
+    expect(component.rejectedDetailSpecimens()).toEqual([]);
+  });
+
   it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', async () => {
     await setup(['ROLE_LAB_SCIENTIST'], []);
     const el = fixture.nativeElement as HTMLElement;
@@ -643,6 +652,16 @@ describe('LabComponent — performing laboratory', () => {
       const buttons = actions.querySelectorAll('button');
       expect(buttons.length).toBeGreaterThanOrEqual(2);
       expectReadableSeparator(buttons.item(0), buttons.item(1));
+    });
+
+    it('reloads the order list when a specimen is received', async () => {
+      await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'COLLECTED' })]);
+      labService.listSpecimens.and.returnValue(of([received]));
+      labService.receiveSpecimen.and.returnValue(of(received));
+      component.openSpecimens(order({ status: 'COLLECTED' }));
+      labService.listOrders.calls.reset();
+      component.receiveSpecimen({ ...received, status: 'COLLECTED' });
+      expect(labService.listOrders).toHaveBeenCalled();
     });
 
     it('the bench rejects a received specimen with a reason; the list reloads', async () => {

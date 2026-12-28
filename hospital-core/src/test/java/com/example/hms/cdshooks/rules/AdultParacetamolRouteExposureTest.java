@@ -269,6 +269,17 @@ class AdultParacetamolRouteExposureTest {
             .isEmpty();
     }
 
+    @Test
+    void shortIntervalsUseMinutesBeforeAndAfterRecording() {
+        var previous = new ParacetamolFacts.Dose(base.minusMinutes(25), "Paracétamol", "500 mg", null);
+        assertThat(rule.atAdministration(order("500 mg", "4 fois par jour", "PO", null,
+                facts(doses(previous))), false))
+            .anySatisfy(card -> assertThat(card.summary()).contains("25 min"));
+        assertThat(rule.atAdministration(order("500 mg", "4 fois par jour", "PO", null,
+                facts(doses(given("500 mg", 0), previous))), true))
+            .anySatisfy(card -> assertThat(card.summary()).contains("25 min"));
+    }
+
     /** The review of this wave: the dose just written is on record, and it is not "0 h ago". */
     @Test
     void afterARecordedDoseTheIntervalIsToThePreviousDoseNotToItself() {

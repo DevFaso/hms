@@ -439,7 +439,9 @@ export class LabComponent implements OnInit {
   /** QA D962: the specimens of the order open in the detail panel, for their rejection reasons. */
   detailSpecimens = signal<LabSpecimen[]>([]);
   readonly rejectedDetailSpecimens = computed(() =>
-    this.detailSpecimens().filter((s) => s.status === 'REJECTED'),
+    this.detailSpecimens().some((s) => s.status !== 'REJECTED' && s.status !== 'PENDING')
+      ? []
+      : this.detailSpecimens().filter((s) => s.status === 'REJECTED'),
   );
 
   /** Matches the specimen create/receive @PreAuthorize (lab staff; E9 #67: no admins). */
@@ -1704,6 +1706,7 @@ export class LabComponent implements OnInit {
           this.specimenSaving.set(false);
           if (!this.specimensSession.isCurrent(session)) return;
           this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_COLLECTED'));
+          this.loadOrders();
           this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
           this.loadSpecimens(order.id);
         },
@@ -1758,6 +1761,7 @@ export class LabComponent implements OnInit {
         this.receivingSpecimenId.set(null);
         if (!this.specimensSession.isCurrent(session)) return;
         this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_RECEIVED'));
+        this.loadOrders();
         this.loadSpecimens(order.id);
       },
       error: (err: unknown) => {

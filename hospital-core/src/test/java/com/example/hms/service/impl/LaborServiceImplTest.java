@@ -2287,6 +2287,7 @@ class LaborServiceImplTest {
         episode.setActivePhaseStartAt(anchor);
         episode.setLaborOnsetAt(LocalDateTime.now().minusHours(8));
         episode.setGestationalAgeWeeks(39);
+        episode.setRiskNotes("handover");
 
         LaborEpisodeResponseDTO taken = service.transferEpisode(patientId, episodeId, recorderUserId, transferTo(destinationId));
 
@@ -2307,7 +2308,9 @@ class LaborServiceImplTest {
         ordered.verify(episodeRepository).findStatusById(episodeId);
         ordered.verify(episodeRepository).existsByPatient_IdAndStatusAndIdNot(patientId, LaborStatus.ACTIVE, episodeId);
         ordered.verify(episodeRepository).saveAndFlush(episode);
-        ordered.verify(episodeRepository).save(any(LaborEpisode.class));
+        var destinationEpisode = ArgumentCaptor.forClass(LaborEpisode.class);
+        ordered.verify(episodeRepository).save(destinationEpisode.capture());
+        assertThat(destinationEpisode.getValue().getRiskNotes()).isEqualTo("handover");
 
         var audit = ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(auditEventLogService, org.mockito.Mockito.times(2)).logEvent(audit.capture());

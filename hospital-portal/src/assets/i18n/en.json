@@ -384,8 +384,8 @@
     "ACTIVE_EPISODE": "Active labor",
     "FOREIGN": {
       "ORIGIN": "Labour in progress at {{hospital}}, read only here",
-      "HINT": "This labour is charted by the hospital where it was started. You can admit her here for other care; a second labour episode cannot be opened while this one is active.",
-      "HINT_ARRIVAL": "This labour is followed by the hospital where it was opened. You may admit her here for other care; a second labour episode cannot be opened while this one is in progress. If she arrived here without a handover, choose \"Arrived without handover\"."
+      "HINT": "The hospital that opened this labour episode is monitoring it. A second episode cannot be opened while this one is active.",
+      "HINT_ARRIVAL": "The hospital that opened this labour episode is monitoring it. A second episode cannot be opened while this one is active. If she arrived here without a handover, choose \"Arrived without handover\"."
     },
     "ACTIVE_PHASE_SINCE": "Active phase since",
     "ADMITTED": "Admitted",
@@ -5458,6 +5458,8 @@
     "VISIBLE_IMAGES": "Viewable images: {{count}}"
   },
   "LAB": {
+    "EXISTING_SPECIMENS_OTHER": "This order already has {{count}} specimens. Check the list before collecting another.",
+    "EXISTING_SPECIMENS_ONE": "This order already has {{count}} specimen. Check the list before collecting another.",
     "MULTI": {
       "DISMISS_OUTCOME": "Dismiss warning",
       "ADDITIONAL": "Additional tests",
@@ -5468,7 +5470,6 @@
       "PARTIAL_OR_UNKNOWN": "Orders confirmed: {{count}}. Another order may have been created; check the order list before trying again."
     },
     "SPECIMEN_SCROLL_HINT": "Scroll horizontally to see the specimen status and all actions.",
-    "EXISTING_SPECIMENS": "This order already has {{count}} specimen(s). Check the list before collecting another.",
     "DUPLICATE": {
       "TITLE": "Possible duplicate order",
       "BODY": "This patient already has an order for the same test here, placed in the last 24 hours, still active or already resulted. Check that a new order is really needed.",
@@ -5706,6 +5707,12 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "OP_LTE": "at most",
+    "OP_LT": "less than",
+    "OP_GTE": "at least",
+    "OP_GT": "greater than",
+    "RULE_OFF": "Reflex rule disabled",
+    "RULE_ON": "Reflex rule enabled",
     "QUALITATIVE_CHOICES": "Qualitative result choices",
     "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",
@@ -6064,6 +6071,8 @@
     "ORDERED_BY": "Ordered by: {{name}}"
   },
   "LAB_INSTRUMENTS": {
+    "COUNT_OTHER": "{{count}} instruments",
+    "COUNT_ONE": "{{count}} instrument",
     "TITLE": "Lab Instruments",
     "SUBTITLE": "Manage laboratory instruments and equipment",
     "LOADING": "Loading instruments…",
@@ -6071,7 +6080,6 @@
     "NO_HOSPITAL": "No hospital context found. Please select a hospital.",
     "LOAD_ERROR": "Failed to load instruments. Please try again.",
     "RETRY": "Retry",
-    "COUNT": "{{count}} instruments",
     "ADD": "Add Instrument",
     "ADD_TITLE": "Register New Instrument",
     "EDIT_TITLE": "Edit Instrument",
@@ -6183,6 +6191,8 @@
     "COPY_ERROR": "The message could not be copied."
   },
   "LAB_INVENTORY": {
+    "COUNT_OTHER": "{{count}} items",
+    "COUNT_ONE": "{{count}} item",
     "LOTS": "Lots in stock",
     "LOTS_HINT": "Each lot has its own expiry and quantity; the item's quantity is their sum.",
     "ADD_LOT": "Add the lot",
@@ -6200,7 +6210,6 @@
     "NO_HOSPITAL": "No hospital context found. Please select a hospital.",
     "LOAD_ERROR": "Failed to load inventory. Please try again.",
     "RETRY": "Retry",
-    "COUNT": "{{count}} items",
     "ADD": "Add Item",
     "ADD_TITLE": "Add Inventory Item",
     "EDIT_TITLE": "Edit Inventory Item",
@@ -9299,6 +9308,7 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Critical Lab Result Escalation",
         "DISCHARGE_SUMMARY": "Discharge Summary",
         "LAB_ORDER_RECEIVED": "Lab order received",
+        "LAB_CORRECTION_REQUESTED": "Lab correction requested",
         "LAB_ORDER_URGENT": "Urgent lab order",
         "IMAGING_ORDER_URGENT": "Urgent imaging order",
         "LAB_REFLEX_ORDER_ADDED": "Reflex test added",
@@ -14159,6 +14169,7 @@
     "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Cancelled",
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",
     "NETWORK_HELP": "Select a hospital for maternal histories, referrals and maternity worklists.",
     "FOREIGN_RECORDED_AT": "Recorded at {{hospital}}, read only here",
@@ -14468,6 +14479,7 @@
     "OPEN_IMAGING": "View imaging requests"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Discard unsaved changes to the birth plan?",
     "TITLE": "Birth plan",
     "NEW": "New birth plan",
     "EDIT": "Edit birth plan",
@@ -15192,6 +15204,7 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "Finalize the report for {{patient}}, specimen {{specimen}}?",
     "ORDERS_NONE_OPEN": "No open culture order with a collected specimen. A culture report needs an open order of a test configured as a culture, with its specimen recorded.",
     "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture, with a collected specimen, are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
@@ -15600,6 +15613,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "Issue unit {{unit}} ({{group}}) to {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positive for a patient at risk: this release needs the doctor or laboratory director named above, who is not you. Say how the order was given; it is countersigned within {{hours}} h, and the biologist reviews it.",
       "BASIS_BIOLOGIST_AUTHORITY": "On the laboratory director’s authority",
@@ -15839,6 +15853,7 @@
     "ADMIN_COMPLETE": "Complete the transfusion",
     "ADMIN_COMPLETE_TITLE": "Complete this transfusion?",
     "ADMIN_COMPLETE_MESSAGE": "Unit {{unit}} will be recorded as fully given. This cannot be undone.",
+    "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
     "ADMIN_STOP": "Stop the transfusion",
     "ADMIN_STOP_TITLE": "Stop this transfusion?",
     "ADMIN_STOP_MESSAGE": "The unit cannot be used again and is discarded. If you suspect a reaction, cancel and use the suspected reaction button instead.",
@@ -15889,6 +15904,7 @@
     "RECORD_CROSSMATCH": "Record crossmatch",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Enter the temperature with at most one decimal place.",
     "RUNNING_INCOMPATIBLE": "A crossmatch result came back incompatible for unit {{unit}}, which is running. The bag has not been stopped: the clinician decides.",
     "RUNNING_INCOMPATIBLE_SHORT": "Crossmatch incompatible while running: the clinician decides",
     "CROSSMATCH_LAPSED": "reservation lapsed",
@@ -19295,8 +19311,8 @@
     "UNACKNOWLEDGED_FOR": "not acknowledged for {{minutes}} min at that time",
     "STEPS": "Steps taken",
     "STEPS_UNKNOWN": "Not recorded for this source",
-    "STEP_COVER": "covering clinician told",
-    "STEP_LEAD": "chief medical officer told",
+    "STEP_COVER": "covering clinician stage",
+    "STEP_LEAD": "chief physician stage",
     "STEP_INCIDENT": "incident opened",
     "REMINDERS_ONE": "{{count}} reminder since",
     "REMINDERS_MANY": "{{count}} reminders since",
