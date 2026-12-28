@@ -831,13 +831,13 @@ public class ObstetricAlertEscalationWorker {
             return namedCircle(alert, documenter);
         }
         if (among(ADULT_VITAL_SOURCES, alert.sourceType())) {
-            Set<String> circle = new LinkedHashSet<>(alert.alreadyNotified());
+            Set<String> circle = stillHere(alert.alreadyNotified(), hospitalId);
             circle.addAll(nursesInCharge(hospitalId, alert.patientId()));
             return withADoctor(circle, hospitalId, documenter);
         }
         Set<String> recipients = firstNoticeRecipients(hospitalId, documenter);
         if (ObstetricAlertEscalationService.SOURCE_NEWBORN_VITAL_SIGN.equals(alert.sourceType())) {
-            Set<String> widened = new LinkedHashSet<>(alert.alreadyNotified());
+            Set<String> widened = stillHere(alert.alreadyNotified(), hospitalId);
             widened.addAll(recipients);
             recipients = widened;
         }

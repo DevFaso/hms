@@ -603,7 +603,108 @@ class ImagingCriticalNotificationServiceTest {
 
         service.notifyIfCritical(report);
 
-        assertThat(filedTo(delivery, report)).isEmpty();
+        // Neither the In-Basket, the bell nor a text message for them.
+        verify(delivery, never()).afterCommit(any(), any(), any());
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        verify(smsService, never()).send(anyString(), anyString());
+        // The finding is stamped all the same, so the escalation sweep owns it.
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+    }
+
+    @Test
+    void aFindingWhoseOrdererNoLongerWorksThereReachesTheCoveringClinicianAtOnce() {
+        inBasketWired(false);
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER, null))
+            .thenReturn(new java.util.LinkedHashSet<>(List.of("dr.cover")));
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        verify(notificationService).created(
+            anyString(), eq("dr.cover"), eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        verify(notificationService, never()).created(anyString(), eq("dr.ordering"), anyString());
+        verify(ladder).smsAfterCommit(eq(java.util.Set.of("dr.cover")), any(), eq(report.getId()));
+        // The first step is taken: the sweep goes on from the médecin-chef's.
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        assertThat(report.getCriticalEscalationLevel()).isEqualTo((short) 1);
+        assertThat(report.getCriticalEscalatedAt()).isNotNull();
+    }
+
+    @Test
+    void aCoverThatCannotBeReadLeavesTheStepToTheSweepAndTheFindingStamped() {
+        inBasketWired(false);
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER, null))
+            .thenThrow(new IllegalStateException("rota unavailable"));
+        ImagingReport report = flagged();
+
+        assertThatCode(() -> service.notifyIfCritical(report)).doesNotThrowAnyException();
+
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        // The step is not marked as taken: the sweep takes it at its usual delay.
+        assertThat(report.getCriticalEscalationLevel()).isNotEqualTo((short) 1);
+        assertThat(report.getCriticalEscalatedAt()).isNull();
+    }
+
+    @Test
+    void aFindingWithNobodyCoveringKeepsItsFirstStepForTheSweep() {
+        inBasketWired(false);
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        verify(ladder, never()).smsAfterCommit(any(), any(), any());
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        assertThat(report.getCriticalEscalationLevel()).isNotEqualTo((short) 1);
+    }
+
+    @Test
+    void aRoleThatCannotBeReadIsNotTakenAsHeldAndTheWriteStands() {
+        com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+        com.example.hms.service.support.IsolatedReads reads =
+            org.mockito.Mockito.mock(com.example.hms.service.support.IsolatedReads.class);
+        // The role read fails in its own transaction: nothing of it runs in the caller's. The other reads work.
+        when(reads.attempt(any(), any())).thenAnswer(call -> {
+            if (call.getArgument(0, String.class).startsWith("orderer")) {
+                return false;
+            }
+            call.getArgument(1, Runnable.class).run();
+            return true;
+        });
+        service.setStaffNotices(
+            org.mockito.Mockito.mock(com.example.hms.service.support.StaffNoticeDelivery.class), assignments, reads);
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER, null))
+            .thenReturn(new java.util.LinkedHashSet<>(List.of("dr.cover")));
+        ImagingReport report = flagged();
+
+        assertThatCode(() -> service.notifyIfCritical(report)).doesNotThrowAnyException();
+
+        verify(assignments, never()).existsActiveWitness(any(), any(), any());
+        verify(notificationService, never()).created(anyString(), eq("dr.ordering"), anyString());
+        verify(notificationService).created(
+            anyString(), eq("dr.cover"), eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+    }
+
+    @Test
+    void aCoverReadThatFailsApartFromTheWriteLeavesTheStepToTheSweep() {
+        com.example.hms.service.support.IsolatedReads reads =
+            org.mockito.Mockito.mock(com.example.hms.service.support.IsolatedReads.class);
+        // Every isolated read fails: neither the role nor the cover is known, and the write is untouched.
+        when(reads.attempt(any(), any())).thenReturn(false);
+        service.setStaffNotices(
+            org.mockito.Mockito.mock(com.example.hms.service.support.StaffNoticeDelivery.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), reads);
+        ImagingReport report = flagged();
+
+        assertThatCode(() -> service.notifyIfCritical(report)).doesNotThrowAnyException();
+
+        verify(ladder, never()).seniors(any(), any(), any());
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        assertThat(report.getCriticalNotifiedAt()).isNotNull();
+        assertThat(report.getCriticalEscalationLevel()).isNotEqualTo((short) 1);
+        assertThat(report.getCriticalEscalatedAt()).isNull();
     }
 
     @Test
