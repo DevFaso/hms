@@ -817,8 +817,7 @@
         txLoading() || !txAnswered() || (txLoadFailed() && transactions().length === 0)
           ? '—'
           : visibleTransactions().length
-      }}</strong
-      >{{ ' '
+      }}</strong>{{ ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_MOVEMENTS' | pluralKey: visibleTransactions().length | translate
       }}</span>
