@@ -19088,6 +19088,7 @@
       "PRESCRIBER": "Prescriber’s name",
       "DATE": "Date of the prescription",
       "REFERENCE": "Prescriber’s facility or licence number",
+      "REFERENCE_INVALID": "The reference must contain at least one letter or digit.",
       "PRESCRIBER_REQUIRED": "Enter the name of the prescriber written on the paper prescription.",
       "DATE_REQUIRED": "Enter the date written on the paper prescription.",
       "DATE_FUTURE": "The date of the paper prescription cannot be in the future.",

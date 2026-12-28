@@ -1,3 +1,6 @@
+import { LOCALE_ID } from '@angular/core';
+import { registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject, of, throwError, takeUntil } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
@@ -45,6 +48,13 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     ],
   };
 
+  beforeAll(() => registerLocaleData(localeFr));
+
+  it('formats signed fractional movements in French', () => {
+    expect(component.signed(0.5)).toBe('+0,5');
+    expect(component.signed(-0.25)).toBe('-0,25');
+  });
+
   beforeEach(async () => {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
       'listStores',
@@ -70,6 +80,7 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     await TestBed.configureTestingModule({
       imports: [ControlledRegisterComponent, TranslateTestingModule.forRoot()],
       providers: [
+        { provide: LOCALE_ID, useValue: 'fr' },
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
       ],
@@ -252,8 +263,8 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     expect(cells.slice(1)).toEqual([
       'Morphine (ampoule)',
       '1',
-      '0.5',
-      '0.5',
+      '0,5',
+      '0,5',
       'Awa Sanou (MRN-42)',
       'Fanta Diallo',
       'Paul Zongo',
