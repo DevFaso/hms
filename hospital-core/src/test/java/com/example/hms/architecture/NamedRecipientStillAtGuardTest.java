@@ -37,6 +37,8 @@ class NamedRecipientStillAtGuardTest {
 
     /** The services that tell a person named on a record, with the number of places each checks them. */
     private static final Map<String, Integer> NAMED_RECIPIENT_SITES = Map.ofEntries(
+        Map.entry("notification/ReferralNotices.java", 1),
+        Map.entry("notification/ConsultationNotices.java", 1),
         Map.entry("CriticalValueNotificationService.java", 1),
         Map.entry("EncounterServiceImpl.java", 1),
         Map.entry("LabResultServiceImpl.java", 1),

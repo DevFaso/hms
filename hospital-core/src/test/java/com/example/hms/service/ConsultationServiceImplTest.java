@@ -201,6 +201,9 @@ class ConsultationServiceImplTest {
         @Test
         @DisplayName("creates with encounter and preferred consultant")
         void createWithEncounterAndConsultant() {
+            var notices = org.mockito.Mockito.mock(com.example.hms.service.notification.ConsultationNotices.class);
+            service.setWorkNotices(notices);
+            staff.getUser().setUsername("requester");
             ConsultationRequestDTO request = buildRequest();
             request.setEncounterId(encounterId);
             request.setPreferredConsultantId(consultantId);
@@ -218,6 +221,7 @@ class ConsultationServiceImplTest {
             });
 
             ConsultationResponseDTO result = service.createConsultation(request, staffId);
+            org.mockito.Mockito.verify(notices).requested(ConsultationUrgency.URGENT, consultant, hospitalId, consultationId, "requester");
 
             assertThat(result).isNotNull();
             assertThat(result.getPatientId()).isEqualTo(patientId);
