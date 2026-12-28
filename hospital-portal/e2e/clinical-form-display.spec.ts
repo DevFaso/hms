@@ -194,7 +194,7 @@ test('patient recipient code field uses the native design without a real gateway
   await capture(page, info, 'recipient-verification', page.locator('#recipient-code-SMS'));
 });
 
-test('profile recovery code field uses the native design with a fake code delivery', async ({
+test('profile security shows password controls without recovery contact entry', async ({
   page,
   baseURL,
 }, info) => {
@@ -241,21 +241,16 @@ test('profile recovery code field uses the native design with a fake code delive
       },
     }),
   );
-  await page.route(`**/api/auth/credentials/recovery/${TEST_ID}/send-code`, (route) =>
-    route.fulfill({ status: 204 }),
+  const credentials = page.waitForResponse((response) =>
+    response.url().endsWith('/api/auth/credentials/me'),
   );
   await page.goto('/profile');
   await expect(page).toHaveURL((url) => url.pathname === '/profile');
   await page.getByTestId('profile-tab-security').click();
-  await page
-    .locator('.recovery-item')
-    .getByRole('button', { name: fr.PROFILE.VERIFY, exact: true })
-    .click();
-  await page
-    .getByTestId('confirm-dialog')
-    .getByRole('button', { name: fr.PROFILE.RECOVERY_SEND_CODE, exact: true })
-    .click();
-  await capture(page, info, 'profile-verification', page.locator('#verification-code'));
+  await credentials;
+  await expect(page.locator('#pwdCurrent')).toBeVisible();
+  await expect(page.locator('.recovery-item, .recovery-form, #verification-code')).toHaveCount(0);
+  await capture(page, info, 'profile-password', page.locator('.change-password-form input'));
 });
 
 test('cash count and explanation fields retain their values and native design', async ({
