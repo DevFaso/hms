@@ -2680,12 +2680,26 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Transactional(readOnly = true)
     public List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> listPositiveReleases(boolean openOnly) {
         UUID hospitalId = requireHospital();
-        List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> rows = positiveAuthority.list(hospitalId, openOnly);
-        // QA r125 I-01: the exposure follow-up says what another hospital typed; one read per patient.
+        return withGroupKnownElsewhere(positiveAuthority.list(hospitalId, openOnly), hospitalId);
+    }
+
+    /**
+     * QA r125 I-01: the exposure follow-up says what another hospital typed; one read per patient. Review of
+     * #1924: only on a release that still owes something (a signature, a review, the follow-up), which is where
+     * it is read to decide; the history of releases with nothing owed is not looked up, so the whole list of a
+     * hospital never costs one read per patient. The answer of an action on a release goes through here too, so
+     * the note stays on the card that the answer replaces.
+     */
+    private List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> withGroupKnownElsewhere(
+            List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> rows, UUID hospitalId) {
         Map<UUID, com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO> known = new java.util.HashMap<>();
         for (com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO row : rows) {
             UUID patientId = row.getPatientId();
-            if (patientId != null && !known.containsKey(patientId)) {
+            if (patientId == null
+                    || !com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.owesSomething(row)) {
+                continue;
+            }
+            if (!known.containsKey(patientId)) {
                 known.put(patientId, groupKnownElsewhere(patientId, hospitalId));
             }
             row.setGroupKnownElsewhere(known.get(patientId));
@@ -2693,22 +2707,33 @@ public class TransfusionServiceImpl implements TransfusionService {
         return rows;
     }
 
+    private com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO withGroupKnownElsewhere(
+            com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO row, UUID hospitalId) {
+        if (row != null) {
+            withGroupKnownElsewhere(List.of(row), hospitalId);
+        }
+        return row;
+    }
+
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO countersignPositiveRelease(UUID decisionId,
             boolean noOtherPersonReachable) {
-        return positiveAuthority.countersign(decisionId, requireHospital(), noOtherPersonReachable);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.countersign(decisionId, hospitalId, noOtherPersonReachable), hospitalId);
     }
 
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO reviewPositiveRelease(UUID decisionId, String note,
             boolean noOtherPersonReachable) {
-        return positiveAuthority.review(decisionId, requireHospital(), note, noOtherPersonReachable);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.review(decisionId, hospitalId, note, noOtherPersonReachable), hospitalId);
     }
 
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO recordPositiveFollowUp(UUID decisionId,
             com.example.hms.payload.dto.transfusion.OPositiveFollowUpRequestDTO request) {
-        return positiveAuthority.recordFollowUp(decisionId, requireHospital(), request);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.recordFollowUp(decisionId, hospitalId, request), hospitalId);
     }
 
     // ── Release despite an incompatible crossmatch (V381) ───────────────

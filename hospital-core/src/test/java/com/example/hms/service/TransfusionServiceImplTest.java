@@ -2963,6 +2963,45 @@ class TransfusionServiceImplTest {
         org.mockito.Mockito.verifyNoInteractions(elsewhere);
     }
 
+    /**
+     * Review of #1924: the follow-up list reads the group typed elsewhere once per patient and only for a release
+     * that still owes something, and the answer of an action keeps it on the card it replaces.
+     */
+    @Test
+    void r125_theFollowUpReadsItForReleasesThatOweSomethingAndKeepsItAfterAnAction() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        var known = new com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO("O-", true,
+            LocalDateTime.now().minusDays(2), "Centre Test A");
+        when(elsewhere.knownElsewhere(any(), eq(hospitalId))).thenReturn(Optional.of(known));
+        service.setGroupStatus(elsewhere);
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService authority =
+            mock(com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class);
+        service.setPositiveAuthority(authority);
+        UUID settledPatient = UUID.randomUUID();
+        var owing = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(patientId).build();
+        var owingAgain = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(patientId).build();
+        var settled = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(settledPatient).reviewedAt(LocalDateTime.now()).build();
+        when(authority.list(hospitalId, false)).thenReturn(List.of(owing, owingAgain, settled));
+
+        var rows = service.listPositiveReleases(false);
+
+        assertThat(rows.get(0).getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(rows.get(1).getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(rows.get(2).getGroupKnownElsewhere()).as("nothing owed: not looked up").isNull();
+        verify(elsewhere, org.mockito.Mockito.times(1)).knownElsewhere(patientId, hospitalId);
+        verify(elsewhere, never()).knownElsewhere(settledPatient, hospitalId);
+
+        var afterAction = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(owing.getId()).patientId(patientId).build();
+        when(authority.countersign(owing.getId(), hospitalId, false)).thenReturn(afterAction);
+
+        assertThat(service.countersignPositiveRelease(owing.getId(), false).getGroupKnownElsewhere()).isEqualTo(known);
+    }
+
     /** QA r125 I-01: a patient typed here is shown this hospital's group; nothing is asked of another hospital. */
     @Test
     void r125_aRequestOfAPatientTypedHereAsksNothingElsewhere() {
