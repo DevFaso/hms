@@ -19,6 +19,7 @@ import com.example.hms.payload.dto.clinical.treatment.TreatmentPlanResponseDTO;
 import com.example.hms.payload.dto.consultation.ConsultationResponseDTO;
 import com.example.hms.security.audit.CrossTenantReadAudit;
 import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.service.AppointmentService;
 import com.example.hms.service.HospitalService;
 import com.example.hms.service.PatientService;
@@ -196,14 +197,17 @@ public class SuperAdminDashboardController {
     }
 
     /**
-     * Platform analytics with trend data, status breakdowns, and utilisation metrics.
+     * Platform analytics with trend data, status breakdowns, and utilisation metrics: of the
+     * hospital the super-admin selected (the request's pinned hospital, the one the operational
+     * indicators of the same page read), or of every hospital in global view.
      */
     @GetMapping("/analytics")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<PlatformAnalyticsDTO> getAnalytics(
         @RequestParam(name = "trendDays", required = false, defaultValue = "14") int trendDays
     ) {
-        return ResponseEntity.ok(analyticsService.getAnalytics(trendDays));
+        return ResponseEntity.ok(analyticsService.getAnalytics(trendDays,
+            ActingScopeResolver.superAdminPinnedHospitalIdOrNull()));
     }
 
     @GetMapping("/recent-consultations")

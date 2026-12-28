@@ -44,6 +44,7 @@ import static org.mockito.Mockito.when;
 class PlatformAnalyticsServiceImplTest {
 
     @Mock private PatientRepository patientRepository;
+    @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository registrationRepository;
     @Mock private AppointmentRepository appointmentRepository;
     @Mock private EncounterRepository encounterRepository;
     @Mock private BillingInvoiceRepository billingInvoiceRepository;
@@ -107,16 +108,16 @@ class PlatformAnalyticsServiceImplTest {
         @Test
         @DisplayName("returns correct aggregate counts from repositories")
         void returnsAggregateCounts() {
-            when(patientRepository.count()).thenReturn(100L);
-            when(encounterRepository.countVisits()).thenReturn(200L);
-            when(appointmentRepository.count()).thenReturn(300L);
-            when(billingInvoiceRepository.count()).thenReturn(50L);
-            when(labOrderRepository.count()).thenReturn(75L);
-            when(prescriptionRepository.count()).thenReturn(60L);
-            when(userRepository.count()).thenReturn(40L);
+            when(patientRepository.countForAnalytics(null)).thenReturn(100L);
+            when(encounterRepository.countVisitsForAnalytics(null)).thenReturn(200L);
+            when(appointmentRepository.countForAnalytics(null)).thenReturn(300L);
+            when(billingInvoiceRepository.countForAnalytics(null)).thenReturn(50L);
+            when(labOrderRepository.countForAnalytics(null)).thenReturn(75L);
+            when(prescriptionRepository.countForAnalytics(null)).thenReturn(60L);
+            when(userRepository.countForAnalytics(null)).thenReturn(40L);
             when(hospitalRepository.countActiveHospitals()).thenReturn(3L);
 
-            PlatformAnalyticsDTO result = service.getAnalytics(7);
+            PlatformAnalyticsDTO result = service.getAnalytics(7, null);
 
             assertThat(result.getTotalPatients()).isEqualTo(100L);
             assertThat(result.getTotalEncounters()).isEqualTo(200L);
@@ -132,13 +133,13 @@ class PlatformAnalyticsServiceImplTest {
         @DisplayName("builds every trend for the specified days, a day with no row a true zero")
         void buildsTrends() {
             LocalDate today = LocalDate.now();
-            when(appointmentRepository.countPerDay(today.minusDays(2), today))
+            when(appointmentRepository.countPerDay(today.minusDays(2), today, null))
                 .thenReturn(List.of(dayCount(today, 5L), dayCount(today.minusDays(2), 1L)));
-            when(encounterRepository.countVisitsPerDay(any(), any())).thenReturn(List.of(dayCount(today, 4L)));
+            when(encounterRepository.countVisitsPerDay(any(), any(), any())).thenReturn(List.of(dayCount(today, 4L)));
             when(patientRepository.countRegistrationsPerDay(any(), any()))
                 .thenReturn(List.of(dayCount(today.minusDays(1), 2L)));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(3);
+            PlatformAnalyticsDTO result = service.getAnalytics(3, null);
 
             assertThat(result.getAppointmentTrend()).extracting(PlatformAnalyticsDTO.TrendPoint::getDate)
                 .containsExactly(today.minusDays(2), today.minusDays(1), today);
@@ -153,10 +154,10 @@ class PlatformAnalyticsServiceImplTest {
         @Test
         @DisplayName("groups appointments by status with null-safe UNKNOWN fallback, largest first")
         void groupsAppointmentsByStatus() {
-            when(appointmentRepository.countPerStatus())
+            when(appointmentRepository.countPerStatus(null))
                 .thenReturn(List.of(statusCount("SCHEDULED", 1L), statusCount(null, 2L)));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getAppointmentsByStatus()).containsEntry("SCHEDULED", 1L);
             assertThat(result.getAppointmentsByStatus()).containsEntry("UNKNOWN", 2L);
@@ -166,10 +167,10 @@ class PlatformAnalyticsServiceImplTest {
         @Test
         @DisplayName("groups encounters by status with null-safe UNKNOWN fallback, by the visits query")
         void groupsEncountersByStatus() {
-            when(encounterRepository.countVisitsPerStatus())
+            when(encounterRepository.countVisitsPerStatus(null))
                 .thenReturn(List.of(statusCount("IN_PROGRESS", 1L), statusCount(null, 1L)));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getEncountersByStatus()).containsEntry("IN_PROGRESS", 1L);
             assertThat(result.getEncountersByStatus()).containsEntry("UNKNOWN", 1L);
@@ -178,10 +179,10 @@ class PlatformAnalyticsServiceImplTest {
         @Test
         @DisplayName("groups invoices by status with null-safe UNKNOWN fallback")
         void groupsInvoicesByStatus() {
-            when(billingInvoiceRepository.countPerStatus())
+            when(billingInvoiceRepository.countPerStatus(null))
                 .thenReturn(List.of(statusCount("PAID", 1L), statusCount(null, 1L)));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getInvoicesByStatus()).containsEntry("PAID", 1L);
             assertThat(result.getInvoicesByStatus()).containsEntry("UNKNOWN", 1L);
@@ -192,11 +193,11 @@ class PlatformAnalyticsServiceImplTest {
         void buildsDepartmentUtilization() {
             UUID deptId = UUID.randomUUID();
             Department dept = deptWith(deptId, "Cardiology", "Central");
-            when(appointmentRepository.countPerDepartment()).thenReturn(List.of(idCount(deptId, 2L)));
-            when(encounterRepository.countVisitsPerDepartment()).thenReturn(List.of(idCount(deptId, 95L)));
-            when(departmentRepository.findAllForAnalytics()).thenReturn(List.of(dept));
+            when(appointmentRepository.countPerDepartment(null)).thenReturn(List.of(idCount(deptId, 2L)));
+            when(encounterRepository.countVisitsPerDepartment(null)).thenReturn(List.of(idCount(deptId, 95L)));
+            when(departmentRepository.findAllForAnalytics(null)).thenReturn(List.of(dept));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getDepartmentUtilization()).hasSize(1);
             PlatformAnalyticsDTO.DepartmentUtilization row = result.getDepartmentUtilization().get(0);
@@ -217,10 +218,10 @@ class PlatformAnalyticsServiceImplTest {
                 all.add(deptWith(id, "Dept " + i, "Central"));
                 counts.add(idCount(id, i));
             }
-            when(appointmentRepository.countPerDepartment()).thenReturn(counts);
-            when(departmentRepository.findAllForAnalytics()).thenReturn(all);
+            when(appointmentRepository.countPerDepartment(null)).thenReturn(counts);
+            when(departmentRepository.findAllForAnalytics(null)).thenReturn(all);
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getDepartmentUtilization()).hasSize(14);
             assertThat(result.getDepartmentUtilization().get(0).getDepartmentName()).isEqualTo("Dept 13");
@@ -237,12 +238,12 @@ class PlatformAnalyticsServiceImplTest {
             Hospital h2 = hospitalWith(h2Id, "Closed Hospital", false);
             Hospital h3 = hospitalWith(h3Id, "Small Hospital", true);
             when(hospitalRepository.findAllHospitals()).thenReturn(List.of(h3, h1, h2));
-            when(patientRepository.countPerHospital()).thenReturn(List.of(idCount(h1Id, 2L)));
-            when(appointmentRepository.countPerHospital()).thenReturn(List.of(idCount(h1Id, 1L)));
-            when(staffRepository.countPerHospitalExcludingDeletedUsers())
+            when(patientRepository.countPerHospital(null)).thenReturn(List.of(idCount(h1Id, 2L)));
+            when(appointmentRepository.countPerHospital(null)).thenReturn(List.of(idCount(h1Id, 1L)));
+            when(staffRepository.countPerHospitalExcludingDeletedUsers(null))
                 .thenReturn(List.of(idCount(h1Id, 14L), idCount(h3Id, 8L)));
 
-            PlatformAnalyticsDTO result = service.getAnalytics(1);
+            PlatformAnalyticsDTO result = service.getAnalytics(1, null);
 
             assertThat(result.getHospitalMetrics()).hasSize(2); // h2 is inactive
             PlatformAnalyticsDTO.HospitalMetric central = result.getHospitalMetrics().get(0);
@@ -255,9 +256,79 @@ class PlatformAnalyticsServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA analytics-scope: with a hospital chosen every figure is asked for that hospital, and the answer names it")
+        void everyFigureFollowsTheChosenHospital() {
+            UUID chosen = UUID.randomUUID();
+            UUID other = UUID.randomUUID();
+            LocalDate today = LocalDate.now();
+            when(patientRepository.countForAnalytics(chosen)).thenReturn(7L);
+            when(encounterRepository.countVisitsForAnalytics(chosen)).thenReturn(6L);
+            when(appointmentRepository.countForAnalytics(chosen)).thenReturn(5L);
+            when(billingInvoiceRepository.countForAnalytics(chosen)).thenReturn(4L);
+            when(labOrderRepository.countForAnalytics(chosen)).thenReturn(3L);
+            when(prescriptionRepository.countForAnalytics(chosen)).thenReturn(2L);
+            when(userRepository.countForAnalytics(chosen)).thenReturn(1L);
+            when(hospitalRepository.countActiveHospitals()).thenReturn(9L);
+            when(appointmentRepository.countPerDay(today, today, chosen)).thenReturn(List.of(dayCount(today, 5L)));
+            when(encounterRepository.countVisitsPerDay(any(), any(), org.mockito.ArgumentMatchers.eq(chosen)))
+                .thenReturn(List.of(dayCount(today, 6L)));
+            when(registrationRepository.countRegistrationsPerDay(today, today, chosen))
+                .thenReturn(List.of(dayCount(today, 7L)));
+            when(appointmentRepository.countPerStatus(chosen)).thenReturn(List.of(statusCount("SCHEDULED", 5L)));
+            when(encounterRepository.countVisitsPerStatus(chosen)).thenReturn(List.of(statusCount("COMPLETED", 6L)));
+            when(billingInvoiceRepository.countPerStatus(chosen)).thenReturn(List.of(statusCount("PAID", 4L)));
+            UUID deptId = UUID.randomUUID();
+            Department dept = deptWith(deptId, "Maternité", "Chosen");
+            when(departmentRepository.findAllForAnalytics(chosen)).thenReturn(List.of(dept));
+            when(appointmentRepository.countPerDepartment(chosen)).thenReturn(List.of(idCount(deptId, 5L)));
+            when(encounterRepository.countVisitsPerDepartment(chosen)).thenReturn(List.of(idCount(deptId, 6L)));
+            Hospital chosenHospital = hospitalWith(chosen, "Chosen", true);
+            Hospital otherHospital = hospitalWith(other, "Other", true);
+            when(hospitalRepository.findAllHospitals()).thenReturn(List.of(otherHospital, chosenHospital));
+            when(patientRepository.countPerHospital(chosen)).thenReturn(List.of(idCount(chosen, 7L)));
+            when(appointmentRepository.countPerHospital(chosen)).thenReturn(List.of(idCount(chosen, 5L)));
+            when(staffRepository.countPerHospitalExcludingDeletedUsers(chosen)).thenReturn(List.of(idCount(chosen, 8L)));
+
+            PlatformAnalyticsDTO result = service.getAnalytics(1, chosen);
+
+            assertThat(result.getHospitalId()).isEqualTo(chosen);
+            assertThat(result.getTotalPatients()).isEqualTo(7L);
+            assertThat(result.getTotalEncounters()).isEqualTo(6L);
+            assertThat(result.getTotalAppointments()).isEqualTo(5L);
+            assertThat(result.getTotalInvoices()).isEqualTo(4L);
+            assertThat(result.getTotalLabOrders()).isEqualTo(3L);
+            assertThat(result.getTotalPrescriptions()).isEqualTo(2L);
+            assertThat(result.getTotalUsers()).isEqualTo(1L);
+            assertThat(result.getActiveHospitals()).as("the platform's: the screen labels it").isEqualTo(9L);
+            assertThat(result.getAppointmentTrend().get(0).getCount()).isEqualTo(5L);
+            assertThat(result.getEncounterTrend().get(0).getCount()).isEqualTo(6L);
+            assertThat(result.getPatientRegistrationTrend().get(0).getCount())
+                .as("the registrations made at the hospital, not the records created anywhere").isEqualTo(7L);
+            verify(patientRepository, never()).countRegistrationsPerDay(any(), any());
+            assertThat(result.getAppointmentsByStatus()).containsExactly(java.util.Map.entry("SCHEDULED", 5L));
+            assertThat(result.getEncountersByStatus()).containsExactly(java.util.Map.entry("COMPLETED", 6L));
+            assertThat(result.getInvoicesByStatus()).containsExactly(java.util.Map.entry("PAID", 4L));
+            assertThat(result.getDepartmentUtilization()).singleElement()
+                .satisfies(row -> assertThat(row.getEncounterCount()).isEqualTo(6L));
+            assertThat(result.getHospitalMetrics()).as("the chosen hospital's row alone").singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getHospitalId()).isEqualTo(chosen);
+                    assertThat(row.getPatientCount()).isEqualTo(7L);
+                    assertThat(row.getStaffCount()).isEqualTo(8L);
+                });
+        }
+
+        @Test
+        @DisplayName("the platform view names no hospital")
+        void thePlatformViewNamesNoHospital() {
+            assertThat(service.getAnalytics(1, null).getHospitalId()).isNull();
+            verify(registrationRepository, never()).countRegistrationsPerDay(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("QA CX-002: counting never loads the records")
         void neverLoadsTheRecordsToCountThem() {
-            service.getAnalytics(7);
+            service.getAnalytics(7, null);
 
             verify(appointmentRepository, never()).findAll();
             verify(encounterRepository, never()).findAll();
@@ -269,7 +340,7 @@ class PlatformAnalyticsServiceImplTest {
         @Test
         @DisplayName("handles all empty repositories gracefully")
         void handlesEmptyRepos() {
-            PlatformAnalyticsDTO result = service.getAnalytics(7);
+            PlatformAnalyticsDTO result = service.getAnalytics(7, null);
 
             assertThat(result.getTotalPatients()).isZero();
             assertThat(result.getAppointmentsByStatus()).isEmpty();

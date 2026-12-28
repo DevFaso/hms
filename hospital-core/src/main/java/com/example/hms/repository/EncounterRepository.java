@@ -533,18 +533,24 @@ public interface EncounterRepository
 
     /** QA CX-002: visits per department (the same definition as {@link #countVisits}). */
     @Query("SELECT e.department.id AS ownerId, COUNT(e) AS total FROM Encounter e "
-        + "WHERE e.department IS NOT NULL AND " + NOT_PRESCRIPTION_ANCHOR + " GROUP BY e.department.id")
-    List<PlatformCountRows.IdCount> countVisitsPerDepartment();
+        + "WHERE e.department IS NOT NULL AND " + NOT_PRESCRIPTION_ANCHOR
+        + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY e.department.id")
+    List<PlatformCountRows.IdCount> countVisitsPerDepartment(@Param("hospitalId") UUID hospitalId);
+
+    /** The analytics' visit total (the definition of {@link #countVisits}): one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(e) FROM Encounter e WHERE " + NOT_PRESCRIPTION_ANCHOR + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId)")
+    long countVisitsForAnalytics(@Param("hospitalId") UUID hospitalId);
 
     /** QA CX-002: visits per status, platform-wide (the anchors stay out, QA D791). */
     @Query("SELECT CAST(e.status AS string) AS label, COUNT(e) AS total FROM Encounter e WHERE "
-        + NOT_PRESCRIPTION_ANCHOR + " GROUP BY e.status")
-    List<PlatformCountRows.StatusCount> countVisitsPerStatus();
+        + NOT_PRESCRIPTION_ANCHOR + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY e.status")
+    List<PlatformCountRows.StatusCount> countVisitsPerStatus(@Param("hospitalId") UUID hospitalId);
 
     /** QA CX-002: visits per calendar day of a window, {@code from} included, {@code to} excluded. */
     @Query("SELECT CAST(e.encounterDate AS LocalDate) AS day, COUNT(e) AS total FROM Encounter e "
         + "WHERE e.encounterDate >= :from AND e.encounterDate < :to AND " + NOT_PRESCRIPTION_ANCHOR
-        + " GROUP BY CAST(e.encounterDate AS LocalDate)")
+        + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY CAST(e.encounterDate AS LocalDate)")
     List<PlatformCountRows.DayCount> countVisitsPerDay(@Param("from") java.time.LocalDateTime from,
-                                                       @Param("to") java.time.LocalDateTime to);
+                                                       @Param("to") java.time.LocalDateTime to,
+                                                       @Param("hospitalId") UUID hospitalId);
 }

@@ -2090,6 +2090,7 @@
   },
   "ANALYTICS": {
     "LOAD_FAILED": "Impossible de charger les indicateurs. Réessayez.",
+    "NETWORK_WIDE": "Tout le réseau",
     "APPOINTMENTS": "Rendez-vous",
     "APPOINTMENTS_BY_STATUS": "Rendez-vous par statut",
     "APPOINTMENT_TREND": "Tendance des rendez-vous",

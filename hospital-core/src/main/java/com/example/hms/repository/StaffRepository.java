@@ -492,6 +492,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * undeleted account, active or not.
      */
     @Query("SELECT s.hospital.id AS ownerId, COUNT(s) AS total FROM Staff s "
-        + "WHERE s.user.isDeleted = false GROUP BY s.hospital.id")
-    List<PlatformCountRows.IdCount> countPerHospitalExcludingDeletedUsers();
+        + "WHERE s.user.isDeleted = false AND (:hospitalId IS NULL OR s.hospital.id = :hospitalId) "
+        + "GROUP BY s.hospital.id")
+    List<PlatformCountRows.IdCount> countPerHospitalExcludingDeletedUsers(@Param("hospitalId") UUID hospitalId);
 }
