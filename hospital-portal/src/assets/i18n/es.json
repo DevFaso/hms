@@ -384,8 +384,8 @@
     "ACTIVE_EPISODE": "Trabajo de parto en curso",
     "FOREIGN": {
       "ORIGIN": "Trabajo de parto en curso en {{hospital}}, solo lectura aquí",
-      "HINT": "Este trabajo de parto lo registra el hospital donde se abrió. Puede ingresarla aquí para otra atención; no se puede abrir un segundo episodio mientras este siga activo.",
-      "HINT_ARRIVAL": "Este trabajo de parto lo sigue el hospital donde se abrió. Puede admitirla aquí para otra atención; no se puede abrir un segundo episodio de trabajo de parto mientras este siga en curso. Si llegó aquí sin traspaso, elija «Llegada sin traspaso»."
+      "HINT": "El hospital donde se inició este episodio de trabajo de parto sigue a cargo de su seguimiento. No se puede abrir un segundo episodio mientras este siga activo.",
+      "HINT_ARRIVAL": "El hospital donde se inició este episodio de trabajo de parto sigue a cargo de su seguimiento. No se puede abrir un segundo episodio mientras este siga activo. Si llegó aquí sin traspaso, elija «Llegada sin traspaso»."
     },
     "ACTIVE_PHASE_SINCE": "Fase activa desde",
     "ADMITTED": "Ingresada",
@@ -14163,6 +14163,7 @@
     "READ_ONLY_ELSEWHERE": "Registrado en {{hospital}}: solo se puede modificar allí."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Canceladas",
     "WORKLIST_COUNT_HELP": "Cantidad de la lista del hospital y del paciente seleccionados. — indica que está cargando o no está disponible. La búsqueda de texto no cambia estas cantidades.",
     "NETWORK_HELP": "Seleccione un hospital para antecedentes, derivaciones y listas de atención materna.",
     "FOREIGN_RECORDED_AT": "Registrado en {{hospital}}, solo lectura aquí",
@@ -14472,6 +14473,7 @@
     "OPEN_IMAGING": "Consultar las solicitudes de imagenología"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "¿Descartar los cambios sin guardar del plan de parto?",
     "TITLE": "Plan de parto",
     "NEW": "Nuevo plan de parto",
     "EDIT": "Editar plan",
@@ -15605,6 +15607,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} espacio cerrado por una desactivación vuelve a estar disponible."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "¿Entregar la unidad {{unit}} ({{group}}) a {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positivo para un paciente de riesgo: esta entrega exige el médico o el director del laboratorio indicado arriba, distinto de usted. Indique cómo se dio la orden; se contrafirma en {{hours}} h y el biólogo la revisa.",
       "BASIS_BIOLOGIST_AUTHORITY": "Bajo la autoridad del director del laboratorio",
@@ -15844,6 +15847,7 @@
     "ADMIN_COMPLETE": "Finalizar la transfusión",
     "ADMIN_COMPLETE_TITLE": "¿Finalizar esta transfusión?",
     "ADMIN_COMPLETE_MESSAGE": "La unidad {{unit}} se registrará como transfundida por completo. Esta acción es definitiva.",
+    "CHART_MISSING_LAB_KNOWN": "Sin registrar en la historia, determinado en el laboratorio",
     "ADMIN_STOP": "Detener la transfusión",
     "ADMIN_STOP_TITLE": "¿Detener esta transfusión?",
     "ADMIN_STOP_MESSAGE": "La unidad no podrá volver a usarse y se desechará. Si sospecha una reacción, cancele y use el botón de reacción sospechada.",
@@ -15894,6 +15898,7 @@
     "RECORD_CROSSMATCH": "Registrar prueba cruzada",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Introduzca la temperatura con un decimal como máximo.",
     "RUNNING_INCOMPATIBLE": "La prueba cruzada de la unidad {{unit}}, en curso de transfusión, resultó incompatible. La unidad no se ha detenido: decide el clínico.",
     "RUNNING_INCOMPATIBLE_SHORT": "Prueba cruzada incompatible durante la transfusión: decide el clínico",
     "CROSSMATCH_LAPSED": "reserva caducada",

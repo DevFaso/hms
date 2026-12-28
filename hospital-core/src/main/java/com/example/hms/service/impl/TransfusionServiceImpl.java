@@ -886,9 +886,14 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     public BloodUnitResponseDTO recordUnitReturn(UUID unitId,
             com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO request) {
+        UUID requestId = unitRepository.findRequestIdForReturn(unitId).orElse(null);
+        if (requestId != null) {
+            requestRepository.lockById(requestId);
+        }
         unitRepository.lockById(unitId);
         BloodUnit unit = loadUnitScoped(unitId);
-        if (unit.getStatus() != BloodUnitStatus.ISSUED) {
+        UUID currentRequestId = unit.getRequest() == null ? null : unit.getRequest().getId();
+        if (!Objects.equals(requestId, currentRequestId) || unit.getStatus() != BloodUnitStatus.ISSUED) {
             throw new BusinessException("transfusion.unit.return.notIssued", unit.getUnitNumber());
         }
         // A bag that was hung is opened: it is stopped or completed at the bedside, never returned.
@@ -931,6 +936,10 @@ public class TransfusionServiceImpl implements TransfusionService {
             .map(com.example.hms.mapper.TransfusionMapper::userName).orElse(null));
         unit.setReturnNote(note);
         BloodUnit saved = unitRepository.save(unit);
+        TransfusionRequest parent = saved.getRequest();
+        if (parent != null && parent.getStatus() == TransfusionRequestStatus.ISSUED) {
+            completeRequestIfDone(parent);
+        }
         // The « bag to recover » task is done: the laboratory has recorded what became of the bag.
         inBasketService.removeOpenItemsForReference(saved.getId(), UNIT_REFERENCE_TYPE);
         return mapper.toDto(saved);
@@ -2587,7 +2596,13 @@ public class TransfusionServiceImpl implements TransfusionService {
         List<BloodUnit> units = unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId());
         boolean anyOutstanding = units.stream().anyMatch(u ->
             u.getStatus() == BloodUnitStatus.CROSSMATCHED || u.getStatus() == BloodUnitStatus.ISSUED);
-        if (!units.isEmpty() && !anyOutstanding) {
+        long accounted = units.stream().filter(this::reachedThePatientSide).count();
+        if (accounted == 0 && request.getStatus() == TransfusionRequestStatus.ISSUED) {
+            request.setStatus(anyOutstanding ? TransfusionRequestStatus.CROSSMATCHED : TransfusionRequestStatus.REQUESTED);
+            requestRepository.save(request);
+        }
+        // An unrecovered bag counts toward exposure, but is not evidence of administration.
+        if (!anyOutstanding && accounted > 0 && administrationRepository.existsByRequest_Id(request.getId())) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
             if (eventPublisher != null && request.getHospital() != null) {

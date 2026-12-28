@@ -384,8 +384,8 @@
     "ACTIVE_EPISODE": "Active labor",
     "FOREIGN": {
       "ORIGIN": "Labour in progress at {{hospital}}, read only here",
-      "HINT": "This labour is charted by the hospital where it was started. You can admit her here for other care; a second labour episode cannot be opened while this one is active.",
-      "HINT_ARRIVAL": "This labour is followed by the hospital where it was opened. You may admit her here for other care; a second labour episode cannot be opened while this one is in progress. If she arrived here without a handover, choose \"Arrived without handover\"."
+      "HINT": "The hospital that opened this labour episode is monitoring it. A second episode cannot be opened while this one is active.",
+      "HINT_ARRIVAL": "The hospital that opened this labour episode is monitoring it. A second episode cannot be opened while this one is active. If she arrived here without a handover, choose \"Arrived without handover\"."
     },
     "ACTIVE_PHASE_SINCE": "Active phase since",
     "ADMITTED": "Admitted",
@@ -14163,6 +14163,7 @@
     "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
+    "SUM_CANCELLED": "Cancelled",
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",
     "NETWORK_HELP": "Select a hospital for maternal histories, referrals and maternity worklists.",
     "FOREIGN_RECORDED_AT": "Recorded at {{hospital}}, read only here",
@@ -14472,6 +14473,7 @@
     "OPEN_IMAGING": "View imaging requests"
   },
   "BIRTH_PLAN": {
+    "DISCARD_EDIT": "Discard unsaved changes to the birth plan?",
     "TITLE": "Birth plan",
     "NEW": "New birth plan",
     "EDIT": "Edit birth plan",
@@ -15605,6 +15607,7 @@
     "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
+    "ISSUE_CHECK": "Issue unit {{unit}} ({{group}}) to {{patient}}?",
     "OPOS": {
       "INCOMPATIBLE_HINT": "O RhD positive for a patient at risk: this release needs the doctor or laboratory director named above, who is not you. Say how the order was given; it is countersigned within {{hours}} h, and the biologist reviews it.",
       "BASIS_BIOLOGIST_AUTHORITY": "On the laboratory director’s authority",
@@ -15844,6 +15847,7 @@
     "ADMIN_COMPLETE": "Complete the transfusion",
     "ADMIN_COMPLETE_TITLE": "Complete this transfusion?",
     "ADMIN_COMPLETE_MESSAGE": "Unit {{unit}} will be recorded as fully given. This cannot be undone.",
+    "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
     "ADMIN_STOP": "Stop the transfusion",
     "ADMIN_STOP_TITLE": "Stop this transfusion?",
     "ADMIN_STOP_MESSAGE": "The unit cannot be used again and is discarded. If you suspect a reaction, cancel and use the suspected reaction button instead.",
@@ -15894,6 +15898,7 @@
     "RECORD_CROSSMATCH": "Record crossmatch",
     "COMPATIBLE": "Compatible",
     "INCOMPATIBLE": "Incompatible",
+    "TEMPERATURE_PRECISION": "Enter the temperature with at most one decimal place.",
     "RUNNING_INCOMPATIBLE": "A crossmatch result came back incompatible for unit {{unit}}, which is running. The bag has not been stopped: the clinician decides.",
     "RUNNING_INCOMPATIBLE_SHORT": "Crossmatch incompatible while running: the clinician decides",
     "CROSSMATCH_LAPSED": "reservation lapsed",
