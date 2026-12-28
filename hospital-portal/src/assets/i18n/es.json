@@ -9625,6 +9625,7 @@
         "UPLOAD": "Envío de archivo",
         "SMS": "Mensaje SMS",
         "PUSH_DEVICE": "Dispositivo de notificaciones",
+        "STOCK_ADJUSTMENT_CONFIRMATION": "Confirmación de ajuste de existencias",
         "CONTROLLED_STOCK_WITNESS": "Confirmación del testigo de estupefaciente",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Segundo control a pie de cama de una transfusión",
         "FAMILY_ACCESS": "Acceso familiar",

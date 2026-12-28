@@ -9625,6 +9625,7 @@
         "UPLOAD": "Upload",
         "SMS": "SMS",
         "PUSH_DEVICE": "Notification device",
+        "STOCK_ADJUSTMENT_CONFIRMATION": "Stock adjustment confirmation",
         "CONTROLLED_STOCK_WITNESS": "Controlled-drug witness confirmation",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Transfusion bedside second check",
         "FAMILY_ACCESS": "Family access",

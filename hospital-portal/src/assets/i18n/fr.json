@@ -9591,6 +9591,7 @@
         "UPLOAD": "Envoi de fichier",
         "SMS": "Message SMS",
         "PUSH_DEVICE": "Appareil de notification",
+        "STOCK_ADJUSTMENT_CONFIRMATION": "Confirmation d’ajustement de stock",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Second contrôle au lit d’une transfusion",
         "FAMILY_ACCESS": "Accès famille",
