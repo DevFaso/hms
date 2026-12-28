@@ -52,12 +52,14 @@ describe('HospitalVisitsComponent', () => {
 
   it('distinguishes hospitals with the same name', async () => {
     const data = network();
-    data.hospitals.forEach((h,i) => Object.assign(h,{hospitalName:'Site',hospitalCode:'S'+i}));
+    data.hospitals.forEach((h, i) =>
+      Object.assign(h, { hospitalName: 'Site', hospitalCode: 'S' + i }),
+    );
     service.visitsByHospital.and.returnValue(of(data));
     await build();
     expect(text()).toContain('Site (S0)');
     expect(text()).toContain('Site (S1)');
-    expect(fixture.componentInstance.slices().map(row=>row.rowId)).toEqual(['h1','h2']);
+    expect(fixture.componentInstance.slices().map((row) => row.rowId)).toEqual(['h1', 'h2']);
   });
 
   it('shows one row per hospital with its figure as text, and the total', async () => {
