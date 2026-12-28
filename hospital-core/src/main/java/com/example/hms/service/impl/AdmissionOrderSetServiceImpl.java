@@ -47,6 +47,8 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
 
     private final AdmissionOrderSetRepository orderSetRepository;
     private final AdmissionRepository admissionRepository;
+    private final com.example.hms.repository.PatientRepository patientRepository;
+    private final jakarta.persistence.EntityManager entityManager;
     private final HospitalRepository hospitalRepository;
     private final DepartmentRepository departmentRepository;
     private final StaffRepository staffRepository;
@@ -57,6 +59,8 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
     public AdmissionOrderSetServiceImpl(
         AdmissionOrderSetRepository orderSetRepository,
         AdmissionRepository admissionRepository,
+        com.example.hms.repository.PatientRepository patientRepository,
+        jakarta.persistence.EntityManager entityManager,
         HospitalRepository hospitalRepository,
         DepartmentRepository departmentRepository,
         StaffRepository staffRepository,
@@ -66,6 +70,8 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
     ) {
         this.orderSetRepository = orderSetRepository;
         this.admissionRepository = admissionRepository;
+        this.patientRepository = patientRepository;
+        this.entityManager = entityManager;
         this.hospitalRepository = hospitalRepository;
         this.departmentRepository = departmentRepository;
         this.staffRepository = staffRepository;
@@ -221,22 +227,26 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
         // QA D1428: a closed stay takes no new orders.
         admission.requireOpen();
 
-        // Resolve the ordering staff's active hospital assignment so the lab
-        // fan-out can populate LabOrderRequestDTO.assignmentId (@NotNull).
-        // Null is acceptable — the dispatcher returns a skipped result for
-        // LAB items in that case rather than 400-ing the whole bundle.
-        // QA r111 P3-01: orders are not placed in the name of a practitioner who has left (checked only for
-        // staff of the admission's hospital, so a foreign id still reads as unknown).
-        if (request.orderingStaffId() != null && admission.getHospital() != null) {
-            UUID admissionHospitalId = admission.getHospital().getId();
-            staffRepository.findById(request.orderingStaffId())
-                .filter(s -> s.getHospital() != null && admissionHospitalId.equals(s.getHospital().getId()))
-                .ifPresent(s -> com.example.hms.service.support.ActivePractitionerGuard.require(s, "orderingStaffId"));
+        UUID hospitalId = admission.getHospital().getId();
+        Staff actor = com.example.hms.security.CallerIdentity.resolveActor(
+            staffRepository, request.orderingStaffId(), hospitalId);
+        if (actor == null) {
+            throw new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, request.orderingStaffId());
         }
-        UUID assignmentId = resolveOrderingAssignmentId(
-            request.orderingStaffId(),
-            admission.getHospital() != null ? admission.getHospital().getId() : null
-        );
+        com.example.hms.service.support.ActivePractitionerGuard.require(actor, "orderingStaffId");
+        UUID assignmentId = resolveOrderingAssignmentId(actor, hospitalId);
+
+        // Lock before dispatch can touch a visit. Re-read the JSON list after any previous writer commits.
+        if (admission.getPatient() != null) {
+            patientRepository.lockByIdUnscoped(admission.getPatient().getId());
+        }
+        String current = admissionRepository.lockStatusById(admissionId)
+            .orElseThrow(() -> new ResourceNotFoundException("admission.notFound", admissionId));
+        if (com.example.hms.enums.AdmissionStatus.OPEN.stream().noneMatch(status -> status.name().equals(current))) {
+            throw new com.example.hms.exception.ConflictException("admission.closed.readOnly");
+        }
+        entityManager.refresh(admission);
+        admission.requireOpen();
 
         OrderSetApplicationContext ctx = new OrderSetApplicationContext(
             orderSet.getId(),
@@ -246,7 +256,7 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
             admission.getPatient() != null ? admission.getPatient().getId() : null,
             admission.getHospital() != null ? admission.getHospital().getId() : null,
             request.encounterId(),
-            request.orderingStaffId(),
+            actor.getId(),
             assignmentId,
             admission.getPrimaryDiagnosisCode(),
             request.forceOverride(),
@@ -279,7 +289,7 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
                     instruction.put("orderType", item.get("orderType").toString().toUpperCase(Locale.ROOT));
                     instruction.put("sourceOrderSetId", orderSet.getId().toString());
                     instruction.put("sourceOrderSetVersion", orderSet.getVersion());
-                    instruction.put("orderingStaffId", request.orderingStaffId());
+                    instruction.put("orderingStaffId", actor.getId());
                     instructions.add(instruction);
                 }
                 case SKIPPED    -> { skipped++;
@@ -328,11 +338,8 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
      * user / no active assignment at the hospital — the dispatcher then
      * skips LAB items cleanly rather than NPE-ing inside LabOrderService.
      */
-    private UUID resolveOrderingAssignmentId(UUID orderingStaffId, UUID hospitalId) {
-        if (orderingStaffId == null || hospitalId == null) return null;
-        return staffRepository.findById(orderingStaffId)
-            .map(Staff::getAssignment)
-            .filter(java.util.Objects::nonNull)
+    private UUID resolveOrderingAssignmentId(Staff actor, UUID hospitalId) {
+        return java.util.Optional.ofNullable(actor.getAssignment())
             .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
             .map(com.example.hms.model.UserRoleHospitalAssignment::getId)
             .orElse(null);

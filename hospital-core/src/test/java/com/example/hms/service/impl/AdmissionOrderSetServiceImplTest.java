@@ -54,6 +54,8 @@ class AdmissionOrderSetServiceImplTest {
     private final com.example.hms.repository.MedicationCatalogItemRepository catalogRepo =
         mock(com.example.hms.repository.MedicationCatalogItemRepository.class);
 
+    private final jakarta.persistence.EntityManager entityManager = mock(jakarta.persistence.EntityManager.class);
+    private final com.example.hms.repository.PatientRepository patients = mock(com.example.hms.repository.PatientRepository.class);
     private AdmissionOrderSetServiceImpl service;
 
     private static final UUID HOSPITAL_ID = UUID.randomUUID();
@@ -64,9 +66,14 @@ class AdmissionOrderSetServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new AdmissionOrderSetServiceImpl(
-            orderSetRepo, admissionRepo, hospitalRepo, departmentRepo, staffRepo,
+            orderSetRepo, admissionRepo, patients, entityManager, hospitalRepo, departmentRepo, staffRepo,
             mapper, dispatcher, new com.example.hms.service.orderset.OrderSetItemQuantityRules(catalogRepo)
         );
+        var actor = staff();
+        when(staffRepo.findById(STAFF_ID)).thenReturn(Optional.of(actor));
+        when(admissionRepo.lockStatusById(ADMISSION_ID)).thenReturn(Optional.of("ACTIVE"));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor.getUser(), null, List.of()));
         when(catalogRepo.findByHospital_IdAndActiveTrue(any(), any()))
             .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(morphine())));
     }
@@ -88,9 +95,19 @@ class AdmissionOrderSetServiceImplTest {
         return h;
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     private static Staff staff() {
         Staff s = new Staff();
         s.setId(STAFF_ID);
+        s.setHospital(hospital());
+        var user = new com.example.hms.model.User();
+        user.setId(STAFF_ID);
+        s.setUser(user);
+        s.setActive(true);
         s.setName("Dr Test");
         return s;
     }
@@ -218,6 +235,77 @@ class AdmissionOrderSetServiceImplTest {
         }
     }
 
+    private Admission instructionStay() {
+        var set = existing();
+        set.setOrderItems(List.of(Map.of("orderType", "DIET", "dietType", "example")));
+        when(orderSetRepo.findById(ORDER_SET_ID)).thenReturn(Optional.of(set));
+        var stay = new Admission();
+        stay.setId(ADMISSION_ID);
+        stay.setHospital(hospital());
+        when(admissionRepo.findById(ADMISSION_ID)).thenReturn(Optional.of(stay));
+        return stay;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void instructionsRequireTheCaller(boolean known) {
+        var stay = instructionStay();
+        UUID claimed = UUID.randomUUID();
+        if (known) {
+            var colleague = staff();
+            colleague.setId(claimed);
+            colleague.getUser().setId(UUID.randomUUID());
+            when(staffRepo.findById(claimed)).thenReturn(Optional.of(colleague));
+        }
+        var req = new ApplyOrderSetRequestDTO(UUID.randomUUID(), claimed, false);
+        var failure = assertThatThrownBy(() -> service.applyToAdmission(ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH));
+        if (known) failure.isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        else failure.isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verifyNoInteractions(dispatcher);
+        verify(admissionRepo, never()).save(any());
+        assertThat(stay.getCustomOrders()).isEmpty();
+    }
+
+    @Test
+    void usesTheCallersLocalStaffIdForBothDispatchAndStorage() {
+        var stay = instructionStay();
+        var elsewhere = staff();
+        elsewhere.setId(UUID.randomUUID());
+        elsewhere.setHospital(new Hospital());
+        when(staffRepo.findById(elsewhere.getId())).thenReturn(Optional.of(elsewhere));
+        when(staffRepo.findByUserIdAndHospitalId(STAFF_ID, HOSPITAL_ID)).thenReturn(Optional.of(staff()));
+        when(dispatcher.dispatch(any(), any(OrderSetApplicationContext.class), any(Locale.class)))
+            .thenReturn(DispatchResult.instruction());
+        var req = new ApplyOrderSetRequestDTO(UUID.randomUUID(), elsewhere.getId(), false);
+        service.applyToAdmission(ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH);
+        var context = org.mockito.ArgumentCaptor.forClass(OrderSetApplicationContext.class);
+        verify(dispatcher).dispatch(any(), context.capture(), any(Locale.class));
+        assertThat(context.getValue().orderingStaffId()).isEqualTo(STAFF_ID);
+        assertThat(stay.getCustomOrders()).singleElement().satisfies(row ->
+            assertThat(row).containsEntry("orderingStaffId", STAFF_ID));
+    }
+
+    @Test
+    void noLocalActorCannotApplyInstructions() {
+        instructionStay();
+        var req = new ApplyOrderSetRequestDTO(UUID.randomUUID(), null, false);
+        assertThatThrownBy(() -> service.applyToAdmission(ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verifyNoInteractions(dispatcher);
+        verify(admissionRepo, never()).save(any());
+    }
+
+    @Test
+    void closedWhileWaitingDoesNotDispatch() {
+        instructionStay();
+        when(admissionRepo.lockStatusById(ADMISSION_ID)).thenReturn(Optional.of("DISCHARGED"));
+        var req = new ApplyOrderSetRequestDTO(UUID.randomUUID(), STAFF_ID, false);
+        assertThatThrownBy(() -> service.applyToAdmission(ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        verifyNoInteractions(dispatcher);
+        verify(admissionRepo, never()).save(any());
+    }
+
     @Test
     void applyToAdmissionFansOutEachItem() {
         AdmissionOrderSet os = existing();
@@ -254,6 +342,10 @@ class AdmissionOrderSetServiceImplTest {
             ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH
         );
 
+        var locks = org.mockito.Mockito.inOrder(patients, admissionRepo, entityManager, dispatcher);
+        locks.verify(patients).lockByIdUnscoped(p.getId());
+        locks.verify(admissionRepo).lockStatusById(ADMISSION_ID);
+        locks.verify(entityManager).refresh(admission);
         assertThat(summary.totalCreated()).isEqualTo(4);
         assertThat(summary.instructionCount()).isOne();
         assertThat(admission.getCustomOrders()).hasSize(2);
