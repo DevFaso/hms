@@ -127,6 +127,8 @@ class StaffKeyedReadsGuardTest {
             "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffShiftRepository.findByStaff_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc",
             "planning of one record: dates and shifts, no patient");
+        QUERIES.put("StaffShiftRepository.findLiveShiftsOfDay",
+            "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffShiftRepository.findActiveShiftsBetween",
             "planning of one record: dates and shifts, no patient");
         QUERIES.put("StaffShiftRepository.findByStaff_IdAndShiftDateInAndStatusIn",

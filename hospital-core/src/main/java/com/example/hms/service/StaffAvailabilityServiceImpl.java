@@ -37,6 +37,8 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
     private final StaffAvailabilityMapper mapper;
     private final DepartmentRepository departmentRepository;
     private final com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
+    /** The shifts behind a day record the rota wrote: where a night really ends (review of #1872). */
+    private final com.example.hms.repository.StaffShiftRepository shiftRepository;
 
     /** A working day has its hours, the end after the start; a day off has none (Sonar S3776, round 30). */
     private static void requireWorkingHours(StaffAvailabilityRequestDTO dto) {
@@ -195,8 +197,14 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
     private boolean insideTheNightBefore(UUID staffId, UUID servedHospitalId, LocalDate date, LocalTime time) {
         return availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date.minusDays(1))
             .filter(before -> !before.isDayOff() && before.getAvailableFrom() != null
-                && before.getAvailableTo() != null && runsPastMidnight(before))
-            .map(before -> !time.isAfter(before.getAvailableTo()))
+                && before.getAvailableTo() != null)
+            // Review of #1872 (Rex): hours the rota wrote for the day's shifts are two clock times, less than 24
+            // hours: with 06:00-14:00 and 20:00-10:00 they cannot say "until 10:00 the next day". The night's end
+            // is read from the shifts themselves, so the morning after is inside it up to its real end.
+            .map(before -> before.isWrittenForShift() && shiftRepository != null
+                ? com.example.hms.service.support.ShiftDayRecord.nightReaches(shiftRepository, staffId,
+                    servedHospitalId, date.minusDays(1), date.atTime(time))
+                : runsPastMidnight(before) && !time.isAfter(before.getAvailableTo()))
             .orElse(false);
     }
 
