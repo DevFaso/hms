@@ -179,6 +179,7 @@ describe('CostPanelComponent', () => {
 
   it('D4307: one total, the one the server computed', () => {
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="cost-total"] td[data-label]').length).toBe(2);
     expect(text('cost-total').replace(/[^\d]/g, '')).toContain('2702');
   });
 
