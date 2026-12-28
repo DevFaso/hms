@@ -1100,7 +1100,10 @@
             }
             <!-- QA R117: every earlier reaction, severe or not, before blood is asked for again. -->
             <app-previous-reactions [reactions]="requestAntibody()?.previousReactions" />
-            <app-group-known-elsewhere [known]="requestAntibody()?.groupKnownElsewhere" />
+            <!-- The two reads are independent: a grouping recorded here in between wins, alone. -->
+            @if (!patientGroup()) {
+              <app-group-known-elsewhere [known]="requestAntibody()?.groupKnownElsewhere" />
+            }
             <div class="group-summary">
               @if (patientGroup(); as g) {
                 <span class="group-badge"
