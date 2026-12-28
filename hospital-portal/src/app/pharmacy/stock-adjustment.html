@@ -246,6 +246,8 @@
                 [witnessId]="form.witnessedBy"
                 [candidates]="secondPersonCandidates()"
                 [confirmWith]="confirmSecondPerson"
+                (confirmed)="onSecondPersonConfirmed($event)"
+                (expired)="secondPersonConfirmedId.set(null)"
               />
               @if (secondPersonLoadFailed()) {
                 <app-list-load-failed

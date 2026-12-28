@@ -101,11 +101,15 @@ public class ControlledWitnessConfirmation {
     }
 
     /**
-     * QA R117-D-13: the same question for the second person of a stock adjustment. A confirmation given as the
-     * witness of a controlled drug, or at the bedside, is not one; nor does this one witness a controlled drug.
+     * QA R117-D-13: spends the second person's confirmation on the one adjustment being recorded, in that
+     * adjustment's transaction. False when none stands; a refusal later in the transaction gives it back.
+     * A confirmation given as the witness of a controlled drug, or at the bedside, is not one and is not spent;
+     * nor does this one witness a controlled drug.
      */
-    public boolean isConfirmedForAdjustment(UUID secondPersonId, UUID performerId, UUID hospitalId) {
-        return standsFor(WitnessConfirmationPurpose.STOCK_ADJUSTMENT, secondPersonId, performerId, hospitalId);
+    public boolean consumeAdjustment(UUID secondPersonId, UUID performerId, UUID hospitalId) {
+        return secondPersonId != null && performerId != null && hospitalId != null
+            && confirmationRepository.consumeStockAdjustment(secondPersonId, performerId, hospitalId,
+                LocalDateTime.now(clock)) > 0;
     }
 
     /** Consume all outstanding approvals for this pair atomically, in the dose transaction. */

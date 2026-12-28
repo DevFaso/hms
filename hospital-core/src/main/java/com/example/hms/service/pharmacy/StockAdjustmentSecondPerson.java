@@ -29,8 +29,8 @@ import java.util.UUID;
  *       stock role at the hospital that owns the stock (the roles that may confirm a count,
  *       {@link StockCountService#CONFIRMER_ROLE_CODES});</li>
  *   <li>they confirm <b>themselves</b>, with their own password or authenticator code, a few minutes before at
- *       most ({@link ControlledWitnessConfirmation#isConfirmedForAdjustment}): a name picked in a list is not a
- *       second person;</li>
+ *       most, and for <b>one adjustment</b> ({@link ControlledWitnessConfirmation#consumeAdjustment}): a name
+ *       picked in a list is not a second person, and one confirmation does not cover the next adjustment;</li>
  *   <li>where <b>nobody else</b> at the hospital holds such a role (one pharmacist, no clerk, no store manager,
  *       no administrator), the adjustment is recorded by that one person, as a count is confirmed by whoever
  *       counted there, and its audit row says so.</li>
@@ -60,7 +60,8 @@ public class StockAdjustmentSecondPerson {
     }
 
     /**
-     * The second person of a manual adjustment of {@code item}'s stock that {@code performer} records.
+     * The second person of a manual adjustment of {@code item}'s stock that {@code performer} records. Call it
+     * inside the transaction that writes the adjustment: it spends the confirmation.
      *
      * @throws FieldBusinessException (400, on {@value #FIELD}) when one is needed and none is named, the one
      *         named is the performer or holds no stock role at the hospital, or has not confirmed
@@ -74,7 +75,9 @@ public class StockAdjustmentSecondPerson {
             return new Decision(null);
         }
         String refusal = whyNotEligible(secondPersonId, performerId, others);
-        if (refusal == null && !confirmation.isConfirmedForAdjustment(secondPersonId, performerId, hospitalId)) {
+        // One confirmation, one adjustment: it is spent here, in the adjustment's own transaction, so an
+        // adjustment refused further on gives it back, and a second adjustment asks the second person again.
+        if (refusal == null && !confirmation.consumeAdjustment(secondPersonId, performerId, hospitalId)) {
             refusal = NOT_CONFIRMED_KEY;
         }
         if (refusal != null) {

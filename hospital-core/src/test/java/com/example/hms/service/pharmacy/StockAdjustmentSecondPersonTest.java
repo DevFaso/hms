@@ -89,7 +89,7 @@ class StockAdjustmentSecondPersonTest {
 
         assertThat(rule.require(null, item, performer).recordedAlone()).isTrue();
         assertThat(rule.require(UUID.randomUUID(), item, performer).secondPerson()).isNull();
-        verify(confirmation, never()).isConfirmedForAdjustment(any(), any(), any());
+        verify(confirmation, never()).consumeAdjustment(any(), any(), any());
     }
 
     @Test
@@ -120,7 +120,7 @@ class StockAdjustmentSecondPersonTest {
     @DisplayName("a colleague named but not confirmed with their own factor is refused")
     void namedIsNotConfirmed() {
         holders(performer, colleague);
-        when(confirmation.isConfirmedForAdjustment(colleague.getId(), performer.getId(), hospitalId)).thenReturn(false);
+        when(confirmation.consumeAdjustment(colleague.getId(), performer.getId(), hospitalId)).thenReturn(false);
 
         refused(colleague.getId(), StockAdjustmentSecondPerson.NOT_CONFIRMED_KEY);
     }
@@ -129,12 +129,32 @@ class StockAdjustmentSecondPersonTest {
     @DisplayName("a colleague who confirmed is the second person")
     void confirmedColleague() {
         holders(performer, colleague);
-        when(confirmation.isConfirmedForAdjustment(colleague.getId(), performer.getId(), hospitalId)).thenReturn(true);
+        when(confirmation.consumeAdjustment(colleague.getId(), performer.getId(), hospitalId)).thenReturn(true);
 
         StockAdjustmentSecondPerson.Decision decision = rule.require(colleague.getId(), item, performer);
 
         assertThat(decision.secondPerson()).isSameAs(colleague);
         assertThat(decision.recordedAlone()).isFalse();
+    }
+
+    @Test
+    @DisplayName("review of #1926: one confirmation allows one adjustment; the next asks the second person again")
+    void oneConfirmationOneAdjustment() {
+        holders(performer, colleague);
+        when(confirmation.consumeAdjustment(colleague.getId(), performer.getId(), hospitalId)).thenReturn(true, false);
+
+        assertThat(rule.require(colleague.getId(), item, performer).secondPerson()).isSameAs(colleague);
+        refused(colleague.getId(), StockAdjustmentSecondPerson.NOT_CONFIRMED_KEY);
+    }
+
+    @Test
+    @DisplayName("review of #1926: a colleague who may not be the second person has no confirmation spent")
+    void anIneligibleNameSpendsNothing() {
+        holders(performer, colleague);
+
+        refused(performer.getId(), StockAdjustmentSecondPerson.NOT_SELF_KEY);
+        refused(UUID.randomUUID(), StockAdjustmentSecondPerson.INVALID_KEY);
+        verify(confirmation, never()).consumeAdjustment(any(), any(), any());
     }
 
     @Test

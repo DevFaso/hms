@@ -123,6 +123,7 @@ const TX_FIELD_IDS = [
   'txQty',
   'txWitness',
   'txSecondPerson',
+  'txSecondPersonSecret',
   'txLot',
   'trFefo',
   'trDest',
@@ -155,6 +156,7 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
   'PHARMACY.LOT_REQUIRED_FOR_MOVEMENT': 'txLot',
   'PHARMACY.WITNESS_REQUIRED': 'txWitness',
   'PHARMACY.SECOND_PERSON_REQUIRED': 'txSecondPerson',
+  'PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED': 'txSecondPersonSecret',
 };
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
@@ -282,6 +284,12 @@ export class StockAdjustmentComponent implements OnInit {
   secondPersonCandidates = signal<StockWitnessCandidate[]>([]);
   readonly secondPersonLoadFailed = signal(false);
   readonly secondPersonLoading = signal(false);
+  /**
+   * Review of #1926: who has confirmed, with their own password or code, for the adjustment being typed. One
+   * confirmation allows one adjustment: it is spent by the save, and forgotten here when the form opens, when
+   * another colleague is picked, and when it runs out.
+   */
+  readonly secondPersonConfirmedId = signal<string | null>(null);
 
   // Form
   showForm = signal(false);
@@ -595,6 +603,17 @@ export class StockAdjustmentComponent implements OnInit {
     this.showForm.set(true);
     this.loadWitnessCandidates();
     this.loadSecondPersons();
+    this.secondPersonConfirmedId.set(null);
+  }
+
+  /** The second person picked has confirmed for this adjustment, and the confirmation still stands. */
+  secondPersonHasConfirmed(): boolean {
+    const confirmed = this.secondPersonConfirmedId();
+    return !!confirmed && confirmed === this.form.witnessedBy;
+  }
+
+  onSecondPersonConfirmed(confirmation: { witnessedBy?: string } | null): void {
+    this.secondPersonConfirmedId.set(confirmation?.witnessedBy ?? this.form.witnessedBy ?? null);
   }
 
   /** QA R117-D-13: who may confirm an adjustment; a failed read is not « nobody else works here ». */
@@ -989,6 +1008,8 @@ export class StockAdjustmentComponent implements OnInit {
         this.refundReasonCode = '';
         if (this.refundPrompt()) this.loadRefundReasons();
         this.loadRefundProposed();
+        // The save spent the second person's confirmation: the next adjustment asks for it again.
+        this.secondPersonConfirmedId.set(null);
         this.closeForm();
         this.saving.set(false);
         this.loadTransactions();
@@ -1162,6 +1183,11 @@ export class StockAdjustmentComponent implements OnInit {
     }
     if (this.needsSecondPerson() && !this.form.witnessedBy) {
       return 'PHARMACY.SECOND_PERSON_REQUIRED';
+    }
+    // Review of #1926: picked is not confirmed. Nothing is sent until the second person has typed their own
+    // password or code for this adjustment.
+    if (this.needsSecondPerson() && !this.secondPersonHasConfirmed()) {
+      return 'PHARMACY.SECOND_PERSON_CONFIRM_REQUIRED';
     }
     return null;
   }

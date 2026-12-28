@@ -89,11 +89,12 @@ class ControlledWitnessConfirmationTest {
         assertThat(saved.getPurpose()).isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT);
         assertThat(audited().getEventDescription()).isEqualTo("Stock adjustment second person confirmed by PASSWORD");
         // It stands for an adjustment, never for a controlled drug's movement or a bedside dose.
-        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
-            eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
-            eq(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT), any(LocalDateTime.class)))
-            .thenReturn(true);
-        assertThat(confirmation.isConfirmedForAdjustment(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        when(confirmations.consumeStockAdjustment(eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            any(LocalDateTime.class))).thenReturn(1, 0);
+        // One confirmation, one adjustment: spent by the first, absent for the second.
+        assertThat(confirmation.consumeAdjustment(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        assertThat(confirmation.consumeAdjustment(witness.getId(), performer.getId(), hospitalId)).isFalse();
+        assertThat(confirmation.consumeAdjustment(witness.getId(), null, hospitalId)).isFalse();
         assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isFalse();
         assertThat(confirmation.isConfirmedForAdministration(witness.getId(), performer.getId(), hospitalId)).isFalse();
     }

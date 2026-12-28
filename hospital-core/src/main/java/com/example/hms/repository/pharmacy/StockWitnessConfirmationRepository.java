@@ -17,6 +17,18 @@ public interface StockWitnessConfirmationRepository extends JpaRepository<StockW
         """)
     int consumeAdministration(UUID witness, UUID performer, UUID hospital, LocalDateTime now);
 
+    /**
+     * QA R117-D-13: the second person's confirmation is spent by the one stock adjustment it was given for.
+     * Run in the adjustment's transaction: an adjustment refused afterwards rolls this back with it.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("""
+        UPDATE StockWitnessConfirmation c SET c.expiresAt = :now
+        WHERE c.witnessUserId = :witness AND c.performedByUserId = :performer AND c.hospitalId = :hospital
+          AND c.purpose = com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT AND c.expiresAt > :now
+        """)
+    int consumeStockAdjustment(UUID witness, UUID performer, UUID hospital, LocalDateTime now);
+
 
     /**
      * An unexpired confirmation by this witness, for this performer, at this hospital, given for this purpose.

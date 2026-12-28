@@ -672,7 +672,7 @@ class StockTransactionServiceImplTest {
             dto.setWitnessedBy(colleague.getId());
             stubCommonMocks(dto, true);
             holders(user, colleague);
-            when(confirmation.isConfirmedForAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
+            when(confirmation.consumeAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
             org.mockito.ArgumentCaptor<StockTransaction> saved = org.mockito.ArgumentCaptor.forClass(StockTransaction.class);
 
             service.recordTransaction(dto);
@@ -708,7 +708,7 @@ class StockTransactionServiceImplTest {
             dto.setWitnessedBy(colleague.getId());
             stubCommonMocks(dto, true);
             holders(user, colleague);
-            when(confirmation.isConfirmedForAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
+            when(confirmation.consumeAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
 
             service.recordTransaction(dto);
 
@@ -754,7 +754,7 @@ class StockTransactionServiceImplTest {
             assertThatThrownBy(() -> service.recordTransaction(dto)).isInstanceOf(BusinessException.class);
 
             verify(assignmentRepository, never()).findLiveUsersAtHospitalWithRoleCodes(any(), any());
-            verify(confirmation, never()).isConfirmedForAdjustment(any(), any(), any());
+            verify(confirmation, never()).consumeAdjustment(any(), any(), any());
         }
     }
 

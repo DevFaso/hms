@@ -92,6 +92,9 @@ test('every second-person picker of the pharmacy has the second person confirm',
       assert.ok(confirm[1].includes(`[witnessId]="${picker.model}"`));
       assert.match(confirm[1], /\[candidates\]="secondPersonCandidates\(\)"/);
       assert.match(confirm[1], /\[confirmWith\]="confirmSecondPerson"/);
+      // Review of #1926: the form knows when the second person has confirmed, and when that has run out.
+      assert.match(confirm[1], /\(confirmed\)="onSecondPersonConfirmed\(\$event\)"/);
+      assert.match(confirm[1], /\(expired\)="secondPersonConfirmedId\.set\(null\)"/);
       assert.match(confirm[1], /fieldId="\w+Secret"/);
     }
   }

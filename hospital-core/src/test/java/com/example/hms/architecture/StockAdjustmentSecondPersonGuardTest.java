@@ -34,9 +34,10 @@ class StockAdjustmentSecondPersonGuardTest {
         COUNT,
         // The item total set to the sum of its lots, each lot counted and matching: no quantity is chosen.
         "service/pharmacy/StockBalanceReconciliationService.java",
-        // The destruction of quarantined stock: bounded by what the quarantine holds.
+        // The loss of units that never came back from a voided prepared fill: it follows the RETURN that closed
+        // the fill, for the same quantity, so it is bounded by that fill.
         "service/pharmacy/StockQuarantine.java",
-        // The losing leg of a transfer: bounded by the transfer document.
+        // The receiving store's side of a transfer return: bounded by the transfer it returns.
         "service/pharmacy/StockTransferBooking.java");
 
     private static String read(String relative) throws Exception {
@@ -83,6 +84,15 @@ class StockAdjustmentSecondPersonGuardTest {
         assertThat(asked).isLessThan(record.indexOf("stockTransactionMapper.toEntity("));
         assertThat(asked).isLessThan(record.indexOf("stockTransactionRepository.save("));
         assertThat(body(impl, "public StockTransactionResponseDTO recordTransaction(")).contains("record(dto, false)");
+        // Review of #1926: the confirmation is spent inside the adjustment's transaction (a refusal gives it back),
+        // once per adjustment; it is not merely looked at.
+        assertThat(impl).containsPattern("@Transactional\\s+public StockTransactionResponseDTO recordTransaction\\(");
+        String rule = read("service/pharmacy/StockAdjustmentSecondPerson.java");
+        assertThat(body(rule, "public Decision require(")).contains("confirmation.consumeAdjustment(")
+            .doesNotContain("isConfirmed");
+        String repository = read("repository/pharmacy/StockWitnessConfirmationRepository.java");
+        assertThat(repository).contains("int consumeStockAdjustment(", "WitnessConfirmationPurpose.STOCK_ADJUSTMENT AND c.expiresAt > :now")
+            .doesNotContain("REQUIRES_NEW");
         // The rule covers every ADJUSTMENT of a drug that is not controlled: no reason, sign or role is let off.
         String needs = body(impl, "private boolean needsSecondPerson(");
         assertThat(needs).contains("!countConfirmed", "StockTransactionType.ADJUSTMENT", "!ControlledStockWitness.isControlled(item)")
@@ -126,6 +136,6 @@ class StockAdjustmentSecondPersonGuardTest {
     void sameRuleAsTheCount() throws Exception {
         String rule = read("service/pharmacy/StockAdjustmentSecondPerson.java");
         assertThat(rule).contains("StockCountService.CONFIRMER_ROLE_CODES", "findLiveUsersAtHospitalWithRoleCodes(hospitalId, roles)",
-            "confirmation.isConfirmedForAdjustment(", "item.getPharmacy().getHospital().getId()");
+            "confirmation.consumeAdjustment(", "item.getPharmacy().getHospital().getId()");
     }
 }
