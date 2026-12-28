@@ -31,12 +31,16 @@ class UrgentOrderNoticeGuardTest {
 
     private static final Path SERVICES = Path.of("src/main/java/com/example/hms/service");
     private static final Pattern REPOSITORY_FIELD =
-        Pattern.compile("\\b(?:LabOrderRepository|ImagingOrderRepository)\\s++(\\w++)\\s*+;");
+        Pattern.compile("\\b(?:LabOrderRepository|ImagingOrderRepository|UltrasoundOrderRepository|ProcedureOrderRepository)\\s++(\\w++)\\s*+;");
     private static final Pattern METHOD =
         Pattern.compile("\\n    (?:public|private|protected|static)\\s[^;{=(]*?\\b(\\w++)\\s*+\\(");
 
     /** {@code file#method}: the call that tells the people who work the order. */
     private static final Map<String, String> TELLS = Map.of(
+        "impl/ProcedureOrderServiceImpl.java#createProcedureOrder", "procedureSaved(",
+        "impl/UltrasoundServiceImpl.java#createOrder", "ultrasoundSaved(",
+        "impl/UltrasoundServiceImpl.java#updateOrder", "ultrasoundSaved(",
+
         "LabResultServiceImpl.java#createReflexChildOrder", "labOrderSaved(",
 
         "LabOrderServiceImpl.java#createLabOrder", "tellLaboratoryIfUrgent(",
@@ -48,6 +52,10 @@ class UrgentOrderNoticeGuardTest {
 
     /** {@code file#method}: why the write neither raises a priority nor brings an order into force. */
     private static final Map<String, String> CANNOT_MAKE_URGENT_WORK = Map.ofEntries(
+        Map.entry("impl/UltrasoundServiceImpl.java#cancelOrder", "cancellation"),
+        Map.entry("impl/UltrasoundServiceImpl.java#createOrUpdateReport", "reporting"),
+        Map.entry("impl/ProcedureOrderServiceImpl.java#updateProcedureOrder", "urgency is fixed at creation"),
+        Map.entry("impl/ProcedureOrderServiceImpl.java#cancelProcedureOrder", "cancellation"),
         Map.entry("LabOrderServiceImpl.java#voidLabOrder", "ends the order: entered in error"),
         Map.entry("LabOrderServiceImpl.java#transitionLabOrderStatus",
             "moves an order the laboratory already works along its steps, or cancels it; the priority is not written"),

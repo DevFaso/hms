@@ -176,10 +176,36 @@ public class UrgentOrderNotices {
             ? STAT_LABEL_KEY : URGENT_LABEL_KEY);
     }
 
+    public void ultrasoundSaved(com.example.hms.model.UltrasoundOrder order, String previous) {
+        if (order == null || order.getHospital() == null || urgency(order.getPriority()) <= urgency(previous)) return;
+        UUID hospital = order.getHospital().getId();
+        UUID id = order.getId();
+        Object[] args = {priorityLabel(order.getPriority())};
+        if (hospital != null) TransactionCallbacks.afterCommit(() -> deliver(hospital,
+            List.of("ROLE_DOCTOR", "ROLE_MIDWIFE"), "ANNOUNCEMENT", "order.ultrasound.priority", args, id));
+    }
+
+    public void procedureSaved(com.example.hms.model.ProcedureOrder order) {
+        if (order == null || order.getHospital() == null || order.getUrgency() == null) return;
+        String key = switch (order.getUrgency()) {
+            case URGENT -> "order.procedure.urgent";
+            case EMERGENT -> "order.procedure.emergent";
+            default -> null;
+        };
+        UUID hospital = order.getHospital().getId();
+        UUID id = order.getId();
+        if (key != null && hospital != null) TransactionCallbacks.afterCommit(() -> deliver(hospital,
+            List.of("ROLE_DOCTOR", "ROLE_NURSE"), "ANNOUNCEMENT", key, new Object[0], id));
+    }
+
     /** {@code laboratory}: a laboratory order, told to the laboratory; else an imaging order, to the imaging team. */
     private void deliver(UUID hospitalId, boolean laboratory, String key, Object[] args, UUID orderId) {
         List<String> roles = laboratory ? LAB_ROLES : IMAGING_ROLES;
         String type = laboratory ? LAB_TYPE : IMAGING_TYPE;
+        deliver(hospitalId, roles, type, key, args, orderId);
+    }
+
+    private void deliver(UUID hospitalId, List<String> roles, String type, String key, Object[] args, UUID orderId) {
         TransactionTemplate own = new TransactionTemplate(transactionManager);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         Set<String> recipients;
@@ -204,7 +230,9 @@ public class UrgentOrderNotices {
             try {
                 // Each type is named at its own call: the guards that list the types written read them here.
                 own.executeWithoutResult(status -> {
-                    if (laboratory) {
+                    if ("ANNOUNCEMENT".equals(type)) {
+                        notificationService.createNotification(key, args, username, "ANNOUNCEMENT", orderId);
+                    } else if (LAB_TYPE.equals(type)) {
                         notificationService.createNotification(key, args, username, LAB_TYPE, orderId);
                     } else {
                         notificationService.createNotification(key, args, username, IMAGING_TYPE, orderId);
