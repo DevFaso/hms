@@ -297,7 +297,8 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
             return null;
         }
         if (!department.isActive()) {
-            throw new com.example.hms.exception.FieldBusinessException("targetDepartmentId", "appointment.department.inactive");
+            log.info("Referral scheduled without an appointment because the department is inactive");
+            return null;
         }
 
         // QA D1013 (sibling): the same overlap rule as every booking path. A

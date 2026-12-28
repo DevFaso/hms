@@ -91,7 +91,7 @@
           <!-- MVP-3b — row-level Test connection / Re-sync controls. -->
           <!-- QA D851: a button only where the integration has the action. -->
           <div class="row-actions" [attr.data-test]="'row-actions-' + row.integrationId">
-            @if (!row.stub && row.enabled && row.probeSupported) {
+            @if (row.probeSupported) {
               <button
                 type="button"
                 class="action-btn"
@@ -115,7 +115,7 @@
                 {{ 'INTEGRATION_HEALTH.ACTION.RESYNC' | translate }}
               </button>
             }
-            @if (!row.stub && row.enabled && !row.probeSupported && !row.resyncSupported) {
+            @if (!row.probeSupported && (row.stub || !row.enabled || !row.resyncSupported)) {
               <span class="action-status" [attr.data-test]="'no-actions-' + row.integrationId">
                 {{ 'INTEGRATION_HEALTH.ACTION.NONE' | translate }}
               </span>
