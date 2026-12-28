@@ -710,6 +710,7 @@ class BedAssignmentServiceTest {
 
     @Test
     void review1243_movingTheBabyFromOneNeonatalCotToAnotherKeepsThePhysiciansTask() {
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.NEWBORN);
         // Second review of #1243: a nurse (anybody) moves the baby N1 -> N2, or a transfer lands in
         // another NICU cot. The baby is still in neonatology: the unreviewed task must stay.
         com.example.hms.service.maternity.MidwifeNewbornCare care = wireNewbornCare();
