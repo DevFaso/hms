@@ -52,6 +52,7 @@ class UrgentOrderNoticeGuardTest {
 
     /** {@code file#method}: why the write neither raises a priority nor brings an order into force. */
     private static final Map<String, String> CANNOT_MAKE_URGENT_WORK = Map.ofEntries(
+        Map.entry("impl/UltrasoundServiceImpl.java#markReportReviewed", "completes a reviewed order"),
         Map.entry("impl/UltrasoundServiceImpl.java#cancelOrder", "cancellation"),
         Map.entry("impl/UltrasoundServiceImpl.java#createOrUpdateReport", "reporting"),
         Map.entry("impl/ProcedureOrderServiceImpl.java#updateProcedureOrder", "urgency is fixed at creation"),
