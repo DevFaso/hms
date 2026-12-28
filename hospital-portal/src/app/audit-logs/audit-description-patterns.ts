@@ -1771,13 +1771,13 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   // the server writes. A reason typed by a user comes after « — » and is never read as that statement.
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON_ALONE',
-    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units — (.*)$/,
+    re: /^([A-Z_]+) \[no second person: (?:nobody else holds a stock role|no other stock user can confirm) at this hospital\]: (\S+) units — (.*)$/,
     params: ['type', 'quantity', 'reason'],
     localise: { type: 'enum' },
   },
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_ALONE',
-    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units$/,
+    re: /^([A-Z_]+) \[no second person: (?:nobody else holds a stock role|no other stock user can confirm) at this hospital\]: (\S+) units$/,
     params: ['type', 'quantity'],
     localise: { type: 'enum' },
   },
