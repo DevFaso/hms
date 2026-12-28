@@ -12647,6 +12647,13 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
+    "SECOND_PERSON_BY": "Second person: {{name}}",
+    "SECOND_PERSON_UNAVAILABLE": "Choose another second person.",
+    "SECOND_PERSON_FAILED": "Confirmation failed. Try again.",
+    "SECOND_PERSON_CONFIRMED": "Second person confirmed: {{name}} (valid until {{time}})",
+    "SECOND_PERSON_SUBMIT": "Confirm second person",
+    "SECOND_PERSON_PASSWORD": "Second person’s password",
+    "SECOND_PERSON_CODE": "Second person’s authenticator code",
     "FORMULARY_UNKNOWN": "Formulary not known",
     "FORMULARY_UNKNOWN_NOTICE": "This pharmacy’s formulary is not known: nothing says whether it has this medicine. Call it before sending the patient there.",
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
@@ -13052,7 +13059,7 @@
     "WITNESS_REQUIRED": "A controlled substance moves only in front of a witness: choose one.",
     "SECOND_PERSON": "Second person",
     "SELECT_SECOND_PERSON_OPTION": "Choose the colleague who confirms this adjustment",
-    "SECOND_PERSON_HINT": "A stock adjustment is confirmed by a second person: another pharmacist, inventory clerk, store manager or administrator of this hospital, who enters their own password or code here, once for each adjustment.",
+    "SECOND_PERSON_HINT": "The second person enters it here to confirm the adjustment.",
     "SECOND_PERSON_REQUIRED": "A stock adjustment is confirmed by a second person: choose one.",
     "SECOND_PERSON_CONFIRM_REQUIRED": "The second person has not confirmed yet: they enter their own password or code, then you record the adjustment.",
     "SECOND_PERSON_NONE_HINT": "No other stock user can confirm at this hospital. The audit log will record this as a one-person adjustment.",

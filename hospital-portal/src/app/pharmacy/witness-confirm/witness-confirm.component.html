@@ -7,13 +7,13 @@
     }
     @if (unavailable()) {
       <p class="form-error" role="alert" data-testid="witness-confirm-unavailable">
-        {{ 'PHARMACY.WITNESS_CONFIRM_UNAVAILABLE' | translate }}
+        {{ (adjustment() ? 'PHARMACY.SECOND_PERSON_UNAVAILABLE' : 'PHARMACY.WITNESS_CONFIRM_UNAVAILABLE') | translate }}
       </p>
     } @else if (standing(); as confirmation) {
       <p class="witness-confirmed" role="status" data-testid="witness-confirmed">
         <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
         {{
-          'PHARMACY.WITNESS_CONFIRM_CONFIRMED'
+          (adjustment() ? 'PHARMACY.SECOND_PERSON_CONFIRMED' : 'PHARMACY.WITNESS_CONFIRM_CONFIRMED')
             | translate
               : {
                   name: confirmation.displayName || candidate()?.displayName || '',
@@ -24,7 +24,7 @@
     } @else {
       <label [for]="fieldId()">
         {{
-          (usesCode() ? 'PHARMACY.WITNESS_CONFIRM_CODE' : 'PHARMACY.WITNESS_CONFIRM_PASSWORD')
+          (usesCode() ? (adjustment() ? 'PHARMACY.SECOND_PERSON_CODE' : 'PHARMACY.WITNESS_CONFIRM_CODE') : (adjustment() ? 'PHARMACY.SECOND_PERSON_PASSWORD' : 'PHARMACY.WITNESS_CONFIRM_PASSWORD'))
             | translate
         }}
         *
@@ -55,13 +55,13 @@
           {{
             (confirming()
               ? 'PHARMACY.WITNESS_CONFIRM_CONFIRMING'
-              : 'PHARMACY.WITNESS_CONFIRM_SUBMIT'
+              : (adjustment() ? 'PHARMACY.SECOND_PERSON_SUBMIT' : 'PHARMACY.WITNESS_CONFIRM_SUBMIT')
             ) | translate
           }}
         </button>
       </div>
       <small class="field-hint">{{
-        (bedside() ? 'NURSE.WITNESS.CONFIRM_HINT' : 'PHARMACY.WITNESS_CONFIRM_HINT') | translate
+        (bedside() ? 'NURSE.WITNESS.CONFIRM_HINT' : (adjustment() ? 'PHARMACY.SECOND_PERSON_HINT' : 'PHARMACY.WITNESS_CONFIRM_HINT')) | translate
       }}</small>
     }
   </div>

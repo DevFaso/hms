@@ -12647,6 +12647,13 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
+    "SECOND_PERSON_BY": "Seconde personne : {{name}}",
+    "SECOND_PERSON_UNAVAILABLE": "Choisissez une autre seconde personne.",
+    "SECOND_PERSON_FAILED": "Échec de la confirmation. Réessayez.",
+    "SECOND_PERSON_CONFIRMED": "Seconde personne confirmée : {{name}} (valable jusqu’à {{time}})",
+    "SECOND_PERSON_SUBMIT": "Confirmer la seconde personne",
+    "SECOND_PERSON_PASSWORD": "Mot de passe de la seconde personne",
+    "SECOND_PERSON_CODE": "Code de l’application de la seconde personne",
     "FORMULARY_UNKNOWN": "Livret thérapeutique non renseigné",
     "FORMULARY_UNKNOWN_NOTICE": "Le livret thérapeutique de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
@@ -13052,7 +13059,7 @@
     "WITNESS_REQUIRED": "Un stupéfiant ne se déplace qu’en présence d’un témoin : choisissez-en un.",
     "SECOND_PERSON": "Seconde personne",
     "SELECT_SECOND_PERSON_OPTION": "Choisissez le collègue qui confirme cet ajustement",
-    "SECOND_PERSON_HINT": "Un ajustement de stock est confirmé par une seconde personne : un autre pharmacien, gestionnaire de stock, responsable de magasin ou administrateur de cet hôpital, qui saisit ici son propre mot de passe ou code, une fois pour chaque ajustement.",
+    "SECOND_PERSON_HINT": "La seconde personne le saisit ici pour confirmer l’ajustement.",
     "SECOND_PERSON_REQUIRED": "Un ajustement de stock est confirmé par une seconde personne : choisissez-en une.",
     "SECOND_PERSON_CONFIRM_REQUIRED": "La seconde personne n’a pas encore confirmé : elle saisit son propre mot de passe ou code, puis vous enregistrez l’ajustement.",
     "SECOND_PERSON_NONE_HINT": "Aucune autre personne habilitée ne peut confirmer dans cet hôpital. Le journal indiquera un ajustement enregistré par une seule personne.",
