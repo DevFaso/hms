@@ -328,7 +328,8 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
             case OrderSetItemDispatcher.TYPE_DIET -> List.of("dietType", "restrictions", "notes");
             case OrderSetItemDispatcher.TYPE_ACTIVITY -> List.of("activityLevel", "notes");
             case OrderSetItemDispatcher.TYPE_MONITORING -> List.of("monitoringType", "notes");
-            default -> throw new IllegalArgumentException("Unknown instruction type");
+            default -> throw new com.example.hms.exception.FieldBusinessException(
+                "orderItems", "admissionOrderSet.item.invalidInstructionType");
         };
         Map<String, Object> instruction = new java.util.LinkedHashMap<>();
         instruction.put("orderType", type);
