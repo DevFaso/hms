@@ -154,10 +154,11 @@ public class StaffSchedulingController {
     public ResponseEntity<StaffLeaveResponseDTO> cancelLeave(
         @PathVariable UUID leaveId,
         @RequestParam(required = false) com.example.hms.enums.StaffLeaveStatus expectedStatus,
+        @RequestParam(required = false) com.example.hms.enums.StaffLeaveCancellationKind expectedKind,
         @RequestHeader(name = "Accept-Language", required = false) String lang
     ) {
         Locale locale = parseLocale(lang);
-        return ResponseEntity.ok(schedulingService.cancelLeave(leaveId, expectedStatus, locale));
+        return ResponseEntity.ok(schedulingService.cancelLeave(leaveId, expectedStatus, expectedKind, locale));
     }
 
     @Operation(summary = "List leave requests", description = "Filter by hospital, department, staff, and date range")

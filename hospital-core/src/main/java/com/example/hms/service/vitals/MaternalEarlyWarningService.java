@@ -430,8 +430,8 @@ public class MaternalEarlyWarningService {
             }
             Staff staff = shift.getStaff();
             User user = staff == null ? null : staff.getUser();
-            if (staff != null && staff.isActive() && user != null && user.getUsername() != null
-                && user.isActive() && !user.isDeleted()) {
+            if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(staff, hospitalId) && user != null
+                    && user.getUsername() != null) {
                 usernames.add(user.getUsername());
             }
         }
@@ -446,8 +446,9 @@ public class MaternalEarlyWarningService {
                 Comparator.nullsFirst(Comparator.naturalOrder())))
             .map(Admission::getDepartment)
             .map(com.example.hms.model.Department::getHeadOfDepartment)
-            .filter(head -> head.isActive() && head.getUser() != null && head.getUser().getUsername() != null
-                && head.getUser().isActive() && !head.getUser().isDeleted())
+            // A head who works at another hospital now is not told of this one's patients.
+            .filter(head -> com.example.hms.service.support.ActivePractitionerGuard.stillAt(head, hospitalId)
+                && head.getUser() != null && head.getUser().getUsername() != null)
             .map(head -> head.getUser().getUsername());
     }
 }

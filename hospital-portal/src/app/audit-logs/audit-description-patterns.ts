@@ -1557,6 +1557,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['reason'],
     localise: { reason: 'phrase:RX_SIGN_REAUTH' },
   },
+  // QA R117-D-13: the second person of a manual stock adjustment confirmed with their own factor, or was refused.
+  {
+    key: 'AUDIT.DESC.SECOND_PERSON_CONFIRMED',
+    re: /^Stock adjustment second person confirmed by (\S+)$/,
+    params: ['method'],
+    localise: { method: 'phrase:RX_SIGN_REAUTH' },
+  },
+  {
+    key: 'AUDIT.DESC.SECOND_PERSON_CONFIRMATION_REFUSED',
+    re: /^Stock adjustment second person confirmation refused \((\S+)\)$/,
+    params: ['reason'],
+    localise: { reason: 'phrase:RX_SIGN_REAUTH' },
+  },
   // QA D4141: the second bedside checker of a transfusion confirmed with their own factor, or was refused.
   {
     key: 'AUDIT.DESC.BEDSIDE_CHECK_CONFIRMED',
@@ -1753,6 +1766,20 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.STOCK_RECEIVED',
     re: /^Stock received: (\S+) units, lot (.+)$/,
     params: ['quantity', 'lot'],
+  },
+  // QA R117-D-13: an adjustment nobody else at the hospital could confirm says so before its colon, where only
+  // the server writes. A reason typed by a user comes after « — » and is never read as that statement.
+  {
+    key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON_ALONE',
+    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units — (.*)$/,
+    params: ['type', 'quantity', 'reason'],
+    localise: { type: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.STOCK_TRANSACTION_ALONE',
+    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units$/,
+    params: ['type', 'quantity'],
+    localise: { type: 'enum' },
   },
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON',

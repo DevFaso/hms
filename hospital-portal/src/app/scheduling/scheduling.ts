@@ -16,6 +16,7 @@ import {
   StaffShiftResponse,
   StaffShiftRequest,
   StaffLeaveRequest,
+  StaffLeaveCancellationKind,
   StaffLeaveResponse,
   StaffLeaveStatus,
   StaffLeaveType,
@@ -652,16 +653,22 @@ export class SchedulingComponent implements OnInit {
   /** The note an approval or a refusal leaves for the person (optional). */
   leaveActionNote = '';
 
-  /** An approved leave already under way is ended (from today), not cancelled: the server's rule. */
-  cancelKind(leave: StaffLeaveResponse): LeaveActionKind {
-    if (leave.status !== 'APPROVED') return 'CANCEL_REQUEST';
-    return leave.startDate < this.toISODate(new Date()) ? 'END_EARLY' : 'CANCEL_APPROVED';
+  /**
+   * What cancelling this leave does, as the server says it on its own date (an approved leave under way is
+   * ended, not cancelled). Never worked out here from the PC's date: a wrong clock, or midnight, would have the
+   * person confirm one act and the server do the other. Null when the server names none: nothing is offered.
+   */
+  cancelKind(leave: StaffLeaveResponse): StaffLeaveCancellationKind | null {
+    return leave.canCancel === true ? (leave.cancellationKind ?? null) : null;
   }
 
   askLeaveAction(kind: LeaveActionKind, leave: StaffLeaveResponse): void {
     if (this.leaveActionSubmitting()) return;
-    const offered = kind === 'APPROVE' || kind === 'REFUSE' ? leave.canDecide : leave.canCancel;
-    if (offered !== true) return;
+    const offered =
+      kind === 'APPROVE' || kind === 'REFUSE'
+        ? leave.canDecide === true
+        : this.cancelKind(leave) === kind;
+    if (!offered) return;
     this.leaveActionNote = '';
     this.leaveAction.set({ kind, leave });
   }
@@ -690,7 +697,7 @@ export class SchedulingComponent implements OnInit {
             status: kind === 'APPROVE' ? 'APPROVED' : 'REJECTED',
             ...(note ? { managerNote: note } : {}),
           })
-        : this.schedulingService.cancelLeave(leave.id, leave.status);
+        : this.schedulingService.cancelLeave(leave.id, leave.status, kind);
     this.leaveActionSubmitting.set(true);
     write.subscribe({
       next: (saved) => {

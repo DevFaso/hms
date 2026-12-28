@@ -773,4 +773,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     /** The account behind an activation link's token (the stored form: see {@code ActivationTokens}). */
     Optional<User> findByActivationToken(String activationToken);
+
+    /**
+     * The analytics' account total. With a hospital: the undeleted accounts holding an active assignment
+     * there, whatever the role. With a null hospital: every account, the figure the page always showed.
+     */
+    @Query("""
+        SELECT COUNT(u) FROM User u
+        WHERE :hospitalId IS NULL OR (u.isDeleted = false AND EXISTS (
+            SELECT 1 FROM UserRoleHospitalAssignment a
+            WHERE a.user = u AND a.active = true AND a.hospital.id = :hospitalId))
+        """)
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
 }

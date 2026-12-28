@@ -340,4 +340,8 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     List<UUID> findOpenBloodGroupingOrderIds(@Param("patientId") UUID patientId,
                                              @Param("hospitalId") UUID hospitalId,
                                              @Param("statuses") java.util.Collection<LabOrderStatus> statuses);
+
+    /** The analytics' lab order total: one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(o) FROM LabOrder o WHERE (:hospitalId IS NULL OR o.hospital.id = :hospitalId)")
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
 }

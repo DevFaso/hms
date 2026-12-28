@@ -92,6 +92,20 @@ export interface AntibodyStatusResponse {
   severeTransfusionReactionHospitalName?: string | null;
   /** QA R117: every earlier reaction the reader may know of, newest first. */
   previousReactions?: PreviousReaction[];
+  /** QA r125 I-01: the group another hospital typed, when this one has not typed the patient. */
+  groupKnownElsewhere?: GroupKnownElsewhere | null;
+}
+
+/**
+ * QA r125 I-01: the blood group typed by another hospital's laboratory, shown by a blood bank that has not typed
+ * the patient. To read only: it is never a grouping of this hospital and no rule takes it.
+ */
+export interface GroupKnownElsewhere {
+  /** « O- », in the chart's notation. */
+  group: string;
+  rhdNegative: boolean;
+  typedAt?: string | null;
+  hospitalName?: string | null;
 }
 
 /** QA R117: an earlier transfusion reaction; `hospitalName` only when another hospital recorded it. */
@@ -421,6 +435,8 @@ export interface OPositiveReleaseDecision {
   patientInformedByName: string | null;
   patientInformedAt: string | null;
   followUpNote: string | null;
+  /** QA r125 I-01: the group another hospital typed, read with the follow-up of the exposure. */
+  groupKnownElsewhere?: GroupKnownElsewhere | null;
 }
 
 export interface OPositiveFollowUpRequest {
@@ -700,6 +716,8 @@ export interface TransfusionRequestResponse {
   rhdPositiveExposureConfirmed?: boolean | null;
   /** QA R117: the patient's earlier reactions, shown at issue and at the bedside check. Absent on a list row. */
   previousReactions?: PreviousReaction[];
+  /** QA r125 I-01: the group another hospital typed, for a patient not typed here. Absent on a list row. */
+  groupKnownElsewhere?: GroupKnownElsewhere | null;
 }
 
 export interface TransfusionRequestRequest {

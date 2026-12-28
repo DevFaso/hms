@@ -16,7 +16,7 @@ class StockCountConfirmationGuardTest {
         assertThat(record).contains("ON CONFLICT (hospital_id, client_request_id) DO NOTHING", "requireCountedUnits(");
         String confirm = body(source, "public StockCountResponseDTO confirm(");
         assertThat(confirm.indexOf("!confirmation.confirmed()"))
-            .isGreaterThanOrEqualTo(0).isLessThan(confirm.indexOf("movements.recordTransaction("));
+            .isGreaterThanOrEqualTo(0).isLessThan(confirm.indexOf("movements.recordConfirmedCountAdjustment("));
         assertThat(confirm).contains("counts.findLocked(id, hospitalId)", "count.getAppliedAt() != null",
             "stockCount.changedSinceCount", ".witnessedBy(confirmation.witnessedBy())", ".referenceId(count.getId())");
         assertThat(source).doesNotContain("items.save(", "lots.save(", "UPDATE clinical.inventory_items", "UPDATE clinical.stock_lots");
@@ -48,6 +48,6 @@ class StockCountConfirmationGuardTest {
         assertThat(service).contains("findLiveUsersAtHospitalWithRoleCodes(hospitalId,", "stockCount.otherConfirmerRequired", "count.setSamePersonConfirmation(samePerson)");
         assertThat(service).contains("CONFIRMER_ROLE_CODES = WRITERS.stream()", "CONFIRMER_ROLE_CODES).stream()")
             .doesNotContain("LowStockAlertDelivery.RECIPIENT_ROLES");
-        assertThat(service.indexOf("stockCount.otherConfirmerRequired")).isLessThan(service.indexOf("movements.recordTransaction("));
+        assertThat(service.indexOf("stockCount.otherConfirmerRequired")).isLessThan(service.indexOf("movements.recordConfirmedCountAdjustment("));
     }
 }

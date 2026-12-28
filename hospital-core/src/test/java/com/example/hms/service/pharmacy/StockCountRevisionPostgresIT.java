@@ -46,7 +46,7 @@ import static org.mockito.ArgumentMatchers.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({StockCountService.class, StockBalanceReconciliationService.class, StockTransactionServiceImpl.class, StockTransferBooking.class, PharmacyPriceHistory.class, StockTransactionMapper.class,
+@Import({StockCountService.class, StockBalanceReconciliationService.class, StockTransactionServiceImpl.class, StockAdjustmentSecondPerson.class, StockTransferBooking.class, PharmacyPriceHistory.class, StockTransactionMapper.class,
     LowStockAlertDelivery.class, StockCountRevisionPostgresIT.TestClock.class,
     com.example.hms.security.EncryptionKeyHolder.class})
 @org.junit.jupiter.api.extension.ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
@@ -83,6 +83,7 @@ class StockCountRevisionPostgresIT {
     @MockitoBean AuditEventLogService audit;
     @MockitoBean FefoLotPolicy fefo;
     @MockitoBean ControlledStockWitness witness;
+    @MockitoBean ControlledWitnessConfirmation witnessConfirmation;
     @MockitoBean StockQuarantine quarantine;
     @MockitoBean NotificationService notifications;
     @MockitoBean UserRoleHospitalAssignmentRepository assignments;

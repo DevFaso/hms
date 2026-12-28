@@ -192,9 +192,27 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @Query("SELECT s FROM Staff s WHERE s.hospital.id = :hospitalId AND s.user.isDeleted = false")
     Page<Staff> findByHospitalIdExcludingDeletedUsers(@Param("hospitalId") UUID hospitalId, Pageable pageable);
 
+    /**
+     * The role this staff record stands for is current: its assignment has not been switched off. The same rule as
+     * {@code ActivePractitionerGuard.isActive} and the staff list's « inactive », so a list of people to give new
+     * work to offers exactly the people the write accepts. {@code CurrentRoleRecipientQueryGuardTest} keeps it on
+     * every query here that reads active staff.
+     */
+    String ROLE_NOT_ENDED_JPQL = " AND s.assignment.active = true ";
+
+    /**
+     * The account ({@code u}) holds {@code :roleCode} at the staff record's hospital now, by an assignment that is
+     * switched on: the one the staff record is linked to or another one there. A role that was ended reaches
+     * nobody, and a role held beside the one the staff record was created under still counts.
+     */
+    String HOLDS_ROLE_NOW_JPQL = " AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment held"
+        + " WHERE held.user.id = u.id AND held.hospital.id = s.hospital.id AND held.active = true"
+        + " AND UPPER(held.role.code) = UPPER(CAST(:roleCode AS string))) ";
+
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
-    // active staff = an active row of an activated, undeleted account (D221)
-    @Query("SELECT s FROM Staff s WHERE s.hospital.id = :hospitalId AND s.active = true AND s.user.isActive = true AND s.user.isDeleted = false")
+    // active staff = an active row of an activated, undeleted account (D221) whose role here was not ended
+    @Query("SELECT s FROM Staff s WHERE s.hospital.id = :hospitalId AND s.active = true AND s.user.isActive = true"
+        + " AND s.user.isDeleted = false" + ROLE_NOT_ENDED_JPQL)
     Page<Staff> findByHospitalIdAndActiveTrueExcludingDeletedUsers(@Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
@@ -233,18 +251,18 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * somebody OTHER than the ordering provider once that provider has failed to
      * respond — the previous escalation re-notified the same person and then
      * went silent.
+     *
+     * <p>The role must be current at the hospital ({@link #HOLDS_ROLE_NOW_JPQL}): a role that was ended there
+     * reaches nobody.
      */
     @Query("""
-        SELECT u.username FROM Staff s
+        SELECT DISTINCT u.username FROM Staff s
         JOIN s.user u
-        JOIN s.assignment a
-        JOIN a.role r
         WHERE s.hospital.id = :hospitalId
           AND s.active = true
           AND u.isDeleted = false
           AND u.isActive = true
-          AND UPPER(r.code) = UPPER(CAST(:roleCode AS string))
-    """)
+    """ + HOLDS_ROLE_NOW_JPQL)
     List<String> findActiveUsernamesByHospitalAndRole(@Param("hospitalId") UUID hospitalId,
                                                       @Param("roleCode") String roleCode);
 
@@ -253,17 +271,14 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * early-warning alert of that patient reaches before anybody else at the hospital.
      */
     @Query("""
-        SELECT u.username FROM Staff s
+        SELECT DISTINCT u.username FROM Staff s
         JOIN s.user u
-        JOIN s.assignment a
-        JOIN a.role r
         WHERE s.hospital.id = :hospitalId
           AND s.department.id = :departmentId
           AND s.active = true
           AND u.isDeleted = false
           AND u.isActive = true
-          AND UPPER(r.code) = UPPER(CAST(:roleCode AS string))
-    """)
+    """ + HOLDS_ROLE_NOW_JPQL)
     List<String> findActiveUsernamesByHospitalDepartmentAndRole(@Param("hospitalId") UUID hospitalId,
                                                                 @Param("departmentId") UUID departmentId,
                                                                 @Param("roleCode") String roleCode);
@@ -282,6 +297,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
         JOIN FETCH a.role r
         WHERE s.hospital.id = :hospitalId
           AND s.active = true
+          AND a.active = true
           AND u.isDeleted = false
           AND (:roleCode IS NULL OR UPPER(r.code) = UPPER(CAST(:roleCode AS string)))
           AND (
@@ -388,8 +404,9 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
         WHERE s.hospital.id = :hospitalId
           AND s.department.id = :departmentId
           AND s.active = true
+          AND s.user.isActive = true
           AND s.user.isDeleted = false
-          AND UPPER(s.assignment.role.code) IN """ + BOOKABLE_PROVIDER_ROLES_JPQL + """
+          AND UPPER(s.assignment.role.code) IN """ + BOOKABLE_PROVIDER_ROLES_JPQL + ROLE_NOT_ENDED_JPQL + """
         ORDER BY s.name ASC
     """)
     List<Staff> findActiveProvidersByHospitalAndDepartmentInStoredOrder(
@@ -426,8 +443,9 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
         WHERE s.hospital.id = :hospitalId
           AND s.department IS NOT NULL
           AND s.active = true
+          AND s.user.isActive = true
           AND s.user.isDeleted = false
-          AND UPPER(s.assignment.role.code) IN """ + BOOKABLE_PROVIDER_ROLES_JPQL)
+          AND UPPER(s.assignment.role.code) IN """ + BOOKABLE_PROVIDER_ROLES_JPQL + ROLE_NOT_ENDED_JPQL)
     java.util.Set<UUID> findDepartmentIdsWithActiveProviders(@Param("hospitalId") UUID hospitalId);
 
     /**
@@ -436,7 +454,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * activated, undeleted account).
      */
     @Query("SELECT COUNT(s) FROM Staff s WHERE s.hospital.id = :hospitalId AND s.active = true"
-        + " AND s.user.isActive = true AND s.user.isDeleted = false")
+        + " AND s.user.isActive = true AND s.user.isDeleted = false" + ROLE_NOT_ENDED_JPQL)
     long countActiveByHospitalId(@Param("hospitalId") UUID hospitalId);
 
     /**
@@ -445,7 +463,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      */
     @Query("SELECT COUNT(s) FROM Staff s LEFT JOIN s.assignment a LEFT JOIN a.role r"
         + " WHERE s.hospital.id = :hospitalId AND s.active = true"
-        + " AND s.user.isActive = true AND s.user.isDeleted = false"
+        + " AND s.user.isActive = true AND s.user.isDeleted = false" + ROLE_NOT_ENDED_JPQL
         + " AND (r.code IS NULL OR UPPER(r.code) <> 'ROLE_HOSPITAL_ADMIN')")
     long countActiveNonAdministratorsByHospitalId(@Param("hospitalId") UUID hospitalId);
 
@@ -457,6 +475,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
           AND s.active = true
           AND s.user.isDeleted = false
           AND UPPER(s.assignment.role.code) IN :roleCodes
+    """ + ROLE_NOT_ENDED_JPQL + """
         ORDER BY s.name ASC
     """)
     Page<Staff> findLabStaffByHospitalIdInStoredOrder(
@@ -492,6 +511,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * undeleted account, active or not.
      */
     @Query("SELECT s.hospital.id AS ownerId, COUNT(s) AS total FROM Staff s "
-        + "WHERE s.user.isDeleted = false GROUP BY s.hospital.id")
-    List<PlatformCountRows.IdCount> countPerHospitalExcludingDeletedUsers();
+        + "WHERE s.user.isDeleted = false AND (:hospitalId IS NULL OR s.hospital.id = :hospitalId) "
+        + "GROUP BY s.hospital.id")
+    List<PlatformCountRows.IdCount> countPerHospitalExcludingDeletedUsers(@Param("hospitalId") UUID hospitalId);
 }

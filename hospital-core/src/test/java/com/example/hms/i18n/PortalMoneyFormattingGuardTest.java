@@ -62,7 +62,10 @@ class PortalMoneyFormattingGuardTest {
                 List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
                 for (int i = 0; i < lines.size(); i++) {
                     String line = lines.get(i);
-                    if (template && MONEY_THROUGH_NUMBER.matcher(line).find()) {
+                    // Stock remaining after a register movement is a quantity of units.
+                    String amounts = name.equals("pharmacy/controlled-register.html")
+                        ? line.replace("e.balanceAfter | number", "") : line;
+                    if (template && MONEY_THROUGH_NUMBER.matcher(amounts).find()) {
                         offenders.add(name + ":" + (i + 1) + "  " + line.trim());
                     }
                     if (source && OWN_CURRENCY_FORMAT.matcher(line).find() && !OWN_FORMAT_ALLOWED.contains(name)) {

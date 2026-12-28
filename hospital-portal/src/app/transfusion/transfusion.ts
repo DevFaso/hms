@@ -58,6 +58,7 @@ import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { PreviousReactionsComponent } from '../shared/previous-reactions/previous-reactions.component';
+import { GroupKnownElsewhereComponent } from '../shared/group-known-elsewhere/group-known-elsewhere.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -112,6 +113,7 @@ type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respir
     PatientPickerComponent,
     OPositiveReleasesComponent,
     PreviousReactionsComponent,
+    GroupKnownElsewhereComponent,
     IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',
@@ -1266,6 +1268,17 @@ export class TransfusionComponent implements OnInit {
   emergencyDecisionRequired(): boolean {
     return !!this.emergencyOptions()?.units.find((u) => u.id === this.emergencyUnitId)
       ?.decisionRequired;
+  }
+
+  /** QA r125 I-01: the RhD of the bag picked, for the warning of a patient known RhD negative elsewhere. */
+  emergencyUnitRh(): string | null {
+    const options = this.emergencyOptions();
+    const id = this.emergencyUnitId;
+    return (
+      options?.units.find((u) => u.id === id)?.rhFactor ??
+      options?.incompatibleUnits.find((u) => u.id === id)?.rhFactor ??
+      null
+    );
   }
 
   /** The bag picked goes out ahead of O negative the system shows: a statement first. */

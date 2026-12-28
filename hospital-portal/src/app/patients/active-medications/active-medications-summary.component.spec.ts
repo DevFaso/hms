@@ -122,14 +122,21 @@ describe('active medications (QA R96-N5)', () => {
       return { patientId: 'p1', medications, totals: { medications: total } } as ChartReview;
     }
 
-    function render(roles: string[], hospitalId: string | null = 'h1') {
+    function render(
+      roles: string[],
+      hospitalId: string | null = 'h1',
+      reader: { superAdmin: boolean; hospitalId: string | null } = {
+        superAdmin: false,
+        hospitalId: 'h1',
+      },
+    ) {
       TestBed.configureTestingModule({
         imports: [ActiveMedicationsSummaryComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: ChartReviewService, useValue: service },
           {
             provide: RoleContextService,
-            useValue: roleContextStub({ superAdmin: false, hospitalId: 'h1', roles }),
+            useValue: roleContextStub({ ...reader, roles }),
           },
         ],
       });
@@ -175,6 +182,55 @@ describe('active medications (QA R96-N5)', () => {
       expect(text).toContain('Début :');
       expect(text).toContain('2026');
       expect(page.querySelector('h4')?.textContent).toContain('Médicaments en cours');
+    });
+
+    it('QA J125-04: a line prescribed at another hospital names it; the reader’s own does not', () => {
+      service.getChartReview.and.returnValue(
+        of({
+          ...chart([
+            med({ id: 'own', hospitalId: 'h1', hospitalName: 'Clinique Ici' }),
+            med({ id: 'other', hospitalId: 'h2', hospitalName: 'Clinique Ailleurs' }),
+          ]),
+          hospitalId: 'h1',
+        }),
+      );
+      const page = render(['ROLE_DOCTOR']);
+      const rows = page.querySelectorAll('[data-testid="active-medication"]');
+      expect(rows.length).toBe(2);
+      // The list mixes two hospitals: both lines are named, the reader's own included.
+      expect(rows[0].querySelector('[data-testid="source-hospital-chip"]')?.textContent).toContain(
+        'Clinique Ici',
+      );
+      const chip = rows[1].querySelector('[data-testid="source-hospital-chip"]');
+      expect(chip?.textContent).toContain('Clinique Ailleurs');
+      expect(chip?.textContent).toContain('Enregistré à Clinique Ailleurs');
+    });
+
+    it('QA r125: lines of the reader’s hospital alone carry no hospital', () => {
+      service.getChartReview.and.returnValue(
+        of({
+          ...chart([med({ id: 'own', hospitalId: 'h1', hospitalName: 'Clinique Ici' })]),
+          hospitalId: 'h1',
+        }),
+      );
+      const page = render(['ROLE_DOCTOR']);
+      expect(page.querySelector('[data-testid="source-hospital-chip"]')).toBeNull();
+    });
+
+    it('review of #1922: a platform administrator with no hospital selected sees the hospital of every line, the registration hospital’s included', () => {
+      // The read is scoped to the patient's registration hospital (h1) and the server answers for
+      // it; the administrator acts at no hospital, so h1's own lines still name it.
+      service.getChartReview.and.returnValue(
+        of({
+          ...chart([med({ id: 'a', hospitalId: 'h1', hospitalName: 'Clinique Ici' })]),
+          hospitalId: 'h1',
+        }),
+      );
+      const page = render(['ROLE_SUPER_ADMIN'], 'h1', { superAdmin: true, hospitalId: null });
+      expect(service.getChartReview).toHaveBeenCalledOnceWith('p1', 'h1', 100, 'MEDICATIONS');
+      expect(page.querySelector('[data-testid="source-hospital-chip"]')?.textContent).toContain(
+        'Clinique Ici',
+      );
     });
 
     it('QA R116-P5-04: an empty list never says « none » while other hospitals are withheld', () => {

@@ -38,6 +38,8 @@ import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
 import { ActiveMedicationsSummaryComponent } from './active-medications/active-medications-summary.component';
+import { SourceHospitalChipComponent } from '../shared/source-hospital-chip/source-hospital-chip.component';
+import { mixesHospitals } from '../shared/source-hospital-chip/mixes-hospitals';
 import {
   APPOINTMENT_VIEW_ROLES,
   CHART_REVIEW_VIEW_ROLES,
@@ -141,6 +143,7 @@ type TabKey = PatientRecordTab;
     BpaPanelComponent,
     StoryboardBannerComponent,
     ChartReviewComponent,
+    SourceHospitalChipComponent,
     BreakGlassBannerComponent,
     EnumLabelPipe,
     PatientDemographicsEditComponent,
@@ -318,6 +321,9 @@ export class PatientDetailComponent implements OnInit {
    */
   otherHospitalEncounters = signal(0);
   appointments = signal<AppointmentResponse[]>([]);
+  /** QA r125: the journey lists hold rows of more than one hospital, so every row names its own. */
+  readonly encountersMixed = computed(() => mixesHospitals(this.encounters()));
+  readonly appointmentsMixed = computed(() => mixesHospitals(this.appointments()));
   appointmentsLoading = signal(false);
 
   /** The route's patient id; read by the template for the restricted-chart prompt (E8 #54). */
