@@ -1911,6 +1911,10 @@ export class TransfusionComponent implements OnInit {
     return (this.selectedRequest()?.crossmatches ?? []).find((c) => c.bloodUnitId === unitId);
   }
 
+  unitStatusLabel(unit: BloodUnitResponse): string {
+    return unit.expired && unit.status === 'AVAILABLE' ? 'TRANSFUSION.EXPIRED' : 'TRANSFUSION.UNIT_STATUS_'+unit.status;
+  }
+
   statusClass(status: string): string {
     switch (status) {
       case 'COMPLETED':
