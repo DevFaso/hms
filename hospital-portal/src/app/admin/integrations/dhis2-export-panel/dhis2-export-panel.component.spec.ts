@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 
 import { Dhis2ExportPanelComponent } from './dhis2-export-panel.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
+import { Dhis2ExportRun, Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { TranslateTestingModule } from '../../../testing/translate-testing.module';
@@ -36,8 +37,7 @@ describe('Dhis2ExportPanelComponent', () => {
   beforeEach(() => {
     dhis2 = jasmine.createSpyObj('Dhis2Service', ['listRuns', 'triggerExport']);
     roleContext = jasmine.createSpyObj('RoleContextService', [], {
-      activeHospitalId: 'h1',
-      activeHospitalIdSignal: () => 'h1',
+      effectiveHospitalIdForRequest: () => 'h1',
     });
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     dhis2.listRuns.and.returnValue(
@@ -123,5 +123,137 @@ describe('Dhis2ExportPanelComponent', () => {
     expect((component as any).statusClass('PARTIAL')).toBe('status-pill--partial');
     expect((component as any).statusClass('FAILED')).toBe('status-pill--failed');
     expect((component as any).statusClass('PENDING')).toBe('status-pill--pending');
+  });
+
+  describe('result of a run, in words', () => {
+    const outcome = (over: Partial<Dhis2ExportRun>): string =>
+      (component as any).outcome({ ...sampleRun, ...over });
+
+    it('reads a failure from the recorded HTTP code', () => {
+      expect(outcome({ status: 'FAILED', httpStatus: 401 })).toBe(
+        'DHIS2.RUN_OUTCOME.ACCESS_REFUSED',
+      );
+      expect(outcome({ status: 'FAILED', httpStatus: 403 })).toBe(
+        'DHIS2.RUN_OUTCOME.ACCESS_REFUSED',
+      );
+      expect(outcome({ status: 'FAILED', httpStatus: 409 })).toBe('DHIS2.RUN_OUTCOME.NOT_ACCEPTED');
+      expect(outcome({ status: 'FAILED', httpStatus: 502 })).toBe('DHIS2.RUN_OUTCOME.SERVER_ERROR');
+    });
+
+    it('a run with no HTTP code is an unconfirmed delivery, never "not sent"', () => {
+      // The server records code 0 for a refused address and an unreachable
+      // server, but also for a reply that timed out after the data left.
+      for (const errorMessage of ['Read timed out', 'Connection refused', null]) {
+        expect(outcome({ status: 'FAILED', httpStatus: 0, errorMessage })).toBe(
+          'DHIS2.RUN_OUTCOME.UNCONFIRMED',
+        );
+      }
+      expect(outcome({ status: 'FAILED', httpStatus: null })).toBe('DHIS2.RUN_OUTCOME.UNCONFIRMED');
+    });
+
+    it('a triggered export that comes back failed is announced as such, not as a success', () => {
+      dhis2.triggerExport.and.returnValue(
+        of({
+          ...sampleRun,
+          status: 'FAILED' as const,
+          httpStatus: 0,
+          errorMessage: 'Read timed out',
+        }),
+      );
+      fixture.detectChanges();
+      (component as any).datasetUid = 'DS00000DEFK';
+      (component as any).periodIso = '202604';
+      (component as any).onTrigger();
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledOnceWith('DHIS2.RUN_OUTCOME.UNCONFIRMED');
+    });
+
+    it('tells an accepted export from one that had nothing to send', () => {
+      expect(outcome({ status: 'SUCCESS', valueCount: 12 })).toBe('DHIS2.RUN_OUTCOME.ACCEPTED');
+      expect(outcome({ status: 'SUCCESS', valueCount: 0, httpStatus: 204 })).toBe(
+        'DHIS2.RUN_OUTCOME.NOTHING_TO_SEND',
+      );
+      expect(outcome({ status: 'PARTIAL' })).toBe('DHIS2.RUN_OUTCOME.PARTLY_IGNORED');
+      expect(outcome({ status: 'PENDING', httpStatus: null })).toBe('DHIS2.RUN_OUTCOME.PENDING');
+    });
+
+    it("never puts the remote server's raw reply on screen", () => {
+      const raw = '<html><body>Bad Gateway nginx</body></html>';
+      dhis2.listRuns.and.returnValue(
+        of({
+          content: [
+            { ...sampleRun, status: 'FAILED' as const, httpStatus: 502, errorMessage: raw },
+          ],
+          totalElements: 1,
+          totalPages: 1,
+          number: 0,
+          size: 20,
+        }),
+      );
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('[data-testid="dhis2-export-outcome"]')?.textContent?.trim()).toBe(
+        'DHIS2.RUN_OUTCOME.SERVER_ERROR',
+      );
+      expect(el.textContent).not.toContain('Bad Gateway');
+    });
+  });
+
+  describe('with the stored settings', () => {
+    const config = {
+      id: 'cfg-1',
+      hospitalId: 'h1',
+      defaultPeriodType: 'WEEKLY',
+      defaultDatasetUid: 'DS00000DEFK',
+      active: true,
+    } as Dhis2FacilityConfig;
+    const notice = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dhis2-export-needs-config"]',
+      );
+
+    it('starts the form from the configured period type and dataset', () => {
+      fixture.componentRef.setInput('config', config);
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+
+      expect((component as any).periodType).toBe('WEEKLY');
+      expect((component as any).datasetUid).toBe('DS00000DEFK');
+      expect(notice()).toBeNull();
+    });
+
+    it('keeps what the administrator typed when the same settings arrive again', () => {
+      fixture.componentRef.setInput('config', config);
+      fixture.detectChanges();
+      (component as any).datasetUid = 'DS00000XYZA';
+      fixture.componentRef.setInput('config', { ...config });
+      fixture.detectChanges();
+
+      expect((component as any).datasetUid).toBe('DS00000XYZA');
+    });
+
+    it('says the configuration is missing before an export is attempted', () => {
+      fixture.componentRef.setInput('config', null);
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+
+      expect(notice()?.textContent?.trim()).toBe('DHIS2.PANEL.NEEDS_CONFIG');
+    });
+
+    it('says the same of a configuration that is switched off', () => {
+      fixture.componentRef.setInput('config', { ...config, active: false });
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+
+      expect(notice()).not.toBeNull();
+    });
+
+    it('stays silent while the settings are unknown (not read, or the read failed)', () => {
+      fixture.detectChanges();
+
+      expect(notice()).toBeNull();
+    });
   });
 });

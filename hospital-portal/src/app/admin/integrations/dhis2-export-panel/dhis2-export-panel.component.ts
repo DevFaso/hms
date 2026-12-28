@@ -6,7 +6,9 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  effect,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -19,6 +21,7 @@ import {
   DHIS2_PERIOD_REGEX,
   DHIS2_UID_REGEX,
   Dhis2ExportRun,
+  Dhis2FacilityConfig,
   Dhis2PeriodType,
   Dhis2RunStatus,
   Dhis2TriggerRequest,
@@ -54,7 +57,16 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
     <section class="dhis2-export" data-testid="dhis2-export-panel">
       <header class="dhis2-export__header">
         <h2>{{ 'DHIS2.PANEL.HEADING' | translate }}</h2>
+        <p class="dhis2-export__intro" data-testid="dhis2-export-intro">
+          {{ 'DHIS2.PANEL.INTRO' | translate }}
+        </p>
       </header>
+
+      @if (needsConfig()) {
+        <p class="dhis2-export__notice" role="status" data-testid="dhis2-export-needs-config">
+          {{ 'DHIS2.PANEL.NEEDS_CONFIG' | translate }}
+        </p>
+      }
 
       <form
         class="dhis2-export__form form-card"
@@ -137,6 +149,7 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
               <th>{{ 'DHIS2.PANEL.COL_STATUS' | translate }}</th>
               <th>{{ 'DHIS2.PANEL.COL_VALUES' | translate }}</th>
               <th>{{ 'DHIS2.PANEL.COL_SKIPPED' | translate }}</th>
+              <th>{{ 'DHIS2.PANEL.COL_OUTCOME' | translate }}</th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +165,7 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
                 </td>
                 <td>{{ r.valueCount }}</td>
                 <td>{{ r.skippedCount }}</td>
+                <td data-testid="dhis2-export-outcome">{{ outcome(r) }}</td>
               </tr>
             }
           </tbody>
@@ -193,6 +207,18 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
         flex-direction: column;
         font-size: 0.875rem;
       }
+      .dhis2-export__intro {
+        margin: 0.25rem 0 1rem;
+        max-width: 60rem;
+        color: var(--text-secondary, #5f6368);
+      }
+      .dhis2-export__notice {
+        margin: 0 0 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: 0.5rem;
+        background: var(--warning-bg, #fef7e0);
+        color: var(--warning, #b06000);
+      }
       .dhis2-export__error {
         color: var(--danger, #b00020);
       }
@@ -221,6 +247,11 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
   ],
 })
 export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
+  /** The hospital's stored DHIS2 settings, or `null` when it has none (or they could not be read). */
+  readonly config = input<Dhis2FacilityConfig | null>(null);
+  /** Whether {@link config} was actually read: `null` then means "none stored", not "unknown". */
+  readonly configKnown = input(false);
+
   protected readonly runs = signal<Dhis2ExportRun[]>([]);
   protected readonly loading = signal(false);
   protected readonly triggering = signal(false);
@@ -239,6 +270,59 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
   private readonly translate = inject(TranslateService);
   private listSub?: Subscription;
   private triggerSub?: Subscription;
+  private prefilledFor: string | null = null;
+
+  constructor() {
+    // The server refuses a period type other than the configured one, so the
+    // form starts from the stored defaults. Once per stored config: what the
+    // administrator then types is not overwritten.
+    effect(() => {
+      const cfg = this.config();
+      if (!cfg || this.prefilledFor === cfg.id) return;
+      this.prefilledFor = cfg.id;
+      this.periodType = cfg.defaultPeriodType;
+      if (!this.datasetUid && cfg.defaultDatasetUid) this.datasetUid = cfg.defaultDatasetUid;
+    });
+  }
+
+  /** The server sends nothing without active settings; said before the attempt, not after. */
+  protected needsConfig(): boolean {
+    return this.configKnown() && this.config()?.active !== true;
+  }
+
+  /**
+   * What happened to a run, in words. The stored error text is the remote
+   * server's raw reply (or an exception message), so it is not shown; the
+   * outcome is read from the status and the HTTP code the run recorded.
+   *
+   * <p>Nothing here says "not sent" or "nothing recorded". A run with no HTTP
+   * code covers a refused address and an unreachable server, but also a reply
+   * that timed out after the data left, and the run does not record which; a
+   * refusal code can come with part of the values kept. Each text therefore
+   * says what is known and sends the administrator to check in DHIS2.
+   */
+  protected outcome(run: Dhis2ExportRun): string {
+    const status = run.httpStatus ?? 0;
+    switch (run.status) {
+      case 'PENDING':
+        return this.translate.instant('DHIS2.RUN_OUTCOME.PENDING');
+      case 'SUCCESS':
+        return this.translate.instant(
+          run.valueCount === 0 ? 'DHIS2.RUN_OUTCOME.NOTHING_TO_SEND' : 'DHIS2.RUN_OUTCOME.ACCEPTED',
+        );
+      case 'PARTIAL':
+        return this.translate.instant('DHIS2.RUN_OUTCOME.PARTLY_IGNORED');
+      default:
+        if (status === 0) return this.translate.instant('DHIS2.RUN_OUTCOME.UNCONFIRMED');
+        if (status === 401 || status === 403) {
+          return this.translate.instant('DHIS2.RUN_OUTCOME.ACCESS_REFUSED', { status });
+        }
+        return this.translate.instant(
+          status >= 500 ? 'DHIS2.RUN_OUTCOME.SERVER_ERROR' : 'DHIS2.RUN_OUTCOME.NOT_ACCEPTED',
+          { status },
+        );
+    }
+  }
 
   ngOnInit(): void {
     this.refreshRuns();
@@ -253,13 +337,13 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     return (
       DHIS2_UID_REGEX.test(this.datasetUid) &&
       DHIS2_PERIOD_REGEX.test(this.periodIso) &&
-      this.roleContext.activeHospitalId !== null
+      this.roleContext.effectiveHospitalIdForRequest() !== null
     );
   }
 
   protected onTrigger(): void {
     if (!this.canTrigger() || this.triggering()) return;
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) return;
 
     const body: Dhis2TriggerRequest = {
@@ -271,9 +355,15 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     this.triggering.set(true);
     this.triggerSub?.unsubscribe();
     this.triggerSub = this.dhis2.triggerExport(body).subscribe({
-      next: () => {
+      next: (run) => {
         this.triggering.set(false);
-        this.toast.success(this.translate.instant('DHIS2.PANEL.TRIGGERED'));
+        // The request succeeding only means a run was recorded: a run that
+        // failed or was left unconfirmed is announced as such, not as a success.
+        if (run.status === 'FAILED') {
+          this.toast.error(this.outcome(run));
+        } else {
+          this.toast.success(this.translate.instant('DHIS2.PANEL.TRIGGERED'));
+        }
         this.refreshRuns();
       },
       error: (err) => {
@@ -286,7 +376,7 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
   }
 
   protected refreshRuns(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) {
       this.runs.set([]);
       return;
