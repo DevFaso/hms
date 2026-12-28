@@ -43,7 +43,7 @@ class LabOpsDashboardServiceImplTest {
                 eq(HOSPITAL_ID), any(), any())).thenReturn(120L);
         when(orderRepository.countByHospital_IdAndStatusAndOrderDatetimeBetween(
                 eq(HOSPITAL_ID), eq(LabOrderStatus.COMPLETED), any(), any())).thenReturn(80L);
-        when(orderRepository.countByHospital_IdAndStatusAndOrderDatetimeBetween(
+        when(orderRepository.countByHospital_IdAndStatusAndCancelledAtGreaterThanEqualAndCancelledAtLessThan(
                 eq(HOSPITAL_ID), eq(LabOrderStatus.CANCELLED), any(), any())).thenReturn(5L);
 
         // Status breakdown (GROUP BY query)
@@ -150,7 +150,7 @@ class LabOpsDashboardServiceImplTest {
                 eq(HOSPITAL_ID), any(), any())).thenReturn(0L);
         when(orderRepository.countByHospital_IdAndStatusAndOrderDatetimeBetween(
                 eq(HOSPITAL_ID), eq(LabOrderStatus.COMPLETED), any(), any())).thenReturn(0L);
-        when(orderRepository.countByHospital_IdAndStatusAndOrderDatetimeBetween(
+        when(orderRepository.countByHospital_IdAndStatusAndCancelledAtGreaterThanEqualAndCancelledAtLessThan(
                 eq(HOSPITAL_ID), eq(LabOrderStatus.CANCELLED), any(), any())).thenReturn(0L);
         when(orderRepository.countGroupedByStatus(eq(HOSPITAL_ID), anyList())).thenReturn(List.of());
         when(orderRepository.countGroupedByPriority(eq(HOSPITAL_ID), anyList())).thenReturn(List.of());

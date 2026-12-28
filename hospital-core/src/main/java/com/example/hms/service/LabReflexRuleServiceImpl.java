@@ -97,6 +97,12 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         // Authority over the rule as it stands, before anything in the request is applied.
         assertMayMaintain(rule.getTriggerTestDefinition(), RULE_NOT_FOUND);
 
+        if (!request.isActive() && request.getTriggerTestDefinitionId() == null
+                && request.getReflexTestDefinitionId() == null && request.getCondition() == null
+                && request.getDescription() == null) {
+            rule.setActive(false);
+            return reflexRuleMapper.toResponseDTO(reflexRuleRepository.save(rule));
+        }
         if (request.getCondition() != null && !request.getCondition().isBlank()) {
             rule.setCondition(request.getCondition().trim());
         }

@@ -49,6 +49,7 @@ public final class LabAuditDetails {
                 copyBoolean(data, safe, "criticalReadBack");
                 copyBoolean(data, safe, "selfAcknowledged");
             }
+            case LAB_RULE_UPDATED -> copyBoolean(data, safe, "active");
             case LAB_POC_CHANGED -> {
                 copyTestCode(data, safe);
                 copyBoolean(data, safe, "from");

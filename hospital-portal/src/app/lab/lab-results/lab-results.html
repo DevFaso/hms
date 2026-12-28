@@ -94,6 +94,7 @@
     </button>
     @if (canEnterResults()) {
       <button
+        class="tab"
         [class.active]="activeTab() === 'corrections'"
         (click)="setTab('corrections')"
         [attr.aria-pressed]="activeTab() === 'corrections'"
@@ -478,7 +479,9 @@
               } @else {
                 <span class="field-value"
                   >{{ r.resultValue | labValue }}
-                  {{ r.resultUnit || ('LAB_RESULTS.UNIT_UNKNOWN' | translate) }}</span
+                  {{
+                    showMissingUnit(r) ? ('LAB_RESULTS.UNIT_UNKNOWN' | translate) : r.resultUnit
+                  }}</span
                 >
               }
               @if (detailPreviousText(); as prev) {
@@ -873,6 +876,9 @@
         </button>
       </div>
       <div class="modal-body">
+        @if (editing() && editReason()) {
+          <p class="return-reason" data-testid="edit-return-reason">{{ editReason() }}</p>
+        }
         @if (correcting(); as c) {
           <p class="correction-note" data-testid="correction-note">
             {{

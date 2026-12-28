@@ -50,7 +50,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
-import { formatDecimal } from '../../shared/i18n/app-locale';
+import { formatDecimal, localizeDecimals } from '../../shared/i18n/app-locale';
 import { deltaPrecision, previousObservation } from '../shared/result-evolution';
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
@@ -215,6 +215,11 @@ export class LabResultsComponent implements OnInit {
    * r44: the two lines under the value, "Précédent : 1,32 g/L le 12 nov." and
    * "Variation : -0,27 g/L" (or why the change is not given).
    */
+  showMissingUnit(result: LabResultResponse): boolean {
+    if (result.resultUnit?.trim()) return false;
+    return !result.expectedResult?.trim() || /\d/.test(result.resultValue ?? '');
+  }
+
   detailPreviousText = computed(() => {
     const r = this.selectedResult();
     const prev = this.detailPrevious();
@@ -443,6 +448,7 @@ export class LabResultsComponent implements OnInit {
   /* ── CRUD signals ── */
   showModal = signal(false);
   editing = signal(false);
+  readonly editReason = signal<string | null>(null);
   editingId = signal<string | null>(null);
   /** D81: the released result a new entry corrects; null for an ordinary entry. */
   correcting = signal<LabResultResponse | null>(null);
@@ -577,7 +583,12 @@ export class LabResultsComponent implements OnInit {
 
   /** A released result that no correction has replaced yet. */
   canCorrect(r: LabResultResponse): boolean {
-    return this.canEnterResults() && !!r.released && !r.supersededByResultId;
+    return (
+      this.canEnterResults() &&
+      (!this.bedsideEntryOnly() || !!r.labTestPointOfCare) &&
+      !!r.released &&
+      !r.supersededByResultId
+    );
   }
 
   readonly corrections = computed(() => this.results().filter((r) => this.canResubmit(r)));
@@ -594,12 +605,16 @@ export class LabResultsComponent implements OnInit {
       return;
     }
     this.orders.set(this.pickableOrders(r.labOrderId));
+    this.editReason.set(r.returnReason ?? null);
     this.form = {
       workflowVersion: r.workflowVersion,
       labOrderId: r.labOrderId ?? '',
       assignmentId: this.activeAssignmentId,
       patientId: r.patientId ?? '',
-      resultValue: r.resultValue ?? '',
+      resultValue:
+        r.resultValue && /^-?\d+\.\d+$/.test(r.resultValue)
+          ? localizeDecimals(r.resultValue)
+          : (r.resultValue ?? ''),
       resultUnit: r.resultUnit ?? '',
       resultDate: r.resultDate ? toLocalInputValue(r.resultDate) : nowLocalDatetime(),
       notes: r.notes ?? '',
@@ -737,6 +752,10 @@ export class LabResultsComponent implements OnInit {
     const id = this.editingId();
     const payload: LabResultRequest = {
       ...this.form,
+      resultValue:
+        this.editing() && /^-?\d+,\d+$/.test(this.form.resultValue)
+          ? this.form.resultValue.replace(',', '.')
+          : this.form.resultValue,
       resultDate: toServerDateTime(this.form.resultDate),
       // QA D4143: the reason travels with a correction only.
       correctionReason: this.correcting()

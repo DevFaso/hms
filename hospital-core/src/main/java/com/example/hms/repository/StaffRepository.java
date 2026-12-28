@@ -266,6 +266,17 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     List<String> findActiveUsernamesByHospitalAndRole(@Param("hospitalId") UUID hospitalId,
                                                       @Param("roleCode") String roleCode);
 
+    @Query("""
+        SELECT DISTINCT u.username FROM Staff s
+        JOIN s.user u
+        JOIN s.assignment a
+        WHERE s.hospital.id = :hospitalId AND a.hospital.id = :hospitalId
+          AND u.id = :authorId AND a.user.id = :authorId
+          AND s.active = true AND a.active = true AND u.isActive = true AND u.isDeleted = false
+    """)
+    java.util.Optional<String> findActiveResultAuthor(@Param("hospitalId") UUID hospitalId,
+                                                      @Param("authorId") UUID authorId);
+
     /**
      * QA D3862: the same, within one department of the hospital: the care team of a patient's ward, who an urgent
      * early-warning alert of that patient reaches before anybody else at the hospital.

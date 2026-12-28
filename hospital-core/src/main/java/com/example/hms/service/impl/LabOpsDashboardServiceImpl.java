@@ -57,8 +57,8 @@ public class LabOpsDashboardServiceImpl implements LabOpsDashboardService {
                 .countByHospital_IdAndStatusAndOrderDatetimeBetween(
                         hospitalId, LabOrderStatus.COMPLETED, todayStart, todayEnd);
         long cancelledToday = orderRepository
-                .countByHospital_IdAndStatusAndOrderDatetimeBetween(
-                        hospitalId, LabOrderStatus.CANCELLED, todayStart, todayEnd);
+                .countByHospital_IdAndStatusAndCancelledAtGreaterThanEqualAndCancelledAtLessThan(
+                        hospitalId, LabOrderStatus.CANCELLED, todayStart, today.plusDays(1).atStartOfDay());
 
         // ── Week counts ─────────────────────────────────────────────────────
         long ordersThisWeek = orderRepository

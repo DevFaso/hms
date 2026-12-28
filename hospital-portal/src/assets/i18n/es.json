@@ -5457,6 +5457,8 @@
     "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
+    "EXISTING_SPECIMENS_OTHER": "La solicitud ya tiene {{count}} muestras. Revise la lista antes de recoger otra.",
+    "EXISTING_SPECIMENS_ONE": "La solicitud ya tiene {{count}} muestra. Revise la lista antes de recoger otra.",
     "MULTI": {
       "DISMISS_OUTCOME": "Ocultar advertencia",
       "ADDITIONAL": "Pruebas adicionales",
@@ -5467,7 +5469,6 @@
       "PARTIAL_OR_UNKNOWN": "Solicitudes confirmadas: {{count}}. Es posible que se haya creado otra; consulte la lista antes de reintentar."
     },
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
-    "EXISTING_SPECIMENS": "Esta solicitud ya tiene {{count}} muestra(s). Compruebe la lista antes de recoger otra.",
     "DUPLICATE": {
       "TITLE": "Posible orden duplicada",
       "BODY": "Este paciente ya tiene aquí una orden de la misma prueba realizada en las últimas 24 horas, activa o ya con resultado. Compruebe que una nueva orden sea realmente necesaria.",
@@ -5705,6 +5706,12 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "OP_LTE": "menor o igual a",
+    "OP_LT": "inferior a",
+    "OP_GTE": "mayor o igual a",
+    "OP_GT": "superior a",
+    "RULE_OFF": "Regla refleja desactivada",
+    "RULE_ON": "Regla refleja activada",
     "QUALITATIVE_CHOICES": "Opciones de resultado cualitativo",
     "QUALITATIVE_CHOICES_HINT": "Una opci\u00f3n por l\u00ednea. Los cambios se revisan con la definici\u00f3n de la prueba.",
     "PLATFORM_DEFINITION": "Común a todos los establecimientos",
@@ -6063,6 +6070,8 @@
     "ORDERED_BY": "Solicitado por: {{name}}"
   },
   "LAB_INSTRUMENTS": {
+    "COUNT_OTHER": "{{count}} instrumentos",
+    "COUNT_ONE": "{{count}} instrumento",
     "TITLE": "Instrumentos de laboratorio",
     "SUBTITLE": "Gestionar instrumentos y equipos de laboratorio",
     "LOADING": "Cargando instrumentos…",
@@ -6070,7 +6079,6 @@
     "NO_HOSPITAL": "No se encontró contexto hospitalario. Seleccione un hospital.",
     "LOAD_ERROR": "Error al cargar instrumentos. Inténtelo de nuevo.",
     "RETRY": "Reintentar",
-    "COUNT": "{{count}} instrumentos",
     "ADD": "Agregar instrumento",
     "ADD_TITLE": "Registrar nuevo instrumento",
     "EDIT_TITLE": "Editar instrumento",
@@ -6182,6 +6190,8 @@
     "COPY_ERROR": "The message could not be copied."
   },
   "LAB_INVENTORY": {
+    "COUNT_OTHER": "{{count}} artículos",
+    "COUNT_ONE": "{{count}} artículo",
     "LOTS": "Lotes en stock",
     "LOTS_HINT": "Cada lote tiene su caducidad y su cantidad; la cantidad del artículo es su suma.",
     "ADD_LOT": "Añadir el lote",
@@ -6199,7 +6209,6 @@
     "NO_HOSPITAL": "No se encontró contexto hospitalario. Seleccione un hospital.",
     "LOAD_ERROR": "Error al cargar inventario. Inténtelo de nuevo.",
     "RETRY": "Reintentar",
-    "COUNT": "{{count}} artículos",
     "ADD": "Agregar artículo",
     "ADD_TITLE": "Agregar artículo de inventario",
     "EDIT_TITLE": "Editar artículo de inventario",
@@ -9298,6 +9307,7 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalamiento — resultado de laboratorio crítico",
         "DISCHARGE_SUMMARY": "Informe de alta",
         "LAB_ORDER_RECEIVED": "Solicitud de laboratorio recibida",
+        "LAB_CORRECTION_REQUESTED": "Corrección de laboratorio solicitada",
         "LAB_ORDER_URGENT": "Solicitud de laboratorio urgente",
         "IMAGING_ORDER_URGENT": "Solicitud de imagen urgente",
         "LAB_REFLEX_ORDER_ADDED": "Prueba refleja añadida",
@@ -15186,6 +15196,7 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
+    "CONFIRM_FINAL": "¿Finalizar el informe de {{patient}}, muestra {{specimen}}?",
     "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta con muestra tomada. Un informe de cultivo necesita una orden abierta de una prueba configurada como cultivo, con su muestra registrada.",
     "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo, con la muestra tomada.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
@@ -19289,8 +19300,8 @@
     "UNACKNOWLEDGED_FOR": "sin confirmar desde hacía {{minutes}} min en ese momento",
     "STEPS": "Pasos dados",
     "STEPS_UNKNOWN": "No registrados para este origen",
-    "STEP_COVER": "médico de cobertura avisado",
-    "STEP_LEAD": "jefe médico avisado",
+    "STEP_COVER": "etapa del profesional de guardia",
+    "STEP_LEAD": "etapa del jefe médico",
     "STEP_INCIDENT": "incidente abierto",
     "REMINDERS_ONE": "{{count}} recordatorio desde entonces",
     "REMINDERS_MANY": "{{count}} recordatorios desde entonces",
