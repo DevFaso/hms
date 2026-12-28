@@ -539,3 +539,17 @@ td.refill-cell > .cell-box {
   color: #991b1b;
   font-weight: 600;
 }
+
+.form-header .btn-text {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:inherit;
+  cursor:pointer;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  &:hover { background:var(--hover-bg,#f3f4f6); }
+}
