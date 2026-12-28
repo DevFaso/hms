@@ -587,11 +587,11 @@ public class PatientRecordPdfService {
         private String recordedAt(Object row, boolean mixed) {
             if (!(row instanceof com.example.hms.payload.dto.SourceHospitalRow source)) return null;
             String name = source.getHospitalName() == null ? "" : source.getHospitalName().trim();
-            UUID hospitalId = source.getHospitalId();
-            boolean own = hospitalId != null && hospitalId.equals(readerHospitalId);
+            boolean known = source.getHospitalId() != null;
+            boolean own = known && source.getHospitalId().equals(readerHospitalId);
             if (own && !mixed) return null;
             if (name.isEmpty()) {
-                return hospitalId == null || own ? null : labels.get("pdf.record.row.recordedElsewhere");
+                return known && !own ? labels.get("pdf.record.row.recordedElsewhere") : null;
             }
             return labels.get("pdf.record.row.recordedAt", name);
         }
