@@ -140,6 +140,25 @@ describe('LabTestConfigComponent', () => {
     flushAssignments();
   }
 
+  it('R117-D-15: the lab director and the quality manager see and maintain reflex rules', () => {
+    let activeRole = '';
+    spyOn(TestBed.inject(RoleContextService), 'hasAnyActiveRole').and.callFake((roles) =>
+      roles.includes(activeRole),
+    );
+    for (const [role, view, edit] of [
+      ['ROLE_LAB_DIRECTOR', true, true],
+      ['ROLE_QUALITY_MANAGER', true, true],
+      ['ROLE_LAB_TECHNICIAN', true, false],
+      ['ROLE_DOCTOR', false, false],
+    ] as const) {
+      activeRole = role;
+      // The flags are read when the component is built.
+      const built = TestBed.createComponent(LabTestConfigComponent).componentInstance;
+      expect(built.canViewReflexRules).withContext(role).toBe(view);
+      expect(built.canEditReflexRules).withContext(role).toBe(edit);
+    }
+  });
+
   it('offers the approval link only to the active roles allowed into its destination', () => {
     let activeRole = 'ROLE_HOSPITAL_ADMIN';
     spyOn(TestBed.inject(RoleContextService), 'hasAnyActiveRole').and.callFake((roles) =>
