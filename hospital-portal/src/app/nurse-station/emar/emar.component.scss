@@ -345,6 +345,7 @@
 
 /* QA D1025: the dose and route inputs carry their own labels; the prescription is read beside them. */
 .emar__field {
+  > .emar__input {flex:0 0 auto;}
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
