@@ -25,8 +25,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.example.hms.config.SecurityConstants.ROLE_HOSPITAL_ADMIN;
+import static com.example.hms.config.SecurityConstants.ROLE_LAB_DIRECTOR;
 import static com.example.hms.config.SecurityConstants.ROLE_LAB_MANAGER;
 import static com.example.hms.config.SecurityConstants.ROLE_LAB_SCIENTIST;
+import static com.example.hms.config.SecurityConstants.ROLE_QUALITY_MANAGER;
 
 /**
  * A reflex rule has no hospital of its own: it is maintained where its TRIGGER
@@ -49,7 +51,8 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
     private static final String DEFINITION_NOT_FOUND = "labtestdef.notfound";
 
     /** The lab roles that maintain a hospital's rules, as the controller admits them, checked AT that hospital. */
-    static final Set<String> MAINTAIN_ROLES = Set.of(ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_HOSPITAL_ADMIN);
+    static final Set<String> MAINTAIN_ROLES = Set.of(
+        ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_DIRECTOR, ROLE_QUALITY_MANAGER, ROLE_HOSPITAL_ADMIN);
 
     private final LabReflexRuleRepository reflexRuleRepository;
     private final LabTestDefinitionRepository labTestDefinitionRepository;

@@ -164,11 +164,13 @@ export class LabTestConfigComponent implements OnInit {
     );
   }
 
-  /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
+  /** GET /lab-reflex-rules backend role list. */
   readonly canViewReflexRules = this.roleContext.hasAnyActiveRole([
     'ROLE_LAB_TECHNICIAN',
     'ROLE_LAB_SCIENTIST',
     'ROLE_LAB_MANAGER',
+    'ROLE_LAB_DIRECTOR',
+    'ROLE_QUALITY_MANAGER',
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_SUPER_ADMIN',
   ]);
@@ -176,6 +178,8 @@ export class LabTestConfigComponent implements OnInit {
   readonly canEditReflexRules = this.roleContext.hasAnyActiveRole([
     'ROLE_LAB_SCIENTIST',
     'ROLE_LAB_MANAGER',
+    'ROLE_LAB_DIRECTOR',
+    'ROLE_QUALITY_MANAGER',
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_SUPER_ADMIN',
   ]);
