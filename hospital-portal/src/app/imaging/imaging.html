@@ -769,6 +769,11 @@
               }
             </div>
           }
+          @if (!rep.criticalResultFlaggedAt) {
+            @if (earlierCritical(rep); as previous) {
+              <span data-testid="earlier-critical" class="critical-badge">{{(previous.criticalResultAcknowledgedAt ? 'IMAGING.CRITICAL_ACKED' : 'IMAGING.CRITICAL') | translate}}</span>
+            }
+          }
           @if (isCriticalUnacked(rep)) {
             <div class="critical-banner">
               <span class="material-symbols-outlined">warning</span>
