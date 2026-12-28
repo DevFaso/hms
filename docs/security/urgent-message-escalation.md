@@ -64,6 +64,11 @@ The guard test lists each of them with its reason; the main ones are an adult NE
 band (an observation interval, not an emergency), a screen-positive questionnaire without a critical
 item (a referral prompt), and the first bell of an alert that is also filed on the ladder.
 
+An urgent or STAT laboratory or imaging order is told to the laboratory or imaging staff of the hospital
+that works it (`UrgentOrderNotices`, bell only). It is work, not a result: it stays on their worklist until
+it is done, and the critical result of that order is on the ladder. Nothing escalates an urgent order that
+nobody starts.
+
 ## Incidents
 
 `lab.critical_result_incidents` (laboratory values) and `clinical.urgent_alert_incidents` (everything
