@@ -1158,7 +1158,7 @@
   },
   "WATCH": {
     "TITLE": "Surveillance en direct",
-    "SUBTITLE": "Les agents suivent la pharmacie et la facturation, puis vérifient chaque problème avant de l’enregistrer.",
+    "SUBTITLE": "Les agents surveillent sept domaines et vérifient chaque problème avant de l’enregistrer.",
     "DOWNLOAD": "Télécharger le fichier Excel",
     "LOAD_ERROR": "Impossible d’actualiser la surveillance. Nouvel essai en cours.",
     "ACTION_ERROR": "L’action n’a pas abouti. Réessayez.",
