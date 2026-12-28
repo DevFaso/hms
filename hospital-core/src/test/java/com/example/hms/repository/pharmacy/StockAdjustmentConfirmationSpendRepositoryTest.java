@@ -74,6 +74,42 @@ class StockAdjustmentConfirmationSpendRepositoryTest {
     }
 
     @Test
+    @DisplayName("a request that read the clock earlier cannot spend a confirmation another request already spent")
+    void anEarlierClockDoesNotSpendItTwice() {
+        confirmed(WitnessConfirmationPurpose.STOCK_ADJUSTMENT);
+        LocalDateTime earlier = LocalDateTime.now();
+        LocalDateTime later = earlier.plusSeconds(2);
+        TransactionTemplate adjustment = new TransactionTemplate(transactionManager);
+
+        // B read the clock after A, and commits first.
+        int spentByB = adjustment.execute(status -> repository.consumeStockAdjustment(secondPerson, performer,
+            hospital, later));
+        // A, whose « now » is before the moment B spent it: a mark stamped with B's clock would still match here.
+        int spentByA = adjustment.execute(status -> repository.consumeStockAdjustment(secondPerson, performer,
+            hospital, earlier));
+
+        assertThat(spentByB).isEqualTo(1);
+        assertThat(spentByA).as("one confirmation, one adjustment, whatever the order of the clocks").isZero();
+        assertThat(stands(WitnessConfirmationPurpose.STOCK_ADJUSTMENT)).as("spent is removed").isFalse();
+    }
+
+    @Test
+    @DisplayName("a bedside dose's confirmation is spent the same way: an earlier clock does not spend it twice")
+    void aDoseConfirmationIsNotSpentTwiceEither() {
+        confirmed(WitnessConfirmationPurpose.ADMINISTRATION);
+        LocalDateTime earlier = LocalDateTime.now();
+        TransactionTemplate dose = new TransactionTemplate(transactionManager);
+
+        int first = dose.execute(status -> repository.consumeAdministration(secondPerson, performer, hospital,
+            earlier.plusSeconds(2)));
+        int second = dose.execute(status -> repository.consumeAdministration(secondPerson, performer, hospital,
+            earlier));
+
+        assertThat(first).isEqualTo(1);
+        assertThat(second).isZero();
+    }
+
+    @Test
     @DisplayName("an adjustment spends no confirmation given for a controlled drug's witness or a bedside dose")
     void otherPurposesAreUntouched() {
         confirmed(WitnessConfirmationPurpose.STOCK_MOVEMENT);

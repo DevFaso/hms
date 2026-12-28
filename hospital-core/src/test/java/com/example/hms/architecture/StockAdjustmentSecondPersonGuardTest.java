@@ -93,6 +93,10 @@ class StockAdjustmentSecondPersonGuardTest {
         String repository = read("repository/pharmacy/StockWitnessConfirmationRepository.java");
         assertThat(repository).contains("int consumeStockAdjustment(", "WitnessConfirmationPurpose.STOCK_ADJUSTMENT AND c.expiresAt > :now")
             .doesNotContain("REQUIRES_NEW");
+        // Spent = removed. A mark written with the caller's own clock is matched again by a request that read
+        // the clock earlier; no confirmation is ever spent that way, for any purpose.
+        assertThat(repository).doesNotContain("SET c.expiresAt", "UPDATE StockWitnessConfirmation");
+        assertThat(repository.split("DELETE FROM StockWitnessConfirmation c", -1)).hasSize(3);
         // The rule covers every ADJUSTMENT of a drug that is not controlled: no reason, sign or role is let off.
         String needs = body(impl, "private boolean needsSecondPerson(");
         assertThat(needs).contains("!countConfirmed", "StockTransactionType.ADJUSTMENT", "!ControlledStockWitness.isControlled(item)")
