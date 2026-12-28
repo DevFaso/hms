@@ -262,7 +262,16 @@ public class ImagingCriticalNotificationService {
                 return;
             }
             CriticalResultEscalationLadder.Step step = CriticalResultEscalationLadder.Step.COVER;
-            Set<String> chain = escalationRecipients(report, step);
+            // No orderer is told here: the chain is the step's covering clinicians. Read apart from the caller's
+            // transaction (review of #1923): this runs inside the write of the report, and a read that fails
+            // must not undo it; the sweep then takes the step.
+            Set<String> chain = new LinkedHashSet<>();
+            if (isolatedReads == null) {
+                chain.addAll(ladder.seniors(hospitalId, step, null));
+            } else if (!isolatedReads.attempt("clinicians covering a critical imaging finding at once",
+                    () -> chain.addAll(ladder.seniors(hospitalId, step, null)))) {
+                return;
+            }
             NotificationText message = buildMessage(report, true);
             notifyChain(chain, null, step, false, message);
             if (chain.isEmpty()) {
@@ -539,13 +548,14 @@ public class ImagingCriticalNotificationService {
 
     /**
      * Read apart from the caller's transaction (review of #1923): this runs inside the write of the report, and a
-     * read that fails must not undo it. A read that could not be made leaves the orderer told, as before.
+     * read that fails must not undo it. A role that could not be read is not taken as held: the finding names the
+     * patient, so it goes to the covering clinician, as for an orderer who has left.
      */
     private boolean holdsAClinicalRoleAt(User user, UUID hospitalId) {
         if (hospitalId == null || assignmentRepository == null || isolatedReads == null) {
             return true;
         }
-        java.util.concurrent.atomic.AtomicBoolean here = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicBoolean here = new java.util.concurrent.atomic.AtomicBoolean(false);
         isolatedReads.attempt("orderer of an imaging study still at its hospital", () -> here.set(
             assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES)));
         return here.get();
