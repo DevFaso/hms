@@ -58,6 +58,53 @@ for (const { name, html } of templates) {
   }
 }
 
+/**
+ * QA R117-D-13: the same class for the second person of a manual stock adjustment. Every `<select>` of the
+ * pharmacy screens that lists `secondPersonCandidates()` is followed, in the same field, by
+ * `<app-witness-confirm>` bound to the same choice and to the pharmacy service's own call for it. The server
+ * is the gate (StockAdjustmentSecondPerson refuses a second person who has not confirmed).
+ */
+function secondPersonPickers(html) {
+  const pickers = [];
+  for (const match of html.matchAll(/<select\b[^>]*>[\s\S]*?<\/select>/g)) {
+    if (!match[0].includes('secondPersonCandidates()')) continue;
+    pickers.push({
+      model: /\[\(ngModel\)\]="([^"]+)"/.exec(match[0])?.[1],
+      after: html.slice(match.index + match[0].length, match.index + match[0].length + 500),
+    });
+  }
+  return pickers;
+}
+
+test('every second-person picker of the pharmacy has the second person confirm', () => {
+  let count = 0;
+  for (const { name, html } of templates) {
+    for (const picker of secondPersonPickers(html)) {
+      count++;
+      assert.ok(picker.model, `${name} has a second-person picker with no model`);
+      const confirm = /^\s*(?:<!--[\s\S]*?-->\s*)?<app-witness-confirm\b([^>]*)\/>/.exec(
+        picker.after,
+      );
+      assert.ok(
+        confirm,
+        `${name}: nothing for the second person of ${picker.model} to confirm with`,
+      );
+      assert.ok(confirm[1].includes(`[witnessId]="${picker.model}"`));
+      assert.match(confirm[1], /\[candidates\]="secondPersonCandidates\(\)"/);
+      assert.match(confirm[1], /\[confirmWith\]="confirmSecondPerson"/);
+      assert.match(confirm[1], /fieldId="\w+Secret"/);
+    }
+  }
+  assert.ok(count >= 1, 'no second-person picker found (vacuous)');
+  const service = read(
+    fileURLToPath(new URL('../src/app/services/pharmacy.service.ts', import.meta.url)),
+  );
+  assert.match(
+    service,
+    /confirmAdjustmentSecondPerson\([\s\S]{0,300}'\/pharmacy\/stock-transactions\/second-person-confirmations',[\s\S]{0,80}\{ witnessedBy, secret \}/,
+  );
+});
+
 test('the secret is posted in the body of the one confirmation call, never put in a URL or kept', () => {
   const service = read(
     fileURLToPath(new URL('../src/app/services/pharmacy.service.ts', import.meta.url)),

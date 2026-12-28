@@ -80,6 +80,38 @@ class ControlledWitnessConfirmationTest {
     }
 
     @Test
+    @DisplayName("QA R117-D-13: the second person of an adjustment confirms for that purpose only, and the audit row says which")
+    void theSecondPersonOfAnAdjustmentHasItsOwnPurpose() {
+        when(passwordEncoder.matches("s3cret", "{bcrypt}witness-hash")).thenReturn(true);
+
+        StockWitnessConfirmation saved = confirmation.confirmForAdjustment(witness, performer, hospitalId, "s3cret");
+
+        assertThat(saved.getPurpose()).isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT);
+        assertThat(audited().getEventDescription()).isEqualTo("Stock adjustment second person confirmed by PASSWORD");
+        // It stands for an adjustment, never for a controlled drug's movement or a bedside dose.
+        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+            eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            eq(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT), any(LocalDateTime.class)))
+            .thenReturn(true);
+        assertThat(confirmation.isConfirmedForAdjustment(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isFalse();
+        assertThat(confirmation.isConfirmedForAdministration(witness.getId(), performer.getId(), hospitalId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("QA R117-D-13: a second person's wrong password confirms nothing and is audited as theirs")
+    void theSecondPersonsWrongPasswordIsRefused() {
+        when(passwordEncoder.matches("wrong", "{bcrypt}witness-hash")).thenReturn(false);
+
+        assertThatThrownBy(() -> confirmation.confirmForAdjustment(witness, performer, hospitalId, "wrong"))
+            .isInstanceOf(FieldBusinessException.class);
+
+        verify(confirmations, never()).save(any());
+        assertThat(audited().getEventDescription())
+            .isEqualTo("Stock adjustment second person confirmation refused (PASSWORD_INVALID)");
+    }
+
+    @Test
     @DisplayName("the witness's right password writes a confirmation for this performer at this hospital")
     void rightPasswordConfirms() {
         when(passwordEncoder.matches("s3cret", "{bcrypt}witness-hash")).thenReturn(true);

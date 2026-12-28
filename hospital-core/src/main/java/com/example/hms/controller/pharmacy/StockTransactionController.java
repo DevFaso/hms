@@ -103,6 +103,40 @@ public class StockTransactionController {
         return ResponseEntity.status(201).body(ApiResponseWrapper.success(stockTransactionService.confirmWitness(dto)));
     }
 
+    /**
+     * QA R117-D-13: who may be the second person of the caller's manual stock adjustment at the active hospital.
+     * Empty where nobody else holds a stock role there.
+     */
+    @GetMapping("/second-person-candidates")
+    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "List second-person candidates",
+            description = "Colleagues of the active hospital who may confirm the caller's manual stock adjustment")
+    @ApiResponse(responseCode = "200", description = "Candidates retrieved")
+    public ResponseEntity<ApiResponseWrapper<List<StockWitnessCandidateDTO>>> listAdjustmentSecondPersons() {
+        return ResponseEntity.ok(ApiResponseWrapper.success(stockTransactionService.listAdjustmentSecondPersons()));
+    }
+
+    /**
+     * QA R117-D-13: the second person confirms, with their own password or authenticator code, the caller's
+     * manual stock adjustments. Open to whoever may record one; who may confirm, and their factor, are the
+     * service's checks.
+     */
+    @PostMapping("/second-person-confirmations")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK',"
+        + "'STORE_MANAGER','HOSPITAL_ADMIN')")
+    @Operation(summary = "Confirm the second person of a stock adjustment",
+            description = "The second person's own password, or the code of their authenticator when they have "
+                    + "one. The confirmation stands for the caller's manual adjustments at the active hospital "
+                    + "for a few minutes; an adjustment naming a second person who has not confirmed is refused.")
+    @ApiResponse(responseCode = "201", description = "Second person confirmed")
+    @ApiResponse(responseCode = "400", description = "Not an eligible second person, or the password or code was refused")
+    public ResponseEntity<ApiResponseWrapper<com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO>>
+            confirmAdjustmentSecondPerson(
+                @Valid @RequestBody com.example.hms.payload.dto.pharmacy.SecondPersonConfirmationRequestDTO dto) {
+        return ResponseEntity.status(201)
+            .body(ApiResponseWrapper.success(stockTransactionService.confirmAdjustmentSecondPerson(dto)));
+    }
+
     @GetMapping("/returnable-transfers")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Paired transfers with stock available to return")

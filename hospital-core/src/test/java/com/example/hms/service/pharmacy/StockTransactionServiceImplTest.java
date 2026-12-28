@@ -598,6 +598,150 @@ class StockTransactionServiceImplTest {
     // ── QA D143 / D157: write-offs and the controlled-substance witness ─────
 
     @Nested
+    @DisplayName("QA R117-D-13: a manual adjustment has a second person")
+    class AdjustmentSecondPerson {
+
+        private final ControlledWitnessConfirmation confirmation = mock(ControlledWitnessConfirmation.class);
+        private final User colleague = new User();
+
+        @BeforeEach
+        void wired() {
+            colleague.setId(UUID.randomUUID());
+            // As Spring wires it: the rule itself, run for real on the mocks.
+            service.setAdjustmentSecondPerson(new StockAdjustmentSecondPerson(assignmentRepository, confirmation));
+        }
+
+        private void holders(User... users) {
+            when(assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId,
+                    StockCountService.CONFIRMER_ROLE_CODES)).thenReturn(List.of(users));
+        }
+
+        private void stubUpToTheSecondPerson() {
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            stubHospitalScope();
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        }
+
+        private String auditedDescription() {
+            org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+                    org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(event.capture());
+            return event.getValue().getEventDescription();
+        }
+
+        @Test
+        @DisplayName("with a colleague at the hospital, an adjustment on one person's word is refused and nothing moves")
+        void refusedWithoutASecondPerson() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            stubUpToTheSecondPerson();
+            holders(user, colleague);
+
+            assertThatThrownBy(() -> service.recordTransaction(dto))
+                    .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, ex -> {
+                        assertThat(ex.getField()).isEqualTo("witnessedBy");
+                        assertThat(ex.getMessageKey()).isEqualTo(StockAdjustmentSecondPerson.REQUIRED_KEY);
+                    });
+
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("50.00"));
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("100.00"));
+            verify(stockTransactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("a colleague only named, who has not confirmed, is refused and nothing moves")
+        void refusedWhenOnlyNamed() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            dto.setWitnessedBy(colleague.getId());
+            stubUpToTheSecondPerson();
+            holders(user, colleague);
+
+            assertThatThrownBy(() -> service.recordTransaction(dto))
+                    .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, ex ->
+                        assertThat(ex.getMessageKey()).isEqualTo(StockAdjustmentSecondPerson.NOT_CONFIRMED_KEY));
+
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("100.00"));
+            verify(stockTransactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("a colleague who confirmed is kept on the ledger row and the stock moves")
+        void recordedWithItsSecondPerson() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            dto.setWitnessedBy(colleague.getId());
+            stubCommonMocks(dto, true);
+            holders(user, colleague);
+            when(confirmation.isConfirmedForAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
+            org.mockito.ArgumentCaptor<StockTransaction> saved = org.mockito.ArgumentCaptor.forClass(StockTransaction.class);
+
+            service.recordTransaction(dto);
+
+            verify(stockTransactionRepository).save(saved.capture());
+            assertThat(saved.getValue().getWitnessedByUser()).isSameAs(colleague);
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("92.00"));
+            assertThat(auditedDescription()).doesNotContain(StockTransactionServiceImpl.RECORDED_ALONE_NOTE);
+        }
+
+        @Test
+        @DisplayName("nobody else holds a stock role: recorded by one person, and the audit row says so")
+        void aloneAtAOnePersonSite() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            stubCommonMocks(dto, true);
+            holders(user);
+            org.mockito.ArgumentCaptor<StockTransaction> saved = org.mockito.ArgumentCaptor.forClass(StockTransaction.class);
+
+            service.recordTransaction(dto);
+
+            verify(stockTransactionRepository).save(saved.capture());
+            assertThat(saved.getValue().getWitnessedByUser()).isNull();
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("92.00"));
+            assertThat(auditedDescription()).endsWith(StockTransactionServiceImpl.RECORDED_ALONE_NOTE);
+        }
+
+        @Test
+        @DisplayName("a confirmed count's adjustment asks for no second person of its own")
+        void aConfirmedCountIsNotAskedAgain() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            dto.setReferenceId(UUID.randomUUID());
+            stubCommonMocks(dto, true);
+
+            service.recordConfirmedCountAdjustment(dto);
+
+            verify(assignmentRepository, never()).findLiveUsersAtHospitalWithRoleCodes(any(), any());
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("92.00"));
+            assertThat(auditedDescription()).doesNotContain(StockTransactionServiceImpl.RECORDED_ALONE_NOTE);
+        }
+
+        @Test
+        @DisplayName("only an adjustment that names its count is recorded as a confirmed count's")
+        void theCountPathTakesOnlyACountsAdjustment() {
+            StockTransactionRequestDTO noCount = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            StockTransactionRequestDTO transfer = buildRequest(StockTransactionType.TRANSFER, new BigDecimal("8.00"));
+            transfer.setReferenceId(UUID.randomUUID());
+
+            assertThatThrownBy(() -> service.recordConfirmedCountAdjustment(noCount))
+                    .isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.recordConfirmedCountAdjustment(transfer))
+                    .isInstanceOf(BusinessException.class);
+            verify(stockTransactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("a controlled drug keeps its own witness rule: the second-person rule is not asked")
+        void aControlledDrugKeepsItsWitness() {
+            inventoryItem.getMedicationCatalogItem().setControlled(true);
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-1.00"));
+            stubUpToTheSecondPerson();
+
+            assertThatThrownBy(() -> service.recordTransaction(dto)).isInstanceOf(BusinessException.class);
+
+            verify(assignmentRepository, never()).findLiveUsersAtHospitalWithRoleCodes(any(), any());
+            verify(confirmation, never()).isConfirmedForAdjustment(any(), any(), any());
+        }
+    }
+
+    @Nested
     @DisplayName("QA D143 / D157: write-offs and witnesses")
     class WriteOffAndWitness {
 

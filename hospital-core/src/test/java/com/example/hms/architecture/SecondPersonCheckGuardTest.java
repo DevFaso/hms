@@ -53,6 +53,10 @@ class SecondPersonCheckGuardTest {
     private static final Check BEDSIDE_CHECK = new Check("service/impl/TransfusionServiceImpl.java",
         "BedsideVerifierConfirmation.holdsBedsideRole(verifier)");
 
+    /** QA R117-D-13: the second person of a manual stock adjustment, one of the people who may confirm a count. */
+    private static final Check STOCK_ADJUSTMENT = new Check("service/pharmacy/StockAdjustmentSecondPerson.java",
+        "findLiveUsersAtHospitalWithRoleCodes(hospitalId, roles)");
+
     private static final Map<String, Check> CHECKED = Map.ofEntries(
         Map.entry("nurse/AdministrationWitnessConfirmationRequestDTO.witnessUserId", CONTROLLED_DOSE),
         Map.entry("nurse/NurseMedicationAdministrationRequestDTO.witnessUserId", CONTROLLED_DOSE),
@@ -60,6 +64,7 @@ class SecondPersonCheckGuardTest {
         Map.entry("pharmacy/DispenseCancelRequestDTO.witnessedBy", CONTROLLED_STOCK),
         Map.entry("pharmacy/DispenseRequestDTO.witnessedBy", CONTROLLED_STOCK),
         Map.entry("pharmacy/QuarantineDestructionRequestDTO.witnessedBy", CONTROLLED_STOCK),
+        Map.entry("pharmacy/SecondPersonConfirmationRequestDTO.witnessedBy", STOCK_ADJUSTMENT),
         Map.entry("pharmacy/StockLotRequestDTO.witnessedBy", CONTROLLED_STOCK),
         Map.entry("pharmacy/StockTransactionRequestDTO.witnessedBy", CONTROLLED_STOCK),
         Map.entry("pharmacy/WitnessConfirmationRequestDTO.witnessedBy", CONTROLLED_STOCK),
