@@ -257,6 +257,7 @@ public class ImagingStudyImageService {
             .filter(image -> !image.isWithdrawn())
             .filter(image -> readable(reach, image, studyReleased, order))
             // QA R116-P5-01: another hospital's reader gets the read-only copy, as the patient does.
+            .sorted(StudyImageOrder.BY_CAPTION)
             .map(image -> reach == Reach.AS_PATIENT || reach == Reach.SHARED ? toPatientDto(image)
                 : toStaffDto(image, reach == Reach.ADMIN, technicianWriter, reports))
             .toList();
@@ -443,6 +444,7 @@ public class ImagingStudyImageService {
         return imageRepository.findByImagingOrder_IdOrderByCreatedAtAsc(order.getId()).stream()
             .filter(ImagingStudyImage::isWithdrawn)
             .filter(image -> readable(reach, image, true, order))
+            .sorted(StudyImageOrder.BY_CAPTION)
             .map(image -> new ImagingStudyImageWithdrawalDTO(image.getId(), order.getId(), reportIdOf(image),
                 image.getCaption(), image.getWithdrawnAt(), image.getWithdrawnByUserId(),
                 image.getWithdrawalReason()))

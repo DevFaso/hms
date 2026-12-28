@@ -150,6 +150,7 @@ class ImagingStudyImageServiceTest {
             .storageKey("/uploads/imaging-images/" + UUID.randomUUID() + ".jpg")
             .contentType("image/jpeg").sizeBytes(10).caption("lesion").uploadedByUserId(uploadedBy).build();
         image.setId(UUID.randomUUID());
+        image.setCreatedAt(java.time.LocalDateTime.of(2026, 1, 1, 0, 0).plusSeconds(images.size()));
         images.add(image);
         when(imageRepository.findById(image.getId())).thenReturn(Optional.of(image));
         return image;
@@ -349,6 +350,29 @@ class ImagingStudyImageServiceTest {
     @Nested
     @DisplayName("reading follows the report")
     class Reading {
+
+        @Test
+        void listsByCaptionThenTimeAndIdWithBlanksLast() {
+            var blank = image(null, callerId);
+            blank.setCaption(" ");
+            var last = image(null, callerId);
+            last.setCaption("beta");
+            var later = image(null, callerId);
+            later.setCaption(" ALPHA ");
+            var first = image(null, callerId);
+            first.setCaption("alpha");
+            var second = image(null, callerId);
+            second.setCaption("Alpha");
+            var time = java.time.LocalDateTime.of(2026, 1, 1, 8, 0);
+            later.setCreatedAt(time.plusMinutes(1));
+            first.setCreatedAt(time);
+            second.setCreatedAt(time);
+            first.setId(new UUID(0, 1));
+            second.setId(new UUID(0, 2));
+            java.util.Collections.swap(images, 3, 4);
+            assertThat(service.list(order.getId())).extracting(ImagingStudyImageDTO::id)
+                .containsExactly(first.getId(), second.getId(), later.getId(), last.getId(), blank.getId());
+        }
 
         @Test
         void aClinicianInScopeSeesEveryImageIncludingWorkInProgress() {

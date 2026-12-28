@@ -882,14 +882,9 @@ export class LabTestConfigComponent implements OnInit {
             cond.thresholdValue !== undefined &&
             cond.thresholdValue !== '' &&
             Number.isFinite(threshold)
-              ? [
-                  new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 20 }).format(
-                    threshold,
-                  ),
-                  this.definitions().find((d) => d.id === rule.triggerTestDefinitionId)?.unit,
-                ]
-                  .filter(Boolean)
-                  .join(' ')
+              ? new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 20 }).format(
+                  threshold,
+                )
               : String(cond.thresholdValue ?? ''),
         });
       }

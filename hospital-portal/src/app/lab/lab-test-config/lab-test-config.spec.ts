@@ -774,14 +774,14 @@ describe('LabTestConfigComponent', () => {
     expect(component.deletingDef()).toBeNull();
   });
 
-  it('shows the trigger unit with a numeric threshold', () => {
+  it('shows a numeric threshold without inferring a unit from the trigger', () => {
     component.definitions.set([{ id: 'trigger', unit: 'mmol/L' } as never]);
     const instant = spyOn(TestBed.inject(TranslateService), 'instant').and.callThrough();
     component.describeCondition({
       triggerTestDefinitionId: 'trigger',
       condition: JSON.stringify({ thresholdOperator: 'GT', thresholdValue: 7 }),
     } as never);
-    expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('7 mmol/L');
+    expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('7');
   });
 
   it('review of #975: a reflex threshold that is not a number is shown as stored, never as NaN', () => {
