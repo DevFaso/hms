@@ -105,7 +105,7 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title"
-                  >{{ item.relationship
+                  >{{ historyValue(item.relationship)
                   }}{{ item.relativeName ? ' — ' + item.relativeName : '' }}</span
                 >
                 {{ ' '
@@ -158,7 +158,7 @@
                 <span class="social-label">{{
                   'PORTAL.MEDICAL_HISTORY.TOBACCO_TYPES' | translate
                 }}</span>
-                <span class="social-value">{{ socialHistory()?.tobaccoType }}</span>
+                <span class="social-value">{{ historyValue(socialHistory()?.tobaccoType) }}</span>
               </div>
             }
             @if (socialHistory()?.tobaccoQuitDate) {
@@ -182,7 +182,7 @@
               <span class="social-value">{{
                 socialHistory()?.tobaccoUse === false
                   ? ('PROFILE.NEVER' | translate)
-                  : socialHistory()?.tobaccoType || '-'
+                  : historyValue(socialHistory()?.tobaccoType) || '-'
               }}</span>
             </div>
           </div>
