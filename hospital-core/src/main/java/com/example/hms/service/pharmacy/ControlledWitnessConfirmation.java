@@ -59,6 +59,16 @@ public class ControlledWitnessConfirmation {
     static final String FIELD_SECRET = "secret";
 
     static final String ACTION = "controlled-drug movement witness confirmation";
+    static final String ADMINISTRATION_ACTION = "controlled-dose witness confirmation";
+    static final String ADJUSTMENT_ACTION = "stock adjustment second-person confirmation";
+
+    /** What the authenticator code is asked for, as the step-up's own audit names it: one name per purpose. */
+    static String actionFor(WitnessConfirmationPurpose purpose) {
+        if (purpose == WitnessConfirmationPurpose.STOCK_ADJUSTMENT) {
+            return ADJUSTMENT_ACTION;
+        }
+        return purpose == WitnessConfirmationPurpose.ADMINISTRATION ? ADMINISTRATION_ACTION : ACTION;
+    }
     static final String AUDIT_ENTITY = "ControlledStockWitness";
 
     public static final String METHOD_TOTP = "TOTP";
@@ -193,7 +203,7 @@ public class ControlledWitnessConfirmation {
 
     private void requireAuthenticatorCode(WitnessConfirmationPurpose purpose, User witness, User performer, UUID hospitalId, String code) {
         try {
-            mfaService.requireWitnessStepUp(witness.getId(), code.trim(), ACTION);
+            mfaService.requireWitnessStepUp(witness.getId(), code.trim(), actionFor(purpose));
         } catch (MfaStepUpRefusedException ex) {
             String reason = ex.getReason().name();
             throw switch (ex.getReason()) {

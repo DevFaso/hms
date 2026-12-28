@@ -164,6 +164,26 @@ class ControlledWitnessConfirmationTest {
     }
 
     @Test
+    @DisplayName("review of #1926: the authenticator step-up is named for what is confirmed, one name per purpose")
+    void theStepUpIsNamedForItsPurpose() {
+        when(mfaService.isMfaEnabled(witness.getId())).thenReturn(true);
+
+        confirmation.confirm(witness, performer, hospitalId, "123456");
+        confirmation.confirmForAdministration(witness, performer, hospitalId, "123456");
+        confirmation.confirmForAdjustment(witness, performer, hospitalId, "123456");
+
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456", ControlledWitnessConfirmation.ACTION);
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456",
+            ControlledWitnessConfirmation.ADMINISTRATION_ACTION);
+        verify(mfaService).requireWitnessStepUp(witness.getId(), "123456",
+            ControlledWitnessConfirmation.ADJUSTMENT_ACTION);
+        assertThat(java.util.Set.of(ControlledWitnessConfirmation.ACTION,
+            ControlledWitnessConfirmation.ADMINISTRATION_ACTION, ControlledWitnessConfirmation.ADJUSTMENT_ACTION))
+            .hasSize(3);
+        assertThat(ControlledWitnessConfirmation.ADJUSTMENT_ACTION).doesNotContain("controlled");
+    }
+
+    @Test
     @DisplayName("a witness with an authenticator confirms with its code, never with a password")
     void authenticatorCodeConfirms() {
         when(mfaService.isMfaEnabled(witness.getId())).thenReturn(true);
