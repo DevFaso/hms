@@ -2150,6 +2150,8 @@
     "TREND_BAR_TITLE": "{{count}} appointments"
   },
   "ANNOUNCEMENTS": {
+    "ALL_SITES": "All hospitals",
+    "RECIPIENTS": "Recipients:",
     "PLATFORM_WIDE": "Platform",
     "CREATE": "Create",
     "CREATE_ANNOUNCEMENT": "Create Announcement",

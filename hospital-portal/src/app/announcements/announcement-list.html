@@ -124,6 +124,10 @@
         </div>
         <form (ngSubmit)="submitForm()">
           <div class="modal-body">
+          @if (!editing()) {
+            <p data-testid="announcement-recipients">{{ 'ANNOUNCEMENTS.RECIPIENTS' | translate }}
+              {{ recipientName() ?? ('ANNOUNCEMENTS.ALL_SITES' | translate) }}</p>
+          }
             <div class="field">
               <label for="announcementText">{{ 'ANNOUNCEMENTS.TEXT_LABEL' | translate }} *</label>
               <textarea

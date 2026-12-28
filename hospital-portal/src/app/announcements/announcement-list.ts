@@ -108,6 +108,9 @@ export class AnnouncementListComponent implements OnInit {
   }
 
   // ---------- Create ----------
+  readonly recipientName = () => this.roleContext.isSuperAdmin() && this.roleContext.globalView()
+    ? null : this.roleContext.activeHospitalName() || '—';
+
   openCreate(): void {
     this.formText = '';
     this.editing.set(null);

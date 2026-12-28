@@ -2150,6 +2150,8 @@
     "TREND_BAR_TITLE": "{{count}} rendez-vous"
   },
   "ANNOUNCEMENTS": {
+    "ALL_SITES": "Tous les hôpitaux",
+    "RECIPIENTS": "Destinataires :",
     "PLATFORM_WIDE": "Plateforme",
     "CREATE": "Créer",
     "CREATE_ANNOUNCEMENT": "Créer une annonce",

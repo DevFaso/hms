@@ -31,7 +31,7 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
           useValue: { list: () => of([own, platform]) },
         },
         { provide: AuthService, useValue: { getUserProfile: () => ({ roles }) } },
-        { provide: RoleContextService, useValue: { isSuperAdmin: superAdmin, globalView } },
+        { provide: RoleContextService, useValue: { isSuperAdmin: superAdmin, globalView, activeHospitalName: () => "Site A" } },
         {
           provide: ToastService,
           useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
@@ -59,6 +59,9 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
 
   it("a hospital administrator changes the hospital's own, not the platform's", () => {
     const host = render(['ROLE_HOSPITAL_ADMIN']);
+    fixture.componentInstance.openCreate();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="announcement-recipients"]')?.textContent).toContain('Site A');
     expect(editButtons(host)).toEqual(['Own:2', 'Platform:0']);
     expect(host.querySelectorAll('[data-testid="announcement-platform-wide"]').length).toBe(1);
   });
@@ -67,6 +70,9 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
     superAdmin.set(true);
     globalView.set(true);
     const host = render(['ROLE_SUPER_ADMIN']);
+    fixture.componentInstance.openCreate();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="announcement-recipients"]')?.textContent).toContain('ANNOUNCEMENTS.ALL_SITES');
     expect(editButtons(host)).toEqual(['Own:2', 'Platform:2']);
   });
 
