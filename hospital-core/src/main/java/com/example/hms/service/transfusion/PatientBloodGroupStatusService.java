@@ -7,8 +7,10 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.PatientBloodGroup;
 import com.example.hms.payload.dto.BloodGroupStatusDTO;
 import com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO;
+import com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO;
 import com.example.hms.repository.PatientBloodGroupRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +37,7 @@ import java.util.UUID;
  * The allo-immunisation flag ({@link PositiveAntibodyScreenService}) is added on the reads of one chart only: it
  * follows the patient to every hospital, and each time another hospital's record is shown the read is accounted.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PatientBloodGroupStatusService {
@@ -150,20 +153,7 @@ public class PatientBloodGroupStatusService {
         if (status.getConfirmed() != null || hospitalId == null) {
             return;
         }
-        com.example.hms.service.recordaccess.RecordAccessPolicy policy =
-            recordAccessPolicy == null ? null : recordAccessPolicy.getIfAvailable();
-        if (policy == null) {
-            return;
-        }
-        UUID requester = com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
-        java.util.Set<UUID> readable = policy.readableHospitalIds(requester, patient.getId(), hospitalId);
-        if (readable == null || readable.isEmpty()) {
-            return;
-        }
-        Optional<PatientBloodGroup> shared = bloodGroupRepository.findCurrentAtEveryHospital(patient.getId()).stream()
-            .filter(group -> group.getHospital() != null && group.getHospital().getId() != null
-                && !hospitalId.equals(group.getHospital().getId()) && readable.contains(group.getHospital().getId()))
-            .findFirst();
+        Optional<PatientBloodGroup> shared = sharedGrouping(patient.getId(), hospitalId);
         if (shared.isEmpty()) {
             return;
         }
@@ -173,14 +163,100 @@ public class PatientBloodGroupStatusService {
         status.setConfirmedHospitalName(elsewhere.getConfirmedHospitalName());
         status.setDiscrepancy(elsewhere.isDiscrepancy());
         status.setConfirmedElsewhere(Boolean.TRUE);
+    }
+
+    /**
+     * The newest current grouping of another hospital that the patient's sharing rules open to a read at
+     * {@code hospitalId} by the caller, accounted as a cross-hospital read. The one place that decides it, for the
+     * chart and for the blood bank alike.
+     */
+    private Optional<PatientBloodGroup> sharedGrouping(UUID patientId, UUID hospitalId) {
+        com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            recordAccessPolicy == null ? null : recordAccessPolicy.getIfAvailable();
+        if (policy == null) {
+            return Optional.empty();
+        }
+        UUID requester = com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        java.util.Set<UUID> readable = policy.readableHospitalIds(requester, patientId, hospitalId);
+        if (readable == null || readable.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<PatientBloodGroup> shared = bloodGroupRepository.findCurrentAtEveryHospital(patientId).stream()
+            .filter(group -> group.getHospital() != null && group.getHospital().getId() != null
+                && !hospitalId.equals(group.getHospital().getId()) && readable.contains(group.getHospital().getId()))
+            .findFirst();
+        if (shared.isEmpty()) {
+            return shared;
+        }
         com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
             reachRecorder == null ? null : reachRecorder.getIfAvailable();
         if (recorder != null) {
-            recorder.recordReach(patient.getId(), hospitalId, requester, null,
+            recorder.recordReach(patientId, hospitalId, requester, null,
                 com.example.hms.service.recordaccess.CrossHospitalReachRecorder.reachOf(
                     java.util.Collections.singletonList(shared.get().getHospital().getId()), hospitalId),
                 "Cross-hospital blood group read on the treatment relationship");
         }
+        return shared;
+    }
+
+    /**
+     * QA r125 I-01: a woman typed O negative at hospital A read « not typed » on every screen of hospital B's blood
+     * bank, while B's chart said the group. For a patient with no current grouping at {@code hospitalId}, what
+     * another hospital typed, under the same sharing rules as the chart ({@link #sharedGrouping}) and accounted
+     * the same way. Empty when this hospital has typed the patient: its own grouping is the one shown.
+     *
+     * <p>It is information for the reader and nothing else. The answer is text and a flag
+     * ({@link GroupKnownElsewhereDTO}); the release, crossmatch and compatibility rules keep reading this
+     * hospital's grouping only, so a patient known elsewhere stays untyped here for every one of them. A read that
+     * fails shows nothing and never fails the blood bank's own answer.
+     *
+     * <p>Review of #1924: the blood bank calls this while it answers a write (an emergency request just saved).
+     * A read that threw inside that transaction marked it rollback-only, and catching the exception did not save
+     * the request. The read therefore runs in a read-only transaction of its own: whatever happens to it, the
+     * caller's transaction is untouched.
+     */
+    public Optional<GroupKnownElsewhereDTO> knownElsewhere(UUID patientId, UUID hospitalId) {
+        if (patientId == null || hospitalId == null) {
+            return Optional.empty();
+        }
+        try {
+            org.springframework.transaction.PlatformTransactionManager manager =
+                transactionManager == null ? null : transactionManager.getIfAvailable();
+            if (manager == null) {
+                return readKnownElsewhere(patientId, hospitalId);
+            }
+            org.springframework.transaction.support.TransactionTemplate ownTransaction =
+                new org.springframework.transaction.support.TransactionTemplate(manager);
+            ownTransaction.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            ownTransaction.setReadOnly(true);
+            GroupKnownElsewhereDTO known = ownTransaction.execute(
+                status -> readKnownElsewhere(patientId, hospitalId).orElse(null));
+            return Optional.ofNullable(known);
+        } catch (RuntimeException ex) {
+            log.warn("Blood group known at another hospital not read for patient {} at hospital {}: {}",
+                patientId, hospitalId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<GroupKnownElsewhereDTO> readKnownElsewhere(UUID patientId, UUID hospitalId) {
+        if (bloodGroupRepository.findCurrentWithHospital(patientId, hospitalId).isPresent()) {
+            return Optional.empty();
+        }
+        return sharedGrouping(patientId, hospitalId)
+            .filter(group -> label(group.getAboGroup(), group.getRhFactor()) != null)
+            .map(group -> new GroupKnownElsewhereDTO(label(group.getAboGroup(), group.getRhFactor()),
+                group.getRhFactor() == RhFactor.NEGATIVE, group.getPerformedAt(), group.getHospital().getName()));
+    }
+
+    /** The transaction manager, for the read above; absent in a test that builds this by hand. */
+    private ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactionManager(
+            ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactionManager) {
+        this.transactionManager = transactionManager;
     }
 
     private ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> recordAccessPolicy;
