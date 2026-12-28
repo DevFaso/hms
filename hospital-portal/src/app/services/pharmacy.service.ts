@@ -308,6 +308,7 @@ export interface InventoryItemRequest {
 }
 
 export interface InventoryItemResponse {
+  sellableQuantity?: number;
   stockRevision?: number;
   id: string;
   pharmacyId: string;
