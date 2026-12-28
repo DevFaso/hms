@@ -126,7 +126,10 @@ public class LabOrderServiceImpl implements LabOrderService {
         // mapping so the create response carries the same code as subsequent reads.
         labOrderRepository.flush();
         // B1: the performing laboratory learns about the order (after commit, best-effort).
-        routingNotifier.notifyPerformingLab(saved);
+        // QA R125-D-01: an urgent or STAT order is announced as such, in the one notice.
+        if (!tellLaboratoryIfUrgent(saved, null)) {
+            routingNotifier.notifyPerformingLab(saved);
+        }
         LabOrderResponseDTO response = labOrderMapper.toLabOrderResponseDTO(saved);
         // The acknowledgement names the earlier orders the orderer was shown;
         // it counts only when it covers every duplicate found now, so a stale
@@ -158,15 +161,34 @@ public class LabOrderServiceImpl implements LabOrderService {
         }
 
         Hospital previousPerformer = existing.getPerformingHospital();
+        UUID laboratoryBefore = existing.resolvePerformingHospitalId();
+        String priorityBefore = existing.getPriority();
         LabOrder updated = buildLabOrder(existing, request, false);
         LabOrder saved = labOrderRepository.save(updated);
+        // QA R125-D-01: an order raised to urgent or STAT is announced to the laboratory that performs it; so is
+        // an urgent order sent to another laboratory, which never heard of it.
+        boolean toldUrgent = tellLaboratoryIfUrgent(saved,
+            Objects.equals(laboratoryBefore, saved.resolvePerformingHospitalId()) ? priorityBefore : null);
         // A legitimate re-route is a new order for the new laboratory.
-        if (saved.isPerformedExternally()
+        if (!toldUrgent && saved.isPerformedExternally()
                 && (previousPerformer == null
                     || !Objects.equals(previousPerformer.getId(), saved.getPerformingHospital().getId()))) {
             routingNotifier.notifyPerformingLab(saved);
         }
         return labOrderMapper.toLabOrderResponseDTO(saved);
+    }
+
+    /** QA R125-D-01: who works urgent orders is told of one; null in a hand-built unit test. */
+    private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUrgentOrderNotices(com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices) {
+        this.urgentOrderNotices = urgentOrderNotices;
+    }
+
+    /** True when the laboratory was told the order is urgent; {@code priorityBefore} is null for a new order. */
+    private boolean tellLaboratoryIfUrgent(LabOrder saved, String priorityBefore) {
+        return urgentOrderNotices != null && urgentOrderNotices.labOrderSaved(saved, priorityBefore);
     }
 
     @Override

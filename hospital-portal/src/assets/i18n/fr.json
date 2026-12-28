@@ -9258,6 +9258,8 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalade — résultat d’analyse critique",
         "DISCHARGE_SUMMARY": "Compte rendu de sortie",
         "LAB_ORDER_RECEIVED": "Demande d’analyse reçue",
+        "LAB_ORDER_URGENT": "Demande d’analyse urgente",
+        "IMAGING_ORDER_URGENT": "Demande d’imagerie urgente",
         "LAB_REFLEX_ORDER_ADDED": "Analyse réflexe ajoutée",
         "LAB_REFLEX_NO_LONGER_INDICATED": "Analyse réflexe plus indiquée",
         "LAB_RESULT": "Résultat d’analyse",

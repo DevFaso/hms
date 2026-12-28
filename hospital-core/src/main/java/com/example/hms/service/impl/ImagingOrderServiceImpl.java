@@ -162,7 +162,25 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (duplicateOverride != null) {
             duplicateOverride.audit(saved, duplicateMatches);
         }
+        // QA R125-D-01: an urgent or STAT order in force is told to the imaging team.
+        tellImagingIfUrgent(saved, com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.NEW);
         return imagingOrderMapper.toResponseDTO(saved, duplicateMatches);
+    }
+
+    /** QA R125-D-01: who works urgent orders is told of one; null in a hand-built unit test. */
+    private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUrgentOrderNotices(com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices) {
+        this.urgentOrderNotices = urgentOrderNotices;
+    }
+
+    /** Tells the imaging team when {@code saved} is urgent work now and was not {@code before} this write. */
+    private void tellImagingIfUrgent(ImagingOrder saved,
+                                     com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore before) {
+        if (urgentOrderNotices != null) {
+            urgentOrderNotices.imagingOrderSaved(saved, before);
+        }
     }
 
     /** QA D3450 / D3254 (r70, V361): the hospital's imaging catalogue; null in a hand-built unit test. */
@@ -287,6 +305,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder order = getOrderInScope(orderId);
         roles().requireOrderer(order);
         requireEditableBy(order, callerUserId);
+        com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
         // QA D1066 class: a cancelled order is not edited back to life either.
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
@@ -344,6 +364,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
 
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
+        // QA R125-D-01: an order raised to urgent or STAT is told to the imaging team.
+        tellImagingIfUrgent(saved, urgencyBefore);
         return imagingOrderMapper.toResponseDTO(saved, duplicateMatches);
     }
 
@@ -385,6 +407,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             roles().requireMayPerform(order);
         }
         ImagingOrderStatus from = order.getStatus();
+        com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
         ImagingPreAuthorisationPolicy.requireStartAllowed(request.getStatus(), order.getPriority(),
             request.getRequiresAuthorization() != null ? request.getRequiresAuthorization() : order.getRequiresAuthorization(),
             request.getAuthorizationNumber() != null ? request.getAuthorizationNumber() : order.getAuthorizationNumber());
@@ -440,6 +464,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         com.example.hms.security.audit.ImagingWriteAudit.wroteStatus(saved.getId(),
             saved.getPatient() != null ? saved.getPatient().getId() : null, from, saved.getStatus(), rescheduled);
+        // QA R125-D-01: a draft that becomes an urgent order by a status write is told to the imaging team.
+        tellImagingIfUrgent(saved, urgencyBefore);
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -644,6 +670,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // ordering provider signs; a nurse's or midwife's draft is signed by a
         // physician of the order's hospital (the prescription rule, QA D934).
         requireSignatureAuthor(order, signer.getId());
+        com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore urgencyBefore =
+            com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.of(order);
         order.setOrderingProviderName(displayName(signer));
         order.setOrderingProviderNpi(request.getProviderNpi());
         order.setOrderingProviderUserId(signer.getId());
@@ -659,6 +687,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         followUp(saved, preAuth);
         // QA D4140 review: an authorised request no longer waits in the physicians' in-baskets.
         settleAwaiting(saved);
+        // QA R125-D-01: an urgent request a physician has just authorised is told to the imaging team.
+        tellImagingIfUrgent(saved, urgencyBefore);
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
