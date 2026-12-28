@@ -64,4 +64,11 @@ public interface MortalityService {
      * measured on.
      */
     MortalityRegisterDTO getRegister(LocalDate from, LocalDate to);
+
+    /**
+     * Deaths per calendar month at the acting hospital, the current month last: for each month, the
+     * register's own deaths after a live birth and stillbirths, so the chart and the register agree.
+     * Totals only. {@code months} is held to 1..12.
+     */
+    com.example.hms.payload.dto.mortality.MonthlyDeathsDTO getMonthlyDeaths(int months);
 }

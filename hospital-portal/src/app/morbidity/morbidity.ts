@@ -17,6 +17,7 @@ import {
   MorbidityService,
 } from './morbidity.service';
 import { DiagnosisBarsComponent, diseaseLabel } from './diagnosis-bars/diagnosis-bars.component';
+import { HospitalVisitsComponent } from './hospital-visits/hospital-visits.component';
 import { ToastService } from '../core/toast.service';
 import { csvCell } from '../pharmacy/stock-consumption';
 import { saveBlob } from '../shared/download-file';
@@ -43,7 +44,13 @@ import { LocalDayService } from '../shared/local-day.service';
 @Component({
   selector: 'app-morbidity',
   standalone: true,
-  imports: [FormsModule, TranslatePipe, DiagnosisBarsComponent, PluralPipe],
+  imports: [
+    FormsModule,
+    TranslatePipe,
+    DiagnosisBarsComponent,
+    HospitalVisitsComponent,
+    PluralPipe,
+  ],
   templateUrl: './morbidity.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './morbidity.scss',

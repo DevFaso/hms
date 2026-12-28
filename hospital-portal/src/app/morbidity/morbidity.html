@@ -100,6 +100,13 @@
     {{ 'MORBIDITY.AGGREGATE_ONLY_NOTE' | translate }}
   </p>
 
+  <!-- Visits per hospital for the same period and hospital filter; its own read and its own states. -->
+  <app-hospital-visits
+    [period]="periodParam()"
+    [periodType]="periodType()"
+    [hospitalId]="hospitalId()"
+  />
+
   @if (loading()) {
     <p class="state-line">{{ 'COMMON.LOADING' | translate }}</p>
   } @else if (failed()) {

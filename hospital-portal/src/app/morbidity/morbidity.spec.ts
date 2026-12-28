@@ -46,7 +46,7 @@ function networkScoped(): MorbidityDashboard {
 describe('MorbidityComponent', () => {
   let component: MorbidityComponent;
   let fixture: ComponentFixture<MorbidityComponent>;
-  let mockService: { topDiagnoses: jasmine.Spy };
+  let mockService: { topDiagnoses: jasmine.Spy; visitsByHospital: jasmine.Spy };
   let mockToast: { success: jasmine.Spy; error: jasmine.Spy };
 
   async function build(): Promise<void> {
@@ -66,6 +66,15 @@ describe('MorbidityComponent', () => {
   beforeEach(() => {
     mockService = {
       topDiagnoses: jasmine.createSpy('topDiagnoses').and.returnValue(of(hospitalScoped())),
+      visitsByHospital: jasmine.createSpy('visitsByHospital').and.returnValue(
+        of({
+          period: '2026-08',
+          periodType: 'MONTH',
+          scope: 'HOSPITAL',
+          totalVisits: 88,
+          hospitals: [{ hospitalId: 'h1', hospitalName: 'Hospital A', visits: 88 }],
+        }),
+      ),
     };
     mockToast = {
       success: jasmine.createSpy('success'),
@@ -291,5 +300,22 @@ describe('MorbidityComponent', () => {
     component.nextMonth();
 
     expect(component.month()).toBe('2026-01');
+  });
+
+  it('reads the visits chart for the period and hospital the page shows', async () => {
+    await build();
+
+    expect(mockService.visitsByHospital).toHaveBeenCalledWith(component.periodParam(), {
+      periodType: 'MONTH',
+      hospitalId: null,
+    });
+    const calls = mockService.visitsByHospital.calls.count();
+
+    component.setHospital('h2');
+    fixture.detectChanges();
+
+    expect(mockService.visitsByHospital.calls.count()).toBe(calls + 1);
+    expect(mockService.visitsByHospital.calls.mostRecent().args[1].hospitalId).toBe('h2');
+    expect(fixture.nativeElement.querySelector('[data-testid="visits-chart"]')).not.toBeNull();
   });
 });

@@ -154,6 +154,19 @@ export interface StillbirthRow {
   unresolvedConflict?: boolean;
 }
 
+/** One calendar month of the monthly deaths chart: the register's own two figures for it. */
+export interface MonthlyDeaths {
+  /** yyyy-MM */
+  month: string;
+  deathsAfterLiveBirth: number;
+  stillbirths: number;
+}
+
+/** Deaths per month at the acting hospital, oldest first. Totals only. */
+export interface MonthlyDeathsReport {
+  months: MonthlyDeaths[];
+}
+
 export interface MortalityRegister {
   from: string;
   to: string;
@@ -264,5 +277,11 @@ export class MortalityService {
   getRegister(from: string, to: string): Observable<MortalityRegister> {
     const params = new HttpParams().set('from', from).set('to', to);
     return this.http.get<MortalityRegister>(`${this.baseUrl}/register`, { params });
+  }
+
+  /** Deaths per month (1 to 12 months, the current one last), totals only. */
+  monthlyDeaths(months: number): Observable<MonthlyDeathsReport> {
+    const params = new HttpParams().set('months', String(months));
+    return this.http.get<MonthlyDeathsReport>(`${this.baseUrl}/monthly`, { params });
   }
 }

@@ -57,6 +57,26 @@ export interface MorbidityDashboard {
   byHospital: HospitalBreakdown[];
 }
 
+/** One hospital and the visits it received in the period. */
+export interface HospitalVisits {
+  hospitalId: string;
+  hospitalName: string;
+  visits: number;
+}
+
+/**
+ * Visits per hospital for one month or ISO week. Mirrors HospitalVisitsDTO: totals only. One row
+ * per hospital for a super-admin in global view, the caller's own hospital alone otherwise.
+ */
+export interface HospitalVisitsReport {
+  period: string;
+  periodType: MorbidityPeriodType;
+  scope: MorbidityScope;
+  /** The sum of the rows. */
+  totalVisits: number;
+  hospitals: HospitalVisits[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class MorbidityService {
   private readonly http = inject(HttpClient);
@@ -74,5 +94,18 @@ export class MorbidityService {
     if (options.hospitalId) params = params.set('hospitalId', options.hospitalId);
     if (options.limit != null) params = params.set('limit', String(options.limit));
     return this.http.get<MorbidityDashboard>(`${this.base}/top-diagnoses`, { params });
+  }
+
+  /**
+   * Visits per hospital, totals only. Same scope rule as the diagnoses: the backend decides, and
+   * `hospitalId` only narrows to a hospital the caller may read (404 for any other).
+   */
+  visitsByHospital(
+    period: string,
+    options: { periodType?: MorbidityPeriodType; hospitalId?: string | null } = {},
+  ): Observable<HospitalVisitsReport> {
+    let params = new HttpParams().set(options.periodType === 'WEEK' ? 'week' : 'month', period);
+    if (options.hospitalId) params = params.set('hospitalId', options.hospitalId);
+    return this.http.get<HospitalVisitsReport>(`${this.base}/visits-by-hospital`, { params });
   }
 }

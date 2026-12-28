@@ -260,6 +260,30 @@ class CrossHospitalTwoHospitalStaffPostgresIT extends CrossHospitalPostgresSuppo
     }
 
     @Test
+    @DisplayName("the visits chart of an administrator of both is the hospital acted at; the other answers as unknown")
+    void theVisitsChartCountsOnlyTheHospitalActedAt() throws Exception {
+        MvcResult page = mvc.perform(get("/morbidity/visits-by-hospital").with(reading(adminAtB))).andReturn();
+        MvcResult other = mvc.perform(get("/morbidity/visits-by-hospital")
+            .param("hospitalId", hospitalA.getId().toString()).with(reading(adminAtB))).andReturn();
+        MvcResult unknown = mvc.perform(get("/morbidity/visits-by-hospital")
+            .param("hospitalId", UUID.randomUUID().toString()).with(reading(adminAtB))).andReturn();
+        MvcResult nurse = mvc.perform(get("/morbidity/visits-by-hospital").with(reading(nurseOfBAlone))).andReturn();
+
+        assertThat(page.getResponse().getStatus()).as(page.getResponse().getContentAsString()).isEqualTo(200);
+        JsonNode body = json.readTree(page.getResponse().getContentAsString());
+        assertThat(body.path("scope").asText()).isEqualTo("HOSPITAL");
+        assertThat(body.path("hospitals")).hasSize(1);
+        assertThat(body.path("hospitals").get(0).path("hospitalId").asText()).isEqualTo(hospitalB.getId().toString());
+        assertThat(page.getResponse().getContentAsString()).doesNotContain(hospitalA.getId().toString());
+        // Refused before any count: by the hospital-scope filter (403) or by the service, as unknown (404).
+        assertThat(other.getResponse().getStatus()).as(other.getResponse().getContentAsString()).isIn(403, 404);
+        assertThat(other.getResponse().getContentAsString()).doesNotContain("totalVisits");
+        assertThat(unknown.getResponse().getStatus()).as(unknown.getResponse().getContentAsString()).isIn(403, 404);
+        assertThat(unknown.getResponse().getContentAsString()).doesNotContain("totalVisits");
+        assertThat(nurse.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @Test
     @DisplayName("with no hospital selected, a doctor of both is not shown a patient's family history across hospitals")
     void withNoHospitalSelectedTheFamilyHistoryIsNotRead() throws Exception {
         familyHistories.save(PatientFamilyHistory.builder()

@@ -62,6 +62,7 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
 
   beforeEach(async () => {
     spy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
       'getRegister',
       'recordDeath',
       'amendDeathRecord',
@@ -71,6 +72,7 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
       'upholdDeath',
     ]);
     spy.openDisputes.and.returnValue(of([]));
+    spy.monthlyDeaths.and.returnValue(of({ months: [] }));
     spy.upholdDeath.and.returnValue(of({} as DeathDispute));
     spy.getRegister.and.returnValue(of(mockRegister()));
     spy.markEnteredInError.and.returnValue(of(mockDeath()));
@@ -221,6 +223,7 @@ describe('MortalityComponent', () => {
   beforeEach(async () => {
     scopeReady = true;
     mortalitySpy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
       'getRegister',
       'recordDeath',
       'amendDeathRecord',
@@ -228,6 +231,7 @@ describe('MortalityComponent', () => {
       'openDisputes',
     ]);
     mortalitySpy.openDisputes.and.returnValue(of([]));
+    mortalitySpy.monthlyDeaths.and.returnValue(of({ months: [] }));
     mortalitySpy.getRegister.and.returnValue(of(mockRegister()));
 
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error']);
@@ -696,8 +700,13 @@ describe('MortalityComponent, finding MO3: who may mark a death entered in error
     held: string[],
     capabilities: string[] = [],
   ): Promise<MortalityComponent> {
-    const spy = jasmine.createSpyObj('MortalityService', ['getRegister', 'openDisputes']);
+    const spy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
+      'getRegister',
+      'openDisputes',
+    ]);
     spy.openDisputes.and.returnValue(of([]));
+    spy.monthlyDeaths.and.returnValue(of({ months: [] }));
     spy.getRegister.and.returnValue(of(mockRegister()));
     await TestBed.configureTestingModule({
       imports: [MortalityComponent, TranslateTestingModule.forRoot()],

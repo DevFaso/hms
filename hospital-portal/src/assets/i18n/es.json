@@ -15416,6 +15416,13 @@
     "SUBTITLE": "Pares de interacciones utilizados por las comprobaciones de prescripción en toda la plataforma",
     "TITLE": "Interacciones medicamentosas"
   },
+  "VISITS_CHART": {
+    "TITLE": "Visitas por establecimiento",
+    "DEFINITION": "Solo totales. Una visita es una atención fechada en el período. No se cuentan: las visitas solo programadas (el paciente aún no ha llegado), las visitas canceladas y los pacientes que se fueron sin ser atendidos.",
+    "TOTAL": "Total: {{total}}",
+    "EMPTY": "No se registró ninguna visita durante este período.",
+    "LOAD_FAILED": "No se pudo cargar el número de visitas."
+  },
   "MORBIDITY": {
     "TITLE": "Vigilancia de enfermedades",
     "SUBTITLE": "Diagnósticos más registrados este mes",
@@ -16112,6 +16119,17 @@
     "ANTIBODY_FROM_OTHER_HOSPITAL": "Información de seguridad transfusional registrada por: {{hospitals}}",
     "ANTIBODY_KNOWN_IDENTIFIED": "Anticuerpo identificado: {{antibody}} ({{hospital}}, {{date}}).",
     "ANTIBODY_KNOWN_NOT_IDENTIFIED": "Escrutinio de anticuerpos positivo, anticuerpo no identificado ({{hospital}}, {{date}})."
+  },
+  "DEATHS_CHART": {
+    "TITLE": "Defunciones por mes",
+    "HINT": "Totales de este establecimiento, por mes de defunción, con las mismas reglas que el registro: un registro introducido por error no se cuenta, una defunción impugnada sigue contándose hasta la decisión, y los mortinatos se cuentan aparte, una sola vez.",
+    "RANGE": "Número de meses mostrados",
+    "MONTHS": "{{months}} meses",
+    "AFTER_LIVE_BIRTH": "Defunciones tras un nacimiento vivo",
+    "STILLBIRTHS": "Mortinatos",
+    "TOTAL": "Total: {{total}}",
+    "EMPTY": "No se registró ninguna defunción ni mortinato en los últimos {{months}} meses.",
+    "LOAD_FAILED": "No se pudieron cargar las defunciones por mes."
   },
   "MORTALITY": {
     "DISPUTE": "Impugnar este fallecimiento",

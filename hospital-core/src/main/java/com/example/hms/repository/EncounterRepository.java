@@ -565,4 +565,34 @@ public interface EncounterRepository
     List<PlatformCountRows.DayCount> countVisitsPerDay(@Param("from") java.time.LocalDateTime from,
                                                        @Param("to") java.time.LocalDateTime to,
                                                        @Param("hospitalId") UUID hospitalId);
+
+    /** One hospital and the visits it received (the comparison chart of the surveillance page). */
+    interface HospitalVisitCount {
+        UUID getHospitalId();
+        String getHospitalName();
+        long getTotal();
+    }
+
+    /**
+     * Visits received per CLINICAL hospital in a window, {@code from} included, {@code to} excluded:
+     * every hospital, so only for a caller the service has verified as platform-wide. Counts only.
+     * {@code notAVisit} are the statuses left out (not arrived yet, or closed without a consultation);
+     * prescription anchors are never visits.
+     */
+    @Query("SELECT h.id AS hospitalId, h.name AS hospitalName, COUNT(e) AS total FROM Encounter e JOIN e.hospital h "
+        + "WHERE e.encounterDate >= :from AND e.encounterDate < :to AND e.status NOT IN :notAVisit AND "
+        + NOT_PRESCRIPTION_ANCHOR + " AND " + HospitalRepository.CLINICAL_ONLY
+        + " GROUP BY h.id, h.name ORDER BY COUNT(e) DESC, h.name ASC")
+    List<HospitalVisitCount> countReceivedVisitsByHospital(@Param("from") java.time.LocalDateTime from,
+                                                           @Param("to") java.time.LocalDateTime to,
+                                                           @Param("notAVisit") Collection<EncounterStatus> notAVisit);
+
+    /** The same count for one hospital (the definition of {@link #countReceivedVisitsByHospital}). */
+    @Query("SELECT COUNT(e) FROM Encounter e WHERE e.hospital.id = :hospitalId "
+        + "AND e.encounterDate >= :from AND e.encounterDate < :to AND e.status NOT IN :notAVisit AND "
+        + NOT_PRESCRIPTION_ANCHOR)
+    long countReceivedVisitsAtHospital(@Param("hospitalId") UUID hospitalId,
+                                       @Param("from") java.time.LocalDateTime from,
+                                       @Param("to") java.time.LocalDateTime to,
+                                       @Param("notAVisit") Collection<EncounterStatus> notAVisit);
 }

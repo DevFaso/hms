@@ -15416,6 +15416,13 @@
     "SUBTITLE": "Interaction pairs used by prescribing checks across the platform",
     "TITLE": "Drug Interactions"
   },
+  "VISITS_CHART": {
+    "TITLE": "Visits per hospital",
+    "DEFINITION": "Totals only. A visit is an attendance dated in the period. Not counted: visits that are only scheduled (the patient has not arrived), cancelled visits, and patients who left without being seen.",
+    "TOTAL": "Total: {{total}}",
+    "EMPTY": "No visit was recorded during this period.",
+    "LOAD_FAILED": "The number of visits could not be loaded."
+  },
   "MORBIDITY": {
     "TITLE": "Disease Surveillance",
     "SUBTITLE": "Diagnoses recorded most often this month",
@@ -16112,6 +16119,17 @@
     "ANTIBODY_FROM_OTHER_HOSPITAL": "Transfusion safety information recorded by: {{hospitals}}",
     "ANTIBODY_KNOWN_IDENTIFIED": "Antibody identified: {{antibody}} ({{hospital}}, {{date}}).",
     "ANTIBODY_KNOWN_NOT_IDENTIFIED": "Positive antibody screen, antibody not identified ({{hospital}}, {{date}})."
+  },
+  "DEATHS_CHART": {
+    "TITLE": "Deaths per month",
+    "HINT": "Totals for this hospital, by month of death, under the register’s own rules: a record entered in error is not counted, a disputed death stays counted until the decision, and stillbirths are counted apart, once each.",
+    "RANGE": "Number of months shown",
+    "MONTHS": "{{months}} months",
+    "AFTER_LIVE_BIRTH": "Deaths after a live birth",
+    "STILLBIRTHS": "Stillbirths",
+    "TOTAL": "Total: {{total}}",
+    "EMPTY": "No death or stillbirth was recorded over the last {{months}} months.",
+    "LOAD_FAILED": "The deaths per month could not be loaded."
   },
   "MORTALITY": {
     "DISPUTE": "Dispute this death",
