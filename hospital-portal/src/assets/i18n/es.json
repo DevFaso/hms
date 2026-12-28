@@ -6590,6 +6590,7 @@
     "SAVED_CHOICES_HINT": "Estos interruptores guardan sus preferencias. Los SMS y correos clínicos permanecen suspendidos hasta verificar el canal; los mensajes de seguridad siguen sus propias reglas."
   },
   "NURSE": {
+    "DAY_UNIT": "d",
     "OVERSIGHT": {
       "DEPARTMENT": "Servicio",
       "READ_ONLY": "Supervisión de superadministrador · Hospital seleccionado. La documentación de cuidados requiere un rol clínico activo.",

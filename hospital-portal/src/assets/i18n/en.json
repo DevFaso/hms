@@ -6590,6 +6590,7 @@
     "SAVED_CHOICES_HINT": "These switches save your choices. Clinical SMS and e-mail delivery stays suspended until the channel is verified; security messages follow their own rules."
   },
   "NURSE": {
+    "DAY_UNIT": "d",
     "OVERSIGHT": {
       "DEPARTMENT": "Department",
       "READ_ONLY": "Super-admin oversight · Selected hospital. Clinical documentation requires an active clinical role.",

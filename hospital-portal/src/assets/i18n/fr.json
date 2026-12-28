@@ -6590,6 +6590,7 @@
     "SAVED_CHOICES_HINT": "Ces interrupteurs enregistrent vos choix. Les SMS et e-mails cliniques restent suspendus jusqu’à la vérification du canal ; les messages de sécurité suivent leurs propres règles."
   },
   "NURSE": {
+    "DAY_UNIT": "j",
     "OVERSIGHT": {
       "DEPARTMENT": "Service",
       "READ_ONLY": "Supervision super-admin · Hôpital sélectionné. La documentation des soins exige un rôle clinique actif.",
