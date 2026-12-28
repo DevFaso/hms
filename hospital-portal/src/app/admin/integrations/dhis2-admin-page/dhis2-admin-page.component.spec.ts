@@ -5,8 +5,10 @@ import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { Dhis2AdminPageComponent } from './dhis2-admin-page.component';
+import { Dhis2ExportPanelComponent } from '../dhis2-export-panel/dhis2-export-panel.component';
+import { By } from '@angular/platform-browser';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
-import { Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
+import { Dhis2ExportRun, Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { TranslateTestingModule } from '../../../testing/translate-testing.module';
@@ -47,10 +49,7 @@ describe('Dhis2AdminPageComponent', () => {
         {
           provide: RoleContextService,
           useValue: {
-            get activeHospitalId() {
-              return activeHospital();
-            },
-            activeHospitalIdSignal: activeHospital,
+            effectiveHospitalIdForRequest: activeHospital,
           },
         },
         { provide: ToastService, useValue: toast },
@@ -294,11 +293,157 @@ describe('Dhis2AdminPageComponent', () => {
     expect(find('dhis2-config-form')?.hidden).toBeFalse();
   });
 
+  it('with no hospital in scope it asks for one, instead of loading without end', () => {
+    activeHospital.set(null);
+    dhis2.getFacilityConfig.calls.reset();
+    fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+    fixture.detectChanges();
+
+    expect(find('dhis2-no-hospital')?.textContent?.trim()).toBe('DHIS2.ADMIN.NO_HOSPITAL');
+    expect(find('dhis2-admin-body')?.hidden).toBeTrue();
+    expect(dhis2.getFacilityConfig).not.toHaveBeenCalled();
+    trySave();
+    expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+
+    // Choosing one brings the page back, for that hospital.
+    activeHospital.set('h2');
+    fixture.detectChanges();
+
+    expect(find('dhis2-no-hospital')).toBeNull();
+    expect(find('dhis2-admin-body')?.hidden).toBeFalse();
+    expect(dhis2.getFacilityConfig.calls.mostRecent().args[0]).toBe('h2');
+  });
+
   it('explains what the page does under its title', () => {
     const intro = (fixture.nativeElement as HTMLElement).querySelector(
       '[data-testid="dhis2-admin-intro"]',
     );
 
     expect((intro?.textContent ?? '').trim()).toBe('DHIS2.ADMIN.INTRO');
+  });
+});
+
+/**
+ * The real RoleContextService: a super-administrator whose own hospital is A
+ * and who picked B in the scope chip. Everything on the page concerns B.
+ */
+describe('Dhis2AdminPageComponent, super-admin scoped to another hospital than their own', () => {
+  let fixture: ComponentFixture<Dhis2AdminPageComponent>;
+  let dhis2: jasmine.SpyObj<Dhis2Service>;
+  let roleContext: RoleContextService;
+  const page = <T>(items: T[]) => ({
+    content: items,
+    totalElements: items.length,
+    totalPages: 1,
+    number: 0,
+    size: 200,
+  });
+  const configOf = (hospitalId: string) =>
+    ({
+      id: 'cfg-' + hospitalId,
+      hospitalId,
+      baseUrl: `https://dhis2.${hospitalId}.example.org`,
+      authMode: 'PAT',
+      authSecretEnvVar: 'DHIS2_PAT',
+      defaultPeriodType: 'MONTHLY',
+      defaultDatasetUid: 'DS00000DEFK',
+      active: true,
+      lastExportAt: null,
+      authSecretConfigured: true,
+    }) as unknown as Dhis2FacilityConfig;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const click = (id: string) => {
+    el().querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click();
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    dhis2 = jasmine.createSpyObj('Dhis2Service', [
+      'getFacilityConfig',
+      'upsertFacilityConfig',
+      'listRuns',
+      'triggerExport',
+      'listMappings',
+    ]);
+    dhis2.getFacilityConfig.and.callFake((id: string) => of(configOf(id)));
+    dhis2.upsertFacilityConfig.and.callFake((id: string) => of(configOf(id)));
+    dhis2.listRuns.and.returnValue(of(page([])));
+    dhis2.listMappings.and.returnValue(of(page([])));
+    TestBed.configureTestingModule({
+      imports: [Dhis2AdminPageComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: Dhis2Service, useValue: dhis2 },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+      ],
+    });
+    roleContext = TestBed.inject(RoleContextService);
+    roleContext.setRoles(['ROLE_SUPER_ADMIN']);
+    roleContext.activeHospitalId = 'hospital-a';
+    roleContext.scopeToHospital('hospital-b');
+    expect(roleContext.activeHospitalId).toBe('hospital-a');
+    expect(roleContext.effectiveHospitalIdForRequest()).toBe('hospital-b');
+    fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    roleContext.resetSuperAdminScope();
+    roleContext.activeHospitalId = null;
+    roleContext.setRoles([]);
+  });
+
+  it('reads and saves the settings of the chosen hospital, not of their own', () => {
+    expect(dhis2.getFacilityConfig.calls.allArgs()).toEqual([['hospital-b']]);
+
+    (fixture.componentInstance as unknown as { onSaveConfig: () => void }).onSaveConfig();
+
+    expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[0]).toBe('hospital-b');
+  });
+
+  it('lists and starts exports for the chosen hospital', () => {
+    click('dhis2-tab-exports');
+
+    expect(dhis2.listRuns.calls.mostRecent().args[0]).toBe('hospital-b');
+
+    dhis2.triggerExport.and.returnValue(of({ status: 'SUCCESS' } as Dhis2ExportRun));
+    const panel = fixture.debugElement.query(By.directive(Dhis2ExportPanelComponent))
+      .componentInstance as unknown as {
+      datasetUid: string;
+      periodIso: string;
+      onTrigger: () => void;
+    };
+    panel.datasetUid = 'DS00000DEFK';
+    panel.periodIso = '202604';
+    panel.onTrigger();
+
+    expect(dhis2.triggerExport).toHaveBeenCalledTimes(1);
+    expect(dhis2.triggerExport.calls.mostRecent().args[0].hospitalId).toBe('hospital-b');
+  });
+
+  it('lists the mappings of the chosen hospital', () => {
+    click('dhis2-tab-mappings');
+    const filter = el().querySelector<HTMLInputElement>(
+      '[data-testid="dhis2-mapping-filter-dataset"]',
+    );
+    if (filter) {
+      filter.value = 'DS00000DEFK';
+      filter.dispatchEvent(new Event('input'));
+      filter.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+
+    expect(dhis2.listMappings.calls.mostRecent()?.args[0]).toBe('hospital-b');
+  });
+
+  it('back in the all-hospitals view, it asks for a hospital and reads nothing more', () => {
+    dhis2.getFacilityConfig.calls.reset();
+    roleContext.enableGlobalView();
+    fixture.detectChanges();
+
+    expect(el().querySelector('[data-testid="dhis2-no-hospital"]')).not.toBeNull();
+    expect(dhis2.getFacilityConfig).not.toHaveBeenCalled();
   });
 });

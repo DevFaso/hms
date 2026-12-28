@@ -337,13 +337,13 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     return (
       DHIS2_UID_REGEX.test(this.datasetUid) &&
       DHIS2_PERIOD_REGEX.test(this.periodIso) &&
-      this.roleContext.activeHospitalId !== null
+      this.roleContext.effectiveHospitalIdForRequest() !== null
     );
   }
 
   protected onTrigger(): void {
     if (!this.canTrigger() || this.triggering()) return;
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) return;
 
     const body: Dhis2TriggerRequest = {
@@ -376,7 +376,7 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
   }
 
   protected refreshRuns(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) {
       this.runs.set([]);
       return;

@@ -261,12 +261,12 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
       DHIS2_UID_REGEX.test(this.newRow.datasetUid) &&
       !!this.newRow.hmsConceptSystem.trim() &&
       !!this.newRow.hmsConceptCode.trim() &&
-      this.roleContext.activeHospitalId !== null
+      this.roleContext.effectiveHospitalIdForRequest() !== null
     );
   }
 
   protected onAdd(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId || !this.canAdd() || this.saving()) return;
     this.saving.set(true);
     this.dhis2.createMapping(hospitalId, this.newRow).subscribe({
@@ -284,7 +284,7 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
   }
 
   protected async onDelete(id: string): Promise<void> {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) return;
     // QA CX-010: one click removed the mapping.
     const confirmed = await this.confirm.ask({
@@ -305,7 +305,7 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
   }
 
   protected refresh(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId || !DHIS2_UID_REGEX.test(this.filterDatasetUid)) {
       this.rows.set([]);
       return;

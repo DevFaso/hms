@@ -1506,6 +1506,7 @@
       "TAB_CONFIG": "Facility config",
       "TAB_MAPPINGS": "Mappings",
       "TAB_EXPORTS": "Exports",
+      "NO_HOSPITAL": "Choose a hospital to see and manage its DHIS2 export.",
       "INTRO": "Send this hospital’s vaccination totals to a DHIS2 server. You enter the server address and the mappings here, then start an export by hand from the Exports tab. Only totals are sent: no patient name or identifier."
     },
     "CONFIG": {

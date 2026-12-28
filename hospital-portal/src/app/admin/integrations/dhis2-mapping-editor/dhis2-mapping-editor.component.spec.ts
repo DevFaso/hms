@@ -25,8 +25,7 @@ describe('Dhis2MappingEditorComponent', () => {
       'deleteMapping',
     ]);
     roleContext = jasmine.createSpyObj('RoleContextService', [], {
-      activeHospitalId: 'h1',
-      activeHospitalIdSignal: () => 'h1',
+      effectiveHospitalIdForRequest: () => 'h1',
     });
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
 

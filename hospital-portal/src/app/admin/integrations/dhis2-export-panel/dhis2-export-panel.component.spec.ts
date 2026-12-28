@@ -37,8 +37,7 @@ describe('Dhis2ExportPanelComponent', () => {
   beforeEach(() => {
     dhis2 = jasmine.createSpyObj('Dhis2Service', ['listRuns', 'triggerExport']);
     roleContext = jasmine.createSpyObj('RoleContextService', [], {
-      activeHospitalId: 'h1',
-      activeHospitalIdSignal: () => 'h1',
+      effectiveHospitalIdForRequest: () => 'h1',
     });
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     dhis2.listRuns.and.returnValue(

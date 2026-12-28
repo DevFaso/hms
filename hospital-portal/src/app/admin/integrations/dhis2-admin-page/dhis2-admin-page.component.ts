@@ -76,203 +76,214 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
         {{ 'DHIS2.ADMIN.INTRO' | translate }}
       </p>
 
-      <nav role="tablist" class="dhis2-admin__tabs">
-        <button
-          type="button"
-          role="tab"
-          id="dhis2-tab-config"
-          data-testid="dhis2-tab-config"
-          aria-controls="dhis2-panel-config"
-          [attr.aria-selected]="activeTab() === 'config'"
-          [attr.tabindex]="activeTab() === 'config' ? 0 : -1"
-          (click)="activeTab.set('config')"
-        >
-          {{ 'DHIS2.ADMIN.TAB_CONFIG' | translate }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="dhis2-tab-mappings"
-          data-testid="dhis2-tab-mappings"
-          aria-controls="dhis2-panel-mappings"
-          [attr.aria-selected]="activeTab() === 'mappings'"
-          [attr.tabindex]="activeTab() === 'mappings' ? 0 : -1"
-          (click)="activeTab.set('mappings')"
-        >
-          {{ 'DHIS2.ADMIN.TAB_MAPPINGS' | translate }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="dhis2-tab-exports"
-          data-testid="dhis2-tab-exports"
-          aria-controls="dhis2-panel-exports"
-          [attr.aria-selected]="activeTab() === 'exports'"
-          [attr.tabindex]="activeTab() === 'exports' ? 0 : -1"
-          (click)="activeTab.set('exports')"
-        >
-          {{ 'DHIS2.ADMIN.TAB_EXPORTS' | translate }}
-        </button>
-      </nav>
-
-      <section
-        role="tabpanel"
-        id="dhis2-panel-config"
-        aria-labelledby="dhis2-tab-config"
-        [hidden]="activeTab() !== 'config'"
-      >
-        @if (configLoadFailed()) {
-          <!-- A failed read is not "nothing configured yet": the form stays
-               out of reach so a blank save cannot replace the stored settings. -->
-          <div class="dhis2-admin__load-error" role="alert" data-testid="dhis2-config-load-error">
-            <p>{{ 'DHIS2.CONFIG.LOAD_FAILED' | translate }}</p>
-            <button
-              type="button"
-              class="btn-secondary"
-              data-testid="dhis2-config-retry"
-              (click)="loadConfig()"
-            >
-              {{ 'COMMON.RETRY' | translate }}
-            </button>
-          </div>
-        } @else if (!configReady()) {
-          <p class="dhis2-admin__loading" role="status" data-testid="dhis2-config-loading">
-            {{ 'DHIS2.CONFIG.LOADING' | translate }}
-          </p>
-        }
-        <!-- Reachable only once the stored settings were actually read for
-             the active hospital: not while a read (or a retry) is in flight. -->
-        <form
-          [hidden]="!configReady()"
-          class="dhis2-admin__config-form form-card"
-          (ngSubmit)="onSaveConfig()"
-          data-testid="dhis2-config-form"
-        >
-          <label>
-            {{ 'DHIS2.CONFIG.BASE_URL' | translate }} *
-            <input
-              appFormControl
-              type="url"
-              data-testid="dhis2-config-base-url"
-              [(ngModel)]="configForm.baseUrl"
-              name="baseUrl"
-              required
-            />
-          </label>
-          <label>
-            {{ 'DHIS2.CONFIG.AUTH_MODE' | translate }}
-            <select
-              appFormControl
-              data-testid="dhis2-config-auth-mode"
-              [(ngModel)]="configForm.authMode"
-              name="authMode"
-            >
-              <option value="PAT">{{ 'DHIS2.AUTH_MODE.PAT' | translate }}</option>
-              <option value="BASIC">{{ 'DHIS2.AUTH_MODE.BASIC' | translate }}</option>
-            </select>
-          </label>
-          <label>
-            {{ 'DHIS2.CONFIG.AUTH_SECRET_ENV_VAR' | translate }} *
-            <input
-              appFormControl
-              type="text"
-              data-testid="dhis2-config-auth-env-var"
-              [(ngModel)]="configForm.authSecretEnvVar"
-              name="authSecretEnvVar"
-              required
-              [pattern]="envVarPattern"
-            />
-          </label>
-          <label>
-            {{ 'DHIS2.CONFIG.DEFAULT_PERIOD_TYPE' | translate }}
-            <select
-              appFormControl
-              data-testid="dhis2-config-period-type"
-              [(ngModel)]="configForm.defaultPeriodType"
-              name="defaultPeriodType"
-            >
-              <!-- QA D875: the period in words, like the other two tabs. -->
-              <option value="MONTHLY">{{ 'DHIS2.PERIOD.MONTHLY' | translate }}</option>
-              <option value="WEEKLY">{{ 'DHIS2.PERIOD.WEEKLY' | translate }}</option>
-              <option value="YEARLY">{{ 'DHIS2.PERIOD.YEARLY' | translate }}</option>
-            </select>
-          </label>
-          <label>
-            {{ 'DHIS2.CONFIG.DEFAULT_DATASET_UID' | translate }}
-            <input
-              appFormControl
-              type="text"
-              data-testid="dhis2-config-dataset-uid"
-              [(ngModel)]="configForm.defaultDatasetUid"
-              name="defaultDatasetUid"
-              maxlength="11"
-              [pattern]="uidPattern"
-            />
-          </label>
-          <label class="dhis2-admin__inline-toggle">
-            <input
-              type="checkbox"
-              data-testid="dhis2-config-active"
-              [(ngModel)]="configForm.active"
-              name="active"
-            />
-            {{ 'DHIS2.CONFIG.ACTIVE' | translate }}
-          </label>
-          @if (saveError(); as reason) {
-            <p class="dhis2-admin__error" role="alert" data-testid="dhis2-config-error">
-              {{ reason }}
-            </p>
-          }
+      @if (!hospitalKey().length) {
+        <!-- A super-administrator looking at every hospital: these settings
+             belong to one hospital, so one has to be chosen first. -->
+        <p class="dhis2-admin__no-hospital" role="status" data-testid="dhis2-no-hospital">
+          {{ 'DHIS2.ADMIN.NO_HOSPITAL' | translate }}
+        </p>
+      }
+      <div [hidden]="!hospitalKey().length" data-testid="dhis2-admin-body">
+        <nav role="tablist" class="dhis2-admin__tabs">
           <button
-            type="submit"
-            class="btn-primary"
-            data-testid="dhis2-config-save"
-            [disabled]="saving()"
-            [appSubmitGuard]="!canSaveConfig()"
-            submitGuardRequired
+            type="button"
+            role="tab"
+            id="dhis2-tab-config"
+            data-testid="dhis2-tab-config"
+            aria-controls="dhis2-panel-config"
+            [attr.aria-selected]="activeTab() === 'config'"
+            [attr.tabindex]="activeTab() === 'config' ? 0 : -1"
+            (click)="activeTab.set('config')"
           >
-            {{ 'COMMON.SAVE' | translate }}
+            {{ 'DHIS2.ADMIN.TAB_CONFIG' | translate }}
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="dhis2-tab-mappings"
+            data-testid="dhis2-tab-mappings"
+            aria-controls="dhis2-panel-mappings"
+            [attr.aria-selected]="activeTab() === 'mappings'"
+            [attr.tabindex]="activeTab() === 'mappings' ? 0 : -1"
+            (click)="activeTab.set('mappings')"
+          >
+            {{ 'DHIS2.ADMIN.TAB_MAPPINGS' | translate }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="dhis2-tab-exports"
+            data-testid="dhis2-tab-exports"
+            aria-controls="dhis2-panel-exports"
+            [attr.aria-selected]="activeTab() === 'exports'"
+            [attr.tabindex]="activeTab() === 'exports' ? 0 : -1"
+            (click)="activeTab.set('exports')"
+          >
+            {{ 'DHIS2.ADMIN.TAB_EXPORTS' | translate }}
+          </button>
+        </nav>
 
-          @if (loadedConfig(); as cfg) {
-            <p class="dhis2-admin__last-export" data-testid="dhis2-config-last-export">
-              {{ 'DHIS2.CONFIG.LAST_EXPORT' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ cfg.lastExportAt ? (cfg.lastExportAt | serverTime | dateTime: 'dateTime') : '—' }}
-              ·
-              {{ 'DHIS2.CONFIG.SECRET_CONFIGURED' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ cfg.authSecretConfigured ? '✓' : '✗' }}
+        <section
+          role="tabpanel"
+          id="dhis2-panel-config"
+          aria-labelledby="dhis2-tab-config"
+          [hidden]="activeTab() !== 'config'"
+        >
+          @if (configLoadFailed()) {
+            <!-- A failed read is not "nothing configured yet": the form stays
+               out of reach so a blank save cannot replace the stored settings. -->
+            <div class="dhis2-admin__load-error" role="alert" data-testid="dhis2-config-load-error">
+              <p>{{ 'DHIS2.CONFIG.LOAD_FAILED' | translate }}</p>
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="dhis2-config-retry"
+                (click)="loadConfig()"
+              >
+                {{ 'COMMON.RETRY' | translate }}
+              </button>
+            </div>
+          } @else if (!configReady()) {
+            <p class="dhis2-admin__loading" role="status" data-testid="dhis2-config-loading">
+              {{ 'DHIS2.CONFIG.LOADING' | translate }}
             </p>
           }
-        </form>
-      </section>
+          <!-- Reachable only once the stored settings were actually read for
+             the active hospital: not while a read (or a retry) is in flight. -->
+          <form
+            [hidden]="!configReady()"
+            class="dhis2-admin__config-form form-card"
+            (ngSubmit)="onSaveConfig()"
+            data-testid="dhis2-config-form"
+          >
+            <label>
+              {{ 'DHIS2.CONFIG.BASE_URL' | translate }} *
+              <input
+                appFormControl
+                type="url"
+                data-testid="dhis2-config-base-url"
+                [(ngModel)]="configForm.baseUrl"
+                name="baseUrl"
+                required
+              />
+            </label>
+            <label>
+              {{ 'DHIS2.CONFIG.AUTH_MODE' | translate }}
+              <select
+                appFormControl
+                data-testid="dhis2-config-auth-mode"
+                [(ngModel)]="configForm.authMode"
+                name="authMode"
+              >
+                <option value="PAT">{{ 'DHIS2.AUTH_MODE.PAT' | translate }}</option>
+                <option value="BASIC">{{ 'DHIS2.AUTH_MODE.BASIC' | translate }}</option>
+              </select>
+            </label>
+            <label>
+              {{ 'DHIS2.CONFIG.AUTH_SECRET_ENV_VAR' | translate }} *
+              <input
+                appFormControl
+                type="text"
+                data-testid="dhis2-config-auth-env-var"
+                [(ngModel)]="configForm.authSecretEnvVar"
+                name="authSecretEnvVar"
+                required
+                [pattern]="envVarPattern"
+              />
+            </label>
+            <label>
+              {{ 'DHIS2.CONFIG.DEFAULT_PERIOD_TYPE' | translate }}
+              <select
+                appFormControl
+                data-testid="dhis2-config-period-type"
+                [(ngModel)]="configForm.defaultPeriodType"
+                name="defaultPeriodType"
+              >
+                <!-- QA D875: the period in words, like the other two tabs. -->
+                <option value="MONTHLY">{{ 'DHIS2.PERIOD.MONTHLY' | translate }}</option>
+                <option value="WEEKLY">{{ 'DHIS2.PERIOD.WEEKLY' | translate }}</option>
+                <option value="YEARLY">{{ 'DHIS2.PERIOD.YEARLY' | translate }}</option>
+              </select>
+            </label>
+            <label>
+              {{ 'DHIS2.CONFIG.DEFAULT_DATASET_UID' | translate }}
+              <input
+                appFormControl
+                type="text"
+                data-testid="dhis2-config-dataset-uid"
+                [(ngModel)]="configForm.defaultDatasetUid"
+                name="defaultDatasetUid"
+                maxlength="11"
+                [pattern]="uidPattern"
+              />
+            </label>
+            <label class="dhis2-admin__inline-toggle">
+              <input
+                type="checkbox"
+                data-testid="dhis2-config-active"
+                [(ngModel)]="configForm.active"
+                name="active"
+              />
+              {{ 'DHIS2.CONFIG.ACTIVE' | translate }}
+            </label>
+            @if (saveError(); as reason) {
+              <p class="dhis2-admin__error" role="alert" data-testid="dhis2-config-error">
+                {{ reason }}
+              </p>
+            }
+            <button
+              type="submit"
+              class="btn-primary"
+              data-testid="dhis2-config-save"
+              [disabled]="saving()"
+              [appSubmitGuard]="!canSaveConfig()"
+              submitGuardRequired
+            >
+              {{ 'COMMON.SAVE' | translate }}
+            </button>
 
-      <section
-        role="tabpanel"
-        id="dhis2-panel-mappings"
-        aria-labelledby="dhis2-tab-mappings"
-        [hidden]="activeTab() !== 'mappings'"
-      >
-        <!-- Keyed by hospital: a switch rebuilds the editor, so its list and
+            @if (loadedConfig(); as cfg) {
+              <p class="dhis2-admin__last-export" data-testid="dhis2-config-last-export">
+                {{ 'DHIS2.CONFIG.LAST_EXPORT' | translate }}{{ 'COMMON.COLON' | translate }}
+                {{
+                  cfg.lastExportAt ? (cfg.lastExportAt | serverTime | dateTime: 'dateTime') : '—'
+                }}
+                ·
+                {{ 'DHIS2.CONFIG.SECRET_CONFIGURED' | translate }}{{ 'COMMON.COLON' | translate }}
+                {{ cfg.authSecretConfigured ? '✓' : '✗' }}
+              </p>
+            }
+          </form>
+        </section>
+
+        <section
+          role="tabpanel"
+          id="dhis2-panel-mappings"
+          aria-labelledby="dhis2-tab-mappings"
+          [hidden]="activeTab() !== 'mappings'"
+        >
+          <!-- Keyed by hospital: a switch rebuilds the editor, so its list and
              its actions always concern the same hospital. -->
-        @for (hospital of hospitalKey(); track hospital) {
-          @if (activeTab() === 'mappings') {
-            <app-dhis2-mapping-editor />
+          @for (hospital of hospitalKey(); track hospital) {
+            @if (activeTab() === 'mappings') {
+              <app-dhis2-mapping-editor />
+            }
           }
-        }
-      </section>
+        </section>
 
-      <section
-        role="tabpanel"
-        id="dhis2-panel-exports"
-        aria-labelledby="dhis2-tab-exports"
-        [hidden]="activeTab() !== 'exports'"
-      >
-        @for (hospital of hospitalKey(); track hospital) {
-          @if (activeTab() === 'exports') {
-            <app-dhis2-export-panel [config]="loadedConfig()" [configKnown]="configReady()" />
+        <section
+          role="tabpanel"
+          id="dhis2-panel-exports"
+          aria-labelledby="dhis2-tab-exports"
+          [hidden]="activeTab() !== 'exports'"
+        >
+          @for (hospital of hospitalKey(); track hospital) {
+            @if (activeTab() === 'exports') {
+              <app-dhis2-export-panel [config]="loadedConfig()" [configKnown]="configReady()" />
+            }
           }
-        }
-      </section>
+        </section>
+      </div>
     </section>
   `,
   styles: [
@@ -331,6 +342,10 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
         max-width: 60rem;
         color: var(--text-secondary, #5f6368);
       }
+      .dhis2-admin__no-hospital {
+        padding: 1.5rem;
+        color: var(--text-secondary, #5f6368);
+      }
       .dhis2-admin__loading {
         padding: 1.5rem;
         color: var(--text-secondary, #5f6368);
@@ -384,10 +399,10 @@ export class Dhis2AdminPageComponent implements OnDestroy {
    */
   protected readonly configReady = computed(() => {
     const loadedFor = this.configHospitalId();
-    return loadedFor !== null && loadedFor === this.roleContext.activeHospitalIdSignal();
+    return loadedFor !== null && loadedFor === this.roleContext.effectiveHospitalIdForRequest();
   });
   protected readonly hospitalKey = computed(() => {
-    const id = this.roleContext.activeHospitalIdSignal();
+    const id = this.roleContext.effectiveHospitalIdForRequest();
     return id ? [id] : [];
   });
 
@@ -395,13 +410,13 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     // Read on arrival and again whenever the active hospital changes: the
     // form must never hold one hospital's settings while a save targets another.
     effect(() => {
-      this.roleContext.activeHospitalIdSignal();
+      this.roleContext.effectiveHospitalIdForRequest();
       untracked(() => this.loadConfig());
     });
   }
 
   protected loadConfig(): void {
-    const hospitalId = this.roleContext.activeHospitalId;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     // Until this read answers, nothing is known about the stored settings:
     // the form is out of reach (no save over what was not seen) and blank
     // (nothing left from a previous hospital or a previous attempt).

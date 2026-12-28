@@ -1506,6 +1506,7 @@
       "TAB_CONFIG": "Configuración",
       "TAB_MAPPINGS": "Asignaciones",
       "TAB_EXPORTS": "Exportaciones",
+      "NO_HOSPITAL": "Elija un hospital para consultar y gestionar su exportación DHIS2.",
       "INTRO": "Envíe los totales de vacunación de este establecimiento a un servidor DHIS2. Aquí indica la dirección del servidor y las correspondencias, y luego inicia una exportación manualmente desde la pestaña de exportaciones. Solo se envían totales: ningún nombre ni identificador de paciente."
     },
     "CONFIG": {
