@@ -106,6 +106,7 @@ public class PrenatalSchedulingServiceImpl implements PrenatalSchedulingService 
     private final MaternalHistoryRepository maternalHistoryRepository;
     private final HighRiskPregnancyCarePlanRepository carePlanRepository;
     private final com.example.hms.repository.EncounterRepository encounterRepository;
+    private final com.example.hms.service.billing.TariffResolver tariffResolver;
 
     @Override
     public PrenatalScheduleResponseDTO generateSchedule(PrenatalScheduleRequestDTO request, Locale locale, String username) {
@@ -147,7 +148,8 @@ public class PrenatalSchedulingServiceImpl implements PrenatalSchedulingService 
         // the LMP), by the same rule the calendar uses to recognise one.
         // QA r125 I-02: a visit held without an appointment is a contact too.
         int completedContacts = PrenatalContacts.held(patientAppointments,
-            encounterRepository.findHeldVisitsSince(patient.getId(), hospital.getId(), lmp.atStartOfDay()), lmp, today);
+            encounterRepository.findHeldVisitsSince(patient.getId(), hospital.getId(), lmp.atStartOfDay()), lmp, today,
+            booking -> tariffResolver.bookingKind(booking, hospital.getId()));
         List<Appointment> futureAppointments = patientAppointments.stream()
             .filter(appt -> !appt.getAppointmentDate().isBefore(today.minusWeeks(1)))
             // QA D519: a cancelled (or missed) appointment and a visit with

@@ -41,7 +41,29 @@ class PrenatalContactsTest {
     }
 
     private static int held(List<Appointment> appointments, List<Encounter> visits) {
-        return PrenatalContacts.held(appointments, visits, LMP, TODAY);
+        return PrenatalContacts.held(appointments, visits, LMP, TODAY, booking -> null);
+    }
+
+    @Test
+    @DisplayName("review of #1924: a visit booked under the schedule's antenatal visit type counts, whatever its reason")
+    void aVisitBookedUnderTheAntenatalVisitTypeCounts() {
+        Appointment booked = appointment(LocalDate.of(2024, 1, 15), AppointmentStatus.CONFIRMED, "Consultation");
+        Encounter record = visit(LocalDateTime.of(2024, 1, 15, 9, 5), EncounterStatus.COMPLETED, "Consultation");
+        record.setAppointment(booked);
+
+        assertThat(PrenatalContacts.held(List.of(booked), List.of(record), LMP, TODAY, booking -> "CS-CPN")).isEqualTo(1);
+        assertThat(held(List.of(booked), List.of(record))).as("no antenatal booking kind: an ordinary visit").isZero();
+    }
+
+    @Test
+    @DisplayName("review of #1924: two completed antenatal appointments of one day are one contact")
+    void twoAppointmentsOfOneDayAreOneContact() {
+        Appointment morning = appointment(LocalDate.of(2024, 1, 15), AppointmentStatus.COMPLETED, "CPN");
+        Appointment afternoon = appointment(LocalDate.of(2024, 1, 15), AppointmentStatus.COMPLETED, "CPN");
+        Encounter record = visit(LocalDateTime.of(2024, 1, 16, 0, 5), EncounterStatus.COMPLETED, "CPN");
+        record.setAppointment(afternoon);
+
+        assertThat(held(List.of(morning, afternoon), List.of(record))).isEqualTo(1);
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The antenatal contacts already held in a pregnancy, as the prenatal calendar counts them
@@ -30,7 +31,11 @@ import java.util.UUID;
  *       walk-in has no appointment, so the visit is all there is to count.</li>
  * </ul>
  * A visit never counts a second time beside its own appointment, and one day holds one contact: a booked visit and
- * its record, or two records of the same day, are the same contact. Counting too many would skip a visit.
+ * its record, two records or two appointments of the same day, are the same contact. Counting too many would skip
+ * a visit.
+ *
+ * <p>Review of #1924: a visit booked under the schedule's antenatal visit type is billed as one whatever its reason
+ * or service, so the fee rule is asked with that booking kind, exactly as billing asks it.
  */
 final class PrenatalContacts {
 
@@ -38,7 +43,8 @@ final class PrenatalContacts {
     }
 
     /** The contacts held from {@code lmp} to {@code today}, both included. */
-    static int held(List<Appointment> appointments, List<Encounter> visits, LocalDate lmp, LocalDate today) {
+    static int held(List<Appointment> appointments, List<Encounter> visits, LocalDate lmp, LocalDate today,
+                    Function<Appointment, String> bookingKind) {
         Set<UUID> countedAppointments = new HashSet<>();
         Set<LocalDate> days = new HashSet<>();
         int contacts = 0;
@@ -46,8 +52,9 @@ final class PrenatalContacts {
             if (PrenatalSchedulingServiceImpl.countsAsPrenatalVisit(appointment)
                     && appointment.getStatus() == AppointmentStatus.COMPLETED
                     && within(appointment.getAppointmentDate(), lmp, today)) {
-                contacts++;
-                days.add(appointment.getAppointmentDate());
+                if (days.add(appointment.getAppointmentDate())) {
+                    contacts++;
+                }
                 if (appointment.getId() != null) {
                     countedAppointments.add(appointment.getId());
                 }
@@ -58,7 +65,8 @@ final class PrenatalContacts {
             Appointment booking = visit.getAppointment();
             boolean ownAppointmentCounted = booking != null && countedAppointments.contains(booking.getId());
             if (visit.getStatus() == EncounterStatus.COMPLETED && visit.getAdmissionId() == null
-                    && within(day, lmp, today) && !ownAppointmentCounted && isAntenatal(visit) && days.add(day)) {
+                    && within(day, lmp, today) && !ownAppointmentCounted && isAntenatal(visit, bookingKind)
+                    && days.add(day)) {
                 contacts++;
             }
         }
@@ -69,11 +77,12 @@ final class PrenatalContacts {
         return day != null && day.compareTo(lmp) >= 0 && day.compareTo(today) <= 0;
     }
 
-    private static boolean isAntenatal(Encounter visit) {
+    private static boolean isAntenatal(Encounter visit, Function<Appointment, String> bookingKind) {
         Appointment booking = visit.getAppointment();
         if (booking != null && PrenatalSchedulingServiceImpl.countsAsPrenatalVisit(booking)) {
             return true;
         }
-        return ConsultationTariffContext.keysFor(visit, null).contains(PriceListSystemKey.CONSULTATION_PRENATAL);
+        String kind = booking == null ? null : bookingKind.apply(booking);
+        return ConsultationTariffContext.keysFor(visit, null, kind).contains(PriceListSystemKey.CONSULTATION_PRENATAL);
     }
 }

@@ -106,7 +106,8 @@ class PrenatalSchedulingServiceImplTest {
             laborEpisodeRepository,
             maternalHistoryRepository,
             carePlanRepository,
-            encounterRepository
+            encounterRepository,
+            org.mockito.Mockito.mock(com.example.hms.service.billing.TariffResolver.class)
         );
         // The patient in these fixtures states no language: the resolver
         // answers the fallback, which is what production does too.
@@ -338,7 +339,8 @@ class PrenatalSchedulingServiceImplTest {
             appointmentService, notificationService,
             Clock.fixed(Instant.parse("2024-04-07T10:00:00Z"), ZoneId.of("UTC")),
             TestMessageSources.bundles(), deliveryRecordRepository, laborEpisodeRepository,
-            maternalHistoryRepository, carePlanRepository, encounterRepository);
+            maternalHistoryRepository, carePlanRepository, encounterRepository,
+            org.mockito.Mockito.mock(com.example.hms.service.billing.TariffResolver.class));
         when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(appointmentRepository.findByHospital_IdAndPatient_Id(hospitalId, patientId)).thenReturn(List.of());
