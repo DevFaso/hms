@@ -5724,6 +5724,7 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "CHECK_RULE": "Review and save this rule again.",
     "OP_LTE": "at most",
     "OP_LT": "less than",
     "OP_GTE": "at least",

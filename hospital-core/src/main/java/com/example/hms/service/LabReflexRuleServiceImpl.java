@@ -71,7 +71,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
 
         LabReflexRule rule = LabReflexRule.builder()
             .triggerTestDefinition(triggerDef)
-            .condition(request.getCondition().trim())
+            .condition(canonicalCondition(request.getCondition()))
             .reflexTestDefinition(reflexDef)
             .active(request.isActive())
             .description(request.getDescription())
@@ -107,7 +107,10 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
             return reflexRuleMapper.toResponseDTO(reflexRuleRepository.save(rule));
         }
         if (request.getCondition() != null && !request.getCondition().isBlank()) {
-            rule.setCondition(request.getCondition().trim());
+            rule.setCondition(canonicalCondition(request.getCondition()));
+        }
+        if (request.isActive() && request.getCondition() == null && rule.getCondition() != null) {
+            rule.setCondition(canonicalCondition(rule.getCondition()));
         }
         rule.setActive(request.isActive());
         if (request.getDescription() != null) {
@@ -176,6 +179,31 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
 
     private static UUID hospitalIdOf(LabTestDefinition definition) {
         return definition != null && definition.getHospital() != null ? definition.getHospital().getId() : null;
+    }
+
+    static String canonicalCondition(String condition) {
+        var json = new tools.jackson.databind.ObjectMapper();
+        try {
+            var root = json.readTree(condition);
+            if (root instanceof tools.jackson.databind.node.ObjectNode object && object.has("thresholdOperator")) {
+                String op = object.get("thresholdOperator").asString("").trim().toUpperCase(java.util.Locale.ROOT);
+                String canonical = switch (op) {
+                    case ">", "GT" -> "GT";
+                    case ">=", "GTE" -> "GTE";
+                    case "<", "LT" -> "LT";
+                    case "<=", "LTE" -> "LTE";
+                    default -> null;
+                };
+                if (canonical == null || !object.path("thresholdValue").isNumber()) {
+                    throw new FieldBusinessException("condition", "lab.reflex.invalidThreshold");
+                }
+                object.put("thresholdOperator", canonical);
+                return json.writeValueAsString(object);
+            }
+            return condition.trim();
+        } catch (tools.jackson.core.JacksonException ex) {
+            throw new FieldBusinessException("condition", "lab.reflex.invalidThreshold");
+        }
     }
 
     private void validateRequest(LabReflexRuleRequestDTO request) {

@@ -5724,6 +5724,7 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "CHECK_RULE": "Revise y vuelva a guardar esta regla.",
     "OP_LTE": "menor o igual a",
     "OP_LT": "inferior a",
     "OP_GTE": "mayor o igual a",

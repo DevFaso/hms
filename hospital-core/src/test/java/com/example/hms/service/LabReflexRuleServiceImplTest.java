@@ -66,6 +66,16 @@ class LabReflexRuleServiceImplTest {
     // ── createRule ────────────────────────────────────────────────────────────
 
     @Test
+    void thresholdOperatorsMatchEvaluation() {
+        assertThat(LabReflexRuleServiceImpl.canonicalCondition("""
+            {"thresholdOperator":">","thresholdValue":2}
+            """)).contains("\"GT\"");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LabReflexRuleServiceImpl.canonicalCondition("""
+            {"thresholdOperator":"?","thresholdValue":2}
+            """)).isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+    }
+
+    @Test
     void createRule_success() {
         LabReflexRuleRequestDTO request = LabReflexRuleRequestDTO.builder()
             .triggerTestDefinitionId(triggerTestDefId)

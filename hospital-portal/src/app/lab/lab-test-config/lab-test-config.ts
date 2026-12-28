@@ -754,7 +754,8 @@ export class LabTestConfigComponent implements OnInit {
         form.severityFlag = cond.severityFlag;
       } else if (cond.thresholdOperator) {
         form.conditionType = 'threshold';
-        form.thresholdOperator = cond.thresholdOperator;
+        const symbols: Record<string,typeof form.thresholdOperator>={'>':'GT','>=':'GTE','<':'LT','<=':'LTE'};
+        form.thresholdOperator = symbols[cond.thresholdOperator] ?? cond.thresholdOperator;
         form.thresholdValue = cond.thresholdValue ?? null;
       }
     } catch {
@@ -853,6 +854,13 @@ export class LabTestConfigComponent implements OnInit {
       },
       error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
     });
+  }
+
+  needsThresholdReview(rule: LabReflexRule): boolean {
+    try {
+      const cond=JSON.parse(rule.condition ?? '{}');
+      return 'thresholdOperator' in cond && (!['GT','GTE','LT','LTE'].includes(String(cond.thresholdOperator).toUpperCase()) || !Number.isFinite(cond.thresholdValue));
+    } catch { return true; }
   }
 
   describeCondition(rule: LabReflexRule): string {
