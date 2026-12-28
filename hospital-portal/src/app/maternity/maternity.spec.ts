@@ -107,6 +107,25 @@ describe('MaternityComponent — tabs', () => {
     });
   });
 
+  it('renders the cancelled referral count beside its label', () => {
+    create(['ROLE_MIDWIFE']);
+    const c = fixture.componentInstance;
+    c.activeTab.set('referrals');
+    c.summary.set({
+      submitted: 1,
+      acknowledged: 2,
+      inProgress: 3,
+      completed: 4,
+      cancelled: 7,
+      overdue: 5,
+    });
+    fixture.detectChanges();
+    const item = Array.from(host().querySelectorAll('.summary-item')).find((el) =>
+      el.textContent?.includes('MATERNITY.SUM_CANCELLED'),
+    );
+    expect(item?.querySelector('.summary-value')?.textContent?.trim()).toBe('7');
+  });
+
   it('QA r117: a board that could not be read says so with « Réessayer », never « no record in this list »', () => {
     maternity.search.and.returnValue(throwError(() => ({ status: 504 })));
     create(['ROLE_MIDWIFE']);

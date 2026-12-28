@@ -187,6 +187,16 @@ describe('LaborTabComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('uses the latest recorded liquor colour even with unordered and incomplete entries', () => {
+    const c = TestBed.createComponent(LaborTabComponent).componentInstance;
+    c.entries.set([
+      { ...entry('a'), observationTime: '2025-01-01T08:00', liquorColour: 'CLEAR' },
+      { ...entry('b'), observationTime: '2025-01-01T10:00', liquorColour: null },
+      { ...entry('c'), observationTime: '2025-01-01T09:00', liquorColour: 'BLOOD_STAINED' },
+    ]);
+    expect(c.recentLiquor()).toBe('BLOOD_STAINED');
+  });
+
   it('D3312: the wide partograph has a named keyboard-scrollable region and a scroll cue', () => {
     const fixture = TestBed.createComponent(LaborTabComponent);
     fixture.componentInstance.patient.set({ id: 'p1' } as PatientResponse);

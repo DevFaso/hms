@@ -174,6 +174,27 @@ describe('PostpartumTabComponent — screening', () => {
     expect(text).not.toContain('MATERNITY.PICK_PATIENT_HINT');
   });
 
+  it('combines the saved observation and its alerts in one urgent toast', () => {
+    postpartumSpy.createObservation.and.returnValue(
+      of({
+        alerts: [
+          { severity: 'URGENT', message: 'first' },
+          { severity: 'WARNING', message: 'second' },
+        ],
+      } as unknown as PostpartumObservationResponse),
+    );
+    component.onPatientPicked({ id: 'p1' } as PatientResponse);
+    component.openObservation();
+    component.observationForm.pulseBpm = 88;
+    component.submitObservation();
+    expect(toastSpy.error).toHaveBeenCalledOnceWith(
+      'POSTPARTUM.OBSERVATION_SAVED • first • second',
+    );
+    expect(toastSpy.success).not.toHaveBeenCalled();
+    expect(toastSpy.info).not.toHaveBeenCalled();
+    expect(toastSpy.warning).not.toHaveBeenCalled();
+  });
+
   it('D86: the first postpartum observation carries the selected hospital instead of the primary', () => {
     TestBed.inject(RoleContextService).scopeToHospital('h2');
     postpartumSpy.createObservation.and.returnValue(

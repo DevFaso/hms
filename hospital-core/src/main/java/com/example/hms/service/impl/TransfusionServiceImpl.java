@@ -2572,13 +2572,12 @@ public class TransfusionServiceImpl implements TransfusionService {
         List<BloodUnit> units = unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId());
         boolean anyOutstanding = units.stream().anyMatch(u ->
             u.getStatus() == BloodUnitStatus.CROSSMATCHED || u.getStatus() == BloodUnitStatus.ISSUED);
-        int requested = Objects.requireNonNullElse(request.getUnitsRequested(), 1);
         long accounted = units.stream().filter(this::reachedThePatientSide).count();
         if (accounted == 0 && request.getStatus() == TransfusionRequestStatus.ISSUED) {
             request.setStatus(anyOutstanding ? TransfusionRequestStatus.CROSSMATCHED : TransfusionRequestStatus.REQUESTED);
             requestRepository.save(request);
         }
-        if (accounted >= Math.max(1, requested) && !anyOutstanding) {
+        if (accounted > 0 && !anyOutstanding) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
             if (eventPublisher != null && request.getHospital() != null) {

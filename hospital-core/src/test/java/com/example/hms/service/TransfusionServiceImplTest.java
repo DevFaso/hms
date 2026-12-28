@@ -1613,13 +1613,17 @@ class TransfusionServiceImplTest {
     }
 
     @Test
-    void completingOneOfTwoUnitsKeepsTheRequestOpen() {
+    void completingOneOfTwoUnitsWithNothingOutstandingCompletesAndBills() {
         TransfusionAdministration admin = inProgress();
         admin.getRequest().setUnitsRequested(2);
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
             .thenReturn(List.of(admin.getBloodUnit()));
+        var events = org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
         service.completeAdministration(admin.getId(), 300);
-        assertThat(admin.getRequest().isTerminal()).isFalse();
+        assertThat(admin.getRequest().getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+        verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+            com.example.hms.service.billing.BillableOrderType.TRANSFUSION, admin.getRequest().getId(), hospitalId));
     }
 
     @Test
@@ -1943,7 +1947,7 @@ class TransfusionServiceImplTest {
     @Test
     void stoppingDiscardsTheOpenedBagAndClosesARequestWithNothingLeft_CX008() {
         TransfusionAdministration running = running();
-        running.getRequest().setUnitsRequested(1);
+        running.getRequest().setUnitsRequested(2);
 
         service.stopAdministration(running.getId(), "  Voie veineuse perdue  ");
 
@@ -1980,7 +1984,7 @@ class TransfusionServiceImplTest {
     @Test
     void aReactionStopsQuarantinesAndClosesTheRequest_CX008() {
         TransfusionAdministration running = running();
-        running.getRequest().setUnitsRequested(1);
+        running.getRequest().setUnitsRequested(2);
         when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
 
         service.recordReaction(running.getId(), reactionNow());

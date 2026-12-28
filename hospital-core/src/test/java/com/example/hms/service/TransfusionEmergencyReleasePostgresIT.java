@@ -748,7 +748,7 @@ class TransfusionEmergencyReleasePostgresIT {
     @Test
     @DisplayName("gap 1: a result after the bag finished is recorded on the closed request, moves nothing, tells the requester and the nurse; a late compatible one cannot then replace it")
     void aResultAfterTheBagFinished() {
-        TransfusionRequestResponseDTO request = emergencyRequest(1);
+        TransfusionRequestResponseDTO request = emergencyRequest();
         UUID requestId = request.getId();
         UUID bagId = bag(AboGroup.O, RhFactor.NEGATIVE).getId();
         service.issueUnit(requestId, bagId);
