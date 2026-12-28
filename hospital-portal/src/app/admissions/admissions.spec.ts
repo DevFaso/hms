@@ -1084,7 +1084,15 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
           patientName: 'Awa Traore',
           status,
           chiefComplaint: 'Fever',
-          customOrders: [{ sourceOrderSetId: 'set', orderType: 'DIET', dietType: 'Test diet' }],
+          customOrders: [
+            { sourceOrderSetId: 'set', orderType: 'DIET', dietType: 'Test diet' },
+            {
+              sourceOrderSetId: 'set',
+              orderType: 'MONITORING',
+              monitoringType: 'Telemetry',
+              frequency: 'Q6H',
+            },
+          ],
           admissionDateTime,
         } as AdmissionResponse,
       ]),
@@ -1254,6 +1262,12 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
       else expect(instructions).toBeNull();
     });
   }
+
+  it('shows monitoring without a medication frequency left on an older admission', () => {
+    const instructions = render(['ROLE_DOCTOR']).querySelector('.care-instructions');
+    expect(instructions?.textContent).toContain('Telemetry');
+    expect(instructions?.textContent).not.toContain('Q6H');
+  });
 
   it('shows a nurse edit, order sets and beds, but not New, Discharge or Delete', () => {
     const el = render(['ROLE_NURSE']);

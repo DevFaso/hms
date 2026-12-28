@@ -296,6 +296,32 @@ class AdmissionOrderSetServiceImplTest {
     }
 
     @Test
+    void olderSetsStoreOnlyFieldsForTheSelectedInstructionType() {
+        var stay = instructionStay();
+        var set = existing();
+        set.setOrderItems(List.of(
+            Map.of("orderType", "MONITORING", "monitoringType", "Telemetry", "notes", "Review",
+                "medicationName", "previous", "frequency", "Q6H", "dose", "10", "restrictions", List.of("old")),
+            Map.of("orderType", "ACTIVITY", "activityLevel", "Walk", "dietType", "old", "frequency", "Q6H"),
+            Map.of("orderType", "DIET", "dietType", "Regular", "restrictions", List.of("A"),
+                "activityLevel", "old", "frequency", "Q6H")));
+        when(orderSetRepo.findById(ORDER_SET_ID)).thenReturn(Optional.of(set));
+        when(dispatcher.dispatch(any(), any(OrderSetApplicationContext.class), any(Locale.class)))
+            .thenReturn(DispatchResult.instruction());
+        var req = new ApplyOrderSetRequestDTO(UUID.randomUUID(), STAFF_ID, false);
+        service.applyToAdmission(ADMISSION_ID, ORDER_SET_ID, req, Locale.ENGLISH);
+        var orders = stay.getCustomOrders();
+        assertThat(orders).hasSize(3);
+        assertThat(orders.get(0)).containsEntry("monitoringType", "Telemetry").containsEntry("notes", "Review")
+            .containsOnlyKeys("orderType", "monitoringType", "notes", "sourceOrderSetId", "sourceOrderSetVersion", "orderingStaffId");
+        assertThat(orders.get(1)).containsEntry("activityLevel", "Walk")
+            .containsOnlyKeys("orderType", "activityLevel", "sourceOrderSetId", "sourceOrderSetVersion", "orderingStaffId");
+        assertThat(orders.get(2)).containsEntry("restrictions", List.of("A"))
+            .containsOnlyKeys("orderType", "dietType", "restrictions", "sourceOrderSetId", "sourceOrderSetVersion", "orderingStaffId");
+        assertThat(set.getOrderItems().get(0)).containsEntry("frequency", "Q6H");
+    }
+
+    @Test
     void closedWhileWaitingDoesNotDispatch() {
         instructionStay();
         when(admissionRepo.lockStatusById(ADMISSION_ID)).thenReturn(Optional.of("DISCHARGED"));

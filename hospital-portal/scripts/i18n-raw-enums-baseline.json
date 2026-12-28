@@ -329,7 +329,6 @@
     "src/app/prescriptions/prescriptions.html::d.substitutionReason",
     "src/app/admissions/admissions.html::order.activityLevel",
     "src/app/admissions/admissions.html::order.dietType",
-    "src/app/admissions/admissions.html::order.frequency",
     "src/app/admissions/admissions.html::order.monitoringType"
   ],
   "reasons": {
@@ -400,7 +399,6 @@
     "src/app/prescriptions/prescriptions.html::d.substitutionReason": "QA R117-D-12: DispenseResponseDTO.substitutionReason is the free text the pharmacist typed (DispenseRequestDTO.substitutionReason, max 500), shown to the prescriber in the order's dispensing trail; not an enum.",
     "src/app/admissions/admissions.html::order.dietType": "Free text entered by the clinician in the order set template, preserved verbatim on admission.",
     "src/app/admissions/admissions.html::order.activityLevel": "Free text entered by the clinician in the order set template, preserved verbatim on admission.",
-    "src/app/admissions/admissions.html::order.monitoringType": "Free text entered by the clinician in the order set template, preserved verbatim on admission.",
-    "src/app/admissions/admissions.html::order.frequency": "Free text entered by the clinician in the order set template, preserved verbatim on admission."
+    "src/app/admissions/admissions.html::order.monitoringType": "Free text entered by the clinician in the order set template, preserved verbatim on admission."
   }
 }

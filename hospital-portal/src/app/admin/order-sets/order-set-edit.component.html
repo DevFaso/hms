@@ -62,7 +62,8 @@
               <label class="order-set-item__type">
                 <span>{{ 'ORDER_SETS.FIELD_ITEM_TYPE' | translate }}</span>
                 <select
-                  [(ngModel)]="item.orderType"
+                  [ngModel]="item.orderType"
+                  (ngModelChange)="changeOrderType(i, $event)"
                   [name]="'orderType-' + i"
                   [attr.data-testid]="'order-set-item-type-' + i"
                 >

@@ -105,6 +105,45 @@ describe('OrderSetEditComponent', () => {
     expect(items[0].doseRangeMax).toBe(1000);
   });
 
+  it('clears medication fields when switching to monitoring and filters them again on save', async () => {
+    await configure('new');
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture = TestBed.createComponent(OrderSetEditComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const c = fixture.componentInstance;
+    c['form'].name = 'Observations';
+    c['form'].admissionType = 'ELECTIVE';
+    const medication = {
+      medicationName: 'Example',
+      frequency: 'Q6H',
+      route: 'PO',
+      dose: '10',
+      quantity: 2,
+      medicationCatalogItemId: 'catalog',
+      asNeeded: true,
+      prnMinIntervalHours: 6,
+      frequencyConfirmed: true,
+    };
+    Object.assign(c['items']()[0], medication, { _synonymsText: 'alias' });
+    const select = fixture.nativeElement.querySelector(
+      '[data-testid="order-set-item-type-0"]',
+    ) as HTMLSelectElement;
+    select.value = 'MONITORING';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const row = c['items']()[0];
+    expect(row).toEqual({ orderType: 'MONITORING', _synonymsText: '' });
+    Object.assign(row, medication);
+    c['save']();
+    expect(svc.create).not.toHaveBeenCalled();
+    row.monitoringType = 'Telemetry';
+    c['save']();
+    expect(svc.create.calls.mostRecent().args[0].orderItems).toEqual([
+      { orderType: 'MONITORING', monitoringType: 'Telemetry' },
+    ]);
+  });
+
   it('persists synonyms (parsed from comma list) and dose-range fields on save', async () => {
     await configure('new');
     const navigateSpy = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);

@@ -285,8 +285,7 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
                 case LAB        -> labOrderIds.add(result.createdId());
                 case IMAGING    -> imagingOrderIds.add(result.createdId());
                 case INSTRUCTION -> {
-                    Map<String, Object> instruction = new java.util.LinkedHashMap<>(item);
-                    instruction.put("orderType", item.get("orderType").toString().toUpperCase(Locale.ROOT));
+                    Map<String, Object> instruction = careInstruction(item);
                     instruction.put("sourceOrderSetId", orderSet.getId().toString());
                     instruction.put("sourceOrderSetVersion", orderSet.getVersion());
                     instruction.put("orderingStaffId", actor.getId());
@@ -321,6 +320,22 @@ public class AdmissionOrderSetServiceImpl implements AdmissionOrderSetService {
             skipped,
             List.copyOf(advisories)
         );
+    }
+
+    private static Map<String, Object> careInstruction(Map<String, Object> item) {
+        String type = item.get("orderType").toString().trim().toUpperCase(Locale.ROOT);
+        List<String> fields = switch (type) {
+            case OrderSetItemDispatcher.TYPE_DIET -> List.of("dietType", "restrictions", "notes");
+            case OrderSetItemDispatcher.TYPE_ACTIVITY -> List.of("activityLevel", "notes");
+            case OrderSetItemDispatcher.TYPE_MONITORING -> List.of("monitoringType", "notes");
+            default -> throw new IllegalArgumentException("Unknown instruction type");
+        };
+        Map<String, Object> instruction = new java.util.LinkedHashMap<>();
+        instruction.put("orderType", type);
+        for (String field : fields) {
+            if (item.containsKey(field)) instruction.put(field, item.get(field));
+        }
+        return instruction;
     }
 
     private AdmissionOrderSet loadOrderSet(UUID id) {

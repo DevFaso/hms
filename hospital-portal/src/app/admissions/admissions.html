@@ -254,10 +254,7 @@
                                 ? order.activityLevel
                                 : order.monitoringType
                           }}
-                          @if (order.frequency) {
-                            · {{ order.frequency }}
-                          }
-                          @if (order.restrictions?.length) {
+                          @if (order.orderType === 'DIET' && order.restrictions?.length) {
                             · {{ order.restrictions }}
                           }
                           @if (order.notes) {
