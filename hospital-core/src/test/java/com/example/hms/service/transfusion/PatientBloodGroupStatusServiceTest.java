@@ -463,6 +463,37 @@ class PatientBloodGroupStatusServiceTest {
             assertThat(service.knownElsewhere(null, hospitalId)).isEmpty();
             assertThat(service.knownElsewhere(patient.getId(), null)).isEmpty();
         }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("review of #1924: the read runs in a read-only transaction of its own, so a failure cannot "
+            + "mark the caller's transaction (an emergency request being saved) for rollback")
+        void theReadRunsInItsOwnTransaction() {
+            org.springframework.transaction.PlatformTransactionManager manager =
+                mock(org.springframework.transaction.PlatformTransactionManager.class);
+            org.springframework.transaction.TransactionStatus own =
+                mock(org.springframework.transaction.TransactionStatus.class);
+            org.mockito.ArgumentCaptor<org.springframework.transaction.TransactionDefinition> asked =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.transaction.TransactionDefinition.class);
+            when(manager.getTransaction(asked.capture())).thenReturn(own);
+            ObjectProvider<org.springframework.transaction.PlatformTransactionManager> managers =
+                mock(ObjectProvider.class);
+            when(managers.getIfAvailable()).thenReturn(manager);
+            service.setTransactionManager(managers);
+            when(policy.readableHospitalIds(any(), any(), any())).thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId)).isPresent();
+
+            assertThat(asked.getValue().getPropagationBehavior())
+                .isEqualTo(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            assertThat(asked.getValue().isReadOnly()).isTrue();
+            verify(manager).commit(own);
+
+            when(policy.readableHospitalIds(any(), any(), any())).thenThrow(new IllegalStateException("down"));
+
+            assertThat(service.knownElsewhere(patient.getId(), hospitalId)).isEmpty();
+            verify(manager).rollback(own);
+        }
     }
 
     @Test

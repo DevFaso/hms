@@ -209,24 +209,54 @@ public class PatientBloodGroupStatusService {
      * ({@link GroupKnownElsewhereDTO}); the release, crossmatch and compatibility rules keep reading this
      * hospital's grouping only, so a patient known elsewhere stays untyped here for every one of them. A read that
      * fails shows nothing and never fails the blood bank's own answer.
+     *
+     * <p>Review of #1924: the blood bank calls this while it answers a write (an emergency request just saved).
+     * A read that threw inside that transaction marked it rollback-only, and catching the exception did not save
+     * the request. The read therefore runs in a read-only transaction of its own: whatever happens to it, the
+     * caller's transaction is untouched.
      */
     public Optional<GroupKnownElsewhereDTO> knownElsewhere(UUID patientId, UUID hospitalId) {
         if (patientId == null || hospitalId == null) {
             return Optional.empty();
         }
         try {
-            if (bloodGroupRepository.findCurrentWithHospital(patientId, hospitalId).isPresent()) {
-                return Optional.empty();
+            org.springframework.transaction.PlatformTransactionManager manager =
+                transactionManager == null ? null : transactionManager.getIfAvailable();
+            if (manager == null) {
+                return readKnownElsewhere(patientId, hospitalId);
             }
-            return sharedGrouping(patientId, hospitalId)
-                .filter(group -> label(group.getAboGroup(), group.getRhFactor()) != null)
-                .map(group -> new GroupKnownElsewhereDTO(label(group.getAboGroup(), group.getRhFactor()),
-                    group.getRhFactor() == RhFactor.NEGATIVE, group.getPerformedAt(), group.getHospital().getName()));
+            org.springframework.transaction.support.TransactionTemplate ownTransaction =
+                new org.springframework.transaction.support.TransactionTemplate(manager);
+            ownTransaction.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            ownTransaction.setReadOnly(true);
+            GroupKnownElsewhereDTO known = ownTransaction.execute(
+                status -> readKnownElsewhere(patientId, hospitalId).orElse(null));
+            return Optional.ofNullable(known);
         } catch (RuntimeException ex) {
             log.warn("Blood group known at another hospital not read for patient {} at hospital {}: {}",
                 patientId, hospitalId, ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+    private Optional<GroupKnownElsewhereDTO> readKnownElsewhere(UUID patientId, UUID hospitalId) {
+        if (bloodGroupRepository.findCurrentWithHospital(patientId, hospitalId).isPresent()) {
+            return Optional.empty();
+        }
+        return sharedGrouping(patientId, hospitalId)
+            .filter(group -> label(group.getAboGroup(), group.getRhFactor()) != null)
+            .map(group -> new GroupKnownElsewhereDTO(label(group.getAboGroup(), group.getRhFactor()),
+                group.getRhFactor() == RhFactor.NEGATIVE, group.getPerformedAt(), group.getHospital().getName()));
+    }
+
+    /** The transaction manager, for the read above; absent in a test that builds this by hand. */
+    private ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactionManager(
+            ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactionManager) {
+        this.transactionManager = transactionManager;
     }
 
     private ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> recordAccessPolicy;

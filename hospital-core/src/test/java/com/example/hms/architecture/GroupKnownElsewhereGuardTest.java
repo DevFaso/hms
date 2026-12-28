@@ -84,6 +84,8 @@ class GroupKnownElsewhereGuardTest {
             .containsExactly("service/transfusion/PatientBloodGroupStatusService.java");
         String status = read(STATUS_SERVICE);
         assertThat(status).contains("sharedGrouping(patientId, hospitalId)");
+        assertThat(status).as("the read never joins the transaction of the write it is shown with")
+            .contains("PROPAGATION_REQUIRES_NEW").contains("ownTransaction.setReadOnly(true)");
         assertThat(status).as("the chart and the blood bank ask the sharing rules in one place")
             .containsOnlyOnce("policy.readableHospitalIds(");
         // Another hospital's grouping is read as an entity by the status service only (and the patient's own record).
