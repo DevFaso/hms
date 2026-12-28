@@ -2744,10 +2744,10 @@
       "FILL_HANDED_OVER": "Preparación entregada, receta {{rx}}",
       "FILL_SUBSTITUTION": "Sustitución registrada en una preparación, receta {{rx}}",
       "STOCK_RECEIVED": "Existencias recibidas: {{quantity}} unidades, lote {{lot}}",
-      "STOCK_TRANSACTION_REASON": "{{type}}: {{quantity}} unidades ({{reason}})",
-      "STOCK_TRANSACTION": "{{type}}: {{quantity}} unidades",
-      "STOCK_TRANSACTION_REASON_ALONE": "{{type}}: {{quantity}} unidades ({{reason}}), registrado por una sola persona: nadie más con permisos de inventario puede confirmar en este hospital",
-      "STOCK_TRANSACTION_ALONE": "{{type}}: {{quantity}} unidades, registrado por una sola persona: nadie más con permisos de inventario puede confirmar en este hospital",
+      "STOCK_TRANSACTION_REASON": "{{type}}: {{quantity}} ({{reason}})",
+      "STOCK_TRANSACTION": "{{type}}: {{quantity}}",
+      "STOCK_TRANSACTION_REASON_ALONE": "{{type}}: {{quantity}} ({{reason}}), registrado por una sola persona: nadie más con permisos de inventario puede confirmar en este hospital",
+      "STOCK_TRANSACTION_ALONE": "{{type}}: {{quantity}}, registrado por una sola persona: nadie más con permisos de inventario puede confirmar en este hospital",
       "STOCK_REORDER_ALERT": "Alerta de stock bajo: {{medication}} en {{pharmacy}} — {{onHand}} disponibles, umbral de reposición {{threshold}}",
       "STOCK_REORDER_ALERT_FR": "Alerta de stock bajo: {{medication}} en {{pharmacy}} — {{onHand}} disponibles, umbral de reposición {{threshold}}",
       "STOCK_REORDER_ALERT_ES": "Alerta de stock bajo: {{medication}} en {{pharmacy}} — {{onHand}} disponibles, umbral de reposición {{threshold}}",
@@ -12647,6 +12647,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
+    "AUDIT_UNITS": "unidades",
+    "AUDIT_UNIT": "unidad",
     "SECOND_PERSON_BY": "Segunda persona: {{name}}",
     "SECOND_PERSON_UNAVAILABLE": "Elija otra segunda persona.",
     "SECOND_PERSON_FAILED": "Error de confirmación. Inténtelo de nuevo.",

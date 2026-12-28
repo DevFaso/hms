@@ -2744,10 +2744,10 @@
       "FILL_HANDED_OVER": "Prepared fill handed over, prescription {{rx}}",
       "FILL_SUBSTITUTION": "Substitution recorded on a prepared fill, prescription {{rx}}",
       "STOCK_RECEIVED": "Stock received: {{quantity}} units, lot {{lot}}",
-      "STOCK_TRANSACTION_REASON": "{{type}}: {{quantity}} units ({{reason}})",
-      "STOCK_TRANSACTION": "{{type}}: {{quantity}} units",
-      "STOCK_TRANSACTION_REASON_ALONE": "{{type}}: {{quantity}} units ({{reason}}), recorded by one person: no other stock user can confirm at this hospital",
-      "STOCK_TRANSACTION_ALONE": "{{type}}: {{quantity}} units, recorded by one person: no other stock user can confirm at this hospital",
+      "STOCK_TRANSACTION_REASON": "{{type}}: {{quantity}} ({{reason}})",
+      "STOCK_TRANSACTION": "{{type}}: {{quantity}}",
+      "STOCK_TRANSACTION_REASON_ALONE": "{{type}}: {{quantity}} ({{reason}}), recorded by one person: no other stock user can confirm at this hospital",
+      "STOCK_TRANSACTION_ALONE": "{{type}}: {{quantity}}, recorded by one person: no other stock user can confirm at this hospital",
       "STOCK_REORDER_ALERT": "Low stock alert: {{medication}} at {{pharmacy}} — {{onHand}} on hand, reorder threshold {{threshold}}",
       "STOCK_REORDER_ALERT_FR": "Low stock alert: {{medication}} at {{pharmacy}} — {{onHand}} on hand, reorder threshold {{threshold}}",
       "STOCK_REORDER_ALERT_ES": "Low stock alert: {{medication}} at {{pharmacy}} — {{onHand}} on hand, reorder threshold {{threshold}}",
@@ -12647,6 +12647,8 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
+    "AUDIT_UNITS": "units",
+    "AUDIT_UNIT": "unit",
     "SECOND_PERSON_BY": "Second person: {{name}}",
     "SECOND_PERSON_UNAVAILABLE": "Choose another second person.",
     "SECOND_PERSON_FAILED": "Confirmation failed. Try again.",

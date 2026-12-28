@@ -2742,10 +2742,10 @@
       "FILL_HANDED_OVER": "Préparation remise, ordonnance {{rx}}",
       "FILL_SUBSTITUTION": "Substitution enregistrée sur une préparation, ordonnance {{rx}}",
       "STOCK_RECEIVED": "Stock reçu : {{quantity}} unités, lot {{lot}}",
-      "STOCK_TRANSACTION_REASON": "{{type}} : {{quantity}} unités ({{reason}})",
-      "STOCK_TRANSACTION": "{{type}} : {{quantity}} unités",
-      "STOCK_TRANSACTION_REASON_ALONE": "{{type}} : {{quantity}} unités ({{reason}}), enregistré par une seule personne : aucune autre personne habilitée ne peut confirmer dans cet hôpital",
-      "STOCK_TRANSACTION_ALONE": "{{type}} : {{quantity}} unités, enregistré par une seule personne : aucune autre personne habilitée ne peut confirmer dans cet hôpital",
+      "STOCK_TRANSACTION_REASON": "{{type}} : {{quantity}} ({{reason}})",
+      "STOCK_TRANSACTION": "{{type}} : {{quantity}}",
+      "STOCK_TRANSACTION_REASON_ALONE": "{{type}} : {{quantity}} ({{reason}}), enregistré par une seule personne : aucune autre personne habilitée ne peut confirmer dans cet hôpital",
+      "STOCK_TRANSACTION_ALONE": "{{type}} : {{quantity}}, enregistré par une seule personne : aucune autre personne habilitée ne peut confirmer dans cet hôpital",
       "STOCK_REORDER_ALERT": "Alerte de stock bas : {{medication}} à {{pharmacy}} — {{onHand}} en stock, seuil de réapprovisionnement {{threshold}}",
       "STOCK_REORDER_ALERT_FR": "Alerte de stock bas : {{medication}} à {{pharmacy}} — {{onHand}} en stock, seuil de réapprovisionnement {{threshold}}",
       "STOCK_REORDER_ALERT_ES": "Alerte de stock bas : {{medication}} à {{pharmacy}} — {{onHand}} en stock, seuil de réapprovisionnement {{threshold}}",
@@ -12647,6 +12647,8 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
+    "AUDIT_UNITS": "unités",
+    "AUDIT_UNIT": "unité",
     "SECOND_PERSON_BY": "Seconde personne : {{name}}",
     "SECOND_PERSON_UNAVAILABLE": "Choisissez une autre seconde personne.",
     "SECOND_PERSON_FAILED": "Échec de la confirmation. Réessayez.",
