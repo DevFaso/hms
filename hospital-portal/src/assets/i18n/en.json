@@ -1676,6 +1676,7 @@
       "SIGNED": "Signed by {{name}} on {{date}}"
     },
     "RECORDED_AT": "Recorded at {{hospital}}",
+    "RECORDED_ELSEWHERE": "Recorded at another hospital",
     "WITHHELD_EXPLANATION": "Value available to authorized clinical staff.",
     "ARIA_LABEL": "Chart review tabbed viewer",
     "TABS_ARIA": "Chart review sections",

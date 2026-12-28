@@ -95,6 +95,7 @@
                         [hospitalId]="event.hospitalId"
                         [hospitalName]="event.hospitalName"
                         [readerHospitalId]="c.hospitalId"
+                        [mixed]="mixed()"
                       />
                     </div>
                     @if (event.section === 'ENCOUNTER' && encountersById().get(event.id); as enc) {
@@ -194,6 +195,7 @@
                         [hospitalId]="e.hospitalId"
                         [hospitalName]="e.hospitalName"
                         [readerHospitalId]="c.hospitalId"
+                        [mixed]="mixed()"
                       />
                     </td>
                     <td>{{ e.staffFullName || '—' }}</td>
@@ -244,6 +246,7 @@
                       [hospitalId]="n.hospitalId"
                       [hospitalName]="n.hospitalName"
                       [readerHospitalId]="c.hospitalId"
+                      [mixed]="mixed()"
                     />
                     @if (n.documentedAt) {
                       <time class="chart-review__card-date">
@@ -347,6 +350,7 @@
                         [hospitalId]="r.hospitalId"
                         [hospitalName]="r.hospitalName"
                         [readerHospitalId]="c.hospitalId"
+                        [mixed]="mixed()"
                       />
                     </td>
                     <td>
@@ -423,6 +427,7 @@
                         [hospitalId]="m.hospitalId"
                         [hospitalName]="m.hospitalName"
                         [readerHospitalId]="c.hospitalId"
+                        [mixed]="mixed()"
                       />
                     </td>
                     <td data-testid="chart-review-medication-dose">
@@ -469,6 +474,7 @@
                       [hospitalId]="i.hospitalId"
                       [hospitalName]="i.hospitalName"
                       [readerHospitalId]="c.hospitalId"
+                      [mixed]="mixed()"
                     />
                     @if (i.bodyRegion) {
                       {{ ' ' }}<span class="chart-review__muted">· {{ i.bodyRegion }}</span>
@@ -617,6 +623,7 @@
                         [hospitalId]="p.hospitalId"
                         [hospitalName]="p.hospitalName"
                         [readerHospitalId]="c.hospitalId"
+                        [mixed]="mixed()"
                       />
                     </td>
                     <td>{{ (p.urgency | enumLabel: 'procedureUrgency') || '—' }}</td>
