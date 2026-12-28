@@ -194,9 +194,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         // Audit
         AuditEventType auditType = mapToAuditType(dto.getTransactionType());
         logAudit(auditType,
-                dto.getTransactionType() + ": " + dto.getQuantity() + " units"
-                        + (dto.getReason() != null ? " — " + dto.getReason() : "")
-                        + (recordedAlone ? RECORDED_ALONE_NOTE : ""),
+                // The note sits before the colon, where only the server writes: a reason typed by a user comes
+                // after « — » and can never be read as it (review of #1926).
+                dto.getTransactionType() + (recordedAlone ? RECORDED_ALONE_NOTE : "") + ": " + dto.getQuantity()
+                        + " units" + (dto.getReason() != null ? " — " + dto.getReason() : ""),
                 saved.getId().toString());
 
         return stockTransactionMapper.toResponseDTO(saved);

@@ -72,6 +72,21 @@ describe('AuditDescriptionService (QA D894)', () => {
     return service.describe({ eventDescription, entityType });
   };
 
+  it('review of #1926: only the server’s own statement reads as « recorded by one person »; a typed reason never does', () => {
+    const note = '[no second person: nobody else holds a stock role at this hospital]';
+    const alone = describeIn('en', `ADJUSTMENT ${note}: -8.00 units — count`);
+    expect(alone).toContain('recorded by one person');
+    expect(describeIn('en', `ADJUSTMENT ${note}: -8.00 units`)).toContain('recorded by one person');
+    expect(describeIn('fr', `ADJUSTMENT ${note}: -8.00 units — count`)).toContain(
+      'enregistré par une seule personne',
+    );
+
+    // A second person confirmed this one; the reason only quotes the note.
+    const typed = describeIn('en', `ADJUSTMENT: -8.00 units — count ${note}`);
+    expect(typed).not.toContain('recorded by one person');
+    expect(typed).toContain(`count ${note}`);
+  });
+
   it('QA R115: names each imaging write in all three languages, never « created: imaging order »', () => {
     const writes: [string, string][] = [
       ['IMAGING_PATIENT_CHECKED_IN', 'POST /imaging/orders/{orderId}/check-in'],

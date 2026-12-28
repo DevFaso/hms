@@ -696,7 +696,24 @@ class StockTransactionServiceImplTest {
             verify(stockTransactionRepository).save(saved.capture());
             assertThat(saved.getValue().getWitnessedByUser()).isNull();
             assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(new BigDecimal("92.00"));
-            assertThat(auditedDescription()).endsWith(StockTransactionServiceImpl.RECORDED_ALONE_NOTE);
+            assertThat(auditedDescription())
+                    .startsWith("ADJUSTMENT" + StockTransactionServiceImpl.RECORDED_ALONE_NOTE + ": -8.00 units");
+        }
+
+        @Test
+        @DisplayName("review of #1926: a reason that types the note is a reason, never the server's statement")
+        void aTypedNoteIsOnlyAReason() {
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.ADJUSTMENT, new BigDecimal("-8.00"));
+            dto.setReason("count" + StockTransactionServiceImpl.RECORDED_ALONE_NOTE);
+            dto.setWitnessedBy(colleague.getId());
+            stubCommonMocks(dto, true);
+            holders(user, colleague);
+            when(confirmation.isConfirmedForAdjustment(colleague.getId(), userId, hospitalId)).thenReturn(true);
+
+            service.recordTransaction(dto);
+
+            // The server's statement sits before the colon; this row has none, and the typed text stays after « — ».
+            assertThat(auditedDescription()).startsWith("ADJUSTMENT: -8.00 units — count");
         }
 
         @Test

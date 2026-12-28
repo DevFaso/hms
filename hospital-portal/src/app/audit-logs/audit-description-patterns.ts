@@ -1767,16 +1767,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Stock received: (\S+) units, lot (.+)$/,
     params: ['quantity', 'lot'],
   },
-  // QA R117-D-13: an adjustment nobody else at the hospital could confirm says so, before the general shapes.
+  // QA R117-D-13: an adjustment nobody else at the hospital could confirm says so before its colon, where only
+  // the server writes. A reason typed by a user comes after « — » and is never read as that statement.
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON_ALONE',
-    re: /^([A-Z_]+): (\S+) units — (.*) \[no second person: nobody else holds a stock role at this hospital\]$/,
+    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units — (.*)$/,
     params: ['type', 'quantity', 'reason'],
     localise: { type: 'enum' },
   },
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_ALONE',
-    re: /^([A-Z_]+): (\S+) units \[no second person: nobody else holds a stock role at this hospital\]$/,
+    re: /^([A-Z_]+) \[no second person: nobody else holds a stock role at this hospital\]: (\S+) units$/,
     params: ['type', 'quantity'],
     localise: { type: 'enum' },
   },
