@@ -1957,6 +1957,7 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CARE_INSTRUCTIONS": "Indicaciones de cuidados",
     "LEFT_IN_LABOUR": {
       "TRANSFERRED": "Trasladada en trabajo de parto a {{hospital}}",
       "LEFT": "Se fue en trabajo de parto a {{hospital}}, sin traspaso",
@@ -10100,9 +10101,11 @@
     }
   },
   "PRESCRIPTIONS": {
+    "CANCELLED_OK": "Prescripción cancelada",
+    "STOPPED_OK": "Prescripción interrumpida",
     "ALLERGY_STOPPED": "Suspendido tras la revisión de alergias",
     "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
-    "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
+    "QUEUE_DIFFERENCE": "El total incluye borradores y prescripciones cerradas. La cola de dispensación excluye algunas prescripciones de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
     "FREQUENCY_CONFIRM": "Confirmo esta redacción: enfermería dará un motivo en cada dosis después de la primera. Un horario de la lista, o «Si es necesario (PRN)», se lo evitaría",
@@ -10347,12 +10350,12 @@
     "STRENGTH_NOT_CONFIRMED": "Concentración no confirmada: el nombre indica {{named}}, el artículo del catálogo {{item}}. Devuelva la receta al prescriptor con una solicitud de aclaración.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Concentración no confirmada: nombre {{named}}, artículo del catálogo {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrito sin artículo del catálogo: la dosis no se controló con un producto del catálogo. Compruebe la concentración indicada en el nombre antes de validar.",
-    "NO_CATALOGUE_ITEM_SHORT": "Fuera de catálogo: dosis no controlada",
+    "NO_CATALOGUE_ITEM_SHORT": "Fuera del catálogo: concentración sin verificar. La dosis puede contar para el total diario.",
     "SIGN_ROUTE": {
       "TITLE": "Compruebe la vía antes de firmar"
     },
     "SIGNED_EDIT_HINT": "Esta receta está firmada: solo puede cancelarse o suspenderse, con un motivo. Para cambiar cualquier otra cosa, redacte una receta nueva.",
-    "CHOOSE_WITHDRAWAL": "Elija «Cancelada» o «Suspendida»",
+    "CHOOSE_WITHDRAWAL": "Elegir estado",
     "WITHDRAWAL_REASON": "Motivo de la retirada",
     "ROUTES": {
       "PO": "Oral (PO)",
@@ -12496,6 +12499,9 @@
     "FOLLOW_UP_KIND": "Seguimiento"
   },
   "CHART": {
+    "UPDATE_NO_RECIPIENT": "Actualización guardada. No había otro miembro del equipo asistencial a quien avisar.",
+    "ALLERGY_INACTIVE": "Inactiva",
+    "ALLERGY_ACTIVE": "Activa",
     "ALLERGIES_WITHHELD": "Las alergias registradas en otros hospitales no se muestran: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
     "RECORDS_WITHHELD": "Los registros de otros hospitales (problemas, medicamentos, laboratorio, signos vitales, notas, consultas, imágenes) no se muestran: este paciente rechazó compartir su historial. Estas listas pueden estar incompletas.",
     "LIST_WITHHELD": "Los registros de otros hospitales están ocultos: este paciente rechazó compartir su historial. Esta lista puede estar incompleta.",
@@ -16357,7 +16363,7 @@
     "MEDICATION_SCAN_PLACEHOLDER": "Código",
     "OVERRIDE_REASON_LABEL": "Motivo de la excepción (obligatorio para continuar pese a un control fallido)",
     "PATIENT_SCAN_PLACEHOLDER": "Pulsera",
-    "PHARMACIST_BLOCKED_BODY": "Esta dosis no puede registrarse como administrada hasta que un farmacéutico haya verificado la prescripción. Suspenda la dosis y contacte con la farmacia — «Suspendida», «Rechazada» y «Omitida» siguen siendo registrables.",
+    "PHARMACIST_BLOCKED_BODY": "Un farmacéutico debe verificar la prescripción antes de que pueda registrar una dosis como administrada. Puede registrar una dosis suspendida o rechazada.",
     "PHARMACIST_BLOCKED_TITLE": "Pendiente de verificación farmacéutica",
     "PHARMACIST_BLOCKED_STRENGTH": "Un farmacéutico no puede verificar esta prescripción mientras su nombre y su artículo del catálogo indiquen dos concentraciones. Pida primero al prescriptor que corrija la prescripción; mientras tanto, registre la dosis como suspendida.",
     "STRENGTH_CHECK_AGAIN": "No se pudo volver a leer esta dosis. Repita la verificación a pie de cama antes de administrarla.",

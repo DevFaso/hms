@@ -334,6 +334,7 @@ export interface ChartUpdateSection {
 }
 
 export interface ChartUpdate {
+  notifyCareTeam?: boolean;
   id: string;
   patientId: string;
   versionNumber: number;

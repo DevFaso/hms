@@ -1655,6 +1655,7 @@ describe('PrescriptionsComponent — signing', () => {
       (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
     ).toBeNull();
     component.submitForm();
+    expect(TestBed.inject(ToastService).success).toHaveBeenCalledWith('PRESCRIPTIONS.CANCELLED_OK');
     expect(prescriptionService.update).toHaveBeenCalledWith('original', {
       patientId: 'p1',
       medicationName: 'Original medicine',
@@ -1803,6 +1804,7 @@ describe('PrescriptionsComponent — signing', () => {
         .toBeTrue();
     }
     expect(el.querySelector('.chip-clear')).toBeNull();
+    expect((el.querySelector('#rx-status') as HTMLSelectElement).required).toBeTrue();
     const choices = Array.from(
       (el.querySelector('#rx-status') as HTMLSelectElement).options,
     ).filter((o) => !o.disabled);
@@ -6537,4 +6539,16 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
       'Action non autorisée',
     );
   });
+});
+
+it('explains which records are included in the total', () => {
+  expect(enLabels.PRESCRIPTIONS.QUEUE_DIFFERENCE).toContain('drafts and closed prescriptions');
+});
+
+it('explains strength unverified in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT).toContain('strength unverified');
+});
+
+it('explains two-factor verification in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.CONTROLLED_SUBSTANCE).toContain('two-factor verification');
 });

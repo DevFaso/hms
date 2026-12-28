@@ -1127,3 +1127,11 @@ td:has(> .action-group) {
     }
   }
 }
+
+.care-instructions {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  summary {
+    cursor: pointer;
+  }
+}

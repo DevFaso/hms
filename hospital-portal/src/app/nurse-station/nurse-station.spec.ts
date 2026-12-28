@@ -748,6 +748,32 @@ describe('NurseStationComponent — two-tier polling', () => {
       return fixture.nativeElement as HTMLElement;
     }
 
+    it('keeps Hold available while a controlled dose awaits verification', () => {
+      const held = rows.map((r) =>
+        r.id === 'm3'
+          ? {
+              ...r,
+              earlyDose: true,
+              controlledSubstance: true,
+              requiresPharmacistVerification: true,
+              pharmacistVerified: false,
+            }
+          : r,
+      );
+      nurseServiceSpy.getMedicationMAR.and.returnValue(
+        of(held as unknown as NurseMedicationTask[]),
+      );
+      component.refresh();
+      component.activeSection.set('medications');
+      component['pendingLoads'].set(0);
+      fixture.detectChanges();
+      const row = (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="med-early-dose-m3"]')!
+        .closest('tr')!;
+      expect(row.querySelector('.action-give')).toBeNull();
+      expect(row.querySelector('.action-hold')).not.toBeNull();
+    });
+
     it('only a dose that can be recorded now offers Give, Hold and Refuse', () => {
       const el = render();
       const actionCells = Array.from(el.querySelectorAll('tr.data-row td.action-cell'));
@@ -1817,7 +1843,18 @@ describe('NurseStationComponent — two-tier polling', () => {
   describe('QA round 2 (D78, D130)', () => {
     it('D78: Give asks for an override reason and sends it as overrideReason', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-1', patientName: 'Test', medication: 'Item', dose: 'unit' },
+      ] as never);
       component.administerMedication('rx-1');
+      fixture.detectChanges();
+      const context = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dose-context"]',
+      );
+      expect(context?.textContent).toContain('Test');
+      expect(context?.textContent).toContain('Item');
+      expect(context?.textContent).toContain('unit');
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(component.reasonPrompt()).toEqual({ taskId: 'rx-1', action: 'GIVEN' });
 

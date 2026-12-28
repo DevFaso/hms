@@ -278,7 +278,7 @@ public class PatientEducationController {
             Authentication auth) {
         UUID providerId = getRequiredUserId(auth);
         List<VisitEducationDocumentationResponseDTO> response = educationService.getRecentProviderDocumentation(
-            providerId, daysBack);
+            providerId, getRequiredHospitalId(), daysBack);
         return ResponseEntity.ok(response);
     }
 

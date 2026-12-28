@@ -38,6 +38,7 @@ import java.util.UUID;
  * Hospital Admission entity tracking inpatient admissions
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "admissions", indexes = {
     @Index(name = "idx_admission_patient", columnList = "patient_id"),
     @Index(name = "idx_admission_hospital", columnList = "hospital_id"),

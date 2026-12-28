@@ -1142,12 +1142,15 @@ export class PatientChartComponent implements OnInit, OnChanges {
       this.toast.error(this.translate.instant('CHART.UPDATE_REASON_REQUIRED'));
       return;
     }
+    const requestedNotice = this.updateForm.notifyCareTeam;
     this.updateSaving.set(true);
     this.patientService
       .createChartUpdate(this.patientId, { ...this.updateForm, hospitalId: this.hospitalId() })
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('CHART.UPDATE_CREATED'));
+        next: (created) => {
+          if (requestedNotice && !created?.notifyCareTeam)
+            this.toast.warning(this.translate.instant('CHART.UPDATE_NO_RECIPIENT'));
+          else this.toast.success(this.translate.instant('CHART.UPDATE_CREATED'));
           this.updateSaving.set(false);
           this.closeUpdateModal();
           this.loadUpdates();

@@ -103,8 +103,7 @@ public class AdmissionOrderSet {
      *   },
      *   {
      *     "orderType": "MONITORING",
-     *     "monitoringType": "Telemetry",
-     *     "frequency": "Continuous"
+     *     "monitoringType": "Telemetry"
      *   }
      * ]
      */

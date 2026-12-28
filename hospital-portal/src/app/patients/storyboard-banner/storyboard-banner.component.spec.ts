@@ -64,6 +64,19 @@ describe('StoryboardBannerComponent', () => {
     expect(storyboardSpy.getStoryboard).not.toHaveBeenCalled();
   });
 
+  it('shows active isolation only while the selected record carries it', () => {
+    storyboardSpy.getStoryboard.and.returnValue(
+      of({ ...populatedSummary(), isolationPrecautions: ['CONTACT'] }),
+    );
+    setPatient('example-a');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="storyboard-isolation"]'),
+    ).not.toBeNull();
+    storyboardSpy.getStoryboard.and.returnValue(of(populatedSummary()));
+    setPatient('example-b');
+    expect(fixture.nativeElement.querySelector('[data-testid="storyboard-isolation"]')).toBeNull();
+  });
+
   it('renders the four sections when the service returns data', () => {
     storyboardSpy.getStoryboard.and.returnValue(of(populatedSummary()));
 

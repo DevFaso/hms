@@ -236,6 +236,34 @@
                   <div class="cell-primary">
                     {{ a.patientName ? a.patientName : ('COMMON.UNKNOWN' | translate) }}
                   </div>
+                  @let instructions = careInstructions(a);
+                  @if (instructions.length) {
+                    <details class="care-instructions">
+                      <summary>
+                        {{ 'ADMISSIONS.CARE_INSTRUCTIONS' | translate }} ({{ instructions.length }})
+                      </summary>
+                      @for (order of instructions; track $index) {
+                        <div>
+                          <strong>{{
+                            'ORDER_SETS.ITEM_TYPE.' + order.orderType | translate
+                          }}</strong>
+                          {{
+                            order.orderType === 'DIET'
+                              ? order.dietType
+                              : order.orderType === 'ACTIVITY'
+                                ? order.activityLevel
+                                : order.monitoringType
+                          }}
+                          @if (order.orderType === 'DIET' && order.restrictions?.length) {
+                            · {{ order.restrictions }}
+                          }
+                          @if (order.notes) {
+                            · {{ order.notes }}
+                          }
+                        </div>
+                      }
+                    </details>
+                  }
                   @if (a.encounterCode) {
                     <div
                       class="cell-secondary id-nowrap"

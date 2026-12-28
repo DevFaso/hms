@@ -148,6 +148,28 @@ class AdmissionServiceImplTest {
         return request;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "ROLE_MIDWIFE,sourceOrderSetId", "ROLE_MIDWIFE,sourceOrderSetVersion", "ROLE_MIDWIFE,orderingStaffId",
+        "ROLE_DOCTOR,sourceOrderSetId", "ROLE_DOCTOR,sourceOrderSetVersion", "ROLE_DOCTOR,orderingStaffId"
+    })
+    void onlyAppliedSetsSupplyInstructionMetadata(String role, String key) {
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var prior = context.getAuthentication();
+        try {
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                staff.getUser(), null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(role))));
+            var request = new AdmissionRequestDTO();
+            request.setCustomOrders(java.util.List.of(java.util.Map.of("note", "existing"), java.util.Map.of(key, "example")));
+            assertThatThrownBy(() -> service.admitPatient(request))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                    failure -> assertThat(failure.getField()).isEqualTo("customOrders"));
+            verify(admissionRepository, never()).save(any());
+        } finally {
+            context.setAuthentication(prior);
+        }
+    }
+
     @Test
     void midwifeAdmitsAWomanInLabour() {
         patient.setGender("FEMALE");

@@ -27,7 +27,7 @@
     ],
     "control": "clinicalGuidelines"
   },
-  "src/app/admin/order-sets/order-set-edit.component.html::select::bc9cc12c71ca95165fbe::0": {
+  "src/app/admin/order-sets/order-set-edit.component.html::select::2e97bc8b4644fc78506b::0": {
     "reason": "Existing module-specific control styling sets padding via .order-set-edit__form input,\n.order-set-edit__form textarea,\n.order-set-edit__form select. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [
       ".order-set-edit__form input,\n.order-set-edit__form textarea,\n.order-set-edit__form select"

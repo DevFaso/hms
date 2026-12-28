@@ -103,6 +103,29 @@ class News2CareTeamTest {
     }
 
     @Test
+    void chartChangesReachOnlyTheAttendingAndCurrentWardNurses() {
+        admittedTo(WARD);
+        assertThat(team.chartReaders(HOSPITAL, PATIENT)).containsExactlyInAnyOrder("dr_attending", "nurse_w1");
+    }
+
+    @Test
+    void chartChangesUseTheAdmittingProviderWhenNoAttendingIsAvailable() {
+        Admission stay = new Admission();
+        stay.setAdmissionDateTime(NOW.minusDays(1));
+        stay.setAdmittingProvider(person("dr_admitting"));
+        when(admissions.findByPatient_IdAndHospital_IdAndStatusIn(eq(PATIENT), eq(HOSPITAL), any()))
+            .thenReturn(List.of(stay));
+        assertThat(team.chartReaders(HOSPITAL, PATIENT)).containsExactly("dr_admitting");
+        stay.setAdmittingProvider(null);
+        assertThat(team.chartReaders(HOSPITAL, PATIENT)).isEmpty();
+    }
+
+    @Test
+    void chartChangesDoNotFallBackToHospitalWideRecipientsWithoutAStay() {
+        assertThat(team.chartReaders(HOSPITAL, PATIENT)).isEmpty();
+    }
+
+    @Test
     void remindersReachTheResponsibleOnCallAndWardTeamOnly() {
         admittedTo(WARD);
 

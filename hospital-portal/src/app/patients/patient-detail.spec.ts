@@ -1123,6 +1123,16 @@ describe('PatientDetailComponent', () => {
       createdAt: '2026-04-15T01:00:00',
     };
 
+    it('shows the recording hospital on the vitals card', () => {
+      vitalServiceSpy.getRecent.and.returnValue(
+        of({ items: [{ ...vitalWithMetrics, hospitalName: 'Site B' }], withheld: false }),
+      );
+      fixture.detectChanges();
+      component.setTab('vitals');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.vital-card strong')?.textContent).toBe('Site B');
+    });
+
     it('policy 2026-11-20: shows the maternal score, marked provisional, in place of « NEWS2 non validé »', () => {
       const maternal: VitalSignResponse = {
         ...vitalWithMetrics,

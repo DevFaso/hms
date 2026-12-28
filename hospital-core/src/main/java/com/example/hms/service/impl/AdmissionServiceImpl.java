@@ -194,6 +194,11 @@ public class AdmissionServiceImpl implements AdmissionService {
     @Override
     @Transactional
     public AdmissionResponseDTO admitPatient(AdmissionRequestDTO request) {
+        if (request.getCustomOrders() != null && request.getCustomOrders().stream()
+                .anyMatch(row -> row != null && (row.containsKey("sourceOrderSetId")
+                    || row.containsKey("sourceOrderSetVersion") || row.containsKey("orderingStaffId")))) {
+            throw new com.example.hms.exception.FieldBusinessException("customOrders", "admission.customOrders.orderSetOnly");
+        }
         Patient patient = patientRepository.findByIdUnscoped(request.getPatientId())
             .orElseThrow(() -> new ResourceNotFoundException("patient.notFound", request.getPatientId()));
         
