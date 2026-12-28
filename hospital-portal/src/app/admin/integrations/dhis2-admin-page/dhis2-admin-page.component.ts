@@ -53,6 +53,9 @@ type Tab = 'config' | 'mappings' | 'exports';
   template: `
     <section class="dhis2-admin" data-testid="dhis2-admin-page">
       <app-page-header [title]="'DHIS2.ADMIN.HEADING' | translate" />
+      <p class="dhis2-admin__intro" data-testid="dhis2-admin-intro">
+        {{ 'DHIS2.ADMIN.INTRO' | translate }}
+      </p>
 
       <nav role="tablist" class="dhis2-admin__tabs">
         <button
@@ -99,7 +102,23 @@ type Tab = 'config' | 'mappings' | 'exports';
         aria-labelledby="dhis2-tab-config"
         [hidden]="activeTab() !== 'config'"
       >
+        @if (configLoadFailed()) {
+          <!-- A failed read is not "nothing configured yet": the form stays
+               out of reach so a blank save cannot replace the stored settings. -->
+          <div class="dhis2-admin__load-error" role="alert" data-testid="dhis2-config-load-error">
+            <p>{{ 'DHIS2.CONFIG.LOAD_FAILED' | translate }}</p>
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="dhis2-config-retry"
+              (click)="loadConfig()"
+            >
+              {{ 'COMMON.RETRY' | translate }}
+            </button>
+          </div>
+        }
         <form
+          [hidden]="configLoadFailed()"
           class="dhis2-admin__config-form form-card"
           (ngSubmit)="onSaveConfig()"
           data-testid="dhis2-config-form"
@@ -220,7 +239,7 @@ type Tab = 'config' | 'mappings' | 'exports';
         [hidden]="activeTab() !== 'exports'"
       >
         @if (activeTab() === 'exports') {
-          <app-dhis2-export-panel />
+          <app-dhis2-export-panel [config]="loadedConfig()" [configKnown]="configLoaded()" />
         }
       </section>
     </section>
@@ -263,6 +282,9 @@ type Tab = 'config' | 'mappings' | 'exports';
         align-items: flex-end;
         padding: 1.5rem;
       }
+      .dhis2-admin__config-form[hidden] {
+        display: none;
+      }
       .dhis2-admin__config-form label {
         display: flex;
         flex-direction: column;
@@ -272,6 +294,15 @@ type Tab = 'config' | 'mappings' | 'exports';
         flex-direction: row !important;
         align-items: center;
         gap: 0.5rem;
+      }
+      .dhis2-admin__intro {
+        margin: 0 0 1rem;
+        max-width: 60rem;
+        color: var(--text-secondary, #5f6368);
+      }
+      .dhis2-admin__load-error {
+        padding: 1.5rem;
+        color: var(--danger, #b00020);
       }
       .dhis2-admin__error {
         flex-basis: 100%;
@@ -289,6 +320,10 @@ type Tab = 'config' | 'mappings' | 'exports';
 export class Dhis2AdminPageComponent implements OnInit {
   protected readonly activeTab = signal<Tab>('config');
   protected readonly loadedConfig = signal<Dhis2FacilityConfig | null>(null);
+  /** The stored settings were read (an hospital with none yet counts as read). */
+  protected readonly configLoaded = signal(false);
+  /** The read failed: the form is withheld, since saving it would overwrite settings we could not see. */
+  protected readonly configLoadFailed = signal(false);
   protected readonly saving = signal(false);
   /**
    * QA D875: the last refused save, under the form. It replaces the error
@@ -314,11 +349,17 @@ export class Dhis2AdminPageComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
   ngOnInit(): void {
+    this.loadConfig();
+  }
+
+  protected loadConfig(): void {
     const hospitalId = this.roleContext.activeHospitalId;
     if (!hospitalId) return;
+    this.configLoadFailed.set(false);
     this.dhis2.getFacilityConfig(hospitalId).subscribe({
       next: (cfg) => {
         this.loadedConfig.set(cfg);
+        this.configLoaded.set(true);
         if (!cfg) return;
         this.configForm = {
           baseUrl: cfg.baseUrl,
@@ -329,7 +370,11 @@ export class Dhis2AdminPageComponent implements OnInit {
           active: cfg.active,
         };
       },
-      error: () => this.loadedConfig.set(null),
+      error: () => {
+        this.loadedConfig.set(null);
+        this.configLoaded.set(false);
+        this.configLoadFailed.set(true);
+      },
     });
   }
 
@@ -337,7 +382,8 @@ export class Dhis2AdminPageComponent implements OnInit {
     return (
       !!this.configForm.baseUrl &&
       ENV_VAR_REGEX.test(this.configForm.authSecretEnvVar) &&
-      this.roleContext.activeHospitalId !== null
+      this.roleContext.activeHospitalId !== null &&
+      !this.configLoadFailed()
     );
   }
 

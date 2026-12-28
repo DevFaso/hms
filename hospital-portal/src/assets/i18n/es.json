@@ -1505,7 +1505,8 @@
       "HEADING": "Exportación DHIS2 ADX",
       "TAB_CONFIG": "Configuración",
       "TAB_MAPPINGS": "Asignaciones",
-      "TAB_EXPORTS": "Exportaciones"
+      "TAB_EXPORTS": "Exportaciones",
+      "INTRO": "Envíe los totales de vacunación de este establecimiento a un servidor DHIS2. Aquí indica la dirección del servidor y las correspondencias, y luego inicia una exportación manualmente desde la pestaña de exportaciones. Solo se envían totales: ningún nombre ni identificador de paciente."
     },
     "CONFIG": {
       "ACTIVE": "Activa",
@@ -1517,7 +1518,8 @@
       "LAST_EXPORT": "Última exportación",
       "SAVED": "Configuración del establecimiento DHIS2 guardada",
       "SAVE_FAILED": "No se pudo guardar la configuración del establecimiento DHIS2",
-      "SECRET_CONFIGURED": "Variable configurada"
+      "SECRET_CONFIGURED": "Variable configurada",
+      "LOAD_FAILED": "No se pudo cargar la configuración de DHIS2. No se ha modificado nada."
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "¿Eliminar esta asignación DHIS2?",
@@ -1554,7 +1556,10 @@
       "PERIOD_TYPE": "Tipo de periodo",
       "TRIGGER": "Lanzar exportación",
       "TRIGGERED": "Exportación DHIS2 lanzada",
-      "TRIGGER_FAILED": "No se pudo lanzar la exportación DHIS2"
+      "TRIGGER_FAILED": "No se pudo lanzar la exportación DHIS2",
+      "INTRO": "Envía los totales de vacunación del período elegido al servidor DHIS2 indicado en la pestaña de configuración. Cada exportación aparece abajo con su resultado.",
+      "NEEDS_CONFIG": "Este establecimiento no tiene una configuración DHIS2 activa. Complete y active la pestaña de configuración antes de iniciar una exportación.",
+      "COL_OUTCOME": "Resultado"
     },
     "PERIOD": {
       "MONTHLY": "Mensual",
@@ -1570,6 +1575,16 @@
       "SUCCESS": "Correcto",
       "PARTIAL": "Parcial",
       "FAILED": "Fallido"
+    },
+    "RUN_OUTCOME": {
+      "PENDING": "En curso",
+      "ACCEPTED": "Aceptado por el servidor DHIS2",
+      "NOTHING_TO_SEND": "Ningún valor que enviar para este período",
+      "PARTLY_IGNORED": "El servidor DHIS2 ignoró parte de los valores",
+      "NOT_SENT": "No enviado: no se pudo contactar con el servidor DHIS2 o su dirección fue rechazada",
+      "ACCESS_REFUSED": "El servidor DHIS2 rechazó las credenciales de acceso (código {{status}})",
+      "DATA_REFUSED": "El servidor DHIS2 rechazó los datos (código {{status}})",
+      "SERVER_ERROR": "El servidor DHIS2 notificó un error (código {{status}})"
     }
   },
   "BREAK_GLASS": {

@@ -107,4 +107,57 @@ describe('Dhis2AdminPageComponent', () => {
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
+
+  describe('when the stored settings cannot be read', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const find = (id: string) => el().querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+    beforeEach(() => {
+      dhis2.getFacilityConfig.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 500 })),
+      );
+      fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+      fixture.detectChanges();
+    });
+
+    it('says so and withholds the form, instead of showing a blank one as if nothing were configured', () => {
+      expect(find('dhis2-config-load-error')?.getAttribute('role')).toBe('alert');
+      expect(find('dhis2-config-form')?.hidden).toBeTrue();
+    });
+
+    it('does not save over settings it could not read', () => {
+      const c = fixture.componentInstance as unknown as Exposed;
+      c.configForm.baseUrl = 'https://dhis2.example.org';
+      c.configForm.authSecretEnvVar = 'DHIS2_PAT';
+      c.onSaveConfig();
+
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+    });
+
+    it('retry reads again and gives the form back with the stored values', () => {
+      dhis2.getFacilityConfig.and.returnValue(of(savedConfig));
+      find('dhis2-config-retry')?.click();
+      fixture.detectChanges();
+
+      expect(find('dhis2-config-load-error')).toBeNull();
+      expect(find('dhis2-config-form')?.hidden).toBeFalse();
+      const c = fixture.componentInstance as unknown as Exposed;
+      expect(c.configForm.baseUrl).toBe('https://dhis2.example.org');
+    });
+  });
+
+  it('a hospital with nothing configured yet gets the empty form, not an error', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="dhis2-config-load-error"]')).toBeNull();
+    expect(el.querySelector<HTMLElement>('[data-testid="dhis2-config-form"]')?.hidden).toBeFalse();
+  });
+
+  it('explains what the page does under its title', () => {
+    const intro = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="dhis2-admin-intro"]',
+    );
+
+    expect((intro?.textContent ?? '').trim()).toBe('DHIS2.ADMIN.INTRO');
+  });
 });
