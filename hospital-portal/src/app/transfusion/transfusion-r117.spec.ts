@@ -157,6 +157,12 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
   it('D2: an invalidated crossmatch is to be redone, never « Compatible », and issue is disabled', () => {
     setUp(['ROLE_LAB_SCIENTIST'], request({ crossmatches: [invalidated()] }));
 
+    const badges = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.status-badge'),
+    );
+    expect(
+      badges.filter((badge) => badge.textContent?.includes('TRANSFUSION.CROSSMATCH_REDO')).length,
+    ).toBe(2);
     expect(q('xm-invalidated-u1')?.textContent).toContain('TRANSFUSION.CROSSMATCH_REDO');
     expect((fixture.nativeElement as HTMLElement).querySelector('.xm-ok')).toBeNull();
     expect(button('issue-unit')).toBeNull();

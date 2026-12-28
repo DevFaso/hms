@@ -870,6 +870,12 @@ public class SecurityConfig {
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN, ROLE_QUALITY_MANAGER)
                 .requestMatchers(HttpMethod.PUT, API_HOSPITAL_ADOLESCENT_AGE)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.POST, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.PATCH, "/hospitals/*/visit-questionnaires/*/retire")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
                 // V317 PACS connection: ahead of the /hospitals matchers, as the posture.
                 .requestMatchers(HttpMethod.GET, API_HOSPITAL_PACS_SETTINGS)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)
@@ -903,6 +909,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers(HttpMethod.PATCH, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers(HttpMethod.DELETE, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
+
+                .requestMatchers(HttpMethod.PUT, "/super-admin/data-residency/policies/*")
+                .hasAuthority(ROLE_SUPER_ADMIN)
 
                 // External provider onboarding (D5): super-admin only; the
                 // service then requires a verified (live) super-admin.

@@ -111,6 +111,8 @@ export class IntegrationMessagesComponent implements OnInit {
 
   integrationName(integrationId: string | null | undefined): string {
     if (!integrationId) return '—';
+    if (integrationId === 'MLLP:?/?')
+      return this.translate.instant('INTEGRATION_MESSAGES.SENDER_UNAVAILABLE');
     return this.integrationNames().get(integrationId) ?? integrationId;
   }
 

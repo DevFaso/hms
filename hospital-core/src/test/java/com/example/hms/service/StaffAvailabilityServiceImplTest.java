@@ -47,6 +47,7 @@ class StaffAvailabilityServiceImplTest {
     @Mock private MessageSource messageSource;
     @Mock private DepartmentRepository departmentRepository;
     @Mock private com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
+    @Mock private com.example.hms.repository.StaffShiftRepository shiftRepository;
 
     @InjectMocks private StaffAvailabilityServiceImpl service;
 
@@ -533,6 +534,40 @@ class StaffAvailabilityServiceImplTest {
 
         assertThat(service.isStaffAvailable(staffId, day.atTime(10, 0))).isTrue();
         assertThat(service.isStaffAvailable(staffId, day.atTime(15, 0))).isFalse();
+    }
+
+    /**
+     * Review of #1872 (Rex): shifts 06:00-14:00 and 20:00-10:00 on one day. The hours the rota wrote for it are
+     * two clock times and stop at 05:59; the next day has its own 12:00-18:00. A visit at 08:00 the next morning is
+     * inside the night shift, read from the shifts; one at 11:00 is after it and before that day's hours.
+     */
+    @Test
+    void theMorningAfterALongDay_isInsideTheNightShiftUpToItsRealEnd() {
+        LocalDate day = LocalDate.now().plusDays(3);
+        StaffAvailability written = new StaffAvailability();
+        written.setHospital(hospital);
+        written.setAvailableFrom(LocalTime.of(6, 0));
+        written.setAvailableTo(LocalTime.of(5, 59));
+        written.setWrittenForShift(true);
+        StaffAvailability nextDay = new StaffAvailability();
+        nextDay.setHospital(hospital);
+        nextDay.setAvailableFrom(LocalTime.of(12, 0));
+        nextDay.setAvailableTo(LocalTime.of(18, 0));
+        when(staffRepository.existsByIdAndActiveTrue(staffId)).thenReturn(true);
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day))
+            .thenReturn(Optional.of(written));
+        when(availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, day.plusDays(1)))
+            .thenReturn(Optional.of(nextDay));
+        com.example.hms.model.StaffShift morning = com.example.hms.model.StaffShift.builder().shiftDate(day)
+            .startTime(LocalTime.of(6, 0)).endTime(LocalTime.of(14, 0)).build();
+        com.example.hms.model.StaffShift night = com.example.hms.model.StaffShift.builder().shiftDate(day)
+            .startTime(LocalTime.of(20, 0)).endTime(LocalTime.of(10, 0)).build();
+        when(shiftRepository.findLiveShiftsOfDay(staffId, hospitalId, day)).thenReturn(java.util.List.of(morning, night));
+
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(8, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(10, 0))).isTrue();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(11, 0))).isFalse();
+        assertThat(service.isStaffAvailable(staffId, day.plusDays(1).atTime(13, 0))).isTrue();
     }
 
     /** Review of #1869 (Rex): the day a night shift writes for the hospital a staff record moved to (22:00-06:00). */

@@ -135,12 +135,14 @@ public class News2CareTeam {
 
     private static String responsibleUsername(Admission stay) {
         Staff responsible = stay.getAttendingPhysician() != null ? stay.getAttendingPhysician() : stay.getAdmittingProvider();
-        User user = responsible == null ? null : responsible.getUser();
+        // Somebody whose role here has ended is not the stay's responsible doctor any more: the stand-in is told.
+        User user = com.example.hms.service.support.ActivePractitionerGuard.stillAt(responsible, stay.getHospital())
+            ? responsible.getUser() : null;
         return user == null ? null : user.getUsername();
     }
 
     /** The doctors on call now at the hospital; nobody when the rota is empty. */
-    private Set<String> onCallDoctors(UUID hospitalId) {
+    public Set<String> onCallDoctors(UUID hospitalId) {
         Set<String> doctors = new LinkedHashSet<>();
         for (String role : DOCTOR_ROLES) {
             doctors.addAll(staffRepository.findActiveUsernamesByHospitalAndRole(hospitalId, role));
@@ -182,8 +184,8 @@ public class News2CareTeam {
 
     private static String activeUsername(Staff staff) {
         User user = staff == null ? null : staff.getUser();
-        return staff != null && staff.isActive() && user != null && user.getUsername() != null
-            && user.isActive() && !user.isDeleted() ? user.getUsername() : null;
+        return com.example.hms.service.support.ActivePractitionerGuard.isActive(staff) && user != null && user.getUsername() != null
+            ? user.getUsername() : null;
     }
 
     /** The members of {@code pool} named in {@code names}, whatever the case, in the pool's order. */

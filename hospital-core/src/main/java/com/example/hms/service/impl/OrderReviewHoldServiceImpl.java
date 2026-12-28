@@ -257,7 +257,7 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
                 if (patientName == null && patient != null) {
                     patientName = patient.getFullName();
                 }
-                if (clinician != null && clinician.isActive()) {
+                if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(clinician, hospital)) {
                     addUser(atHospital, clinician);
                 }
             } catch (RuntimeException ex) {
@@ -403,9 +403,9 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
     /** Filed on this flag's own row: a later dispute's flag on the same bag reaches the clinician again. */
     private void tellTheTreatingClinician(TransfusionAdministration running, UUID hospital, UUID flagId) {
         Set<UUID> clinicians = new LinkedHashSet<>();
-        addIfActive(clinicians, running.getAdministeredBy());
+        addIfStillAt(clinicians, running.getAdministeredBy(), hospital);
         if (running.getRequest() != null) {
-            addIfActive(clinicians, running.getRequest().getRequestedBy());
+            addIfStillAt(clinicians, running.getRequest().getRequestedBy(), hospital);
         }
         String unit = running.getBloodUnit() != null ? running.getBloodUnit().getUnitNumber() : null;
         // Read here, in the event's transaction: the notice carries ids and text only.
@@ -416,8 +416,9 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
             RUNNING_TITLE_KEY, RUNNING_BODY_KEY, new Object[] {unit}, clinicians));
     }
 
-    private static void addIfActive(Set<UUID> users, Staff staff) {
-        if (staff != null && staff.isActive()) {
+    /** A clinician is told while they still work at the hospital of the flag. */
+    private static void addIfStillAt(Set<UUID> users, Staff staff, UUID hospital) {
+        if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(staff, hospital)) {
             addUser(users, staff);
         }
     }

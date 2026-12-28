@@ -64,14 +64,6 @@
             </span>
             <div class="role-actions">
               <button
-                class="btn-sm"
-                (click)="openPermissions(role)"
-                [title]="'ROLES.MANAGE_PERMISSIONS' | translate"
-                [attr.aria-label]="'ROLES.MANAGE_PERMISSIONS' | translate"
-              >
-                <span class="material-symbols-outlined">settings</span>
-              </button>
-              <button
                 class="btn-sm edit"
                 (click)="openEdit(role)"
                 [title]="'ROLES.EDIT_ROLE' | translate"
@@ -199,102 +191,6 @@
             </button>
           </div>
         </form>
-      </dialog>
-    </div>
-  }
-
-  <!-- Permissions Modal -->
-  @if (showPermissions()) {
-    <div
-      class="modal-backdrop"
-      (click)="closePermissions()"
-      (keydown.escape)="closePermissions()"
-      tabindex="-1"
-    >
-      <dialog
-        appModalDialog
-        aria-labelledby="role-list-dialog-2-title"
-        class="modal modal-lg"
-        [open]="showPermissions()"
-        (click)="$event.stopPropagation()"
-        (keydown.escape)="closePermissions(); $event.stopPropagation()"
-        tabindex="-1"
-      >
-        <div class="modal-header">
-          <h2 id="role-list-dialog-2-title">
-            {{ 'ROLES.MANAGE_PERMISSIONS' | translate }} —
-            {{ selectedRole() ? roleTitle(selectedRole()!) : '' }}
-          </h2>
-          <button
-            [attr.aria-label]="'COMMON.CLOSE' | translate"
-            class="modal-close"
-            (click)="closePermissions()"
-          >
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-        <div class="modal-body perms-body">
-          @if (permissionsLoading()) {
-            <div class="loading-state compact">
-              <div class="spinner"></div>
-              <p>{{ 'ROLES.LOADING_PERMISSIONS' | translate }}</p>
-            </div>
-          } @else if (allPermissions().length === 0) {
-            @if (builtInAccess().length || selectedRole()?.permissions?.length) {
-              <p>{{ 'PLATFORM_QA.READ_ONLY' | translate }}</p>
-              <ul class="perm-list" data-testid="role-access">
-                @for (grant of builtInAccess(); track grant) {
-                  <li>{{ grant | translate }}</li>
-                }
-                @for (perm of selectedRole()?.permissions; track perm.id) {
-                  <li>{{ perm.name }}</li>
-                }
-              </ul>
-            } @else {
-              <p class="perm-empty" data-testid="no-permission-catalogue">
-                {{ 'ROLES.NO_PERMISSION_CATALOGUE' | translate }}
-              </p>
-            }
-          } @else {
-            <div class="perm-list">
-              @for (perm of allPermissions(); track perm.id) {
-                <label class="perm-item">
-                  <input
-                    type="checkbox"
-                    [checked]="selectedPermissionIds().has(perm.id)"
-                    (change)="togglePermission(perm.id)"
-                  />
-                  <div>
-                    <span class="perm-name">{{ perm.name }}</span>
-                    @if (perm.description) {
-                      <span class="perm-desc">{{ perm.description }}</span>
-                    }
-                  </div>
-                </label>
-              }
-            </div>
-          }
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closePermissions()">
-            {{ 'COMMON.CANCEL' | translate }}
-          </button>
-          @if (allPermissions().length && !permissionsLoading()) {
-            <button
-              type="button"
-              class="btn-primary"
-              [disabled]="saving()"
-              [appSubmitGuard]="
-                allPermissions().length === 0 && ('SUBMIT_GUARD.PERMISSION' | translate)
-              "
-              (click)="savePermissions()"
-            >
-              {{
-                saving() ? ('COMMON.SAVING' | translate) : ('ROLES.SAVE_PERMISSIONS' | translate)
-              }}
-            </button>
-          }
-        </div>
       </dialog>
     </div>
   }

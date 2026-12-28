@@ -99,6 +99,8 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("FrontDeskVisitDTO", THIS_HOSPITAL),
         Map.entry("FrontDeskVisitPageDTO", HOLDER),
         Map.entry("GeneralReferralResponseDTO", SHARED_CLINICAL),
+        // A blood group typed by another hospital, with that hospital's name and the date: no contact detail.
+        Map.entry("GroupKnownElsewhereDTO", SHARED_CLINICAL),
         Map.entry("GrowthChartDTO", SHARED_CLINICAL),
         Map.entry("GrowthChartDTO.GrowthPoint", SHARED_CLINICAL),
         Map.entry("GuardianAccessOverviewDTO", GUARDIANS),

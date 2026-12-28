@@ -716,6 +716,46 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA R125-D-01: a nurse's unsigned urgent request with no explicit flag waited "
+        + "for a physician; its signature is what tells the imaging team")
+    void signingAnUnflaggedNurseRequestTellsTheImagingTeam() {
+        com.example.hms.service.notification.UrgentOrderNotices notices =
+            org.mockito.Mockito.mock(com.example.hms.service.notification.UrgentOrderNotices.class);
+        imagingOrderService.setUrgentOrderNotices(notices);
+        UUID nurseId = UUID.randomUUID();
+        UUID orderHospitalId = UUID.randomUUID();
+        com.example.hms.model.Hospital orderHospital = new com.example.hms.model.Hospital();
+        orderHospital.setId(orderHospitalId);
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        order.setHospital(orderHospital);
+        order.setStatus(ImagingOrderStatus.ORDERED);
+        order.setPriority(com.example.hms.enums.ImagingOrderPriority.STAT);
+        order.setOrderingProviderUserId(nurseId);
+        // Placed before the explicit flag existed: nothing says « waits for a physician » but who placed it.
+        order.setPhysicianAuthorisationRequired(null);
+        lenient().when(roleValidator.draftsForPhysicianSignature(nurseId, orderHospitalId)).thenReturn(true);
+        when(imagingOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(imagingOrderRepository.save(order)).thenReturn(order);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        UUID houseId = UUID.randomUUID();
+        signer(houseId, "Greg", "House");
+
+        imagingOrderService.captureProviderSignature(orderId,
+            ImagingOrderSignatureRequestDTO.builder().providerName("Dr. House").signatureStatement("Signed").build(),
+            houseId);
+
+        org.mockito.ArgumentCaptor<com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore> before =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.class);
+        verify(notices).imagingOrderSaved(org.mockito.ArgumentMatchers.same(order),
+            org.mockito.ArgumentMatchers.eq(false), before.capture());
+        assertThat(before.getValue().awaitedPhysician()).isTrue();
+        // What the notice does with that pair: urgent work now, not before.
+        assertThat(com.example.hms.service.notification.UrgentOrderNoticesTestAccess.urgentWork(order, false)).isTrue();
+        assertThat(com.example.hms.service.notification.UrgentOrderNoticesTestAccess.urgentWork(before.getValue())).isFalse();
+    }
+
+    @Test
     void createOrderNoDuplicatesClearsDuplicateFlags() {
         ImagingOrderRequestDTO request = ImagingOrderRequestDTO.builder()
             .patientId(patientId)

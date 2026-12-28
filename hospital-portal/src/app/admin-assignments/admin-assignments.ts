@@ -130,6 +130,9 @@ export class AdminAssignmentsComponent implements OnInit {
   /* Filters */
   filterSearch = signal('');
   filterHospitalId = signal('');
+  readonly filterHospitalName = computed(
+    () => this.hospitals().find((h) => h.id === this.filterHospitalId())?.name,
+  );
   filterActive = signal('');
   filterCode = signal('');
   /** R112-K3-02 « Messages d'activation »: only invitations whose activation message did not go out. */

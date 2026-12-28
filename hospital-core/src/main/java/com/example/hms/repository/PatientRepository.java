@@ -933,11 +933,25 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
      */
     @Query("""
         SELECT r.hospital.id AS ownerId, COUNT(DISTINCT p.id) AS total FROM Patient p
-        JOIN p.hospitalRegistrations r WHERE r.active = true GROUP BY r.hospital.id
+        JOIN p.hospitalRegistrations r WHERE r.active = true
+        AND (:hospitalId IS NULL OR r.hospital.id = :hospitalId) GROUP BY r.hospital.id
     """)
-    java.util.List<PlatformCountRows.IdCount> countPerHospital();
+    java.util.List<PlatformCountRows.IdCount> countPerHospital(@Param("hospitalId") UUID hospitalId);
 
-    /** QA CX-002: registrations per calendar day of a window, {@code from} included, {@code to} excluded. */
+    /** The analytics' patient total: one hospital's, or with a null hospital the platform's. */
+    @Query("""
+        SELECT COUNT(p) FROM Patient p
+        WHERE :hospitalId IS NULL OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
+            WHERE r.patient = p AND r.active = true AND r.hospital.id = :hospitalId)
+        """)
+    long countForAnalytics(@Param("hospitalId") UUID hospitalId);
+
+    /**
+     * QA CX-002: new patient records per calendar day of a window, {@code from} included, {@code to} excluded:
+     * the network's registration trend. A hospital's own trend reads its registrations
+     * ({@code PatientHospitalRegistrationRepository.countRegistrationsPerDay}): a patient created elsewhere
+     * last month who registers here today is today's registration here.
+     */
     @org.springframework.data.jpa.repository.Query("SELECT CAST(p.createdAt AS LocalDate) AS day, COUNT(p) AS total FROM Patient p "
         + "WHERE p.createdAt >= :from AND p.createdAt < :to GROUP BY CAST(p.createdAt AS LocalDate)")
     java.util.List<PlatformCountRows.DayCount> countRegistrationsPerDay(

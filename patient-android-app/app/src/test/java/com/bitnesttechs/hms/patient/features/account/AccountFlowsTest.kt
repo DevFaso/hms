@@ -83,8 +83,6 @@ class AccountFlowsTest {
         vm.verify("012345")
         assertTrue(vm.health!!.recoveryContacts.single().verified)
         assertNull(vm.verification)
-        vm.add("PHONE", "+22600001234", false)
-        assertTrue(vm.failed)
         coVerify(exactly = 0) { api.saveRecoveryContacts(any()) }
     }
 

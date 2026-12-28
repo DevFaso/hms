@@ -595,6 +595,7 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         // --- Department resolution ---
         final Department department = resolveDepartment(request, hospital, staff);
+        requireBookableDepartment(department);
 
         // --- Staff role assignment in this hospital ---
         final UserRoleHospitalAssignment assignment = assignmentRepository
@@ -841,6 +842,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         throw new FieldBusinessException(FIELD_STAFF_ID, "appointment.staff.required");
     }
 
+    private static void requireBookableDepartment(Department department) {
+        if (department != null && !department.isActive()) {
+            throw new FieldBusinessException("departmentId", "appointment.department.inactive");
+        }
+    }
+
     private Department resolveDepartment(AppointmentRequestDTO request, Hospital hospital, Staff staff) {
         // 1. Explicit departmentId in the request
         if (request.getDepartmentId() != null) {
@@ -1035,6 +1042,10 @@ public class AppointmentServiceImpl implements AppointmentService {
         // stayed filed under general medicine. Resolved after the status
         // checks, so their refusals come first as before.
         Department department = resolveDepartmentForEdit(request, hospital, staff, existing);
+        if (newWork || (department != null && (existing.getDepartment() == null
+                || !java.util.Objects.equals(department.getId(), existing.getDepartment().getId())))) {
+            requireBookableDepartment(department);
+        }
         boolean handedOver = existing.getStaff() == null || !existing.getStaff().getId().equals(staff.getId());
         appointmentMapper.updateAppointmentFromDto(request, existing, patient, staff, hospital);
         // QA r111 P3-01: a visit flagged "to reassign" leaves the list once it has another practitioner or is dropped.

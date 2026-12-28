@@ -1605,7 +1605,7 @@ class ImagingReportServiceImplTest {
 
         org.mockito.ArgumentCaptor<ImagingReport> told = org.mockito.ArgumentCaptor.forClass(ImagingReport.class);
         verify(criticalNotificationService).tellOrdererOfSignedReport(told.capture(),
-            org.mockito.ArgumentMatchers.eq(callerUserId));
+            org.mockito.ArgumentMatchers.eq(callerUserId), org.mockito.ArgumentMatchers.anyBoolean());
         assertThat(told.getValue()).isSameAs(report);
         assertThat(told.getValue().isSigned()).isTrue();
     }
@@ -1620,6 +1620,58 @@ class ImagingReportServiceImplTest {
         imagingReportService.signReport(reportId);
 
         assertThat(addendum.getReportStatus()).isEqualTo(ImagingReportStatus.ADDENDUM);
-        verify(criticalNotificationService).tellOrdererOfSignedReport(addendum, callerUserId);
+        verify(criticalNotificationService).tellOrdererOfSignedReport(addendum, callerUserId, false);
+    }
+
+    /**
+     * QA R125 (R117-D-14 seen again): a critical finding announced on the preliminary read does not stand for
+     * the signature that follows; one first announced by the signature does.
+     */
+    @Test
+    void r125_theSignatureSaysWhetherItsCriticalAlertIsRaisedNow() {
+        ImagingReport report = persistedReport();
+        report.setImpression("Right pneumothorax.");
+        report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now().minusMinutes(40));
+        report.setCriticalNotifiedAt(java.time.LocalDateTime.now().minusMinutes(40));
+
+        imagingReportService.signReport(reportId);
+
+        // Announced 40 minutes ago: not raised by this signature, so the signature is told.
+        verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, false);
+    }
+
+    @Test
+    void r125_aCriticalFindingFirstAnnouncedByTheSignatureStandsForIt() {
+        ImagingReport report = persistedReport();
+        report.setImpression("Right pneumothorax.");
+        report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        // The alert is raised and tells the ordering clinician.
+        when(criticalNotificationService.notifyIfCritical(report)).thenReturn(true);
+
+        imagingReportService.signReport(reportId);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(criticalNotificationService);
+        order.verify(criticalNotificationService).notifyIfCritical(report);
+        order.verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, true);
+    }
+
+    /**
+     * Review of #1926: an alert that stamped the report without telling the ordering clinician (the notice
+     * failed, or nobody could be resolved) does not stand for the signature.
+     */
+    @Test
+    void aCriticalAlertThatDidNotReachTheOrdererLeavesTheSignatureNotice() {
+        ImagingReport report = persistedReport();
+        report.setImpression("Right pneumothorax.");
+        report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        org.mockito.Mockito.doAnswer(call -> {
+            report.setCriticalNotifiedAt(java.time.LocalDateTime.now());
+            return false;
+        }).when(criticalNotificationService).notifyIfCritical(report);
+
+        imagingReportService.signReport(reportId);
+
+        assertThat(report.getCriticalNotifiedAt()).as("the escalation stamp is kept").isNotNull();
+        verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, false);
     }
 }

@@ -235,6 +235,16 @@ class AppointmentBookingSlotRuleTest {
     }
 
     @Test
+    void inactiveDepartmentDoesNotTakeNewBookings() {
+        department.setActive(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.createAppointment(request("Test"), Locale.FRENCH, "desk"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("appointment.department.inactive");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("staff off the slots: the reason the rule returns is kept on the visit, and audited without its text")
     void theDesksReasonIsKeptAndAudited() {
         when(slotPolicy.overbookReasonOffSlot(staff.getId(), START, hospital.getId(), "Urgence signalée"))

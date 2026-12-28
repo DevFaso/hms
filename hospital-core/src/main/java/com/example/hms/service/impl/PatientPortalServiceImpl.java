@@ -2791,6 +2791,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         if (dto.getQuestionnaireResponses() != null) {
             for (QuestionnaireSubmissionDTO sub : dto.getQuestionnaireResponses()) {
                 Questionnaire questionnaire = questionnaireRepository.findById(sub.getQuestionnaireId())
+                        .filter(q -> Boolean.TRUE.equals(q.getActive()) && q.getHospital() != null
+                                && q.getHospital().getId().equals(appointment.getHospital().getId())
+                                && (q.getDepartment() == null || (appointment.getDepartment() != null
+                                    && q.getDepartment().getId().equals(appointment.getDepartment().getId()))))
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "questionnaire.notfound", sub.getQuestionnaireId()));
 

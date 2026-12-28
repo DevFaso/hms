@@ -27,6 +27,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
+import { GroupKnownElsewhereComponent } from '../../shared/group-known-elsewhere/group-known-elsewhere.component';
 
 /**
  * Emergency O RhD positive releases (V380, owner decision 2026-11-25): the hospital's protocol, and every
@@ -41,6 +42,7 @@ import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load
   standalone: true,
   imports: [
     ListLoadFailedComponent,
+    GroupKnownElsewhereComponent,
     NumberEntryDirective,
     CommonModule,
     FormsModule,

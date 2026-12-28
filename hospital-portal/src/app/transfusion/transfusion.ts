@@ -59,6 +59,7 @@ import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { PreviousReactionsComponent } from '../shared/previous-reactions/previous-reactions.component';
+import { GroupKnownElsewhereComponent } from '../shared/group-known-elsewhere/group-known-elsewhere.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -113,6 +114,7 @@ type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respir
     PatientPickerComponent,
     OPositiveReleasesComponent,
     PreviousReactionsComponent,
+    GroupKnownElsewhereComponent,
     IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',
@@ -1273,6 +1275,17 @@ export class TransfusionComponent implements OnInit {
       ?.decisionRequired;
   }
 
+  /** QA r125 I-01: the RhD of the bag picked, for the warning of a patient known RhD negative elsewhere. */
+  emergencyUnitRh(): string | null {
+    const options = this.emergencyOptions();
+    const id = this.emergencyUnitId;
+    return (
+      options?.units.find((u) => u.id === id)?.rhFactor ??
+      options?.incompatibleUnits.find((u) => u.id === id)?.rhFactor ??
+      null
+    );
+  }
+
   /** The bag picked goes out ahead of O negative the system shows: a statement first. */
   emergencyStatementRequired(): boolean {
     const options = this.emergencyOptions();
@@ -1872,6 +1885,16 @@ export class TransfusionComponent implements OnInit {
    * redone and nothing is offered on it. A bag released since the mark keeps its bedside start, as the server
    * allows it. Both facts are read from the server, never recomputed here.
    */
+  requestNeedsRepeat(): boolean {
+    const request = this.selectedRequest();
+    return (
+      request?.status === 'CROSSMATCHED' &&
+      !!request.units?.some(
+        (unit) => unit.status === 'CROSSMATCHED' && this.crossmatchBlocks(unit.id),
+      )
+    );
+  }
+
   crossmatchBlocks(unitId: string): boolean {
     const crossmatch = this.crossmatchFor(unitId);
     return !!crossmatch?.invalidatedAt && !crossmatch.releasedSinceInvalidation;

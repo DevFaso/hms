@@ -8,5 +8,7 @@ public enum WitnessConfirmationPurpose {
     /** A movement of controlled stock at the pharmacy (a fill, a receipt, a destruction, an adjustment). */
     STOCK_MOVEMENT,
     /** A controlled dose given at the bedside. */
-    ADMINISTRATION
+    ADMINISTRATION,
+    /** QA R117-D-13: the second person of a manual stock adjustment of a drug that is not controlled. */
+    STOCK_ADJUSTMENT
 }

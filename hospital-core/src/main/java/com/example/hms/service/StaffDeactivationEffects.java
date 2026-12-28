@@ -56,6 +56,8 @@ public class StaffDeactivationEffects {
     /** QA r112 R112-03: the shifts a deactivation cancels. */
     private final com.example.hms.repository.StaffShiftRepository shiftRepository;
     private final com.example.hms.repository.HospitalRepository hospitalRepository;
+    /** The day records the rota wrote for the shifts cancelled here: brought in line with what is left. */
+    private final com.example.hms.repository.StaffAvailabilityRepository dayRepository;
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
@@ -177,6 +179,9 @@ public class StaffDeactivationEffects {
             HANDED_OVER, now);
         shiftRepository.cancelUpcomingScheduled(staff.getId(), hospitalId, now.toLocalDate(), now.toLocalTime(),
             SHIFT_CANCELLED_REASON, now);
+        shifts.stream().map(com.example.hms.model.StaffShift::getShiftDate).distinct().forEach(date ->
+            com.example.hms.service.support.ShiftDayRecord.reconcile(shiftRepository, dayRepository, staff.getId(),
+                hospitalId, date));
         return describe(appointments, templates, slots, shifts, now);
     }
 
