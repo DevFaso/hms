@@ -368,7 +368,8 @@ class ImagingStudyImageServiceTest {
             assertThatThrownBy(() -> service.readContent(image.getId())).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.upload(order.getId(), null, png(), null))
                 .isInstanceOf(ResourceNotFoundException.class);
-            assertThatThrownBy(() -> service.delete(image.getId(), "Duplicate")).isInstanceOf(ResourceNotFoundException.class);
+            UUID imageId = image.getId();
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate")).isInstanceOf(ResourceNotFoundException.class);
             verify(fileUploadService, never()).openStoredFile(anyString(), anyString());
             verify(auditEventLogService, never()).logEvent(any());
         }
@@ -592,7 +593,8 @@ class ImagingStudyImageServiceTest {
         void anotherDoctorDoesNotRemoveAColleaguesImage() throws IOException {
             ImagingStudyImage image = image(null, UUID.randomUUID());
 
-            assertThatThrownBy(() -> service.delete(image.getId(), "Duplicate")).isInstanceOf(ClientSafeAccessDeniedException.class);
+            UUID imageId = image.getId();
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate")).isInstanceOf(ClientSafeAccessDeniedException.class);
             verify(imageRepository, never()).delete(any());
             verify(fileUploadService, never()).deleteStoredFile(anyString(), anyString());
         }
@@ -603,9 +605,11 @@ class ImagingStudyImageServiceTest {
             ImagingStudyImage onReport = image(report(true, ImagingReportStatus.FINAL), callerId);
             ImagingStudyImage onStudy = image(null, callerId);
 
-            assertThatThrownBy(() -> service.delete(onReport.getId(), "Duplicate"))
+            UUID onReportId = onReport.getId();
+            assertThatThrownBy(() -> service.delete(onReportId, "Duplicate"))
                 .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("imaging.image.locked");
-            assertThatThrownBy(() -> service.delete(onStudy.getId(), "Duplicate"))
+            UUID onStudyId = onStudy.getId();
+            assertThatThrownBy(() -> service.delete(onStudyId, "Duplicate"))
                 .as("the signed report interpreted the study's images too")
                 .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("imaging.image.locked");
             assertThat(service.list(order.getId())).allMatch(ImagingStudyImageDTO::locked)

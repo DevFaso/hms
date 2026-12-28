@@ -921,7 +921,11 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     }
 
     private ImagingOrderResponseDTO chartResponse(ImagingOrder order, UUID hospitalId) {
+        java.util.Objects.requireNonNull(order);
         ImagingOrderResponseDTO result = imagingOrderMapper.toResponseDTO(order);
+        if (result == null) {
+            throw new ResourceNotFoundException("imaging.order.notFound", order.getId());
+        }
         if (hospitalId != null && order.getHospital() != null && !hospitalId.equals(order.getHospital().getId())) {
             result.setPatientMrn(null);
             result.setPerformedByUserId(null);

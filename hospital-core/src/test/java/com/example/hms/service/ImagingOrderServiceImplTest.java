@@ -553,6 +553,16 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    void anOrderWithoutAMappedSummaryIsUnavailable() {
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        when(imagingOrderRepository.findByIdUnscoped(orderId)).thenReturn(Optional.of(order));
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(null);
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+            () -> imagingOrderService.getOrder(orderId));
+    }
+
+    @Test
     void getOrderReturnsResponseDTO() {
         ImagingOrder order = new ImagingOrder();
         order.setId(orderId);
@@ -2799,10 +2809,9 @@ class ImagingOrderServiceImplTest {
         verify(recordAccessPolicy, never()).readableHospitalIds(any(), any(), any());
 
         // What a technician of A does still goes through: the worklist, the order, the exam.
-        imagingOrderService.getOrder(orderId);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
         lenient().when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
-        lenient().when(imagingOrderMapper.toResponseDTO(order))
-            .thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
         com.example.hms.repository.ImagingReportRepository reports =
             mock(com.example.hms.repository.ImagingReportRepository.class);
         imagingOrderService.setCriticalReports(reports);
@@ -2879,7 +2888,8 @@ class ImagingOrderServiceImplTest {
 
         // The hospital admin OF this hospital reads its orders, as before.
         when(roleValidator.administersImagingReads(caller, hospitalId)).thenReturn(true);
-        imagingOrderService.getOrder(orderId);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
         imagingOrderService.getOrdersByHospital(hospitalId, null);
         verify(imagingOrderRepository).findByHospital_IdOrderByOrderedAtDesc(hospitalId);
     }
