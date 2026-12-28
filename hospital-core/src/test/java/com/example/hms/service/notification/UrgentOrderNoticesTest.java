@@ -142,8 +142,8 @@ class UrgentOrderNoticesTest {
         labOrder.setPriority("ROUTINE");
         assertThat(notices.labOrderSaved(labOrder, null)).isFalse();
         labOrder.setPriority("STAT");
-        // An edit of an order that was urgent before: the laboratory was told when it became so.
-        assertThat(notices.labOrderSaved(labOrder, "URGENT")).isFalse();
+        // An edit of an order that was as urgent before: the laboratory was told when it became so.
+        assertThat(notices.labOrderSaved(labOrder, "STAT")).isFalse();
         assertThat(notices.labOrderSaved(null, null)).isFalse();
 
         verifyNoInteractions(staffRepository, notificationService);
@@ -243,6 +243,37 @@ class UrgentOrderNoticesTest {
         notices.imagingOrderSaved(imagingOrder, false, UrgentOrderNotices.ImagingBefore.NEW);
 
         verifyNoInteractions(staffRepository, notificationService);
+    }
+
+    @Test
+    void anUrgentOrderRaisedToStatIsToldAgainAndNothingElseRepeats() {
+        lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(here.getId()), any())).thenReturn(List.of("tech"));
+
+        // The same priority again, or lowered: nothing new for the laboratory.
+        labOrder.setPriority("STAT");
+        assertThat(notices.labOrderSaved(labOrder, "STAT")).isFalse();
+        labOrder.setPriority("URGENT");
+        assertThat(notices.labOrderSaved(labOrder, "URGENT")).isFalse();
+        assertThat(notices.labOrderSaved(labOrder, "STAT")).isFalse();
+        verifyNoInteractions(notificationService);
+
+        // Raised from URGENT to STAT: the laboratory is told it is now immediate.
+        labOrder.setPriority("STAT");
+        assertThat(notices.labOrderSaved(labOrder, "URGENT")).isTrue();
+        verify(notificationService).createNotification(eq(UrgentOrderNotices.LAB_KEY), any(), eq("tech"),
+            eq(UrgentOrderNotices.LAB_TYPE), eq(labOrder.getId()));
+
+        // Imaging, the same: URGENT to STAT is told once; STAT kept, or lowered to URGENT, is not.
+        imagingOrder.setPriority(ImagingOrderPriority.URGENT);
+        UrgentOrderNotices.ImagingBefore urgent = UrgentOrderNotices.ImagingBefore.of(imagingOrder, false);
+        imagingOrder.setPriority(ImagingOrderPriority.STAT);
+        UrgentOrderNotices.ImagingBefore stat = UrgentOrderNotices.ImagingBefore.of(imagingOrder, false);
+        notices.imagingOrderSaved(imagingOrder, false, urgent);
+        notices.imagingOrderSaved(imagingOrder, false, stat);
+        imagingOrder.setPriority(ImagingOrderPriority.URGENT);
+        notices.imagingOrderSaved(imagingOrder, false, stat);
+        verify(notificationService).createNotification(eq(UrgentOrderNotices.IMAGING_KEY), any(), eq("tech"),
+            eq(UrgentOrderNotices.IMAGING_TYPE), eq(imagingOrder.getId()));
     }
 
     @Test

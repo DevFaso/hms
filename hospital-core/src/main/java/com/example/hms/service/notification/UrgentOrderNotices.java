@@ -91,7 +91,8 @@ public class UrgentOrderNotices {
      *         then not announced a second time by the plain routing notice)
      */
     public boolean labOrderSaved(LabOrder order, String priorityBefore) {
-        if (order == null || !isUrgent(order.getPriority()) || isUrgent(priorityBefore)) {
+        // Told when it becomes urgent, and again when an urgent order is raised to STAT (review of #1926).
+        if (order == null || urgency(order.getPriority()) <= urgency(priorityBefore)) {
             return false;
         }
         UUID orderId = order.getId();
@@ -127,8 +128,12 @@ public class UrgentOrderNotices {
      */
     public void imagingOrderSaved(ImagingOrder order, boolean awaitsPhysician, ImagingBefore before) {
         if (order == null || before == null || !isUrgentWork(order.getStatus(), order.getPriority(),
-                awaitsPhysician)
-                || isUrgentWork(before.status(), before.priority(), before.awaitedPhysician())) {
+                awaitsPhysician)) {
+            return;
+        }
+        // Already urgent work before this write: told again only when it is raised (URGENT to STAT).
+        if (isUrgentWork(before.status(), before.priority(), before.awaitedPhysician())
+                && urgency(name(order.getPriority())) <= urgency(name(before.priority()))) {
             return;
         }
         UUID orderId = order.getId();
@@ -149,12 +154,20 @@ public class UrgentOrderNotices {
             && (priority == ImagingOrderPriority.URGENT || priority == ImagingOrderPriority.STAT);
     }
 
-    static boolean isUrgent(String priority) {
+    /** 0 for a routine (or unknown) priority, 1 for URGENT, 2 for STAT. */
+    static int urgency(String priority) {
         if (priority == null) {
-            return false;
+            return 0;
         }
         String normalized = priority.trim().toUpperCase(Locale.ROOT);
-        return "URGENT".equals(normalized) || "STAT".equals(normalized);
+        if ("STAT".equals(normalized)) {
+            return 2;
+        }
+        return "URGENT".equals(normalized) ? 1 : 0;
+    }
+
+    private static String name(ImagingOrderPriority priority) {
+        return priority == null ? null : priority.name();
     }
 
     /** The priority as each reader's language says it. */
