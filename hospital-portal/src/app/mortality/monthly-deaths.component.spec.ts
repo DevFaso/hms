@@ -135,4 +135,18 @@ describe('MonthlyDeathsComponent', () => {
 
     expect(service.monthlyDeaths.calls.count()).toBe(before + 1);
   });
+
+  it('the month names follow a language switch', async () => {
+    service.monthlyDeaths.and.returnValue(of(report()));
+    await build();
+
+    TestBed.inject(TranslateService).use('en');
+    fixture.detectChanges();
+
+    expect(component.afterLiveBirth().map((s) => s.display)).toEqual([
+      'October 2026',
+      'November 2026',
+      'December 2026',
+    ]);
+  });
 });

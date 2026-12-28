@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { DiagnosisBarsComponent } from '../morbidity/diagnosis-bars/diagnosis-bars.component';
@@ -122,12 +123,17 @@ export class MonthlyDeathsComponent {
   readonly loading = signal(false);
   readonly failed = signal(false);
 
-  readonly afterLiveBirth = computed<DiagnosisSlice[]>(() =>
-    (this.rows() ?? []).map((m) => this.slice(m.month, m.deathsAfterLiveBirth)),
-  );
-  readonly stillbirths = computed<DiagnosisSlice[]>(() =>
-    (this.rows() ?? []).map((m) => this.slice(m.month, m.stillbirths)),
-  );
+  /** The month names follow a language switch. */
+  private readonly language = toSignal(this.translate.onLangChange, { initialValue: null });
+
+  readonly afterLiveBirth = computed<DiagnosisSlice[]>(() => {
+    this.language();
+    return (this.rows() ?? []).map((m) => this.slice(m.month, m.deathsAfterLiveBirth));
+  });
+  readonly stillbirths = computed<DiagnosisSlice[]>(() => {
+    this.language();
+    return (this.rows() ?? []).map((m) => this.slice(m.month, m.stillbirths));
+  });
   readonly totalAfterLiveBirth = computed(() =>
     (this.rows() ?? []).reduce((sum, m) => sum + m.deathsAfterLiveBirth, 0),
   );
