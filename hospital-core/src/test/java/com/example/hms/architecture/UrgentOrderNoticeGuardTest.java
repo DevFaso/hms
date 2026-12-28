@@ -37,6 +37,8 @@ class UrgentOrderNoticeGuardTest {
 
     /** {@code file#method}: the call that tells the people who work the order. */
     private static final Map<String, String> TELLS = Map.of(
+        "LabResultServiceImpl.java#createReflexChildOrder", "labOrderSaved(",
+
         "LabOrderServiceImpl.java#createLabOrder", "tellLaboratoryIfUrgent(",
         "LabOrderServiceImpl.java#updateLabOrder", "tellLaboratoryIfUrgent(",
         "impl/ImagingOrderServiceImpl.java#createOrder", "tellImagingIfUrgent(",
@@ -50,8 +52,6 @@ class UrgentOrderNoticeGuardTest {
         Map.entry("LabOrderServiceImpl.java#transitionLabOrderStatus",
             "moves an order the laboratory already works along its steps, or cancels it; the priority is not written"),
         Map.entry("LabOrderServiceImpl.java#cancelReflexOrderNoLongerIndicated", "cancels the order"),
-        Map.entry("LabResultServiceImpl.java#createReflexChildOrder",
-            "a reflex order is announced to the laboratory by its own notice (LabOrderRoutingNotifier)"),
         Map.entry("impl/ImagingOrderServiceImpl.java#withdrawPendingRequest", "withdraws a request that waits"),
         Map.entry("impl/ImagingOrderServiceImpl.java#applyAuthorization",
             "records the insurer's number; an urgent order was in force, and told, before it"),
