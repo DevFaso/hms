@@ -189,12 +189,53 @@ describe('LaborTabComponent', () => {
 
   it('uses the latest recorded liquor colour even with unordered and incomplete entries', () => {
     const c = TestBed.createComponent(LaborTabComponent).componentInstance;
+    c.episodes.set([episode('e1', 'ACTIVE')]);
     c.entries.set([
       { ...entry('a'), observationTime: '2025-01-01T08:00', liquorColour: 'CLEAR' },
       { ...entry('b'), observationTime: '2025-01-01T10:00', liquorColour: null },
       { ...entry('c'), observationTime: '2025-01-01T09:00', liquorColour: 'BLOOD_STAINED' },
     ]);
     expect(c.recentLiquor()).toBe('BLOOD_STAINED');
+  });
+
+  it('omits the previous episode colour until the active episode has its own observation', () => {
+    component.episodes.set([episode('e1', 'ACTIVE')]);
+    const previous = entry('old');
+    component.entries.set([previous]);
+    expect(component.recentLiquor()).toBe('CLEAR');
+    component.episodes.set([episode('e2', 'ACTIVE'), episode('e1', 'DELIVERED')]);
+    expect(component.recentLiquor()).toBeUndefined();
+    component.entries.set([
+      previous,
+      {
+        ...entry('new'),
+        episodeId: 'e2',
+        observationTime: '2026-08-20T07:00:00',
+        liquorColour: 'BLOOD_STAINED',
+      },
+    ]);
+    expect(component.recentLiquor()).toBe('BLOOD_STAINED');
+    component.episodes.set([]);
+    expect(component.recentLiquor()).toBeUndefined();
+  });
+
+  it('suppresses stale colour after a failed entries read until a successful retry', () => {
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const retry = new Subject<PartographEntryResponse[]>();
+    laborSpy.entries.and.returnValues(
+      of([entry('old')]),
+      throwError(() => ({ status: 500 })),
+      retry,
+    );
+    component.onPatientChange({ id: 'p1' } as PatientResponse);
+    expect(component.recentLiquor()).toBe('CLEAR');
+    component.rereadRecord();
+    expect(component.entries().length).toBe(1);
+    expect(component.recentLiquor()).toBeUndefined();
+    component.rereadRecord();
+    expect(component.recentLiquor()).toBeUndefined();
+    retry.next([{ ...entry('new'), liquorColour: 'BLOOD_STAINED' }]);
+    expect(component.recentLiquor()).toBe('BLOOD_STAINED');
   });
 
   it('D3312: the wide partograph has a named keyboard-scrollable region and a scroll cue', () => {
