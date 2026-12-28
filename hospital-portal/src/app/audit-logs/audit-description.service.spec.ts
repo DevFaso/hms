@@ -72,10 +72,19 @@ describe('AuditDescriptionService (QA D894)', () => {
     return service.describe({ eventDescription, entityType });
   };
 
-  it('shows signed adjustment quantities and ledger reasons',()=>{
-    expect(describeIn('fr','ADJUSTMENT: 1.00 units — CYCLE_COUNT_VARIANCE')).toContain('+1 unité (Écart d’inventaire)');
-    expect(describeIn('fr','ADJUSTMENT: -1 units — EXPIRY_WRITE_OFF')).toContain('-1 unité (Mise au rebut');
-    expect(describeIn('en','ADJUSTMENT [no second person: no other stock user can confirm at this hospital]: 2 units')).toContain('+2 units');
+  it('shows signed adjustment quantities and ledger reasons', () => {
+    expect(describeIn('fr', 'ADJUSTMENT: 1.00 units — CYCLE_COUNT_VARIANCE')).toContain(
+      '+1 unité (Écart d’inventaire)',
+    );
+    expect(describeIn('fr', 'ADJUSTMENT: -1 units — EXPIRY_WRITE_OFF')).toContain(
+      '-1 unité (Mise au rebut',
+    );
+    expect(
+      describeIn(
+        'en',
+        'ADJUSTMENT [no second person: no other stock user can confirm at this hospital]: 2 units',
+      ),
+    ).toContain('+2 units');
   });
   it('review of #1926: only the server’s own statement reads as « recorded by one person »; a typed reason never does', () => {
     const note = '[no second person: nobody else holds a stock role at this hospital]';

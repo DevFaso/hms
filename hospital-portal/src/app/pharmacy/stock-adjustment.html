@@ -242,7 +242,8 @@
               </select>
               <!-- Named is not confirmed: the second person types their own password or code. -->
               <app-witness-confirm
-                fieldId="txSecondPersonSecret" [adjustment]="true"
+                fieldId="txSecondPersonSecret"
+                [adjustment]="true"
                 [witnessId]="form.witnessedBy"
                 [candidates]="secondPersonCandidates()"
                 [confirmWith]="confirmSecondPerson"
@@ -968,7 +969,10 @@
                 {{ tx.performedByName | dash }}
                 @if (tx.witnessedByName) {
                   <small class="witness-note">{{
-                    (tx.transactionType==='ADJUSTMENT' ? 'PHARMACY.SECOND_PERSON_BY' : 'PHARMACY.WITNESSED_BY') | translate: { name: tx.witnessedByName }
+                    (tx.transactionType === 'ADJUSTMENT'
+                      ? 'PHARMACY.SECOND_PERSON_BY'
+                      : 'PHARMACY.WITNESSED_BY'
+                    ) | translate: { name: tx.witnessedByName }
                   }}</small>
                 }
               </td>

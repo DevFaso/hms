@@ -1715,7 +1715,7 @@ export class PrescriptionsComponent implements OnInit {
         if (this.cdsCriticalBlocked() && this.blockedSaveToast != null) {
           this.toast.dismiss(this.blockedSaveToast);
         }
-        this.blockedSaveToast=undefined;
+        this.blockedSaveToast = undefined;
         this.cdsCriticalBlocked.set(false);
         this.clearStrengthConflictAnswer();
         this.toast.success(
@@ -1753,9 +1753,13 @@ export class PrescriptionsComponent implements OnInit {
           // Checked again and refused: whatever was answered or being chosen is behind us.
           this.choosingOtherItem.set(null);
           this.strengthAnswerPending.set(false);
-          const message=this.extractErrorMessage(err) || this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          const message =
+            this.extractErrorMessage(err) ||
+            this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED');
           this.toast.error(message);
-          this.blockedSaveToast=this.toast.toasts?.().find(t=>t.type==='error' && t.message===message)?.id;
+          this.blockedSaveToast = this.toast
+            .toasts?.()
+            .find((t) => t.type === 'error' && t.message === message)?.id;
         } else {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else

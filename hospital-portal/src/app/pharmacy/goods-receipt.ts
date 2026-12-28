@@ -124,11 +124,11 @@ export class GoodsReceiptComponent implements OnInit {
   readonly witnessLoadFailed = signal(false);
   readonly witnessLoading = signal(false);
 
-  shortDated(expiry:string|null|undefined, today = new Date()): boolean {
-    if(!expiry || expiry<=localDateString(today)) return false;
+  shortDated(expiry: string | null | undefined, today = new Date()): boolean {
+    if (!expiry || expiry <= localDateString(today)) return false;
     const limit = new Date(today);
-    limit.setDate(limit.getDate()+30);
-    return expiry<=localDateString(limit);
+    limit.setDate(limit.getDate() + 30);
+    return expiry <= localDateString(limit);
   }
 
   ngOnInit(): void {

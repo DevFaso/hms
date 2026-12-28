@@ -1853,8 +1853,10 @@ export class PharmacyService {
   }
 
   /** Prepare a fill (stock set aside) and text the patient that it is ready. */
-  reviewForDispense(prescriptionId:string){
-    return this.http.get<ApiResponse<{alerts:string[];prescriberReason?:string}>>(`/pharmacy/dispense/work-queue/${prescriptionId}/review`);
+  reviewForDispense(prescriptionId: string) {
+    return this.http.get<ApiResponse<{ alerts: string[]; prescriberReason?: string }>>(
+      `/pharmacy/dispense/work-queue/${prescriptionId}/review`,
+    );
   }
 
   markReady(req: DispenseRequest): Observable<ApiResponse<DispenseResponse>> {

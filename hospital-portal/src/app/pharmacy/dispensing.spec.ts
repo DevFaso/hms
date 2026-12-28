@@ -222,7 +222,7 @@ describe('DispensingComponent', () => {
     // QA D2120: the actions are a pharmacist's (a super-admin only reads the queue).
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
-    pharmacySvc.reviewForDispense.and.returnValue(of({data:{alerts:[]}}) as never);
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -523,7 +523,9 @@ describe('DispensingComponent', () => {
 
   it('should open dispense form when prescription selected', () => {
     const rx = mockWorkQueue.data.content[0];
-    pharmacySvc.reviewForDispense.and.returnValue(of({data:{alerts:['Check'],prescriberReason:'Reviewed'}}) as never);
+    pharmacySvc.reviewForDispense.and.returnValue(
+      of({ data: { alerts: ['Check'], prescriberReason: 'Reviewed' } }) as never,
+    );
     component.selectPrescription(rx);
     expect(component.review()?.alerts).toEqual(['Check']);
     expect(component.review()?.prescriberReason).toBe('Reviewed');

@@ -184,8 +184,8 @@ describe('CounterSaleComponent', () => {
 
   it('hides controlled, out-of-stock and inactive items from the picker', () => {
     expect(component.sellableItems().map((i) => i.id)).toEqual(['inv-par']);
-    const previous=component.inventoryItems();
-    component.inventoryItems.set(previous.map(i=>({...i,sellableQuantity:0})));
+    const previous = component.inventoryItems();
+    component.inventoryItems.set(previous.map((i) => ({ ...i, sellableQuantity: 0 })));
     expect(component.sellableItems()).toEqual([]);
     component.inventoryItems.set(previous);
     const list = el().querySelector('[data-testid="item-results"]')!;
