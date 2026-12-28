@@ -12647,6 +12647,7 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
+    "SHORT_DATED_RECEIPT": "This lot expires within 30 days. Check the date before receipt.",
     "AUDIT_UNITS": "units",
     "AUDIT_UNIT": "unit",
     "SECOND_PERSON_BY": "Second person: {{name}}",
