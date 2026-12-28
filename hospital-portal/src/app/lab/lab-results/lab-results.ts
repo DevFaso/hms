@@ -50,7 +50,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
-import { formatDecimal } from '../../shared/i18n/app-locale';
+import { formatDecimal, localizeDecimals } from '../../shared/i18n/app-locale';
 import { deltaPrecision, previousObservation } from '../shared/result-evolution';
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
@@ -613,7 +613,7 @@ export class LabResultsComponent implements OnInit {
       patientId: r.patientId ?? '',
       resultValue:
         r.resultValue && /^-?\d+\.\d+$/.test(r.resultValue)
-          ? this.labValue.transform(r.resultValue)
+          ? localizeDecimals(r.resultValue)
           : (r.resultValue ?? ''),
       resultUnit: r.resultUnit ?? '',
       resultDate: r.resultDate ? toLocalInputValue(r.resultDate) : nowLocalDatetime(),

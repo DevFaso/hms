@@ -1,6 +1,7 @@
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
+import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -856,6 +857,45 @@ describe('LabResultsComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="edit-return-reason"]').textContent,
     ).toContain('Verify units');
   });
+
+  for (const lang of ['en', 'fr', 'es']) {
+    it('resubmits a large decimal without grouping or rounding in ' + lang, () => {
+      fixture.detectChanges();
+      flushInit();
+      spyOn(
+        component as unknown as { canEnterResults: () => boolean },
+        'canEnterResults',
+      ).and.returnValue(true);
+      spyOn(component, 'isSelfRelease').and.returnValue(true);
+      const prior = localStorage.getItem('lang');
+      try {
+        localStorage.setItem('lang', lang);
+        resetStoredLangForTests();
+        component.openEdit({
+          ...component.results()[0],
+          returnReason: 'Verify units',
+          resultValue: '1234.500',
+          patientId: 'patient-1',
+          labOrderId: 'order-1',
+        });
+        expect(component.form.resultValue).toBe(lang === 'en' ? '1234.500' : '1234,500');
+        component.submitForm();
+        const update = httpMock.expectOne('/lab-results/result-1');
+        expect(update.request.body.resultValue).toBe('1234.500');
+        update.flush({ id: 'result-1' });
+        httpMock
+          .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
+          .flush({
+            data: { content: [], totalElements: 0, totalPages: 0, number: 0 },
+            success: true,
+          });
+      } finally {
+        if (prior === null) localStorage.removeItem('lang');
+        else localStorage.setItem('lang', prior);
+        resetStoredLangForTests();
+      }
+    });
+  }
 
   it('should close modal', () => {
     fixture.detectChanges();
