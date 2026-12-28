@@ -248,6 +248,31 @@ class ImagingCriticalNotificationServiceTest {
         verify(imagingReportRepository).save(report);
     }
 
+    /**
+     * Review of #1926: the alert answers whether it told the ordering clinician. The stamp is written in every
+     * case (the sweep owns the finding); only a notice that was really created for the orderer answers true.
+     */
+    @Test
+    void theAlertSaysWhetherTheOrderingClinicianWasTold() {
+        assertThat(service.notifyIfCritical(flagged())).as("told").isTrue();
+
+        ImagingReport already = flagged();
+        already.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(5));
+        assertThat(service.notifyIfCritical(already)).as("announced earlier: nothing sent now").isFalse();
+
+        ImagingReport failing = flagged();
+        when(notificationService.created(anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("notification bus down"));
+        assertThat(service.notifyIfCritical(failing)).as("the notice failed").isFalse();
+        assertThat(failing.getCriticalNotifiedAt()).as("stamped for the sweep all the same").isNotNull();
+
+        ImagingReport nobody = flagged();
+        order.setOrderingProviderUserId(null);
+        assertThat(service.notifyIfCritical(nobody)).as("no orderer to tell").isFalse();
+        assertThat(nobody.getCriticalNotifiedAt()).isNotNull();
+        assertThat(service.notifyIfCritical(null)).isFalse();
+    }
+
     @Test
     void neverRoutesClinicalAlertsThroughTheMockSmsTransport() {
         service.notifyIfCritical(flagged());

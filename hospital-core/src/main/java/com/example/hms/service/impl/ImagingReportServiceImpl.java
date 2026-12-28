@@ -402,17 +402,16 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // Backstop for the case that matters most: a critical finding flagged
         // on a draft that was never separately saved still calls someone the
         // moment it is signed.
-        boolean criticalAnnouncedBefore = saved.getCriticalNotifiedAt() != null;
-        criticalNotificationService.notifyIfCritical(saved);
-        // Review of #1926: the alert stands for the signature only when it was really raised (its stamp is
-        // written); an alert that failed leaves the signature notice to tell the clinician.
-        boolean criticalAnnouncedNow = !criticalAnnouncedBefore && saved.getCriticalNotifiedAt() != null;
+        // Review of #1926: the alert stands for the signature only when it told the ordering clinician now.
+        // The stamp is no proof of that: it is written when the notice failed, and when nobody could be
+        // resolved, so that the escalation sweep owns the finding.
+        boolean ordererToldByAlert = criticalNotificationService.notifyIfCritical(saved);
         // QA R117-D-14: the signed read is told to the clinician who ordered the study, in their In-Basket and
         // their bell, after the commit. An addendum is a report of its own: told again. A critical finding
         // announced earlier, on the preliminary read, does not stand for the signature (QA R125); one first
         // announced by this signature does.
         criticalNotificationService.tellOrdererOfSignedReport(saved, roleValidator.getCurrentUserId(),
-            criticalAnnouncedNow);
+            ordererToldByAlert);
         // V312: the signature releases the read to the patient: tell them a
         // result is available (SMS / email, after commit, once per order: an
         // addendum signed later is not a second notice). Never its content.

@@ -1645,11 +1645,8 @@ class ImagingReportServiceImplTest {
         ImagingReport report = persistedReport();
         report.setImpression("Right pneumothorax.");
         report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
-        // The alert is raised: it stamps the report, as the real service does.
-        org.mockito.Mockito.doAnswer(call -> {
-            report.setCriticalNotifiedAt(java.time.LocalDateTime.now());
-            return null;
-        }).when(criticalNotificationService).notifyIfCritical(report);
+        // The alert is raised and tells the ordering clinician.
+        when(criticalNotificationService.notifyIfCritical(report)).thenReturn(true);
 
         imagingReportService.signReport(reportId);
 
@@ -1658,16 +1655,23 @@ class ImagingReportServiceImplTest {
         order.verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, true);
     }
 
-    /** Review of #1926: an alert that was not raised (nothing stamped) does not stand for the signature. */
+    /**
+     * Review of #1926: an alert that stamped the report without telling the ordering clinician (the notice
+     * failed, or nobody could be resolved) does not stand for the signature.
+     */
     @Test
-    void aCriticalAlertThatWasNotRaisedLeavesTheSignatureNotice() {
+    void aCriticalAlertThatDidNotReachTheOrdererLeavesTheSignatureNotice() {
         ImagingReport report = persistedReport();
         report.setImpression("Right pneumothorax.");
         report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        org.mockito.Mockito.doAnswer(call -> {
+            report.setCriticalNotifiedAt(java.time.LocalDateTime.now());
+            return false;
+        }).when(criticalNotificationService).notifyIfCritical(report);
 
         imagingReportService.signReport(reportId);
 
-        // The mocked alert stamps nothing, as a failed one: the signed notice is not skipped.
+        assertThat(report.getCriticalNotifiedAt()).as("the escalation stamp is kept").isNotNull();
         verify(criticalNotificationService).tellOrdererOfSignedReport(report, callerUserId, false);
     }
 }

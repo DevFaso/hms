@@ -172,7 +172,8 @@ public class ImagingCriticalNotificationService {
      * commits: no SMS, no e-mail, and nothing of the report's text. Never fails the signature.
      *
      * @param signedByUserId the user who signed the report
-     * @param criticalAlertRaisedNow the critical finding of this report was first announced by this signature
+     * @param criticalAlertRaisedNow this signature's critical alert told the ordering clinician
+     *                               ({@link #notifyIfCritical} answered true)
      */
     public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId, boolean criticalAlertRaisedNow) {
         if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
@@ -230,11 +231,17 @@ public class ImagingCriticalNotificationService {
      * <p>Idempotent on {@code criticalNotifiedAt}, so authoring, revising and
      * signing the same report raises exactly one first alert rather than one
      * per save.
+     *
+     * @return true only when this call told the ordering clinician: their bell notice was created. False when
+     *         nothing was due, when the orderer could not be resolved (the cover is told instead), and when the
+     *         notice failed. The stamp that hands the finding to the escalation sweep is written in every one
+     *         of the last two cases; it says the finding is on the ladder, not that the orderer was told.
      */
-    public void notifyIfCritical(ImagingReport report) {
+    public boolean notifyIfCritical(ImagingReport report) {
+        boolean ordererTold = false;
         try {
             if (report == null || !report.isCriticalFlagged() || report.getCriticalNotifiedAt() != null) {
-                return;
+                return false;
             }
             String username = resolveOrderingUsername(report);
             if (username == null) {
@@ -246,7 +253,7 @@ public class ImagingCriticalNotificationService {
                     report.getId());
                 tellTheCoverNowBestEffort(report);
             } else {
-                sendFirstAlertBestEffort(report, username);
+                ordererTold = sendFirstAlertBestEffort(report, username);
             }
             report.setCriticalNotifiedAt(LocalDateTime.now(clock));
             imagingReportRepository.save(report);
@@ -254,6 +261,7 @@ public class ImagingCriticalNotificationService {
             log.warn("Critical-imaging notification failed for report {}: {}",
                 report != null ? report.getId() : null, ex.getMessage(), ex);
         }
+        return ordererTold;
     }
 
     /**
@@ -305,16 +313,19 @@ public class ImagingCriticalNotificationService {
      * permanently silent — the exact failure this service exists to prevent.
      * Stamping means the sweep still owns the row and round 1 retries it.
      */
-    private void sendFirstAlertBestEffort(ImagingReport report, String username) {
+    private boolean sendFirstAlertBestEffort(ImagingReport report, String username) {
         NotificationText message = buildMessage(report, false);
+        boolean told = false;
         try {
             notificationService.createNotification(message.key(), message.args(), username, NOTIFICATION_TYPE);
+            told = true;
         } catch (RuntimeException ex) {
             log.warn("Critical-imaging notification failed for report {}; stamping anyway so the "
                 + "escalation sweep still owns it: {}", report.getId(), ex.getMessage(), ex);
         }
         resolveOrderingUser(report).ifPresent(orderer -> fileInBasket(report, List.of(orderer)));
         sendSmsBestEffort(report, false);
+        return told;
     }
 
     /**

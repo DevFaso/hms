@@ -68,12 +68,13 @@ class ImagingSignedReportNoticeGuardTest {
         String signReport = SourceScan.methodBody(service, "signReport");
         assertThat(signReport).contains("report.setSignedAt(", TELLS);
         assertThat(count(service, ".setSignedAt(")).as("places that sign a report").isEqualTo(1);
-        // Whether the critical alert is raised now is read before the alert is sent, and the notice comes after.
-        assertThat(signReport.indexOf("getCriticalNotifiedAt() != null"))
+        // The alert says itself whether it told the ordering clinician; the notice comes after and is handed that
+        // answer. The stamp is never read as it: it is written when nobody was told too.
+        assertThat(signReport.indexOf("boolean ordererToldByAlert = criticalNotificationService.notifyIfCritical(saved)"))
             .isGreaterThanOrEqualTo(0)
-            .isLessThan(signReport.indexOf("criticalNotificationService.notifyIfCritical("));
-        assertThat(signReport.indexOf("criticalNotificationService.notifyIfCritical("))
             .isLessThan(signReport.indexOf(TELLS));
+        assertThat(signReport).containsPattern("getCurrentUserId\\(\\),\\s+ordererToldByAlert\\)")
+            .doesNotContain("getCriticalNotifiedAt()");
     }
 
     @Test
