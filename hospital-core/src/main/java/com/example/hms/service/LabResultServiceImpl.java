@@ -2049,7 +2049,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (order == null || order.getOrderingStaff() == null || order.getOrderingStaff().getUser() == null
                 || order.getHospital() == null
                 // A prescriber whose role has ended since is not sent the result.
-                || !com.example.hms.service.support.ActivePractitionerGuard.isActive(order.getOrderingStaff())) {
+                || !com.example.hms.service.support.ActivePractitionerGuard.stillAt(order.getOrderingStaff(), order.getHospital())) {
             return;
         }
         boolean ungraded = notGradedByAnyRange(labResult);

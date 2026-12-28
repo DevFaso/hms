@@ -215,9 +215,9 @@ public class News2EscalationService {
                 com.example.hms.enums.AdmissionStatus.OPEN).stream()
             .max(java.util.Comparator.comparing(com.example.hms.model.Admission::getAdmissionDateTime,
                 java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+            // Somebody whose role here has ended, or who works at another hospital now, is not told.
+            .filter(stay -> com.example.hms.service.support.ActivePractitionerGuard.stillAt(responsibleOf(stay), stay.getHospital()))
             .map(News2EscalationService::responsibleOf)
-            // Somebody whose role here has ended is not told of a patient of this hospital.
-            .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
             .filter(s -> s.getUser() != null && s.getUser().getUsername() != null)
             .map(s -> s.getUser().getUsername());
     }

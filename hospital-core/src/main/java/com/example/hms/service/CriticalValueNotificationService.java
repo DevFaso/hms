@@ -899,7 +899,8 @@ public class CriticalValueNotificationService {
     private static Staff currentOrderingStaff(LabResult result) {
         LabOrder order = result.getLabOrder();
         Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
-        return com.example.hms.service.support.ActivePractitionerGuard.isActive(orderingStaff) ? orderingStaff : null;
+        return com.example.hms.service.support.ActivePractitionerGuard.stillAt(orderingStaff, order == null ? null : order.getHospital())
+            ? orderingStaff : null;
     }
 
 

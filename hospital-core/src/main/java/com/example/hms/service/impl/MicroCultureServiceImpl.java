@@ -866,6 +866,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     /** The order's prescriber, while their record, account and role are switched on; nobody otherwise. */
     private static Staff currentOrderer(LabOrder order) {
         Staff orderer = order != null ? order.getOrderingStaff() : null;
-        return com.example.hms.service.support.ActivePractitionerGuard.isActive(orderer) ? orderer : null;
+        return order != null && com.example.hms.service.support.ActivePractitionerGuard.stillAt(orderer, order.getHospital())
+            ? orderer : null;
     }
 }

@@ -136,7 +136,8 @@ public class News2CareTeam {
     private static String responsibleUsername(Admission stay) {
         Staff responsible = stay.getAttendingPhysician() != null ? stay.getAttendingPhysician() : stay.getAdmittingProvider();
         // Somebody whose role here has ended is not the stay's responsible doctor any more: the stand-in is told.
-        User user = com.example.hms.service.support.ActivePractitionerGuard.isActive(responsible) ? responsible.getUser() : null;
+        User user = com.example.hms.service.support.ActivePractitionerGuard.stillAt(responsible, stay.getHospital())
+            ? responsible.getUser() : null;
         return user == null ? null : user.getUsername();
     }
 

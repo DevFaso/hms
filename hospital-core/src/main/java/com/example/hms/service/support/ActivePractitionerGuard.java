@@ -47,6 +47,23 @@ public final class ActivePractitionerGuard {
             && hospital.getId().equals(staff.getHospital().getId());
     }
 
+    /**
+     * Review of #1923: still the person to tell about a record of {@code hospital}. Active for new work, and the
+     * staff record has not moved to another hospital since: a record that moved keeps its id and stays active
+     * there, and what it left behind is not sent after it. A record or a hospital not known here says nothing
+     * about a move.
+     */
+    public static boolean stillAt(Staff staff, com.example.hms.model.Hospital hospital) {
+        if (!isActive(staff)) {
+            return false;
+        }
+        if (hospital == null || hospital.getId() == null || staff.getHospital() == null
+                || staff.getHospital().getId() == null) {
+            return true;
+        }
+        return hospital.getId().equals(staff.getHospital().getId());
+    }
+
     /** {@link #require}, and the practitioner must belong to {@code hospital} (review of #1734). */
     public static Staff requireAt(Staff staff, com.example.hms.model.Hospital hospital, String field) {
         if (staff != null && !servesAt(staff, hospital)) {

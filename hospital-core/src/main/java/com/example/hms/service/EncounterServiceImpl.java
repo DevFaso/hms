@@ -2515,8 +2515,8 @@ public class EncounterServiceImpl implements EncounterService {
     private static String visitPhysicianUsername(Encounter encounter) {
         Staff provider = encounter.getStaff();
         // The visit's clinician is told of its vital signs while they still work here.
-        return com.example.hms.service.support.ActivePractitionerGuard.isActive(provider) && provider.getUser() != null
-            ? provider.getUser().getUsername() : null;
+        return com.example.hms.service.support.ActivePractitionerGuard.stillAt(provider, encounter.getHospital())
+            && provider.getUser() != null ? provider.getUser().getUsername() : null;
     }
 
     /**

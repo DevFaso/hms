@@ -307,6 +307,7 @@ public class LabResultReleaseNotifier {
     /** The order's prescriber, while their record, account and role are switched on; nobody otherwise. */
     private static User currentPrescriber(LabOrder order) {
         com.example.hms.model.Staff prescriber = order != null ? order.getOrderingStaff() : null;
-        return com.example.hms.service.support.ActivePractitionerGuard.isActive(prescriber) ? prescriber.getUser() : null;
+        return order != null && com.example.hms.service.support.ActivePractitionerGuard.stillAt(prescriber, order.getHospital())
+            ? prescriber.getUser() : null;
     }
 }
