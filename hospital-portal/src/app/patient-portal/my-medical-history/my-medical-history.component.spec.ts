@@ -87,7 +87,8 @@ describe('MyMedicalHistoryComponent', () => {
   });
 
   it('should return correct tobacco status for never smoker', () => {
-    expect(component.getTobaccoStatus()).toBe('MED_HISTORY.VALUE_NEVER'); expect(component.historyValue('FATHER')).toBe('MED_HISTORY.VALUE_FATHER');
+    expect(component.getTobaccoStatus()).toBe('MED_HISTORY.VALUE_NEVER');
+    expect(component.historyValue('FATHER')).toBe('MED_HISTORY.VALUE_FATHER');
   });
 
   it('should return correct alcohol status', () => {

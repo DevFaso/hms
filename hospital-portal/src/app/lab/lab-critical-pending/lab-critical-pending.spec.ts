@@ -31,7 +31,7 @@ describe('LabCriticalPendingComponent', () => {
     } as LabResultResponse;
   }
 
-  function setup(hospitalId: string | null, role='ROLE_HOSPITAL_ADMIN'): void {
+  function setup(hospitalId: string | null, role = 'ROLE_HOSPITAL_ADMIN'): void {
     TestBed.configureTestingModule({
       imports: [LabCriticalPendingComponent, TranslateTestingModule.forRoot()],
       providers: [
@@ -57,8 +57,8 @@ describe('LabCriticalPendingComponent', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('omits settings for laboratory directors',()=>{
-    setup('h-1','ROLE_LAB_DIRECTOR');
+  it('omits settings for laboratory directors', () => {
+    setup('h-1', 'ROLE_LAB_DIRECTOR');
     fixture.detectChanges();
     expect(fixture.componentInstance.settingsHospitalId()).toBeNull();
   });

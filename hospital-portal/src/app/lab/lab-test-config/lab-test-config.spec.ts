@@ -810,7 +810,11 @@ describe('LabTestConfigComponent', () => {
       condition: JSON.stringify({ thresholdOperator: '>', thresholdValue: 'abc' }),
     } as never);
     expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('abc');
-    expect(component.needsThresholdReview({condition:JSON.stringify({thresholdOperator:'>',thresholdValue:2})} as never)).toBeTrue();
+    expect(
+      component.needsThresholdReview({
+        condition: JSON.stringify({ thresholdOperator: '>', thresholdValue: 2 }),
+      } as never),
+    ).toBeTrue();
     component.describeCondition({ condition: JSON.stringify({ thresholdOperator: '>' }) } as never);
     expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('');
     component.describeCondition({

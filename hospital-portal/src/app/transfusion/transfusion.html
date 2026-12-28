@@ -370,9 +370,12 @@
                 </td>
                 <td>{{ u.source || '—' }}</td>
                 <td>
-                  <span class="status-badge {{ statusClass(u.expired && u.status==='AVAILABLE' ? 'EXPIRED' : u.status) }}">{{
-                    unitStatusLabel(u) | translate
-                  }}</span>
+                  <span
+                    class="status-badge {{
+                      statusClass(u.expired && u.status === 'AVAILABLE' ? 'EXPIRED' : u.status)
+                    }}"
+                    >{{ unitStatusLabel(u) | translate }}</span
+                  >
                   @if (u.awaitingReturn) {
                     {{ ' '
                     }}<span

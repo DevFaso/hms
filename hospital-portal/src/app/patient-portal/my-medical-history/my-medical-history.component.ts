@@ -47,12 +47,54 @@ export class MyMedicalHistoryComponent implements OnInit {
     });
   }
 
-  private readonly translations=inject(TranslateService);
-  private readonly known = new Set(["VALUE_FATHER", "VALUE_MOTHER", "VALUE_BROTHER", "VALUE_SISTER", "VALUE_SON", "VALUE_DAUGHTER", "VALUE_CHILD", "VALUE_PARENT", "VALUE_SIBLING", "VALUE_GRANDFATHER", "VALUE_GRANDMOTHER", "VALUE_GRANDPARENT", "VALUE_MATERNAL_GRANDFATHER", "VALUE_MATERNAL_GRANDMOTHER", "VALUE_PATERNAL_GRANDFATHER", "VALUE_PATERNAL_GRANDMOTHER", "VALUE_UNCLE", "VALUE_AUNT", "VALUE_COUSIN", "VALUE_SPOUSE", "VALUE_OTHER", "VALUE_UNKNOWN", "VALUE_FORMER", "VALUE_CURRENT", "VALUE_NEVER", "VALUE_YES", "VALUE_NO", "VALUE_SOCIAL", "VALUE_DAILY", "VALUE_WEEKLY", "VALUE_MONTHLY", "VALUE_OCCASIONALLY", "VALUE_OCCASIONAL", "VALUE_RARELY", "VALUE_REGULAR", "VALUE_FREQUENT", "VALUE_NONE", "VALUE_CIGARETTES", "VALUE_CIGARS", "VALUE_CHEWING_TOBACCO", "VALUE_VAPING"]);
+  private readonly translations = inject(TranslateService);
+  private readonly known = new Set([
+    'VALUE_FATHER',
+    'VALUE_MOTHER',
+    'VALUE_BROTHER',
+    'VALUE_SISTER',
+    'VALUE_SON',
+    'VALUE_DAUGHTER',
+    'VALUE_CHILD',
+    'VALUE_PARENT',
+    'VALUE_SIBLING',
+    'VALUE_GRANDFATHER',
+    'VALUE_GRANDMOTHER',
+    'VALUE_GRANDPARENT',
+    'VALUE_MATERNAL_GRANDFATHER',
+    'VALUE_MATERNAL_GRANDMOTHER',
+    'VALUE_PATERNAL_GRANDFATHER',
+    'VALUE_PATERNAL_GRANDMOTHER',
+    'VALUE_UNCLE',
+    'VALUE_AUNT',
+    'VALUE_COUSIN',
+    'VALUE_SPOUSE',
+    'VALUE_OTHER',
+    'VALUE_UNKNOWN',
+    'VALUE_FORMER',
+    'VALUE_CURRENT',
+    'VALUE_NEVER',
+    'VALUE_YES',
+    'VALUE_NO',
+    'VALUE_SOCIAL',
+    'VALUE_DAILY',
+    'VALUE_WEEKLY',
+    'VALUE_MONTHLY',
+    'VALUE_OCCASIONALLY',
+    'VALUE_OCCASIONAL',
+    'VALUE_RARELY',
+    'VALUE_REGULAR',
+    'VALUE_FREQUENT',
+    'VALUE_NONE',
+    'VALUE_CIGARETTES',
+    'VALUE_CIGARS',
+    'VALUE_CHEWING_TOBACCO',
+    'VALUE_VAPING',
+  ]);
 
-  historyValue(value: string|null|undefined): string {
-    const key='VALUE_'+(value??'').trim().toUpperCase().replaceAll(/[ -]/g,'_');
-    return this.known.has(key) ? this.translations.instant('MED_HISTORY.'+key) : value ?? '';
+  historyValue(value: string | null | undefined): string {
+    const key = 'VALUE_' + (value ?? '').trim().toUpperCase().replaceAll(/[ -]/g, '_');
+    return this.known.has(key) ? this.translations.instant('MED_HISTORY.' + key) : (value ?? '');
   }
 
   getTobaccoStatus(): string {

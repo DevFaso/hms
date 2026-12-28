@@ -16,8 +16,13 @@ function run(measuredValue: number, recordedAt: string, target = true): LabQcEve
 }
 
 describe('Levey-Jennings geometry (r96 QC3)', () => {
-  it('keeps rejected points visible outside the baseline',()=>{
-    const [group]=buildLeveyJenningsGroups([3,4,5,4.1].map((value,i)=>({...run(value,`2026-01-0${i+1}T00:00:00`,false),passed:i!==3})));
+  it('keeps rejected points visible outside the baseline', () => {
+    const [group] = buildLeveyJenningsGroups(
+      [3, 4, 5, 4.1].map((value, i) => ({
+        ...run(value, `2026-01-0${i + 1}T00:00:00`, false),
+        passed: i !== 3,
+      })),
+    );
     expect(group.mean).toBe(4);
     expect(group.points[3].zone).toBe('fail');
   });

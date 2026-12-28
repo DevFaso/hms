@@ -274,7 +274,7 @@
 }
 
 .form-card {
-  box-sizing:border-box;
+  box-sizing: border-box;
   background: var(--color-surface, #fff);
   border-radius: 10px;
   padding: 1.25rem 1.5rem;
@@ -309,7 +309,8 @@
 }
 
 .form-card .modal-actions {
-  position:static;flex-wrap:wrap;
+  position: static;
+  flex-wrap: wrap;
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;

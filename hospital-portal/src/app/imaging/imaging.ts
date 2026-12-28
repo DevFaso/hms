@@ -2027,7 +2027,12 @@ export class ImagingComponent implements OnInit {
   }
 
   earlierCritical(report: ImagingReportResponse): ImagingReportResponse | undefined {
-    return this.selectedReportVersions().find(v=>v.imagingOrderId === report.imagingOrderId && v.reportVersion < report.reportVersion && !!v.criticalResultFlaggedAt);
+    return this.selectedReportVersions().find(
+      (v) =>
+        v.imagingOrderId === report.imagingOrderId &&
+        v.reportVersion < report.reportVersion &&
+        !!v.criticalResultFlaggedAt,
+    );
   }
 
   isCriticalUnacked(report: ImagingReportResponse): boolean {

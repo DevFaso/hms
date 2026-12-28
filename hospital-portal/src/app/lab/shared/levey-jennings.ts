@@ -154,7 +154,7 @@ export function buildLeveyJenningsGroups(events: LabQcEvent[]): LjGroup[] {
     const latest = levelEvents[levelEvents.length - 1];
     const hasTarget = latest.targetMean != null && (latest.targetSd ?? 0) > 0;
     const rejected = (run: LabQcEvent) => run.passed === false && run.evaluable !== false;
-    const sample = levelEvents.filter(run=>!rejected(run)).map(run=>run.measuredValue);
+    const sample = levelEvents.filter((run) => !rejected(run)).map((run) => run.measuredValue);
     if (!hasTarget && sample.length < 3) {
       groups.push(insufficientGroup(level));
       continue;
@@ -162,7 +162,9 @@ export function buildLeveyJenningsGroups(events: LabQcEvent[]): LjGroup[] {
 
     const values = levelEvents.map((e) => e.measuredValue);
     const ownMean = hasTarget ? 0 : sample.reduce((a, b) => a + b, 0) / sample.length;
-    const variance = hasTarget ? 0 : sample.reduce((a, v) => a + (v - ownMean) ** 2, 0) / sample.length;
+    const variance = hasTarget
+      ? 0
+      : sample.reduce((a, v) => a + (v - ownMean) ** 2, 0) / sample.length;
     const mean = hasTarget ? (latest.targetMean as number) : ownMean;
     const sd = hasTarget ? (latest.targetSd as number) : Math.sqrt(variance);
     if (sd === 0) {

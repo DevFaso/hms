@@ -519,8 +519,16 @@ export class AdmissionsComponent implements OnInit {
   }
 
   private bedsForStay(beds: BedResponse[], newborn: boolean): BedResponse[] {
-    const allowed = this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds,newborn) : beds;
-    return newborn ? allowed : allowed.filter(bed=>bed.wardType !== 'NICU' && !/cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson/i.test(bed.bedType ?? ''));
+    const allowed = this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
+    return newborn
+      ? allowed
+      : allowed.filter(
+          (bed) =>
+            bed.wardType !== 'NICU' &&
+            !/cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson/i.test(
+              bed.bedType ?? '',
+            ),
+        );
   }
 
   /* ── Discharge signals ── */
@@ -1254,9 +1262,7 @@ export class AdmissionsComponent implements OnInit {
     this.bedsLoading.set(true);
     this.bedService.getAvailableBeds(adm.patientId).subscribe({
       next: (beds) => {
-        this.availableBeds.set(
-          this.bedsForStay(beds,adm.admissionType === 'NEWBORN'),
-        );
+        this.availableBeds.set(this.bedsForStay(beds, adm.admissionType === 'NEWBORN'));
         this.bedsLoading.set(false);
       },
       error: () => {
