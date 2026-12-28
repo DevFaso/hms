@@ -197,7 +197,8 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
-  it('clears the request for another sample after receipt of a replacement', () => {
+  it('clears the request for another sample after receipt of a replacement', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
     const rejected = { id: 'first', status: 'REJECTED' } as LabSpecimen;
     component.detailSpecimens.set([rejected]);
     expect(component.rejectedDetailSpecimens()).toEqual([rejected]);
