@@ -140,3 +140,7 @@ export class BedService {
     return this.http.delete<void>(`/beds/${bedId}`, this.hospitalOptions(hospitalId));
   }
 }
+
+export function newbornBed(wardType:string|null|undefined,bedType:string|null|undefined):boolean {
+return wardType==='NICU'||/cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson/i.test(bedType??'');
+}
