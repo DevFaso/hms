@@ -77,7 +77,7 @@ class NationalHealthCodeTest {
                 .as(written).isEqualTo("Same card [redacted] seen twice");
         }
         assertThat(NationalHealthCode.auditReason("AB-12345/XAB-12 345/X and ab-12345/x", "AB-12345/X"))
-            .doesNotContain("12345", "12 345");
+            .isEqualTo("[redacted] and [redacted]");
         assertThat(NationalHealthCode.auditReason("Stra\u00DFe 12 card", "STRASSE12")).isEqualTo("[redacted] card");
         assertThat(NationalHealthCode.auditReason("Twins, seen with both parents", "AB-12345/X"))
             .isEqualTo("Twins, seen with both parents");

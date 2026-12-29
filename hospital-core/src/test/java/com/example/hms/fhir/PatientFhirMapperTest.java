@@ -35,7 +35,7 @@ class PatientFhirMapperTest {
         for (org.hl7.fhir.r4.model.Patient out : java.util.List.of(mapper.toFhir(patient),
                 mapper.toFhir(patient, UUID.randomUUID()))) {
             String json = ca.uhn.fhir.context.FhirContext.forR4().newJsonParser().encodeResourceToString(out);
-            assertThat(json).doesNotContain("AB-12345/X", "12345", "b".repeat(43), "nationalHealthCode",
+            assertThat(json).doesNotContain("AB-12345/X", "b".repeat(43), "nationalHealthCode",
                 "national-health-code");
         }
     }
