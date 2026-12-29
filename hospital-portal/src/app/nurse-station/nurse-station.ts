@@ -5,6 +5,7 @@ import { ClinicalRulesService } from '../services/clinical-rules.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RoleContextService } from '../core/role-context.service';
 import { ConnectivityService } from '../core/connectivity.service';
+import type { CaptureMark } from '../offline/offline-clock';
 import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
 import { offlineCryptoAvailable } from '../offline/offline-crypto';
 import { OfflineListsNoteComponent } from '../offline/offline-lists-note.component';
@@ -1655,14 +1656,14 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const captureId = offlineCryptoAvailable() ? this.offlineQueue.newId() : null;
     // The time of the measure is the time of this save: read before any request, so a save that
     // waits for an answer that never comes is not dated by the end of that wait.
-    const capturedAt = this.offlineQueue.now();
+    const captured = this.offlineQueue.startCapture();
     // And it belongs to the hospital on screen at that moment, whatever is on screen when the wait ends.
     const capturedHospitalId = this.roleContext.effectiveHospitalIdForRequest();
     // And to the person signed in at that moment: an answer (or the lack of one) that comes after
     // the session ended does nothing here, and above all keeps nothing under another account.
     const author = this.offlineQueue.author();
     const session = this.sessionEpoch;
-    const kept = { captureId: captureId ?? '', capturedAt, hospitalId: capturedHospitalId, author };
+    const kept = { captureId: captureId ?? '', captured, hospitalId: capturedHospitalId, author };
     if (captureId && this.unreachableNow() && this.offlineQueue.available()) {
       // Already known to be down: kept at once, without waiting for a request to time out.
       this.keepVitalsOnDevice(target, form, kept);
@@ -1748,7 +1749,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     form: NurseVitalCaptureRequest,
     kept: {
       captureId: string;
-      capturedAt: number;
+      captured: CaptureMark;
       hospitalId: string | null;
       author: string | null;
     },
@@ -1773,7 +1774,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           hospitalId: kept.hospitalId,
           request: form,
         },
-        kept.capturedAt,
+        kept.captured,
         kept.author,
       )
       .then(() => {

@@ -20,13 +20,8 @@ export interface StoredCapture {
   /** Attempts to send it that did not get an answer. */
   attempts: number;
   /**
-   * The latest time (this device's clock) at which the row was seen waiting. A clock that reads
-   * earlier than this was set back since.
-   */
-  seenAt?: number;
-  /**
-   * The device's clock was seen to change while the set waited: its age cannot be trusted. Never
-   * cleared once set. Says nothing of the patient or the readings.
+   * No open page can vouch for the age of the set (the page that saw it captured is gone, or its
+   * clock was interrupted). Never cleared once set. Says nothing of the patient or the readings.
    */
   timeUncertain?: boolean;
   /** AES-GCM nonce of `data`. */
@@ -41,13 +36,13 @@ export interface OfflineCaptureStore {
   /**
    * Replaces a row only if it is still there, in one step: a row deleted meanwhile (a sign-out,
    * its owner, another tab) is never written back. Answers whether it was written. The mark of an
-   * uncertain time and the latest time seen never go backwards: what the row holds is kept.
+   * uncertain time is never taken off: what the row holds is kept.
    */
   putIfPresent(item: StoredCapture): Promise<boolean>;
   /**
    * Sets the clock marks of a row that is still there, and nothing else of it, in one step: its
-   * status, its attempts and its content stay what they are at that moment. The marks never go
-   * backwards. Answers whether the row was there.
+   * status, its attempts and its content stay what they are at that moment. A mark is never
+   * taken off. Answers whether the row was there.
    */
   markClock(id: string, marks: ClockMarks): Promise<boolean>;
   delete(id: string): Promise<void>;
@@ -65,16 +60,13 @@ function oldestFirst(items: StoredCapture[]): StoredCapture[] {
 
 /** What the device noticed of its own clock while a row waited. */
 export interface ClockMarks {
-  seenAt?: number;
   timeUncertain?: boolean;
 }
 
 /** `item`, with the clock marks of the row it replaces carried over when they say more. */
 function keepingClockMarks(item: StoredCapture, held: ClockMarks): StoredCapture {
-  const seenAt = Math.max(item.seenAt ?? 0, held.seenAt ?? 0);
   return {
     ...item,
-    ...(seenAt > 0 ? { seenAt } : {}),
     ...(item.timeUncertain || held.timeUncertain ? { timeUncertain: true } : {}),
   };
 }

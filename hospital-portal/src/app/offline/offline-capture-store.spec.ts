@@ -44,24 +44,22 @@ function behavesAsAStore(name: string, make: () => OfflineCaptureStore): void {
       // The row changed since whoever marks it last read it (a refusal, in another tab).
       await store.putIfPresent({ ...row(id, 2), status: 'rejected' });
 
-      expect(await store.markClock(id, { seenAt: 50, timeUncertain: true })).toBeTrue();
+      expect(await store.markClock(id, { timeUncertain: true })).toBeTrue();
 
       const held = (await store.list()).find((r) => r.id === id);
       expect(held?.status).toBe('rejected');
       expect(held?.attempts).toBe(2);
-      expect(held?.seenAt).toBe(50);
       expect(held?.timeUncertain).toBeTrue();
     });
 
-    it('never moves the clock marks backwards, by a mark or by an update', async () => {
+    it('never takes the mark of an uncertain time off, by a mark or by an update', async () => {
       await store.put(row(id));
-      await store.markClock(id, { seenAt: 50, timeUncertain: true });
+      await store.markClock(id, { timeUncertain: true });
 
-      await store.markClock(id, { seenAt: 10 });
+      await store.markClock(id, {});
       await store.putIfPresent(row(id, 1));
 
       const held = (await store.list()).find((r) => r.id === id);
-      expect(held?.seenAt).toBe(50);
       expect(held?.timeUncertain).toBeTrue();
       expect(held?.attempts).toBe(1);
     });

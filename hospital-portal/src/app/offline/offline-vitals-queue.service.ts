@@ -20,7 +20,7 @@ import type {
   NurseVitalCaptureResponse,
 } from '../services/nurse-task.service';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
-import { ClockWatch, OFFLINE_DEVICE_CLOCKS } from './offline-clock';
+import { CaptureMark, ClockWatch, OFFLINE_DEVICE_CLOCKS } from './offline-clock';
 import { CaptureSession, OfflineCaptureKeyService } from './offline-capture-key.service';
 import {
   OFFLINE_CAPTURE_DURABLE,
@@ -120,8 +120,11 @@ export function isUnreachable(error: unknown): boolean {
 
 /** How long after a pass that left sets waiting the next one is tried. */
 export const SYNC_RETRY_MS = 30_000;
-/** How often, at most, a waiting row is stamped with the time it was last seen. */
-const SEEN_EVERY_MS = 20_000;
+/**
+ * Held by a page for each set it saw captured, for as long as it vouches for its age. The browser
+ * frees it when that page closes or reloads: held, a page that can vouch is open right now.
+ */
+const WITNESS_LOCK = 'hms-offline-vitals-witness';
 const SYNC_LOCK = 'hms-offline-vitals-sync';
 const ITEM_LOCK = 'hms-offline-vitals-item';
 /** How long a sign-out waits for a send of one set in flight (a request's own limit is 20 s). */
@@ -166,8 +169,16 @@ export class OfflineVitalsQueueService {
   private inFlight: Promise<SyncResult> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private channel: BroadcastChannel | null = null;
-  /** The device's wall clock, watched against real time since this page opened. */
+  /** The captures this page saw, and its steady clock: the only source of a trusted age. */
   private readonly clock = new ClockWatch(inject(OFFLINE_DEVICE_CLOCKS));
+  /** Frees the witness lock of each capture this page vouches for. */
+  private readonly witnessLocks = new Map<string, () => void>();
+  /**
+   * The captures this page no longer vouches for. Only the page that saw a capture ever holds its
+   * lock, and the browser frees a lock a moment after it is let go: seen held meanwhile, it is
+   * this page's own, not another tab's.
+   */
+  private readonly noLongerWitnessed = new Set<string>();
   /** The sets being sent or deleted in this tab, where the browser has no locks. */
   private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
@@ -199,6 +210,7 @@ export class OfflineVitalsQueueService {
       this.channel.onmessage = () => void this.refresh();
     }
     inject(DestroyRef).onDestroy(() => {
+      this.dropWitnesses(this.clock.witnessedIds());
       this.clearRetry();
       this.channel?.close();
     });
@@ -228,9 +240,9 @@ export class OfflineVitalsQueueService {
     while (this.storing.size > 0) await Promise.allSettled([...this.storing]);
   }
 
-  /** The time a set is captured at: the offline capture's own reading of the clock. */
-  now(): number {
-    return this.clock.now();
+  /** The moment a set is captured: read when the save begins, and handed to {@link enqueue}. */
+  startCapture(): CaptureMark {
+    return this.clock.mark();
   }
 
   /** An identifier for a set about to be sent or kept. */
@@ -246,7 +258,7 @@ export class OfflineVitalsQueueService {
   async enqueue(
     id: string,
     content: Omit<CaptureContent, 'rejection'>,
-    capturedAt = this.clock.now(),
+    captured: CaptureMark = this.clock.mark(),
     author?: string | null,
   ): Promise<QueuedVitals> {
     const session = this.keys.current();
@@ -260,11 +272,22 @@ export class OfflineVitalsQueueService {
     // A sign-out that is deleting what its reader was shown: a set stored now would be one they
     // were never asked about. The caller keeps the form open.
     if (this.closing) throw new Error('offline capture: signing out');
-    const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
-    const stored = this.write(session, item);
+    const item: QueuedVitals = {
+      ...content,
+      id,
+      capturedAt: captured.wall,
+      status: 'pending',
+      attempts: 0,
+    };
+    // This page saw the capture: it vouches for its age for as long as it stays open and its
+    // steady clock runs. Said to the other tabs before the set is on the device.
+    const stored = this.witness(id, captured).then(() => this.write(session, item));
     this.storing.add(stored);
     try {
       await stored;
+    } catch (error) {
+      this.dropWitnesses([id]);
+      throw error;
     } finally {
       this.storing.delete(stored);
     }
@@ -335,6 +358,7 @@ export class OfflineVitalsQueueService {
     this.clearRetry();
     this.syncing.set(true);
     let unanswered = false;
+    let held = false;
     try {
       // Read again from the device: another tab may have sent or deleted some.
       const queue = (await this.read(session)).filter((item) => item.status === 'pending');
@@ -348,7 +372,11 @@ export class OfflineVitalsQueueService {
         if (outcome === 'stop') break;
         if (outcome === 'sent') result.sent++;
         else if (outcome === 'rejected') result.rejected++;
-        else if (outcome === 'unanswered' || outcome === 'held') {
+        else if (outcome === 'held') {
+          // Another page vouches for its age and sends it: the sets behind it do not wait for that.
+          result.waiting++;
+          held = true;
+        } else if (outcome === 'unanswered') {
           result.waiting++;
           unanswered = true;
         }
@@ -358,7 +386,7 @@ export class OfflineVitalsQueueService {
       if (generation === this.generation) {
         await this.refresh();
         this.announce();
-        if (unanswered) this.retryLater();
+        if (unanswered || held) this.retryLater();
       }
     }
     return result;
@@ -378,18 +406,19 @@ export class OfflineVitalsQueueService {
     const row = (await this.store.list()).find((candidate) => candidate.id === item.id);
     if (!row || row.owner !== session.owner || row.status !== 'pending') return 'gone';
     if (generation !== this.generation) return 'stop';
-    const vouching = this.clock.vouching(row);
-    // Last seen just before this page opened: a page still open may vouch for its age. It keeps
-    // its place for now; past the wait it is sent as of an uncertain time.
-    if (vouching === 'handover') return 'held';
-    const uncertain = vouching === 'uncertain';
-    if (uncertain && !row.timeUncertain) {
-      // Remembered on the device: a later attempt, after the clock has caught up, says it too.
+    if (!row.timeUncertain && this.clock.trustedAgeSeconds(row.id) === null) {
+      // This page did not see the capture. A page that did, and is open now, sends it with an
+      // age it can vouch for; with none, nothing ever will: it is uncertain for good.
+      if ((await this.witnessedElsewhere()).has(row.id)) return 'held';
       await this.store.markClock(row.id, { timeUncertain: true });
     }
+    // Read at the last moment, from the steady clock of the page that saw the capture.
+    const trusted = row.timeUncertain ? null : this.clock.trustedAgeSeconds(row.id);
+    const uncertain = trusted === null;
     item = { ...item, timeUncertain: uncertain };
     try {
-      const response = await this.send(item, this.clock.ageSeconds(row), uncertain);
+      const age = trusted ?? this.clock.estimatedAgeSeconds(row.capturedAt);
+      const response = await this.send(item, age, uncertain);
       // Stored by the server: only now does it leave the device.
       await this.store.delete(item.id);
       if (generation === this.generation) this.sent$.next({ item, response });
@@ -413,31 +442,74 @@ export class OfflineVitalsQueueService {
   }
 
   /**
-   * Looks at the clock against every waiting row of this device (whoever owns it: only the row's
-   * own times are read). When the clock is seen to have moved, in either direction, every row is
-   * marked for good and the watch starts again from now. Otherwise a row nothing vouches for is
-   * marked, and a row this page vouches for is stamped with the time it was seen, so the next
-   * look, here or in another tab, starts from there.
+   * Looks at every waiting row of this device (whoever owns it: only whether its age can be
+   * vouched for is read). When this page's steady clock is seen to have been interrupted, it
+   * vouches for nothing it saw before. A row no open page vouches for (this one or another tab)
+   * is marked uncertain for good: nothing can ever vouch for it again.
    */
   private async observeClock(): Promise<void> {
     const rows = await this.store.list();
-    if (this.clock.moved()) {
-      for (const row of rows) {
-        if (!row.timeUncertain) await this.store.markClock(row.id, { timeUncertain: true });
-      }
-      // Only once every row is marked: a storage that refused leaves the clock « moved ».
-      this.clock.reanchor();
-      return;
+    if (this.clock.interrupted()) {
+      this.dropWitnesses(this.clock.witnessedIds());
+      this.clock.restart();
     }
-    const now = this.clock.now();
+    // A set that left the device (sent, deleted, here or in another tab) needs no witness.
+    const waiting = new Set(rows.map((row) => row.id));
+    this.dropWitnesses(this.clock.witnessedIds().filter((id) => !waiting.has(id)));
+    const elsewhere = await this.witnessedElsewhere();
     for (const row of rows) {
-      const vouching = this.clock.vouching(row);
-      if (vouching === 'uncertain') {
-        if (!row.timeUncertain) await this.store.markClock(row.id, { timeUncertain: true });
-      } else if (vouching === 'vouched' && now - (row.seenAt ?? row.capturedAt) > SEEN_EVERY_MS) {
-        await this.store.markClock(row.id, { seenAt: now });
+      if (row.timeUncertain) {
+        this.dropWitnesses([row.id]);
+      } else if (this.clock.trustedAgeSeconds(row.id) === null && !elsewhere.has(row.id)) {
+        await this.store.markClock(row.id, { timeUncertain: true });
       }
     }
+  }
+
+  /** This page saw the capture: it says so to the other tabs for as long as it vouches for it. */
+  private async witness(id: string, captured: CaptureMark): Promise<void> {
+    this.clock.witness(id, captured);
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks || this.witnessLocks.has(id) || this.clock.trustedAgeSeconds(id) === null) return;
+    await new Promise<void>((granted) => {
+      void locks.request(
+        witnessLockName(id),
+        () =>
+          new Promise<void>((release) => {
+            this.witnessLocks.set(id, release);
+            granted();
+          }),
+      );
+    });
+  }
+
+  private dropWitnesses(ids: readonly string[]): void {
+    for (const id of ids) {
+      if (this.witnessLocks.has(id)) this.noLongerWitnessed.add(id);
+      this.clock.forget(id);
+      this.witnessLocks.get(id)?.();
+      this.witnessLocks.delete(id);
+    }
+  }
+
+  /**
+   * The sets another open page of this browser saw captured and still vouches for. Without the
+   * browser's locks nothing says so: every set this page did not see is then uncertain.
+   */
+  private async witnessedElsewhere(): Promise<Set<string>> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    const ids = new Set<string>();
+    if (!locks?.query) return ids;
+    try {
+      const prefix = witnessLockName('');
+      for (const lock of (await locks.query()).held ?? []) {
+        const id = lock.name?.startsWith(prefix) ? lock.name.slice(prefix.length) : null;
+        if (id && !this.witnessLocks.has(id) && !this.noLongerWitnessed.has(id)) ids.add(id);
+      }
+    } catch {
+      /* Nothing can be said of the other tabs: nothing is taken as vouched for. */
+    }
+    return ids;
   }
 
   /**
@@ -569,7 +641,6 @@ export class OfflineVitalsQueueService {
       capturedAt,
       status,
       attempts,
-      seenAt: Math.max(capturedAt, this.clock.now()),
       ...(timeUncertain ? { timeUncertain: true } : {}),
       ...sealed,
     });
@@ -628,6 +699,11 @@ export class OfflineVitalsQueueService {
       /* The channel is closed. */
     }
   }
+}
+
+/** The name of the lock held by the page that saw the capture `id`. */
+function witnessLockName(id: string): string {
+  return `${WITNESS_LOCK}:${id}`;
 }
 
 function bound(id: string, owner: string): string {

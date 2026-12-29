@@ -1,8 +1,8 @@
 // Offline phase 1: a waiting set of vital signs is dated by its age, and the age is
 // only as good as the device's clock. Every reading of that clock by the offline
-// capture goes through src/app/offline/offline-clock.ts, which watches the wall clock
-// against real time and refuses to vouch for an age when the two part (the clock was
-// moved forward or back, the page was reloaded, the device slept).
+// capture goes through src/app/offline/offline-clock.ts: an age is trusted only from
+// the page that saw the capture, read from its steady clock, while that clock has run
+// uninterrupted (no reload, no sleep, no time of day moved forward or back).
 //
 // This test fails for a new place that reads the clock on its own: an age or an
 // elapsed time computed there would be believed without that watch.
@@ -53,9 +53,28 @@ test('the clock module judges the wall clock against real time, in both directio
   assert.match(text, /Math\.abs\(\s*byWall\s*-\s*really\s*\)\s*>\s*CLOCK_TOLERANCE_MS/);
 });
 
+test('a trusted age is read from the steady clock alone', () => {
+  const text = code(join(OFFLINE, CLOCK_MODULE));
+  const body = text.slice(text.indexOf('trustedAgeSeconds('), text.indexOf('estimatedAgeSeconds('));
+  assert.ok(body.length > 50, 'the trusted age was found');
+  assert.match(body, /this\.clocks\.steady\(\)/);
+  // A difference of two times of day is how a clock set back read as « age zero ».
+  assert.doesNotMatch(body, /wall\b/);
+  assert.doesNotMatch(body, /capturedAt/);
+});
+
+test('nothing outside the clock module computes an age, or trusts a stored time', () => {
+  for (const name of offlineSources().filter((source) => source !== CLOCK_MODULE)) {
+    // The order of the line (oldest first) compares two times of capture: not an age.
+    const text = code(join(OFFLINE, name)).replaceAll('a.capturedAt - b.capturedAt', '');
+    assert.doesNotMatch(text, /-\s*[\w.]*capturedAt\b/, `${name} subtracts a time of capture`);
+    assert.doesNotMatch(text, /\bseenAt\b/, `${name} keeps a time last seen`);
+  }
+});
+
 test('the nurse station takes the time of a capture from the offline capture', () => {
   const text = code('src/app/nurse-station/nurse-station.ts');
-  assert.match(text, /const capturedAt = this\.offlineQueue\.now\(\);/);
+  assert.match(text, /const captured = this\.offlineQueue\.startCapture\(\);/);
   assert.doesNotMatch(text, /capturedAt\s*[:=]\s*Date\.now/);
 });
 

@@ -1773,11 +1773,11 @@ describe('NurseStationComponent — two-tier polling', () => {
       connectivity.state.set('online');
       spyOn(queue, 'available').and.returnValue(true);
       spyOn(queue, 'author').and.returnValue('owner-a');
-      spyOn(queue, 'enqueue').and.callFake((id, content, capturedAt) =>
+      spyOn(queue, 'enqueue').and.callFake((id, content, captured) =>
         Promise.resolve({
           ...content,
           id,
-          capturedAt: capturedAt ?? 1,
+          capturedAt: captured?.wall ?? 1,
           status: 'pending',
           attempts: 0,
         }),
@@ -1804,7 +1804,7 @@ describe('NurseStationComponent — two-tier polling', () => {
           hospitalId: 'h1',
           request: { heartRateBpm: 118, onOxygen: false },
         },
-        jasmine.any(Number),
+        jasmine.objectContaining({ wall: jasmine.any(Number), steady: jasmine.any(Number) }),
         // Bound to the account that entered it: the queue keeps it for nobody else.
         'owner-a',
       );
@@ -1876,8 +1876,8 @@ describe('NurseStationComponent — two-tier polling', () => {
       failure.error(new HttpErrorResponse({ status: 0 }));
       await fixture.whenStable();
 
-      const [, content, capturedAt] = (queue.enqueue as jasmine.Spy).calls.mostRecent().args;
-      expect(capturedAt).toBe(1_000_000);
+      const [, content, captured] = (queue.enqueue as jasmine.Spy).calls.mostRecent().args;
+      expect(captured.wall).toBe(1_000_000);
       // And it belongs to the hospital it was entered at.
       expect(content.hospitalId).toBe('h1');
     });
