@@ -573,6 +573,7 @@ export interface ReturnableDispense {
 }
 
 export interface StockTransactionResponse {
+  controlled?: boolean;
   id: string;
   inventoryItemId: string;
   stockLotId?: string;

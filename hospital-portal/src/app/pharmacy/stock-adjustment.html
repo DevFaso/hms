@@ -240,7 +240,6 @@
                   <option [ngValue]="w.userId">{{ w.displayName }}</option>
                 }
               </select>
-              <!-- Named is not confirmed: the second person types their own password or code. -->
               <app-witness-confirm
                 fieldId="txSecondPersonSecret"
                 [adjustment]="true"
@@ -969,7 +968,7 @@
                 {{ tx.performedByName | dash }}
                 @if (tx.witnessedByName) {
                   <small class="witness-note">{{
-                    (tx.transactionType === 'ADJUSTMENT'
+                    (tx.transactionType === 'ADJUSTMENT' && !tx.controlled
                       ? 'PHARMACY.SECOND_PERSON_BY'
                       : 'PHARMACY.WITNESSED_BY'
                     ) | translate: { name: tx.witnessedByName }
