@@ -27,7 +27,7 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
     TestBed.configureTestingModule({
       imports: [AnnouncementListComponent, TranslateTestingModule.forRoot()],
       providers: [
-        {provide:HospitalService,useValue:{getById:()=>of({name:'Site B'})}},
+        { provide: HospitalService, useValue: { getById: () => of({ name: 'Site B' }) } },
         {
           provide: AnnouncementService,
           useValue: { list: () => of([own, platform]) },
@@ -35,7 +35,13 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
         { provide: AuthService, useValue: { getUserProfile: () => ({ roles }) } },
         {
           provide: RoleContextService,
-          useValue: { isSuperAdmin: superAdmin, globalView, activeHospitalName: () => 'Site A',workHospitals:[{id:'a',name:'Site A'}],effectiveHospitalIdForRequest:()=>globalView()?null:superAdmin()?'b':'a' },
+          useValue: {
+            isSuperAdmin: superAdmin,
+            globalView,
+            activeHospitalName: () => 'Site A',
+            workHospitals: [{ id: 'a', name: 'Site A' }],
+            effectiveHospitalIdForRequest: () => (globalView() ? null : superAdmin() ? 'b' : 'a'),
+          },
         },
         {
           provide: ToastService,
@@ -85,13 +91,15 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
     expect(editButtons(host)).toEqual(['Own:2', 'Platform:2']);
   });
 
-  it('shows the selected site when the active assignment is elsewhere',()=>{
+  it('shows the selected site when the active assignment is elsewhere', () => {
     superAdmin.set(true);
-    const host=render(['ROLE_SUPER_ADMIN']);
+    const host = render(['ROLE_SUPER_ADMIN']);
     fixture.componentInstance.openCreate();
     fixture.detectChanges();
     fixture.detectChanges();
-    expect(host.querySelector('[data-testid="announcement-recipients"]')?.textContent).toContain('Site B');
+    expect(host.querySelector('[data-testid="announcement-recipients"]')?.textContent).toContain(
+      'Site B',
+    );
   });
 
   it('a platform administrator working at a hospital does not', () => {
