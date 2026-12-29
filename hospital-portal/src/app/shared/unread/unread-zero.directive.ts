@@ -4,7 +4,7 @@ import { AfterViewChecked, Directive, ElementRef, inject, input } from '@angular
  * QA OFF-04: a figure that could not be read must never be shown as zero. On a figure whose
  * source failed to load (`appUnreadZero` true), a « 0 » on screen is not a count: it is shown as
  * « — », and announced with `unreadLabel`. A figure that was read (anything but zero) is left
- * as it is. The host's stylesheet draws the dash: `[data-unread]` hides the text and puts « — »
+ * as it is. The global stylesheet draws the dash: `[data-unread]` hides the text and puts « — »
  * in its place.
  */
 @Directive({ selector: '[appUnreadZero]', standalone: true })
