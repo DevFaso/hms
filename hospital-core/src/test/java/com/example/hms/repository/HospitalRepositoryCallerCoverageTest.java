@@ -188,6 +188,8 @@ class HospitalRepositoryCallerCoverageTest {
         entry("HospitalServiceImpl#findAllForFiltersByFacilityType",
             ANY_TYPE + "the super-admin's explicit facilityType filter on the hospital list (AC-11);"
                 + " anyone else naming a provider type is refused before the read"),
+        entry("SuperAdminAuditSearchServiceImpl#findAllById",
+            LABEL + " (audit rows already in scope may name any facility type, including a lab or pharmacy)"),
         entry("HospitalServiceImpl#existsByNameIgnoreCaseAndZipCode",
             "duplicate check on hospital creation: a name already taken by any facility is taken"),
         entry("ProviderOnboardingServiceImpl#findByCodeIgnoreCase",
