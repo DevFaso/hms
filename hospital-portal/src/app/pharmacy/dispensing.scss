@@ -509,6 +509,27 @@ td.refill-cell > .cell-box {
   }
 }
 
+/* QA DV-03: « Intraveineus / e ». The second line of a queue cell is words (a route, a quantity, a
+   status), never an address or a reference: a word breaks only when it cannot fit, so it keeps its
+   column wide enough instead of being squeezed to a letter. QA DV-06: from 1280, not only 1440 (the
+   status column has the room to give there too). */
+@media (min-width: 1280px) {
+  .queue-table td .cell-sub {
+    overflow-wrap: break-word;
+  }
+}
+
+/* QA DV-06: at 1440 the queue was 5 px wider than its frame once a route kept its word whole
+   (« Intraveineuse », DV-03). The first screens past the compact band have the least room: the eight
+   columns give 2 px a side there, and no word is cut to make room. */
+@include desktop-fit.snug {
+  table.data-table.queue-table th,
+  table.data-table.queue-table td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
 /* r104 (Low): at 1440 the pinned « Actions » column covered « Prescripteur ». A drug name joined by a
    slash (« Sulfaméthoxazole/Triméthoprime ») has no break, so it set the medication column's minimum
    (about 200 px); with the D4199 minimums the queue was 1119 px in a 1028 px box. And from 1280 to
@@ -537,13 +558,6 @@ td.refill-cell > .cell-box {
      it keeps room for one (the status column had the room to give). A longer name still breaks. */
   .queue-table td.medication-cell {
     min-width: 6.5rem;
-  }
-
-  /* QA DV-03: « Intraveineus / e ». The second line of a queue cell is words (a route, a quantity, a
-     status), never an address or a reference: a word breaks only when it cannot fit, so it keeps its
-     column wide enough instead of being squeezed to a letter. */
-  .queue-table td .cell-sub {
-    overflow-wrap: break-word;
   }
 }
 

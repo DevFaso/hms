@@ -164,7 +164,15 @@ interface ChartPoint {
           }
         }
 
-        <text [attr.x]="padLeft + 4" [attr.y]="padTop + 9" class="panel-title">
+        <!-- QA DV-05: on a stretched axis the alert and action lines, and the action line's label,
+             ran over this title in the frame's top-left corner. It then sits above the frame, at
+             its right end, where no line and no label goes. -->
+        <text
+          [attr.x]="dilationTitle().x"
+          [attr.y]="dilationTitle().y"
+          [attr.text-anchor]="dilationTitle().anchor"
+          class="panel-title dilation-title"
+        >
           {{ 'LABOR.DILATION' | translate }}
         </text>
 
@@ -456,6 +464,17 @@ export class PartographChartComponent {
     y2: this.yFor(10),
   }));
 
+  /**
+   * The cervicogram's title: inside the frame's top-left corner on the standard sheet, where the
+   * lines never come; above the frame at its right end once the axis is stretched (the lines and
+   * their labels then crowd the left).
+   */
+  readonly dilationTitle = computed(() =>
+    this.axisExtended()
+      ? { x: this.width - this.padRight, y: this.padTop - 5, anchor: 'end' }
+      : { x: this.padLeft + 4, y: this.padTop + 9, anchor: 'start' },
+  );
+
   /** Left of the line's top end on the standard sheet; right of it once the axis is stretched. */
   readonly alertLabel = computed(() =>
     this.axisExtended()
@@ -513,9 +532,20 @@ export class PartographChartComponent {
     }),
   );
 
-  /** The hours of every entry the chart can place: timed from the active phase and finite. */
+  /**
+   * The hours of every entry the chart draws: timed from the active phase and holding at least one
+   * plotted value. An entry with a pulse, a blood pressure or a note only is in the table, not on
+   * the chart, and does not stretch the axis over hours where nothing is drawn.
+   */
   private plottableHours(): number[] {
     return this.entries()
+      .filter(
+        (entry) =>
+          entry.cervicalDilationCm != null ||
+          entry.descentFifths != null ||
+          entry.fetalHeartRateBpm != null ||
+          entry.contractionsPerTenMinutes != null,
+      )
       .map((entry) => entry.hoursSinceActivePhaseStart)
       .filter((hours): hours is number => typeof hours === 'number' && Number.isFinite(hours));
   }

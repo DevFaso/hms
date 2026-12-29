@@ -181,6 +181,54 @@ describe('PartographChartComponent', () => {
       ).toBeGreaterThanOrEqual(10);
     });
 
+    it('QA DV-05: on a stretched axis the dilation title is out of the path of the lines and labels', () => {
+      for (const hours of [13, 30, 54, 72.5, 125, 400]) {
+        const fixture = create([point(0, 4), point(hours, 9)]);
+        const chart = fixture.componentInstance;
+        const host = fixture.nativeElement as HTMLElement;
+        const title = host.querySelector('text.dilation-title')!;
+        const alert = host.querySelector('text.alert-label')!;
+
+        // Above the frame (the lines live inside it), ending at its right edge.
+        expect(Number(title.getAttribute('y')))
+          .withContext(`${hours} h`)
+          .toBeLessThan(chart.padTop);
+        expect(title.getAttribute('text-anchor')).toBe('end');
+        expect(Number(title.getAttribute('x'))).toBe(chart.width - chart.padRight);
+        // The alert label shares that line: it starts at the left and, about 60 px long, ends well
+        // before the title begins (about 90 px for the longest language).
+        expect(Number(alert.getAttribute('x')) + 60)
+          .withContext(`${hours} h`)
+          .toBeLessThan(chart.width - chart.padRight - 90);
+        // The action label is inside the frame, a line lower.
+        expect(Number(host.querySelector('text.action-label')!.getAttribute('y'))).toBeGreaterThan(
+          chart.padTop,
+        );
+      }
+    });
+
+    it('the standard sheet keeps its title in the top-left corner of the frame', () => {
+      const fixture = create([point(0, 4), point(11, 9)]);
+      const chart = fixture.componentInstance;
+      const title = (fixture.nativeElement as HTMLElement).querySelector('text.dilation-title')!;
+      expect(title.getAttribute('text-anchor')).toBe('start');
+      expect(Number(title.getAttribute('y'))).toBeGreaterThan(chart.padTop);
+    });
+
+    it('an entry with nothing to plot does not stretch the axis', () => {
+      // A pulse, a blood pressure or a note at 30 h: in the table, not on the chart.
+      const chart = create([point(1, 5, 4, 140, 3), point(30, null)]).componentInstance;
+      expect(chart.maxHours()).toBe(12);
+      expect(chart.axisExtended()).toBeFalse();
+      // Any one plotted value at that hour does.
+      for (const late of [point(30, 8), point(30, null, 2), point(30, null, null, 150)]) {
+        expect(create([point(1, 5), late]).componentInstance.maxHours()).toBeGreaterThanOrEqual(30);
+      }
+      expect(
+        create([point(1, 5), point(30, null, null, null, 0)]).componentInstance.maxHours(),
+      ).toBeGreaterThanOrEqual(30);
+    });
+
     it('a value beyond the scale is drawn at its edge, not outside the frame', () => {
       const chart = create([point(1, 11, 6)]).componentInstance;
       expect(chart.dilationPointsAttr()[0].y).toBe(chart.padTop);

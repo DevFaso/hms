@@ -919,6 +919,9 @@ const FRONT_DESK: {
                     ? 'Sulfaméthoxazole/Triméthoprime 800 mg/160 mg comprimé'
                     : 'Amoxicilline + acide clavulanique 1 g/125 mg comprimé pelliculé',
                 dosage: '1 comprimé',
+                // QA DV-06: a route under the dose (« Intraveineuse (IV) »), the longest word of that
+                // column: with it the queue was 5 px wider than its frame at 1440.
+                route: 'INTRAVENOUS',
                 frequency: 'Toutes les 8 heures',
                 quantity: 21,
                 prescriberName: 'Dr Aminata Sawadogo-Kaboré',
