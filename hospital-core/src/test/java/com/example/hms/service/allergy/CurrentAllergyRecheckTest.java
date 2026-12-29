@@ -87,6 +87,7 @@ class CurrentAllergyRecheckTest {
                     .hasFieldOrPropertyWithValue("field", "note")
                     .hasMessage(MessageUtil.resolveOrRaw("allergy.recheck.noteTooLong", limit));
                 String line = CurrentAllergyRecheck.recordLine(ack);
+                assertThat(CurrentAllergyRecheck.withRecordLine(line, ack, limit, "note")).isEqualTo(line);
                 String fitting = "N".repeat(limit - line.length() - 1);
                 assertThat(CurrentAllergyRecheck.withRecordLine(fitting, ack, limit, "note"))
                     .isEqualTo(line + "\n" + fitting).hasSize(limit);

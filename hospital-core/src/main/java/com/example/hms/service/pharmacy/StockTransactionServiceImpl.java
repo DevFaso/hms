@@ -204,7 +204,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     }
 
     /** What the audit row of an adjustment says when nobody else at the hospital could confirm it. */
-    static final String RECORDED_ALONE_NOTE = " [no second person: nobody else holds a stock role at this hospital]";
+    static final String RECORDED_ALONE_NOTE = " [no second person: no other stock user can confirm at this hospital]";
 
     /**
      * QA R117-D-13: a manual ADJUSTMENT of a drug that is not controlled. A controlled drug has its witness

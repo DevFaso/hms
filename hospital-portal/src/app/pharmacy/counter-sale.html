@@ -217,7 +217,12 @@
                   }}<span class="item-meta">
                     {{
                       'PHARMACY_SALE.STOCK_ON_HAND'
-                        | translate: { stock: (item.quantityOnHand | countUnit: item.unit) }
+                        | translate
+                          : {
+                              stock:
+                                (item.sellableQuantity ?? item.quantityOnHand
+                                | countUnit: item.unit),
+                            }
                     }}
                     @if (item.unitsPerPack) {
                       ·

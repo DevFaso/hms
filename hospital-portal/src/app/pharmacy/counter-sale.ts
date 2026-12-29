@@ -251,7 +251,10 @@ export class CounterSaleComponent implements OnInit {
   /** Active, not controlled (QA D2309: the server refuses them at the counter), with stock. */
   readonly sellableItems = computed(() =>
     this.inventoryItems()
-      .filter((i) => i.active !== false && !i.controlled && (i.quantityOnHand ?? 0) > 0)
+      .filter(
+        (i) =>
+          i.active !== false && !i.controlled && (i.sellableQuantity ?? i.quantityOnHand ?? 0) > 0,
+      )
       .sort((a, b) => this.itemName(a).localeCompare(this.itemName(b))),
   );
 

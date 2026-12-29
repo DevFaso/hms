@@ -87,7 +87,9 @@ class ControlledWitnessConfirmationTest {
         StockWitnessConfirmation saved = confirmation.confirmForAdjustment(witness, performer, hospitalId, "s3cret");
 
         assertThat(saved.getPurpose()).isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_ADJUSTMENT);
-        assertThat(audited().getEventDescription()).isEqualTo("Stock adjustment second person confirmed by PASSWORD");
+        var adjustmentEvent = audited();
+        assertThat(adjustmentEvent.getEntityType()).isEqualTo("StockAdjustmentConfirmation");
+        assertThat(adjustmentEvent.getEventDescription()).isEqualTo("Stock adjustment second person confirmed by PASSWORD");
         // It stands for an adjustment, never for a controlled drug's movement or a bedside dose.
         when(confirmations.consumeStockAdjustment(eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
             any(LocalDateTime.class))).thenReturn(1, 0);

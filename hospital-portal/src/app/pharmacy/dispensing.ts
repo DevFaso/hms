@@ -1622,13 +1622,28 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     ]);
   }
 
+  readonly review = signal<{ alerts: string[]; prescriberReason?: string } | null>(null);
+  readonly reviewFailed = signal(false);
+
   private openForm(rx: WorkQueuePrescription): void {
     // Review of #1729: the form of another order (another patient's) on the same page: the lot
     // label asked from the previous form, still on its way, is cancelled.
     if (this.documentSubjectId !== rx.id) this.documentContext.subjectChanged();
     this.documentSubjectId = rx.id;
     this.selectedPrescription = rx;
+    this.review.set(null);
+    this.reviewFailed.set(false);
+    const current = () => this.selectedPrescription === rx && this.form === openedForm;
     this.form = this.emptyForm();
+    const openedForm = this.form;
+    this.svc.reviewForDispense(rx.id).subscribe({
+      next: (response) => {
+        if (current()) this.review.set(response.data ?? null);
+      },
+      error: () => {
+        if (current()) this.reviewFailed.set(true);
+      },
+    });
     this.form.prescriptionId = rx.id;
     this.form.patientId = rx.patient?.id ?? '';
     this.form.pharmacyId = this.selectedPharmacyId;

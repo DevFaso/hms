@@ -97,6 +97,7 @@ export class WitnessConfirmComponent implements OnChanges {
   >(null);
   /** At the bedside the sentence under the field says « the dose »; at the pharmacy « the movement ». */
   readonly bedside = input(false);
+  readonly adjustment = input(false);
 
   /** Resolved only when the pharmacy's confirmation is the one called. */
   private readonly injector = inject(Injector);
@@ -207,7 +208,9 @@ export class WitnessConfirmComponent implements OnChanges {
     const reason =
       named[0]?.[1] ??
       refusalReason(err) ??
-      this.translate.instant('PHARMACY.WITNESS_CONFIRM_FAILED');
+      this.translate.instant(
+        this.adjustment() ? 'PHARMACY.SECOND_PERSON_FAILED' : 'PHARMACY.WITNESS_CONFIRM_FAILED',
+      );
     refuseFields(this.host.nativeElement, [fieldId], [fieldId], reason);
   }
 }

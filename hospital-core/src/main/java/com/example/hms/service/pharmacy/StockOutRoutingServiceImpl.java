@@ -675,7 +675,13 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Transactional(readOnly = true)
     public Page<RoutingDecisionResponseDTO> listByPatient(UUID patientId, Pageable pageable) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
-        return routingDecisionRepository.findByDecidedForPatientId(patientId, pageable)
+        if (hospitalId == null && !roleValidator.isSuperAdminFromJwtClaim()) {
+            throw new ResourceNotFoundException("routing.decision.notfound");
+        }
+        var decisions = hospitalId == null
+            ? routingDecisionRepository.findByDecidedForPatientId(patientId, pageable)
+            : routingDecisionRepository.findByDecidedForPatientIdAndPrescription_Hospital_Id(patientId, hospitalId, pageable);
+        return decisions
                 .map(d -> {
                     enforceDecisionHospitalScope(d, hospitalId);
                     return routingMapper.toResponseDTO(d);

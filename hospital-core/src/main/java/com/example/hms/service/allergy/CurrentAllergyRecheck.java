@@ -666,7 +666,8 @@ public class CurrentAllergyRecheck {
         }
         String line = recordLine(ack);
         // Neither the review line nor the clinical note may be silently truncated.
-        String joined = note == null || note.isBlank() ? line : line + "\n" + note;
+        boolean alreadyRecorded = note != null && note.lines().anyMatch(line::equals);
+        String joined = alreadyRecorded ? note : note == null || note.isBlank() ? line : line + "\n" + note;
         if (joined.length() > max) {
             // A combined record-length error, not an allergy hold: naming HOLD_FIELD would show a hold card.
             throw new com.example.hms.exception.FieldBusinessException(noteField,

@@ -303,6 +303,19 @@ class DispenseServiceImplTest {
         return d;
     }
 
+    @Test
+    void reviewsTheSelectedOrderBeforePreparation() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(prescriptionRepository.findById(prescriptionId)).thenReturn(java.util.Optional.of(prescription));
+        prescription.setOverrideReason("Reviewed");
+        when(cdsCheckService.checkAtDispense(prescription, patientId))
+            .thenReturn(com.example.hms.payload.dto.pharmacy.CdsAlertResult.clear());
+        assertThat(service.reviewForDispense(prescriptionId).prescriberReason()).isEqualTo("Reviewed");
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.reviewForDispense(prescriptionId))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+    }
+
     @Nested
     @DisplayName("G13: the work-queue claim")
     class QueueClaim {
