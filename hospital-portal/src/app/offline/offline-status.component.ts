@@ -2,6 +2,7 @@ import { formatNumber } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   LOCALE_ID,
   computed,
   effect,
@@ -274,6 +275,13 @@ export class OfflineStatusComponent {
   });
 
   constructor() {
+    // QA OFF-05: this window says the state of the connection itself; the banner would lie over
+    // its buttons on a phone, so it stands aside while the window is open.
+    effect(() => {
+      const open = this.open();
+      untracked(() => this.connectivity.saidElsewhere.set(open));
+    });
+    inject(DestroyRef).onDestroy(() => this.connectivity.saidElsewhere.set(false));
     this.queue.sent$.pipe(takeUntilDestroyed()).subscribe((sent) => this.announceSent(sent));
     // The key is asked for as soon as the session can have it (the account and its roles are
     // known, the connection is there), so a later cut finds it in memory.

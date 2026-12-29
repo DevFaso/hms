@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
+
 import { PluralPipe } from '../shared/i18n/plural';
 
 import { OfflineVitalsQueueService } from './offline-vitals-queue.service';
@@ -11,12 +13,18 @@ import { OfflineVitalsQueueService } from './offline-vitals-queue.service';
 @Component({
   selector: 'app-offline-device-notice',
   standalone: true,
-  imports: [PluralPipe],
+  imports: [PluralPipe, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (queue.othersWaiting() > 0) {
       <p class="offline-device-notice" role="status" data-testid="offline-device-notice">
         {{ 'OFFLINE.DEVICE.WAITING' | plural: queue.othersWaiting() }}
+      </p>
+    }
+    @if (queue.vouchedSignedOut() > 0) {
+      <!-- QA OFF-01: the session ended during a cut; this page still knows when the sets were taken. -->
+      <p class="offline-device-notice" role="status" data-testid="offline-device-keep-page">
+        {{ 'OFFLINE.DEVICE.KEEP_PAGE' | translate }}
       </p>
     }
   `,

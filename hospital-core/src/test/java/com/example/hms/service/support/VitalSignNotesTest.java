@@ -59,9 +59,9 @@ class VitalSignNotesTest {
 
         LocaleContextHolder.setLocale(Locale.FRENCH);
         assertThat(VitalSignNotes.display(vital))
-            .isEqualTo("Heure de mesure incertaine (l’horloge de l’appareil a changé) · agitée");
+            .isEqualTo("Heure de mesure incertaine (l’appareil n’a pas pu la garantir) · agitée");
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        assertThat(VitalSignNotes.display(vital)).isEqualTo("Time of measure uncertain (the device clock changed) · agitée");
+        assertThat(VitalSignNotes.display(vital)).isEqualTo("Time of measure uncertain (the device could not vouch for it) · agitée");
         LocaleContextHolder.setLocale(Locale.forLanguageTag("es"));
         assertThat(VitalSignNotes.display(vital)).startsWith("Hora de medición incierta");
         vital.setTimeUncertain(false);

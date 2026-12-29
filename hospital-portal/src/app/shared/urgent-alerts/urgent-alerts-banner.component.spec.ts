@@ -97,6 +97,17 @@ describe('UrgentAlertsBannerComponent (QA D4100, D4101)', () => {
     expect(query('urgent-alerts-count')?.textContent).toContain('URGENT_ALERTS.TO_ACK_ONE');
   });
 
+  it('says the alerts could not be read, never nothing, when their read got no answer (QA OFF-04)', () => {
+    alerts = urgentAlertsStub();
+    setup(['ROLE_NURSE']);
+    expect(query('urgent-alerts-unread')).toBeNull();
+
+    alerts.mineUnread.set(true);
+    fixture.detectChanges();
+
+    expect(query('urgent-alerts-unread')?.textContent).toContain('URGENT_ALERTS.UNREAD');
+  });
+
   it('renders nothing when nothing waits', () => {
     alerts = urgentAlertsStub();
     setup(['ROLE_DOCTOR']);

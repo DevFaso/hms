@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 
 import { LockScreenComponent } from './lock-screen';
 import { AuthService } from '../auth/auth.service';
+import { ConnectivityService } from '../core/connectivity.service';
 import { IdleService } from '../core/idle.service';
 import { SessionEndService } from '../core/session-end.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
@@ -199,6 +200,16 @@ describe('LockScreenComponent — unlock', () => {
 
     httpMock.expectNone('/auth/verify-password');
     expect(component.error).toBe('LOCK.ERROR_VERIFY_FAILED');
+  });
+
+  it('says the connection is missing, not that the password could not be verified, when nothing reached the server (QA OFF-08)', () => {
+    TestBed.inject(ConnectivityService).state.set('unreachable');
+    setUp({ tokenExpired: false });
+    component.unlock();
+    expectVerify().error(new ProgressEvent('error'));
+
+    expect(component.error).toBe('LOCK.ERROR_NO_CONNECTION');
+    TestBed.inject(ConnectivityService).state.set('online');
   });
 
   it('reports a session mismatch on 403', () => {

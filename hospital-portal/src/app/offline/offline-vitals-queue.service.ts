@@ -1,4 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { API_TIMEOUT_OUTCOME_HANDLED } from '../core/api-request-timeout';
+import { ApiTimeoutService } from '../core/api-timeout.service';
 import {
   DestroyRef,
   Injectable,
@@ -99,7 +101,9 @@ export const OFFLINE_VITALS_SENDER = new InjectionToken<VitalsSender>('OfflineVi
           {
             headers: scope.headers,
             // Sent in the background: a refusal is shown in the list, not as a page error.
-            context: scope.context.set(BACKGROUND_REQUEST, true),
+            context: scope.context
+              .set(BACKGROUND_REQUEST, true)
+              .set(API_TIMEOUT_OUTCOME_HANDLED, true),
           },
         ),
       );
@@ -130,6 +134,18 @@ export const SYNC_RETRY_MS = 30_000;
 const WITNESS_LOCK = 'hms-offline-vitals-witness';
 const SYNC_LOCK = 'hms-offline-vitals-sync';
 const ITEM_LOCK = 'hms-offline-vitals-item';
+/**
+ * How long a page goes on vouching for the sets it saw captured once its session has ended (a
+ * session the server ended for inactivity during a long cut, above all). Its steady clock has not
+ * stopped: the same account signing in again on this very page sends them with the age the page
+ * can vouch for. Past this, or as soon as another account signs in here, the page lets them go, so
+ * no other tab is kept waiting for a page nobody came back to.
+ */
+export const SIGNED_OUT_WITNESS_MS = 10 * 60_000;
+export const OFFLINE_SIGNED_OUT_WITNESS_MS = new InjectionToken<number>(
+  'OfflineSignedOutWitnessMs',
+  { providedIn: 'root', factory: () => SIGNED_OUT_WITNESS_MS },
+);
 /** How long a sign-out waits for a send of one set in flight (a request's own limit is 20 s). */
 export const WIPE_WAIT_MS = 25_000;
 const CHANNEL = 'hms.offline-capture';
@@ -165,6 +181,11 @@ export class OfflineVitalsQueueService {
   /** Sets on this device that belong to another account, or to nobody signed in: a number only. */
   readonly othersWaiting = signal(0);
   readonly syncing = signal(false);
+  /**
+   * With nobody signed in: the waiting sets this page saw captured and still vouches for. Signing
+   * in again here, without reloading the page, sends them with their time of measure.
+   */
+  readonly vouchedSignedOut = signal(0);
   /** Each set the server stored, as it happens (the shell says so, with the server's warnings). */
   readonly sent$ = new Subject<SentVitals>();
 
@@ -182,6 +203,10 @@ export class OfflineVitalsQueueService {
    * this page's own, not another tab's.
    */
   private readonly noLongerWitnessed = new Set<string>();
+  /** The account each witnessed capture was stored for: a witness outlives a session only for it. */
+  private readonly witnessOwner = new Map<string, string>();
+  private signedOutTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly signedOutWitnessMs = inject(OFFLINE_SIGNED_OUT_WITNESS_MS);
   /** The sets being sent or deleted in this tab, where the browser has no locks. */
   private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
@@ -212,6 +237,12 @@ export class OfflineVitalsQueueService {
       this.roleContext.effectiveHospitalIdForRequest();
       if (ready && online && waiting > 0) untracked(() => void this.sync());
     });
+    // A reload would lose the time of measure of what waits here: no notice proposes one meanwhile.
+    const timeouts = inject(ApiTimeoutService);
+    effect(() => {
+      const loses = this.pendingCount() > 0 || this.vouchedSignedOut() > 0;
+      untracked(() => timeouts.reloadLoses.set(loses));
+    });
     if (typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(CHANNEL);
       // Another tab of this browser changed the line.
@@ -219,6 +250,7 @@ export class OfflineVitalsQueueService {
     }
     inject(DestroyRef).onDestroy(() => {
       this.dropWitnesses(this.clock.witnessedIds());
+      this.clearSignedOutTimer();
       this.clearRetry();
       this.channel?.close();
     });
@@ -298,7 +330,7 @@ export class OfflineVitalsQueueService {
     // This page saw the capture: it vouches for its age for as long as it stays open and its
     // steady clock runs. Said to the other tabs before the set is on the device.
     this.capturing.add(id);
-    const stored = this.witness(id, captured).then(() => this.write(session, item));
+    const stored = this.witness(id, captured, session.owner).then(() => this.write(session, item));
     this.storing.add(stored);
     try {
       await stored;
@@ -373,6 +405,7 @@ export class OfflineVitalsQueueService {
     const generation = this.generation;
     const result: SyncResult = { sent: 0, rejected: 0, waiting: 0 };
     if (!session) return result;
+    this.keepOnlyWitnessesOf(session.owner);
     this.clearRetry();
     this.syncing.set(true);
     let unanswered = false;
@@ -496,8 +529,9 @@ export class OfflineVitalsQueueService {
   }
 
   /** This page saw the capture: it says so to the other tabs for as long as it vouches for it. */
-  private async witness(id: string, captured: CaptureMark): Promise<void> {
+  private async witness(id: string, captured: CaptureMark, owner: string): Promise<void> {
     this.clock.witness(id, captured);
+    this.witnessOwner.set(id, owner);
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks || this.witnessLocks.has(id) || this.clock.trustedAgeSeconds(id) === null) return;
     await new Promise<void>((granted) => {
@@ -516,6 +550,7 @@ export class OfflineVitalsQueueService {
     for (const id of ids) {
       if (this.witnessLocks.has(id)) this.noLongerWitnessed.add(id);
       this.clock.forget(id);
+      this.witnessOwner.delete(id);
       this.witnessLocks.get(id)?.();
       this.witnessLocks.delete(id);
     }
@@ -632,11 +667,19 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     const generation = this.generation;
     try {
+      // Somebody is signed in: this page vouches only for the sets stored for that account.
+      if (session) this.keepOnlyWitnessesOf(session.owner);
       await this.observeClock();
       const all = await this.store.list();
       const own = session ? await this.open(session, all) : [];
       if (generation !== this.generation) return;
       this.items.set(own);
+      this.vouchedSignedOut.set(
+        session
+          ? 0
+          : all.filter((row) => !row.timeUncertain && this.clock.trustedAgeSeconds(row.id) !== null)
+              .length,
+      );
       this.othersWaiting.set(all.filter((row) => !session || row.owner !== session.owner).length);
     } catch {
       /* The device's storage did not answer: what is on screen stays. */
@@ -715,21 +758,55 @@ export class OfflineVitalsQueueService {
   }
 
   /**
-   * The end of the session: nothing readable stays in memory; the device keeps what it has. This
-   * page stops vouching for the sets it saw captured (its locks are let go, so another tab is not
-   * kept waiting for a page nobody is signed in to): the reading below marks them uncertain.
+   * The end of the session: nothing readable stays in memory; the device keeps what it has.
+   *
+   * A witness says when a set was captured, not who may send it: this page's steady clock goes on
+   * running whoever is signed in. So the page keeps vouching for the sets it saw stored, for a
+   * bounded time ({@link SIGNED_OUT_WITNESS_MS}): a session the server ended for inactivity during
+   * a long cut does not turn every waiting set into an estimate when the same account signs in
+   * again here. Nothing is sent meanwhile (a pass needs the account's key, and every request and
+   * write is checked against the session at the last instant). Another account signing in here
+   * ends it at once ({@link keepOnlyWitnessesOf}), and so does the time limit: another tab is then
+   * no longer kept waiting for this page.
    */
   private forget(): void {
     this.generation++;
-    // Every witness goes with the session, a capture still being stored included (it is not kept).
+    // A capture still being stored is not kept: its witness goes with the session.
+    this.dropWitnesses([...this.capturing]);
     this.capturing.clear();
-    this.dropWitnesses(this.clock.witnessedIds());
+    this.clearSignedOutTimer();
+    if (this.clock.witnessedIds().length > 0) {
+      this.signedOutTimer = setTimeout(() => {
+        this.signedOutTimer = null;
+        // Nobody came back: the reading below marks them uncertain, here or in another tab.
+        if (this.keys.current()) return;
+        this.dropWitnesses(this.clock.witnessedIds());
+        void this.refresh();
+      }, this.signedOutWitnessMs);
+    }
     // The pass under way is the ended session's: whoever signs in next starts their own.
     this.inFlight = null;
     this.closing = false;
     this.clearRetry();
     this.items.set([]);
     void this.refresh();
+  }
+
+  /**
+   * An account is signed in with its key: this page goes on vouching only for the sets stored for
+   * that account. The sets of anybody else it saw captured are let go, for another tab or a later
+   * session of their own to send as estimates.
+   */
+  private keepOnlyWitnessesOf(owner: string | null): void {
+    this.clearSignedOutTimer();
+    this.dropWitnesses(
+      this.clock.witnessedIds().filter((id) => this.witnessOwner.get(id) !== owner),
+    );
+  }
+
+  private clearSignedOutTimer(): void {
+    if (this.signedOutTimer) clearTimeout(this.signedOutTimer);
+    this.signedOutTimer = null;
   }
 
   private retryLater(): void {

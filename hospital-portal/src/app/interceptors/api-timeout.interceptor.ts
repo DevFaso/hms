@@ -1,11 +1,22 @@
-import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpErrorResponse,
+  HttpInterceptorFn,
+  HttpResponse,
+} from '@angular/common/http';
 import { inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { mergeMap, takeUntil, tap, throwError, timer } from 'rxjs';
 import { ApiTimeoutService } from '../core/api-timeout.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { isReadRequest } from '../core/read-only-posts';
+import { BACKGROUND_REQUEST } from '../services/ws-transport';
+import { environment } from '../../environments/environment';
 
 import {
   API_TIMEOUT_BUDGETS,
+  API_REACHABILITY_PROBE,
   API_TIMEOUT_PROFILE,
   withApiTimeoutProfile,
   isSignInRequest,
@@ -33,6 +44,9 @@ export const apiTimeoutInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const notice = inject(ApiTimeoutService);
+  const connectivity = inject(ConnectivityService);
+  const answersAtStart = connectivity.answersSoFar();
+  const http = inject(HttpClient);
   const translate = inject(TranslateService);
   const request = withApiTimeoutProfile(req);
   const deadline = API_TIMEOUT_BUDGETS[request.context.get(API_TIMEOUT_PROFILE)!];
@@ -50,7 +64,24 @@ export const apiTimeoutInterceptor: HttpInterceptorFn = (req, next) => {
       timer(deadline).pipe(
         mergeMap(() => {
           const method = timeoutNoticeMethod(request);
-          if (method) notice.noteTimeout(method, sessionEpoch, request.url);
+          // QA OFF-02: nothing was answered while this request waited: the server cannot be
+          // reached, as far as this page can tell. The connection banner says so and offers to
+          // try again: a read that got no answer raises no other notice (above all not one that
+          // proposes a reload). A write still says that it may have been saved (the connection
+          // may have gone after it reached the server).
+          const wasOnline = connectivity.state() === 'online';
+          const unreachable = connectivity.noteTimeout(answersAtStart);
+          const withheld = unreachable && method !== null && isReadRequest(method, request.url);
+          if (method && !withheld) notice.noteTimeout(method, sessionEpoch, request.url);
+          if (unreachable && wasOnline && !request.context.get(API_REACHABILITY_PROBE)) {
+            // One question settles which it was. Answered, whatever the status: the server is
+            // there and that request was slow, so the connection is said to be back (by the
+            // innermost interceptor) and the read's own notice is raised after all. Not answered:
+            // the server cannot be reached, and nothing more is said.
+            connectivity.probe().subscribe((answered) => {
+              if (answered && withheld) notice.noteTimeout(method, sessionEpoch, request.url);
+            });
+          }
           return throwError(
             () =>
               new HttpErrorResponse({

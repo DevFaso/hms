@@ -7,6 +7,7 @@ import { Subject } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
 import { ConnectivityService } from '../core/connectivity.service';
+import { ConnectivityBannerComponent } from '../shared/connectivity/connectivity-banner.component';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
@@ -38,6 +39,7 @@ describe('offline indicator and list (offline phase 1)', () => {
   let connectivity: ConnectivityService;
   const items = signal<QueuedVitals[]>([]);
   const othersWaiting = signal(0);
+  const vouchedSignedOut = signal(0);
   const syncing = signal(false);
   const ready = signal(true);
   let sent$: Subject<SentVitals>;
@@ -50,6 +52,7 @@ describe('offline indicator and list (offline phase 1)', () => {
     registerLocaleData(localeFr, 'fr');
     items.set([]);
     othersWaiting.set(0);
+    vouchedSignedOut.set(0);
     syncing.set(false);
     ready.set(true);
     sent$ = new Subject<SentVitals>();
@@ -72,6 +75,7 @@ describe('offline indicator and list (offline phase 1)', () => {
           useValue: Object.assign(queue, {
             items,
             othersWaiting,
+            vouchedSignedOut,
             syncing,
             sent$,
             pendingCount: () => items().filter((i) => i.status === 'pending').length,
@@ -340,6 +344,28 @@ describe('offline indicator and list (offline phase 1)', () => {
     expect(marks[0].textContent).toContain('Heure de mesure incertaine');
   });
 
+  it('makes the connection banner stand aside while it is open: its buttons stay reachable on a phone (QA OFF-05)', () => {
+    connectivity.state.set('offline');
+    const banner = TestBed.createComponent(ConnectivityBannerComponent);
+    banner.detectChanges();
+    expect(
+      banner.nativeElement.querySelector('[data-testid="connectivity-banner"]'),
+    ).not.toBeNull();
+
+    open();
+    banner.detectChanges();
+    expect(banner.nativeElement.querySelector('[data-testid="connectivity-banner"]')).toBeNull();
+    // The window says the state itself.
+    expect(byId('offline-queue')!.querySelector('.offline-state')).not.toBeNull();
+
+    byId<HTMLButtonElement>('offline-queue-close')!.click();
+    fixture.detectChanges();
+    banner.detectChanges();
+    expect(
+      banner.nativeElement.querySelector('[data-testid="connectivity-banner"]'),
+    ).not.toBeNull();
+  });
+
   it('closes on Escape and on its button', () => {
     open();
     expect(byId('offline-queue')).not.toBeNull();
@@ -364,6 +390,21 @@ describe('offline indicator and list (offline phase 1)', () => {
       othersWaiting.set(4);
       notice.detectChanges();
       expect(notice.nativeElement.textContent).toContain('4 séries de signes vitaux attendent');
+    });
+
+    it('tells whoever was signed out during a cut to sign in again on this page, without reloading it (QA OFF-01)', () => {
+      const notice = TestBed.createComponent(OfflineDeviceNoticeComponent);
+      othersWaiting.set(2);
+      notice.detectChanges();
+      expect(
+        notice.nativeElement.querySelector('[data-testid="offline-device-keep-page"]'),
+      ).toBeNull();
+
+      vouchedSignedOut.set(2);
+      notice.detectChanges();
+      expect(
+        notice.nativeElement.querySelector('[data-testid="offline-device-keep-page"]').textContent,
+      ).toContain('sans la recharger ni la fermer');
     });
   });
 });

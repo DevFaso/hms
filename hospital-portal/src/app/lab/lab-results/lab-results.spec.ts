@@ -148,10 +148,16 @@ describe('LabResultsComponent', () => {
     const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
     expect(shown('lab-results-load-failed')).not.toBeNull();
     expect(shown('lab-results-empty')).toBeNull();
+    // QA OFF-04: counts that could not be read are not zeros.
+    const figures = (): string[] =>
+      [...el.querySelectorAll('.summary-card .card-value')].map((n) => n.textContent!.trim());
+    expect(figures()).toEqual(['—', '—', '—']);
+    expect(el.querySelector('.tab')!.parentElement!.textContent).not.toContain('(0)');
 
     shown('lab-results-load-failed')!.querySelector('button')!.click();
     results().flush(emptyPage);
     fixture.detectChanges();
+    expect(figures()).toEqual(['0', '0', '0']);
     expect(shown('lab-results-load-failed')).toBeNull();
     expect(shown('lab-results-empty')).not.toBeNull();
   });

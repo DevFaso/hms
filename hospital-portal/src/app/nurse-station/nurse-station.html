@@ -1194,7 +1194,15 @@
 
         <!-- ═══════════ FLOW BOARD TAB ═══════════ -->
         @if (!loading() && activeSection() === 'flowboard') {
-          @if (
+          @if (flowBoardFailed() && !flowBoard()) {
+            <!-- QA OFF-04: a board that could not be read is not an empty board. -->
+            <div class="dashboard-error" role="alert" data-testid="nurse-flow-board-unread">
+              <p>{{ 'NURSE.WORKLIST_UNAVAILABLE' | translate }}</p>
+              <button type="button" class="clear-task-filters" (click)="refresh()">
+                {{ 'COMMON.RETRY' | translate }}
+              </button>
+            </div>
+          } @else if (
             !flowBoard() ||
             (flowBoard()!.pending.length === 0 &&
               flowBoard()!.active.length === 0 &&

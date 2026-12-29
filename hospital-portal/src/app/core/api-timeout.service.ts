@@ -6,6 +6,11 @@ import { isReadRequest } from './read-only-posts';
 @Injectable({ providedIn: 'root' })
 export class ApiTimeoutService {
   readonly failure = signal<'read' | 'write' | null>(null);
+  /**
+   * QA OFF-02: reloading the page now would lose something it alone holds (the time of measure of
+   * the vital signs waiting on this device). The notice then never proposes a reload.
+   */
+  readonly reloadLoses = signal(false);
   private epoch = 0;
 
   get sessionEpoch(): number {

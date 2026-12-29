@@ -87,6 +87,7 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
+import { UnreadZeroDirective } from '../shared/unread/unread-zero.directive';
 import {
   EncounterService,
   EncounterResponse,
@@ -207,6 +208,7 @@ export function safetyAlertsCard(
   standalone: true,
   imports: [
     PatientRegimenPipe,
+    UnreadZeroDirective,
     DateTimePipe,
     CollectionValuesComponent,
     PortalWriteDirective,
@@ -643,6 +645,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * reader too. It said « 0 alertes » beside twenty-one unread urgent items in her in-basket.
    */
   readonly urgentAlertsWaiting = inject(UrgentAlertsService).waiting;
+  /** QA OFF-04: one of this dashboard's reads got no answer: its figures are unknown, not zero. */
+  private readonly loadsUnread = signal(false);
+  private readonly urgentAlertsUnread = inject(UrgentAlertsService).mineUnread;
+  readonly dataUnread = computed(() => this.loadsUnread() || this.urgentAlertsUnread());
+
+  /** Reads the dashboard again (the « could not be read » notice's retry). */
+  reloadDashboard(): void {
+    this.loadDashboardData();
+  }
+
   readonly alertsWaiting = computed(
     () => this.unacknowledgedAlerts().length + this.urgentAlertsWaiting(),
   );
@@ -2804,12 +2816,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private loadDashboardData(): void {
     this.loading.set(true);
+    this.loadsUnread.set(false);
     this.scheduleLoading.set(true);
     if (this.isNurse()) this.loadWalkIns();
 
     let pending = 0;
     const done = () => {
       if (--pending <= 0) this.loading.set(false);
+    };
+    // QA OFF-04: a read that got no answer (no connection, a server error) leaves its figures
+    // unknown: said on the dashboard, and never shown as zero. A refusal (4xx) is an answer.
+    const unread = (err: unknown) => {
+      const status = err instanceof HttpErrorResponse ? err.status : 0;
+      if (status < 400 || status >= 500) this.loadsUnread.set(true);
+      done();
     };
 
     // Hospital-admin summary. Not for the organisation's administrator: the
@@ -2822,7 +2842,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.hospitalAdminSummary.set(s);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2834,7 +2854,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labDirectorDashboard.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2848,7 +2868,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labOpsSummary.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2862,7 +2882,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.dispenseQueueCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2875,7 +2895,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.stockAlerts.set(r?.data ?? []);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2886,7 +2906,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.refillPendingCount.set(n);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2898,7 +2918,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.pharmacyClaimsCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2922,7 +2942,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           );
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2934,7 +2954,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.qualityManagerDashboard.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2967,7 +2987,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.departmentName.set(d.departmentName ?? null);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -2979,7 +2999,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.criticalStrip.set(cs);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -2989,7 +3009,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           if (read === this.worklistRead) this.worklistItems.set(items);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -2998,7 +3018,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.patientFlowData.set(data);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3007,7 +3027,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.inboxItems.set(items);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3083,7 +3103,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.recentPatients.set(patients.slice(0, 6));
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -3102,7 +3122,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.billingSnapshotLoaded.set(true);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
       if (this.canReadOverdue()) {
         pending++;
@@ -3117,7 +3137,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
             this.billingSnapshotLoaded.set(true);
             done();
           },
-          error: () => done(),
+          error: (err: unknown) => unread(err),
         });
       }
     }
@@ -3130,7 +3150,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.tillsLeftOpen.set(Array.isArray(rows) ? rows.length : null);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
@@ -3142,7 +3162,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.healthSummary.set(summary);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3168,7 +3188,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myMedications.set(currentMedications(meds));
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3177,7 +3197,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myLabResults.set(results);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3186,7 +3206,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myInvoices.set(invoices);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
 
       pending++;
@@ -3195,7 +3215,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myCareTeam.set(team);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err),
       });
     }
 
