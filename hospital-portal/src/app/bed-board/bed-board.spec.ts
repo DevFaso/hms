@@ -614,11 +614,7 @@ describe('BedBoardComponent', () => {
               rooms: [
                 {
                   roomNumber: '101',
-                  beds: [
-                    bed({ bedId: 'free' }),
-                    bed({ bedId: 'cot', bedType: 'Berceau' }),
-                    bed({ bedId: 'taken', status: 'OCCUPIED' }),
-                  ],
+                  beds: [bed({ bedId: 'free' }), bed({ bedId: 'taken', status: 'OCCUPIED' })],
                 },
               ],
             }),
@@ -951,7 +947,11 @@ describe('BedBoardComponent', () => {
               rooms: [
                 {
                   roomNumber: '101',
-                  beds: [bed({ bedId: 'free' }), bed({ bedId: 'taken', status: 'OCCUPIED' })],
+                  beds: [
+                    bed({ bedId: 'free' }),
+                    bed({ bedId: 'cot', bedType: 'Berceau' }),
+                    bed({ bedId: 'taken', status: 'OCCUPIED' }),
+                  ],
                 },
               ],
             }),
