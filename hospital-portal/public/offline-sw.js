@@ -60,20 +60,74 @@ function shellFilesOf(html) {
   return [...files];
 }
 
+/** Storing is best-effort: a device with no room left still gets every answer the network gave. */
+async function keep(cacheName, key, response) {
+  try {
+    const cache = await caches.open(cacheName);
+    await cache.put(key, response);
+  } catch {
+    /* No room, or storage is not available: nothing is kept this time. */
+  }
+}
+
+/** What this cache holds for the request, or undefined when storage does not answer. */
+async function kept(cacheName, key, options) {
+  try {
+    const cache = await caches.open(cacheName);
+    return await cache.match(key, options);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetches and stores one of the application's own files, unless it is already here. */
+async function storeFile(path) {
+  const hashed = HASHED_ASSET.test(path);
+  if (!hashed && !TRANSLATION.test(path)) return;
+  if (hashed && (await kept(ASSET_CACHE, path))) return;
+  try {
+    const file = await fetch(path);
+    if (storable(file)) await keep(hashed ? ASSET_CACHE : TEXT_CACHE, path, file);
+  } catch {
+    /* The network did not answer: the file is stored the next time it is read. */
+  }
+}
+
 async function storeShell(response) {
   const html = await response.clone().text();
-  const cache = await caches.open(SHELL_CACHE);
-  await cache.put(INDEX, response.clone());
-  const assets = await caches.open(ASSET_CACHE);
-  await Promise.all(
-    shellFilesOf(html).map(async (path) => {
-      if (await assets.match(path)) return;
-      const file = await fetch(path);
-      if (storable(file)) await assets.put(path, file);
-    }),
-  );
-  const keys = await assets.keys();
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ASSETS)).map((k) => assets.delete(k)));
+  await keep(SHELL_CACHE, INDEX, response.clone());
+  await Promise.all(shellFilesOf(html).map(storeFile));
+  try {
+    const assets = await caches.open(ASSET_CACHE);
+    const keys = await assets.keys();
+    await Promise.all(
+      keys.slice(0, Math.max(0, keys.length - MAX_ASSETS)).map((k) => assets.delete(k)),
+    );
+  } catch {
+    /* Storage is not available: nothing to trim. */
+  }
+}
+
+/**
+ * The page names what it had already loaded before this worker existed (the first visit: the
+ * sign-in page's own chunk, the first-screen translations). They are stored now, so that the very
+ * next start works with no network. Only this origin's build files and translations are taken.
+ */
+const LOADED_MESSAGE = 'offline-shell:loaded';
+const MAX_LOADED = 300;
+function loadedFilesOf(urls) {
+  const files = new Set();
+  for (const value of Array.isArray(urls) ? urls.slice(0, MAX_LOADED) : []) {
+    let url;
+    try {
+      url = new URL(String(value), self.location.origin);
+    } catch {
+      continue;
+    }
+    if (url.origin !== self.location.origin) continue;
+    if (HASHED_ASSET.test(url.pathname) || TRANSLATION.test(url.pathname)) files.add(url.pathname);
+  }
+  return [...files];
 }
 
 function isShell(response) {
@@ -81,8 +135,7 @@ function isShell(response) {
 }
 
 async function storedShell() {
-  const cache = await caches.open(SHELL_CACHE);
-  return cache.match(INDEX);
+  return kept(SHELL_CACHE, INDEX);
 }
 
 /** Network first; the stored shell when the network fails or takes too long. */
@@ -113,23 +166,21 @@ async function navigate(event) {
 }
 
 async function cacheFirst(request) {
-  const cache = await caches.open(ASSET_CACHE);
-  const stored = await cache.match(request, { ignoreSearch: true });
+  const stored = await kept(ASSET_CACHE, request, { ignoreSearch: true });
   if (stored) return stored;
   const response = await fetch(request);
-  if (storable(response)) await cache.put(new URL(request.url).pathname, response.clone());
+  if (storable(response)) await keep(ASSET_CACHE, new URL(request.url).pathname, response.clone());
   return response;
 }
 
 async function networkFirst(request) {
-  const cache = await caches.open(TEXT_CACHE);
   const path = new URL(request.url).pathname;
   try {
     const response = await fetch(request);
-    if (storable(response)) await cache.put(path, response.clone());
+    if (storable(response)) await keep(TEXT_CACHE, path, response.clone());
     return response;
   } catch (error) {
-    const stored = await cache.match(path);
+    const stored = await kept(TEXT_CACHE, path);
     if (stored) return stored;
     throw error;
   }
@@ -167,5 +218,18 @@ self.addEventListener('fetch', (event) => {
   else if (route === 'text') event.respondWith(networkFirst(event.request));
 });
 
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== LOADED_MESSAGE) return;
+  event.waitUntil(Promise.all(loadedFilesOf(data.urls).map(storeFile)));
+});
+
 // For scripts/offline-sw.test.mjs (a service worker has no module exports).
-self.__offlineShell = { routeOf, shellFilesOf, storable, HASHED_ASSET, TRANSLATION };
+self.__offlineShell = {
+  routeOf,
+  shellFilesOf,
+  loadedFilesOf,
+  storable,
+  HASHED_ASSET,
+  TRANSLATION,
+};

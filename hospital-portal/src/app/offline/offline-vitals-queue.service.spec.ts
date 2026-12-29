@@ -214,6 +214,80 @@ describe('OfflineVitalsQueueService', () => {
     expect(sent.map((s) => s.item.id)).toEqual(['c1', 'c2']);
   });
 
+  it('never sends a set its owner deleted while an earlier one was being sent', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    await queue.enqueue('c2', content('Binta'));
+    await queue.enqueue('c3', content('Coumba'));
+    let release!: () => void;
+    answer = (item) =>
+      item.id === 'c1'
+        ? new Promise((resolve) => (release = () => resolve({ vitalSignId: 'v1' })))
+        : Promise.resolve({ vitalSignId: 'v' });
+
+    const pass = queue.sync();
+    await until(() => sent.length === 1);
+    // The pass read the three sets; the nurse now deletes the second, in this tab or another
+    // (another tab writes to the same device storage).
+    await store.delete('c2');
+    release();
+    const result = await pass;
+
+    expect(sent.map((s) => s.item.id)).toEqual(['c1', 'c3']);
+    expect(result).toEqual({ sent: 2, rejected: 0, waiting: 0 });
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('does not send a set that another tab already saw refused', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    await queue.enqueue('c2', content('Binta'));
+    let release!: () => void;
+    answer = (item) =>
+      item.id === 'c1'
+        ? new Promise((resolve) => (release = () => resolve({ vitalSignId: 'v1' })))
+        : Promise.resolve({ vitalSignId: 'v' });
+
+    const pass = queue.sync();
+    await until(() => sent.length === 1);
+    const row = (await store.list()).find((r) => r.id === 'c2')!;
+    await store.put({ ...row, status: 'rejected' });
+    release();
+    await pass;
+
+    expect(sent.map((s) => s.item.id)).toEqual(['c1']);
+    expect((await store.list()).map((r) => r.id)).toEqual(['c2']);
+  });
+
+  it('waits for a send in flight before deleting that very set, so it is never both', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let fail!: () => void;
+    answer = () => new Promise((_, reject) => (fail = () => reject(refused(0))));
+
+    const pass = queue.sync();
+    await until(() => sent.length === 1);
+    let deleted = false;
+    const deletion = queue.discard('c1').then(() => (deleted = true));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The request is out: the set stays on the device until its fate is known.
+    expect(deleted).toBeFalse();
+    expect((await store.list()).length).toBe(1);
+
+    fail();
+    await pass;
+    await deletion;
+
+    expect(await store.list()).toEqual([]);
+    expect(sent.length).toBe(1);
+  });
+
+  it('clears the screen at a sign-out even when the device refuses the deletion', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    spyOn(store, 'delete').and.rejectWith(new Error('storage refused'));
+
+    await expectAsync(queue.wipeOwn()).toBeRejected();
+
+    expect(queue.items()).toEqual([]);
+  });
+
   it('puts a refused set back in line when its owner asks, and deletes one only when asked', async () => {
     await queue.enqueue('c1', content('Awa'));
     answer = () => Promise.reject(refused(422, { message: 'Refusé.' }));

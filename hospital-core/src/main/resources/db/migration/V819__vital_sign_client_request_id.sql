@@ -5,15 +5,16 @@
 -- own; sending the same set twice (a lost answer, a retry) must store it once.
 --
 -- Additive: the column allows NULL, so every existing row and every caller that sends no
--- identifier behave exactly as before. A partial unique index (NULL rows left out) makes a
--- concurrent second insert of the same set fail, and the service answers with the stored one.
+-- identifier behave exactly as before. The unique index (PostgreSQL never treats two NULLs as
+-- equal, so rows without an identifier are unaffected) makes a concurrent second insert of the
+-- same set fail, and the service answers with the stored one. The identifier is written once,
+-- with the row, and never changed or released.
 
 ALTER TABLE clinical.patient_vital_signs
     ADD COLUMN IF NOT EXISTS client_request_id UUID;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_vitals_client_request
-    ON clinical.patient_vital_signs (client_request_id)
-    WHERE client_request_id IS NOT NULL;
+    ON clinical.patient_vital_signs (client_request_id);
 
 COMMENT ON COLUMN clinical.patient_vital_signs.client_request_id IS
     'Identifier the capturing device gave this set (offline capture). NULL for a set sent without one.';

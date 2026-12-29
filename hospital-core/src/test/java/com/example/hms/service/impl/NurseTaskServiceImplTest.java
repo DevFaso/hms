@@ -2434,6 +2434,63 @@ class NurseTaskServiceImplTest {
         assertThat(answer.getRecordedAt()).isEqualTo(saved.getRecordedAt());
     }
 
+    /** Review F1: a set measured in an earlier visit must not triage the visit that began since. */
+    @Test
+    void captureVitalsMeasuredBeforeAVisitBeganLeavesThatVisitAlone() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        // Measured three hours ago; the patient arrived again one hour ago.
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 10_800L);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        Encounter arrivedSince = Encounter.builder().build();
+        arrivedSince.setId(UUID.randomUUID());
+        arrivedSince.setStatus(EncounterStatus.ARRIVED);
+        arrivedSince.setEncounterDate(LocalDateTime.now().minusHours(1));
+        Encounter triageSince = Encounter.builder().build();
+        triageSince.setId(UUID.randomUUID());
+        triageSince.setStatus(EncounterStatus.TRIAGE);
+        triageSince.setEncounterDate(LocalDateTime.now().minusMinutes(30));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.ARRIVED)).thenReturn(Optional.of(arrivedSince));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.TRIAGE)).thenReturn(Optional.of(triageSince));
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+        verify(encounterRepository, never()).save(any());
+        assertThat(arrivedSince.getStatus()).isEqualTo(EncounterStatus.ARRIVED);
+        assertThat(arrivedSince.getTriageTimestamp()).isNull();
+        assertThat(triageSince.getStatus()).isEqualTo(EncounterStatus.TRIAGE);
+    }
+
+    @Test
+    void captureVitalsMeasuredDuringTheVisitAdvancesItAndDatesTheTriageByTheMeasure() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 1_800L);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        Encounter visit = Encounter.builder().build();
+        visit.setId(UUID.randomUUID());
+        visit.setStatus(EncounterStatus.ARRIVED);
+        visit.setEncounterDate(LocalDateTime.now().minusHours(2));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.ARRIVED)).thenReturn(Optional.of(visit));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.TRIAGE)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(encounterRepository).save(visit);
+        assertThat(visit.getStatus()).isEqualTo(EncounterStatus.WAITING_FOR_PHYSICIAN);
+        assertThat(visit.getTriageTimestamp())
+            .isBetween(LocalDateTime.now().minusSeconds(1_860), LocalDateTime.now().minusSeconds(1_790));
+    }
+
     @Test
     void captureVitalsWithoutAnAgeIsDatedNow() {
         UUID patientId = UUID.randomUUID();

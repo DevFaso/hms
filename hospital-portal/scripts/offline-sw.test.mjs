@@ -20,6 +20,7 @@ const source = readFileSync('public/offline-sw.js', 'utf8');
 function loadWorker({
   network = () => Promise.reject(new TypeError('offline')),
   stored = {},
+  fullStorage = false,
 } = {}) {
   const listeners = {};
   const cachesByName = new Map(
@@ -30,8 +31,10 @@ function loadWorker({
     const entries = cachesByName.get(name);
     return {
       match: async (key) => entries.get(typeof key === 'string' ? key : new URL(key.url).pathname),
-      put: async (key, value) =>
-        void entries.set(typeof key === 'string' ? key : new URL(key.url).pathname, value),
+      put: async (key, value) => {
+        if (fullStorage) throw new Error('QuotaExceededError');
+        entries.set(typeof key === 'string' ? key : new URL(key.url).pathname, value);
+      },
       keys: async () => [...entries.keys()],
       delete: async (key) => entries.delete(key),
     };
@@ -258,4 +261,98 @@ test('nginx never serves the worker as an immutable file', () => {
   assert.doesNotMatch(block[1], /immutable|expires/);
   // The measurement script mirrors nginx.
   assert.equal(cacheControlFor('/offline-sw.js'), 'no-cache');
+});
+
+const file = (body = 'x') => ({
+  status: 200,
+  type: 'basic',
+  body,
+  headers: { get: () => 'text/javascript' },
+  clone() {
+    return this;
+  },
+});
+
+test('a device with no room left still gets every file the network gave (review F4)', async () => {
+  const script = file('main');
+  const words = file('fr');
+  const page = html('<script src="main-A1.js"></script>');
+  const worker = loadWorker({
+    fullStorage: true,
+    network: async (req) => {
+      const path = typeof req === 'string' ? req : new URL(req.url).pathname;
+      if (path === '/main-A1.js') return script;
+      if (path === '/assets/i18n/fr.json') return words;
+      return page;
+    },
+  });
+
+  assert.equal(await answer(worker, request('/main-A1.js')), script);
+  assert.equal(await answer(worker, request('/assets/i18n/fr.json')), words);
+  assert.equal(await answer(worker, request('/login', { mode: 'navigate' })), page);
+  // And the install does not fail on it either.
+  let installed;
+  worker.listeners.install({ waitUntil: (promise) => (installed = promise) });
+  await installed;
+});
+
+test('the files the first visit had loaded are stored when the page names them (review F5)', async () => {
+  const asked = [];
+  const worker = loadWorker({
+    network: async (req) => {
+      asked.push(typeof req === 'string' ? req : new URL(req.url).pathname);
+      return file();
+    },
+  });
+  let stored;
+  worker.listeners.message({
+    data: {
+      type: 'offline-shell:loaded',
+      urls: [
+        ORIGIN + '/chunk-LOGIN1.js',
+        ORIGIN + '/chunk-LOGIN1.js',
+        ORIGIN + '/assets/i18n/boot/fr.json',
+        ORIGIN + '/assets/i18n/fr.json',
+        ORIGIN + '/api/auth/me',
+        ORIGIN + '/favicon.svg',
+        'https://fonts.example/inter.woff2',
+        'not a url at all://',
+      ],
+    },
+    waitUntil: (promise) => (stored = promise),
+  });
+  await stored;
+
+  assert.deepEqual(asked.sort(), [
+    '/assets/i18n/boot/fr.json',
+    '/assets/i18n/fr.json',
+    '/chunk-LOGIN1.js',
+  ]);
+  assert.deepEqual([...worker.cachesByName.get('ekeneya-assets-v1').keys()], ['/chunk-LOGIN1.js']);
+  assert.deepEqual([...worker.cachesByName.get('ekeneya-i18n-v1').keys()].sort(), [
+    '/assets/i18n/boot/fr.json',
+    '/assets/i18n/fr.json',
+  ]);
+
+  // With no network, the sign-in page's chunk and its words are now answered from the device.
+  const offline = loadWorker({
+    stored: {
+      'ekeneya-assets-v1': { '/chunk-LOGIN1.js': 'chunk' },
+      'ekeneya-i18n-v1': { '/assets/i18n/boot/fr.json': 'words' },
+    },
+  });
+  assert.equal(await answer(offline, request('/chunk-LOGIN1.js')), 'chunk');
+  assert.equal(await answer(offline, request('/assets/i18n/boot/fr.json')), 'words');
+});
+
+test('a message that is not the page’s list stores nothing', async () => {
+  const worker = loadWorker({ network: async () => file() });
+  let waited = false;
+  worker.listeners.message({
+    data: { type: 'other', urls: [ORIGIN + '/chunk-A.js'] },
+    waitUntil: () => (waited = true),
+  });
+  worker.listeners.message({ data: null, waitUntil: () => (waited = true) });
+  assert.equal(waited, false);
+  assert.deepEqual(Array.from(worker.api.loadedFilesOf('nope')), []);
 });

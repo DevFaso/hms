@@ -17808,7 +17808,8 @@
       "MESSAGE_ONE": "1 set of vital signs entered on this device has not been recorded on the server. If you sign out now it is deleted from this device and cannot be recovered. Stay signed in to send it when the connection returns.",
       "MESSAGE_OTHER": "{{count}} sets of vital signs entered on this device have not been recorded on the server. If you sign out now they are deleted from this device and cannot be recovered. Stay signed in to send them when the connection returns.",
       "CONFIRM": "Sign out and delete",
-      "STAY": "Stay signed in"
+      "STAY": "Stay signed in",
+      "CLEANUP_FAILED": "You are signed out, but the unsent vital signs could not be deleted from this device. They stay unreadable to other accounts. Tell your administrator."
     },
     "DEVICE": {
       "WAITING_ONE": "1 set of vital signs is waiting on this device. It will be sent when the person who entered it signs in here with a connection.",

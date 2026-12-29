@@ -27,9 +27,34 @@ export function startOfflineShell(
   }
   doc.addEventListener(
     FIRST_SCREEN_EVENT,
-    () => void workers.register(OFFLINE_SHELL_SCRIPT, { scope: '/' }).catch(() => undefined),
+    () =>
+      void workers
+        .register(OFFLINE_SHELL_SCRIPT, { scope: '/' })
+        .then((registration) => tellWhatIsLoaded(registration, doc.defaultView))
+        .catch(() => undefined),
     { once: true },
   );
+}
+
+/** The message the worker stores the named files on (public/offline-sw.js). */
+export const OFFLINE_SHELL_LOADED = 'offline-shell:loaded';
+
+/**
+ * The first visit loaded its files before the worker existed, so the worker never saw them (the
+ * sign-in page's own chunk, the first-screen translations). The page names them; the worker keeps
+ * its own rule of what may be stored. Without this, the first start with no network had no page.
+ */
+function tellWhatIsLoaded(
+  registration: Partial<ServiceWorkerRegistration> | undefined,
+  view: (Window & typeof globalThis) | null | undefined,
+): void {
+  const worker = registration?.installing ?? registration?.waiting ?? registration?.active;
+  const entries = view?.performance?.getEntriesByType?.('resource') ?? [];
+  const origin = view?.location?.origin;
+  const urls = entries
+    .map((entry) => entry.name)
+    .filter((name) => !origin || name.startsWith(origin));
+  if (worker && urls.length > 0) worker.postMessage({ type: OFFLINE_SHELL_LOADED, urls });
 }
 
 /** Unregisters this origin's offline shell and deletes its caches. */

@@ -2770,25 +2770,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // Advance encounter status after vitals are captured.
         // ARRIVED → WAITING_FOR_PHYSICIAN  (vitals captured = triage complete)
         // TRIAGE  → WAITING_FOR_PHYSICIAN  (patient was already in triage, now done)
-        encounterRepository
-            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                patientId, hospitalId, EncounterStatus.ARRIVED)
-            .ifPresent(encounter -> {
-                encounter.setTriageTimestamp(LocalDateTime.now());
-                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
-                encounterRepository.save(encounter);
-                log.info("Encounter {} transitioned ARRIVED → WAITING_FOR_PHYSICIAN after vitals", encounter.getId());
-            });
-
-        encounterRepository
-            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                patientId, hospitalId, EncounterStatus.TRIAGE)
-            .ifPresent(encounter -> {
-                encounter.setTriageTimestamp(LocalDateTime.now());
-                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
-                encounterRepository.save(encounter);
-                log.info("Encounter {} transitioned TRIAGE → WAITING_FOR_PHYSICIAN after vitals", encounter.getId());
-            });
+        // Offline capture: a set measured earlier advances only the visit it was measured in. A
+        // visit that began after the measure (the patient came back since) keeps its own triage.
+        LocalDateTime measuredBefore = ageSeconds > 0 ? measuredAt : null;
+        advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.ARRIVED, measuredBefore);
+        advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.TRIAGE, measuredBefore);
 
         log.info("Vitals captured: patientId={}, nurse={}, significant={}", patientId, nurseUserId, clinicallySig);
         return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
@@ -2800,6 +2786,29 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
             .maternalAlerts(vitalSignJudgement.maternalAlerts(judgement, maternalPage))
             .build();
+    }
+
+    /**
+     * The newest visit in {@code status} goes to the physician's queue once vitals are captured.
+     * {@code measuredAt} is null for a set saved as it was measured; for a set kept on a device it is
+     * the time of the measure, and a visit that began after it is left as it is.
+     */
+    private void advanceVisitAfterVitals(UUID patientId, UUID hospitalId, EncounterStatus status,
+                                         LocalDateTime measuredAt) {
+        encounterRepository
+            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(patientId, hospitalId, status)
+            .ifPresent(encounter -> {
+                if (measuredAt != null && encounter.getEncounterDate() != null
+                    && encounter.getEncounterDate().isAfter(measuredAt)) {
+                    log.info("Encounter {} began after the offline vitals were measured; its status is kept",
+                        encounter.getId());
+                    return;
+                }
+                encounter.setTriageTimestamp(measuredAt != null ? measuredAt : LocalDateTime.now());
+                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
+                encounterRepository.save(encounter);
+                log.info("Encounter {} transitioned {} → WAITING_FOR_PHYSICIAN after vitals", encounter.getId(), status);
+            });
     }
 
     @Override

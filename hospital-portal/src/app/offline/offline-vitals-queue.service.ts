@@ -111,6 +111,7 @@ export function isUnreachable(error: unknown): boolean {
 /** How long after a pass that left sets waiting the next one is tried. */
 export const SYNC_RETRY_MS = 30_000;
 const SYNC_LOCK = 'hms-offline-vitals-sync';
+const ITEM_LOCK = 'hms-offline-vitals-item';
 const CHANNEL = 'hms.offline-capture';
 
 /**
@@ -150,6 +151,8 @@ export class OfflineVitalsQueueService {
   private inFlight: Promise<SyncResult> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private channel: BroadcastChannel | null = null;
+  /** The sets being sent or deleted in this tab, where the browser has no locks. */
+  private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
   private generation = 0;
 
@@ -247,29 +250,13 @@ export class OfflineVitalsQueueService {
           result.waiting++;
           continue;
         }
-        const age = Math.max(0, Math.round((Date.now() - item.capturedAt) / 1000));
-        try {
-          const response = await this.send(item, age);
-          // Stored by the server: only now does it leave the device.
-          await this.store.delete(item.id);
-          result.sent++;
-          if (generation === this.generation) this.sent$.next({ item, response });
-        } catch (error) {
-          if (generation !== this.generation) break;
-          const status = error instanceof HttpErrorResponse ? error.status : -1;
-          if (REJECTION_STATUSES.includes(status)) {
-            await this.write(session, {
-              ...item,
-              status: 'rejected',
-              rejection: { status, message: refusalSentence(error) },
-            });
-            result.rejected++;
-          } else {
-            // No answer to act on: it keeps its place, and so does everything behind it.
-            await this.write(session, { ...item, attempts: item.attempts + 1 });
-            result.waiting++;
-            unanswered = true;
-          }
+        const outcome = await this.withItem(item.id, () => this.sendOne(session, item, generation));
+        if (outcome === 'stop') break;
+        if (outcome === 'sent') result.sent++;
+        else if (outcome === 'rejected') result.rejected++;
+        else if (outcome === 'unanswered') {
+          result.waiting++;
+          unanswered = true;
         }
       }
     } finally {
@@ -281,6 +268,56 @@ export class OfflineVitalsQueueService {
       }
     }
     return result;
+  }
+
+  /**
+   * Sends one set, holding its own lock. The device is read again first: a set its owner deleted
+   * (here or in another tab) since the pass began, or one that is no longer waiting, is not sent.
+   */
+  private async sendOne(
+    session: CaptureSession,
+    item: QueuedVitals,
+    generation: number,
+  ): Promise<'sent' | 'rejected' | 'unanswered' | 'gone' | 'stop'> {
+    const row = (await this.store.list()).find((candidate) => candidate.id === item.id);
+    if (!row || row.owner !== session.owner || row.status !== 'pending') return 'gone';
+    if (generation !== this.generation) return 'stop';
+    const age = Math.max(0, Math.round((Date.now() - item.capturedAt) / 1000));
+    try {
+      const response = await this.send(item, age);
+      // Stored by the server: only now does it leave the device.
+      await this.store.delete(item.id);
+      if (generation === this.generation) this.sent$.next({ item, response });
+      return 'sent';
+    } catch (error) {
+      if (generation !== this.generation) return 'stop';
+      const status = error instanceof HttpErrorResponse ? error.status : -1;
+      if (REJECTION_STATUSES.includes(status)) {
+        await this.write(session, {
+          ...item,
+          status: 'rejected',
+          rejection: { status, message: refusalSentence(error) },
+        });
+        return 'rejected';
+      }
+      // No answer to act on: it keeps its place, and so does everything behind it.
+      await this.write(session, { ...item, attempts: item.attempts + 1 });
+      return 'unanswered';
+    }
+  }
+
+  /**
+   * One set at a time, in every tab of this browser: a set is never deleted while it is being
+   * sent, and never sent once deleted. Without the browser's locks the tab's own order holds.
+   */
+  private withItem<T>(id: string, work: () => Promise<T>): Promise<T> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (locks) return locks.request(`${ITEM_LOCK}:${id}`, work) as Promise<T>;
+    const turn = (this.busy.get(id) ?? Promise.resolve()).catch(() => undefined).then(work);
+    this.busy.set(id, turn);
+    return turn.finally(() => {
+      if (this.busy.get(id) === turn) this.busy.delete(id);
+    });
   }
 
   /** A refused set goes back in line (its owner corrected what the server refused, or asks again). */
@@ -296,7 +333,8 @@ export class OfflineVitalsQueueService {
   /** Its owner deletes a set from this device; it is never sent. */
   async discard(id: string): Promise<void> {
     if (!this.items().some((item) => item.id === id)) return;
-    await this.store.delete(id);
+    // Waits for a send of this very set to end: sent, it is already gone; unsent, it goes now.
+    await this.withItem(id, () => this.store.delete(id));
     await this.refresh();
     this.announce();
   }
@@ -309,11 +347,18 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     if (!session) return;
     const all = await this.store.list();
-    await Promise.all(
-      all.filter((row) => row.owner === session.owner).map((row) => this.store.delete(row.id)),
-    );
+    // What is on screen goes first, whatever the device's storage then answers.
     this.items.set([]);
-    this.announce();
+    try {
+      await Promise.all(
+        all
+          .filter((row) => row.owner === session.owner)
+          // No waiting on a send still in flight: sent or not, the set leaves this device.
+          .map((row) => this.store.delete(row.id)),
+      );
+    } finally {
+      this.announce();
+    }
   }
 
   /** Reads the device again: the signed-in account's sets, and how many belong to others. */

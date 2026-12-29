@@ -17808,7 +17808,8 @@
       "MESSAGE_ONE": "1 série de signes vitaux saisie sur cet appareil n’a pas été enregistrée sur le serveur. Si vous vous déconnectez maintenant, elle est supprimée de cet appareil et ne peut pas être récupérée. Restez connecté pour l’envoyer au retour de la connexion.",
       "MESSAGE_OTHER": "{{count}} séries de signes vitaux saisies sur cet appareil n’ont pas été enregistrées sur le serveur. Si vous vous déconnectez maintenant, elles sont supprimées de cet appareil et ne peuvent pas être récupérées. Restez connecté pour les envoyer au retour de la connexion.",
       "CONFIRM": "Se déconnecter et supprimer",
-      "STAY": "Rester connecté"
+      "STAY": "Rester connecté",
+      "CLEANUP_FAILED": "Vous êtes déconnecté, mais les signes vitaux non envoyés n’ont pas pu être supprimés de cet appareil. Ils restent illisibles pour les autres comptes. Prévenez votre administrateur."
     },
     "DEVICE": {
       "WAITING_ONE": "1 série de signes vitaux attend sur cet appareil. Elle sera envoyée quand la personne qui l’a saisie se connectera ici avec une connexion.",

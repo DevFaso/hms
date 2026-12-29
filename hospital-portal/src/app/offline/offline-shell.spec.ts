@@ -1,5 +1,10 @@
 import { FIRST_SCREEN_EVENT } from '../core/first-screen';
-import { OFFLINE_SHELL_SCRIPT, removeOfflineShell, startOfflineShell } from './offline-shell';
+import {
+  OFFLINE_SHELL_LOADED,
+  OFFLINE_SHELL_SCRIPT,
+  removeOfflineShell,
+  startOfflineShell,
+} from './offline-shell';
 
 describe('offline shell registration', () => {
   function fakeDocument(registrations: Partial<ServiceWorkerRegistration>[] = []) {
@@ -24,6 +29,34 @@ describe('offline shell registration', () => {
 
     doc.dispatchEvent(new Event(FIRST_SCREEN_EVENT));
     expect(serviceWorker.register).toHaveBeenCalledOnceWith(OFFLINE_SHELL_SCRIPT, { scope: '/' });
+  });
+
+  it('names to the new worker what the first visit had loaded before it existed', async () => {
+    const { doc, serviceWorker } = fakeDocument();
+    const postMessage = jasmine.createSpy('postMessage');
+    serviceWorker.register.and.resolveTo({ installing: { postMessage } });
+    const view = doc.defaultView as unknown as Record<string, unknown>;
+    view['location'] = { origin: 'https://portal.example' };
+    view['performance'] = {
+      getEntriesByType: () => [
+        { name: 'https://portal.example/chunk-LOGIN1.js' },
+        { name: 'https://portal.example/assets/i18n/boot/fr.json' },
+        { name: 'https://fonts.example/inter.woff2' },
+      ],
+    };
+
+    startOfflineShell(true, doc);
+    doc.dispatchEvent(new Event(FIRST_SCREEN_EVENT));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(postMessage).toHaveBeenCalledOnceWith({
+      type: OFFLINE_SHELL_LOADED,
+      urls: [
+        'https://portal.example/chunk-LOGIN1.js',
+        'https://portal.example/assets/i18n/boot/fr.json',
+      ],
+    });
   });
 
   it('removes a worker left by another build, and what it stored, when the build does not want it', async () => {

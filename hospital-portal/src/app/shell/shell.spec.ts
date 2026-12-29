@@ -15,6 +15,7 @@ import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { HOSPITAL_SWITCH_PAGE } from '../core/hospital-switch.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ToastService } from '../core/toast.service';
 import { NotificationService } from '../services/notification.service';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -290,6 +291,36 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       expect(ask.calls.mostRecent().args[0].messageKey).toBe('OFFLINE.SIGN_OUT.MESSAGE_ONE');
       // The wipe needs the session's key: it comes first.
       expect(order).toEqual(['wipe', 'logout']);
+    });
+
+    it('signs out even when the device refuses to delete what waited, and says so', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      wipe.and.rejectWith(new Error('storage refused'));
+      const toast = TestBed.inject(ToastService);
+      const said = spyOn(toast, 'error');
+
+      component.logout();
+      await settled();
+
+      // A shared computer: a confirmed sign-out always ends the session.
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(said).toHaveBeenCalledOnceWith('OFFLINE.SIGN_OUT.CLEANUP_FAILED');
+    });
+
+    it('signs out even when the last attempt to send fails outright', async () => {
+      const { component, auth, ask, sync, wipe, waiting } = signedIn();
+      waiting(1);
+      sync.and.rejectWith(new Error('lock refused'));
+      ask.and.resolveTo(true);
+
+      component.logout();
+      await settled();
+
+      expect(wipe).toHaveBeenCalledTimes(1);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
     });
 
     it('sends what waits first when the connection is there, and then asks nothing', async () => {

@@ -17808,7 +17808,8 @@
       "MESSAGE_ONE": "1 serie de signos vitales introducida en este dispositivo no se ha registrado en el servidor. Si cierra sesión ahora, se elimina de este dispositivo y no se puede recuperar. Mantenga la sesión abierta para enviarla cuando vuelva la conexión.",
       "MESSAGE_OTHER": "{{count}} series de signos vitales introducidas en este dispositivo no se han registrado en el servidor. Si cierra sesión ahora, se eliminan de este dispositivo y no se pueden recuperar. Mantenga la sesión abierta para enviarlas cuando vuelva la conexión.",
       "CONFIRM": "Cerrar sesión y eliminar",
-      "STAY": "Mantener la sesión"
+      "STAY": "Mantener la sesión",
+      "CLEANUP_FAILED": "Ha cerrado sesión, pero los signos vitales no enviados no se pudieron eliminar de este dispositivo. Siguen siendo ilegibles para otras cuentas. Avise a su administrador."
     },
     "DEVICE": {
       "WAITING_ONE": "1 serie de signos vitales espera en este dispositivo. Se enviará cuando la persona que la introdujo inicie sesión aquí con conexión.",

@@ -2535,7 +2535,8 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    */
   private async signOutWithWaitingCaptures(): Promise<void> {
     if (this.offlineQueue.pendingCount() > 0 && this.connectivity.state() === 'online') {
-      await this.offlineQueue.sync();
+      // A pass that fails changes nothing here: what is left is counted below.
+      await this.offlineQueue.sync().catch(() => undefined);
     }
     const left = this.offlineQueue.items().length;
     if (left > 0) {
@@ -2548,8 +2549,15 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       });
       if (!confirmed) return;
     }
-    await this.offlineQueue.wipeOwn();
-    this.signOut();
+    // The session ends whatever the device's storage answers: on a shared computer a sign-out
+    // that was confirmed always signs out. A cleanup that failed is said, not hidden.
+    try {
+      await this.offlineQueue.wipeOwn();
+    } catch {
+      this.toast.error(this.translate.instant('OFFLINE.SIGN_OUT.CLEANUP_FAILED'));
+    } finally {
+      this.signOut();
+    }
   }
 
   /** Called when user clicks "Sign out instead" on the lock screen */
