@@ -257,6 +257,35 @@ describe('Dhis2ExportPanelComponent', () => {
       expect(notice()).not.toBeNull();
     });
 
+    it('QA DF-10: with no active configuration the button is not the primary one and sends nothing', () => {
+      fixture.componentRef.setInput('config', { ...config, active: false });
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+      (component as any).periodIso = '202604';
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dhis2-export-trigger"]',
+      )!;
+
+      expect(button.classList.contains('btn-primary')).toBeFalse();
+      expect(button.classList.contains('btn-secondary')).toBeTrue();
+      expect((component as any).triggerGuard()).toBe('DHIS2.PANEL.NEEDS_CONFIG');
+      (component as any).onTrigger();
+      expect(dhis2.triggerExport).not.toHaveBeenCalled();
+
+      fixture.componentRef.setInput('config', { ...config, dhis2OrgUnitUid: 'OU000000001' });
+      fixture.detectChanges();
+      expect(button.classList.contains('btn-primary')).toBeTrue();
+      expect((component as any).triggerGuard()).toBe(false);
+    });
+
+    it('QA DF-09: a malformed dataset identifier is refused for its format', () => {
+      fixture.detectChanges();
+      (component as any).datasetUid = 'abc';
+      (component as any).periodIso = '202604';
+
+      expect((component as any).triggerGuard()).toBe('DHIS2.UID_FORMAT');
+    });
+
     it('stays silent while the settings are unknown (not read, or the read failed)', () => {
       fixture.detectChanges();
 

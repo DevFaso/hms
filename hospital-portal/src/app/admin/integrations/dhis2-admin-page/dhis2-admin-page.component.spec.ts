@@ -446,6 +446,8 @@ describe('Dhis2AdminPageComponent, super-admin scoped to another hospital than t
       authSecretEnvVar: 'DHIS2_PAT',
       defaultPeriodType: 'MONTHLY',
       defaultDatasetUid: 'DS00000DEFK',
+      // QA DF-10: an export is only started for a hospital that has its organisation unit.
+      dhis2OrgUnitUid: 'OU000000001',
       active: true,
       lastExportAt: null,
       authSecretConfigured: true,

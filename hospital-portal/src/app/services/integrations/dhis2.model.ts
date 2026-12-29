@@ -100,6 +100,14 @@ export interface Dhis2Page<T> {
 /** DHIS2 11-char UID validator (letter + 10 alphanumeric). */
 export const DHIS2_UID_REGEX = /^[A-Za-z][A-Za-z0-9]{10}$/;
 
+/**
+ * QA DF-09: something was typed in an identifier field and it is not a DHIS2 identifier. A form
+ * refused for that says the format, not « fill in the required fields ». Blank is not malformed.
+ */
+export function dhis2UidMalformed(...values: (string | null | undefined)[]): boolean {
+  return values.some((value) => !!value && !DHIS2_UID_REGEX.test(value));
+}
+
 /** DHIS2-canonical period token validator (matches the backend pattern). */
 export const DHIS2_PERIOD_REGEX = /^(\d{4}(\d{2})?|\d{4}W\d{1,2})$/;
 

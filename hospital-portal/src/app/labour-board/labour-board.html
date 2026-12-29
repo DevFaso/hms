@@ -221,7 +221,7 @@
                       }}
                     }
                     <span class="muted"
-                      >({{ row.latestObservationAt | serverTime | dateTime: 'time' }})</span
+                      >({{ row.latestObservationAt | serverTime | dateTime }})</span
                     >
                   } @else {
                     {{ 'LABOUR_BOARD.NOTHING_CHARTED' | translate }}
@@ -233,9 +233,7 @@
                 <dd data-testid="labour-board-fhr">
                   {{ row.fetalHeartRateBpm | measure: 'bpm' }}
                   @if (row.fetalHeartRateAt) {
-                    <span class="muted"
-                      >({{ row.fetalHeartRateAt | serverTime | dateTime: 'time' }})</span
-                    >
+                    <span class="muted">({{ row.fetalHeartRateAt | serverTime | dateTime }})</span>
                   }
                 </dd>
               </div>
@@ -245,7 +243,7 @@
                   {{ row.cervicalDilationCm | measure: 'cm' }}
                   @if (row.cervicalDilationAt) {
                     <span class="muted"
-                      >({{ row.cervicalDilationAt | serverTime | dateTime: 'time' }})</span
+                      >({{ row.cervicalDilationAt | serverTime | dateTime }})</span
                     >
                   }
                 </dd>
@@ -255,9 +253,7 @@
                 <dd data-testid="labour-board-contractions">
                   {{ row.contractionsPerTenMinutes ?? '—' }}
                   @if (row.contractionsAt) {
-                    <span class="muted"
-                      >({{ row.contractionsAt | serverTime | dateTime: 'time' }})</span
-                    >
+                    <span class="muted">({{ row.contractionsAt | serverTime | dateTime }})</span>
                   }
                 </dd>
               </div>
@@ -267,9 +263,7 @@
                   @if (hasBloodPressure(row)) {
                     {{ row.systolicBpMmHg ?? '—' }}/{{ row.diastolicBpMmHg ?? '—' }} mmHg
                     @if (row.bloodPressureAt) {
-                      <span class="muted"
-                        >({{ row.bloodPressureAt | serverTime | dateTime: 'time' }})</span
-                      >
+                      <span class="muted">({{ row.bloodPressureAt | serverTime | dateTime }})</span>
                     }
                   } @else {
                     —
@@ -281,7 +275,7 @@
                 <dd data-testid="labour-board-pulse">
                   {{ row.pulseBpm | measure: 'bpm' }}
                   @if (row.pulseAt) {
-                    <span class="muted">({{ row.pulseAt | serverTime | dateTime: 'time' }})</span>
+                    <span class="muted">({{ row.pulseAt | serverTime | dateTime }})</span>
                   }
                 </dd>
               </div>
@@ -290,9 +284,7 @@
                 <dd data-testid="labour-board-temperature">
                   {{ row.temperatureCelsius | measure: '°C' }}
                   @if (row.temperatureAt) {
-                    <span class="muted"
-                      >({{ row.temperatureAt | serverTime | dateTime: 'time' }})</span
-                    >
+                    <span class="muted">({{ row.temperatureAt | serverTime | dateTime }})</span>
                   }
                 </dd>
               </div>

@@ -135,7 +135,7 @@
                 <span class="meta-item">
                   <span class="material-symbols-outlined">schedule</span>
                   <!-- QA D1039: the arrival time, never the visit day's midnight (00:00). -->
-                  {{ waitStart(e) | serverTime | dateTime: 'time' }}
+                  {{ waitStart(e) | serverTime | dateTime }}
                 </span>
               </div>
               <div class="workboard-card-actions">
@@ -1043,7 +1043,7 @@
                     } @else if (p.lastVitalsTime) {
                       <span class="indicator indicator-ok">
                         <span class="material-symbols-outlined">monitor_heart</span>
-                        {{ p.lastVitalsTime | serverTime | dateTime: 'time' }}
+                        {{ p.lastVitalsTime | serverTime | dateTime }}
                       </span>
                     }
                     @if (p.medsDue > 0) {

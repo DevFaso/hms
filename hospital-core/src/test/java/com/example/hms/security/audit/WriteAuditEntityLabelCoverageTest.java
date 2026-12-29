@@ -86,6 +86,42 @@ class WriteAuditEntityLabelCoverageTest {
         assertThat(missing).as("PORTAL.ENUM.AUDIT_ENTITY_TYPE keys the audit log needs").isEmpty();
     }
 
+    /**
+     * QA DF-04: starting a labour and each partograph entry read "Created: Patient" in the audit
+     * log. A controller mapped under {@code /patients/{patientId}/...} writes something that
+     * belongs to a patient, not the patient: the route's first segment files it as PATIENT unless
+     * the controller names its entity. Every recorded write of such a controller names one.
+     */
+    @Test
+    void aWriteNestedUnderAPatientIsNotFiledAsThePatient() throws Exception {
+        List<String> filedAsPatient = new ArrayList<>();
+        int nested = 0;
+        for (Class<?> controller : restControllers()) {
+            List<String> bases = paths(AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class));
+            if (bases.stream().noneMatch(base -> base.matches("/patients/\\{[^}]+}/.+"))) {
+                continue;
+            }
+            nested++;
+            for (Method method : controller.getDeclaredMethods()) {
+                if (writeVerb(method) == null || method.isAnnotationPresent(com.example.hms.security.ReadsOnly.class)) {
+                    continue;
+                }
+                WriteAudited annotation = AnnotatedElementUtils.findMergedAnnotation(method, WriteAudited.class);
+                if (annotation == null) {
+                    annotation = AnnotatedElementUtils.findMergedAnnotation(controller, WriteAudited.class);
+                }
+                if (annotation != null && annotation.skip()) {
+                    continue;
+                }
+                if ("PATIENT".equals(WriteAuditInterceptor.entityTypeFor(bases.get(0), annotation))) {
+                    filedAsPatient.add(controller.getSimpleName() + "." + method.getName());
+                }
+            }
+        }
+        assertThat(nested).as("controllers nested under a patient").isGreaterThan(10);
+        assertThat(filedAsPatient).as("add @WriteAudited(entity = ...) on the controller").isEmpty();
+    }
+
     private static final Path MAIN_JAVA = Path.of("src", "main", "java");
     private static final java.util.regex.Pattern CONSTANT = java.util.regex.Pattern.compile(
         "static\\s+final\\s+String\\s+(\\w+)\\s*=\\s*\"([^\"]*)\"\\s*;");

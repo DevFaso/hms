@@ -36,6 +36,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/patients/{patientId}/labor")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "LABOR")
 @RequiredArgsConstructor
 @Tag(name = "Labor & Delivery", description = "Labor episodes, WHO partograph capture, and delivery records")
 public class LaborController {

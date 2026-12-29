@@ -19,6 +19,8 @@ import java.util.UUID;
 /** Staff use the contact already on this hospital's patient record, never an arbitrary recipient. */
 @RestController @RequiredArgsConstructor
 @RequestMapping("/patients/{patientId}/recipient-verification")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "RECIPIENT_VERIFICATION")
 @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN')")
 @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.NONE,
     reason = "verifying the patient's phone or e-mail: administrative")

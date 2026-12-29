@@ -18,6 +18,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import {
   DHIS2_UID_REGEX,
+  dhis2UidMalformed,
   Dhis2FacilityConfig,
   Dhis2FacilityConfigRequest,
   ENV_VAR_REGEX,
@@ -258,7 +259,7 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
               class="btn-primary"
               data-testid="dhis2-config-save"
               [disabled]="saving()"
-              [appSubmitGuard]="!canSaveConfig()"
+              [appSubmitGuard]="saveGuard()"
               submitGuardRequired
             >
               {{ 'COMMON.SAVE' | translate }}
@@ -492,13 +493,19 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     );
   }
 
+  /** Why « Save » is refused: a malformed identifier is named as such (QA DF-09), else what is missing. */
+  protected saveGuard(): string | boolean {
+    const malformed = dhis2UidMalformed(this.orgUnit(), this.configForm.defaultDatasetUid?.trim());
+    return malformed ? this.translate.instant('DHIS2.UID_FORMAT') : !this.canSaveConfig();
+  }
+
   private orgUnit(): string {
     return (this.configForm.dhis2OrgUnitUid ?? '').trim();
   }
 
   protected async onSaveConfig(): Promise<void> {
     const hospitalId = this.configHospitalId();
-    if (!hospitalId || !this.canSaveConfig() || this.saving()) return;
+    if (!hospitalId || this.saveGuard() || this.saving()) return;
     // An empty field never removes the organisation unit by itself: the server
     // keeps the hospital's (one this form may never have been shown). Emptying a
     // unit that WAS shown is a removal, and it is confirmed before it is sent.
@@ -514,6 +521,8 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     this.saveError.set(null);
     const body: Dhis2FacilityConfigRequest = {
       ...this.configForm,
+      // Sent as it was checked: trimmed, and null when nothing was typed.
+      defaultDatasetUid: this.configForm.defaultDatasetUid?.trim() || null,
       dhis2OrgUnitUid: this.orgUnit() || null,
       ...(removesOrgUnit ? { clearDhis2OrgUnit: true } : {}),
     };

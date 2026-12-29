@@ -115,7 +115,8 @@
   display: grid;
   // Auto-fit so two hospitals sit side by side and eight wrap into a
   // grid, without hard-coding a column count the deployment may not match.
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  // QA DF-12: never wider than its frame on a phone.
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 14px;
 }
 
