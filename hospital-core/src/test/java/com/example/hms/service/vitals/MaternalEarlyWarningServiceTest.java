@@ -688,6 +688,39 @@ class MaternalEarlyWarningServiceTest {
     }
 
     @Test
+    @DisplayName("offline capture: the page and the alert of a set received late say when it was measured, to everyone")
+    @SuppressWarnings("unchecked")
+    void thePageAndTheAlertOfASetReceivedLateSayWhenItWasMeasured() {
+        com.example.hms.service.maternity.ObstetricAlertEscalationService alerts = withTheInBasket();
+        under(News2Applicability.Status.OBSTETRIC, null);
+        PatientVitalSign vital = saved(setAt(MaternalEarlyWarning.Tier.MEDIUM), "sf.recorder", UUID.randomUUID());
+        // Kept on a device: stored long after the measure, and the device could not vouch for the time.
+        vital.setClientRequestId(UUID.randomUUID());
+        vital.setTimeUncertain(true);
+        Score score = service.assess(mother, HERE, vital);
+
+        Set<String> reached = service.page(vital, score, mother.getId(), HERE, "sf.recorder", null, Set.of()).paged();
+
+        // Every member of the circle reads it in the page itself, never the bare page.
+        assertThat(reached).isNotEmpty();
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notifications, org.mockito.Mockito.times(reached.size())).createNotification(
+            eq("urgentAlert.receivedLate"), args.capture(), org.mockito.ArgumentMatchers.anyString(),
+            eq(MaternalEarlyWarningService.NOTIFICATION_TYPE));
+        verify(notifications, org.mockito.Mockito.never()).createNotification(eq("mews.escalation.medium"), any(),
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        assertThat((java.util.Map<String, Object>) args.getValue()[0]).containsEntry("key", "mews.escalation.medium");
+        assertThat(String.valueOf(args.getValue()[1])).matches("≈ \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+
+        // The alert to acknowledge says it too, and is still told apart by its own rule.
+        com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert alert = filed(alerts);
+        assertThat(alert.alertMessageKey()).isEqualTo("urgentAlert.receivedLate");
+        assertThat(com.example.hms.service.escalation.UrgentAlertReading.ruleKey(alert.alertMessageKey(),
+            alert.alertMessageArgs())).isEqualTo("maternalWarning.alert.msg.MEWS_MEDIUM");
+        assertThat(alert.notificationText()).contains("MEWS " + score.total()).contains("reçu en retard").contains("≈ ");
+    }
+
+    @Test
     @DisplayName("D3304: the high level and a RED alert are filed too; the low-medium notice is not an urgent alert")
     void d3304_highAndRedAreFiledAndLowMediumIsNot() {
         com.example.hms.service.maternity.ObstetricAlertEscalationService alerts = withTheInBasket();

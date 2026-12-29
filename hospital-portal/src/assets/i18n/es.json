@@ -17875,7 +17875,8 @@
     "NURSE": {
       "LISTS_TITLE": "Sin conexión.",
       "LISTS_AS_OF": "Las listas de signos vitales pendientes y de pacientes se muestran tal como estaban a las {{time}}.",
-      "LISTS_HELP": "Aún puede introducir signos vitales: se guardan en este dispositivo y se envían cuando vuelve la conexión. Todo lo demás espera la conexión."
+      "LISTS_HELP": "Aún puede introducir signos vitales: se guardan en este dispositivo y se envían cuando vuelve la conexión. Todo lo demás espera la conexión.",
+      "FILTER_NEEDS_CONNECTION": "Cambiar de filtro requiere conexión: las listas mostradas siguen siendo las del filtro actual."
     },
     "SIGN_OUT": {
       "TITLE": "¿Cerrar sesión y eliminar los signos vitales no enviados?",

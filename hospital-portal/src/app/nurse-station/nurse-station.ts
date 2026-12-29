@@ -264,6 +264,36 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private unreachableNow(): boolean {
     return this.connectivity.state() !== 'online';
   }
+  /**
+   * Offline phase 1: whose patients each list kept on screen was answered for. A kept list is
+   * only ever shown under the filter it was read with.
+   */
+  private vitalsScope: FilterMode | null = null;
+  private workboardScope: FilterMode | null = null;
+
+  /**
+   * Whether a list read for `held` may stay on screen for a read of `asked` that got no answer.
+   * With no connection, a list read for another filter stays too, but under its own filter: the
+   * filter goes back to it and the reader is told, so nothing is shown under a name it was not
+   * read with.
+   */
+  private keptOffline(held: FilterMode | null, asked: FilterMode): boolean {
+    if (!this.unreachableNow() || held === null) return false;
+    if (held !== asked) this.backToHeldFilter(held);
+    return true;
+  }
+
+  private backToHeldFilter(held: FilterMode): void {
+    if (this.filterMode() === held) return;
+    this.filterMode.set(held);
+    this.filterAskedOffline.set(true);
+  }
+
+  /** A change of filter was asked for with no connection: said beside the filter, while it lasts. */
+  private readonly filterAskedOffline = signal(false);
+  readonly filterNeedsConnection = computed(
+    () => this.filterAskedOffline() && this.connectivity.state() !== 'online',
+  );
   /** Administrative oversight never substitutes for a held clinical role. */
   canDocumentCare(): boolean {
     return this.roleContext.hasAnyActiveRole(['ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_DOCTOR']);
@@ -563,7 +593,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       forkJoin({
         vitals: this.nurseService.getVitalsDue(params).pipe(
           catchError(() => {
-            if (this.unreachableNow() && this.lastRefreshed()) {
+            if (this.lastRefreshed() && this.keptOffline(this.vitalsScope, mode)) {
               // Offline phase 1: no connection, so the list stays as it was (the banner says so).
               vitalsKept = true;
               return of(this.vitals());
@@ -598,6 +628,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           this.listsAsOfLastAnswer.set(vitalsKept);
           this.medicationsFailed.set(medicationsFailed);
           this.vitals.set(results.vitals ?? []);
+          if (!vitalsKept) this.vitalsScope = vitalsFailed ? null : mode;
           this.medications.set(results.medications ?? []);
           this.summary.set(results.summary);
           this.nursingTasks.set(results.nursingTasks ?? []);
@@ -614,6 +645,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   loadSlow$(): Observable<void> {
     const request = ++this.slowRequest;
     let ordersFailed = false;
+    let boardKept = false;
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -640,8 +672,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           .pipe(catchError(() => of([] as NurseAnnouncement[]))),
         workboard: this.nurseService
           .getWorkboard(params)
-          // Offline phase 1: with no connection the board stays as it was.
-          .pipe(catchError(() => of(this.unreachableNow() ? this.workboard() : []))),
+          // Offline phase 1: with no connection the board stays as it was, under its own filter.
+          .pipe(
+            catchError(() => {
+              boardKept = this.keptOffline(this.workboardScope, mode);
+              return of(boardKept ? this.workboard() : []);
+            }),
+          ),
         flowBoard: this.nurseService
           .getPatientFlow()
           .pipe(catchError(() => of(null as NurseFlowBoard | null))),
@@ -652,6 +689,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       }).pipe(
         tap((results) => {
           if (request !== this.slowRequest) return;
+          if (!boardKept) this.workboardScope = mode;
           this.ordersFailed.set(ordersFailed);
           this.awaitingTriage.set(results.awaitingTriage);
           this.orders.set(results.orders ?? []);
@@ -672,6 +710,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * top of still-running polls.
    */
   loadFlow$(): Observable<void> {
+    let boardKept = false;
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -682,8 +721,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         .pipe(catchError(() => of(null as NurseDashboardSummary | null))),
       workboard: this.nurseService
         .getWorkboard(params)
-        // Offline phase 1: with no connection the board stays as it was.
-        .pipe(catchError(() => of(this.unreachableNow() ? this.workboard() : []))),
+        // Offline phase 1: with no connection the board stays as it was, under its own filter.
+        .pipe(
+          catchError(() => {
+            boardKept = this.keptOffline(this.workboardScope, mode);
+            return of(boardKept ? this.workboard() : []);
+          }),
+        ),
       flowBoard: this.nurseService
         .getPatientFlow()
         .pipe(catchError(() => of(null as NurseFlowBoard | null))),
@@ -696,6 +740,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.awaitingTriage.set(results.awaitingTriage);
         if (results.summary) this.summary.set(results.summary);
         this.workboard.set(results.workboard ?? []);
+        if (!boardKept) this.workboardScope = mode;
         if (results.flowBoard) this.flowBoard.set(results.flowBoard);
         this.pendingAdmissions.set(results.pendingAdmissions ?? []);
         // Every read above is caught: with no connection nothing was refreshed.
@@ -724,7 +769,11 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   setFilter(mode: FilterMode): void {
     if (this.oversightOnly() && mode !== 'all') return;
-    if (this.filterMode() !== mode) {
+    // Offline phase 1: the lists on screen were read for the current filter, and the server cannot
+    // be asked for another: the filter stays, and the reader is told why beside it.
+    const heldOffline = this.filterMode() !== mode && this.unreachableNow();
+    this.filterAskedOffline.set(heldOffline);
+    if (!heldOffline && this.filterMode() !== mode) {
       this.filterMode.set(mode);
       this.clearTaskFilters();
       this.clearBoardFilters();

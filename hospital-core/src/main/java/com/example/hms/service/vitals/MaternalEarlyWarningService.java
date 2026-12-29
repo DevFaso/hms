@@ -273,6 +273,14 @@ public class MaternalEarlyWarningService {
             List<Object> messageArgs = NotificationLocalizer.storable(new Object[]{score.total(), review == null ? 0 : review,
                 MaternalEarlyWarning.observationInterval(rules, score, java.time.Duration.ofHours(12)).toMinutes(), red});
             String messageKey = ITEM_MESSAGE_PREFIX + alertType;
+            // Offline capture: the alert of a set received late says so itself, with when it was measured.
+            String measuredOn = News2EscalationService.lateMeasureTime(saved);
+            if (measuredOn != null) {
+                messageArgs = NotificationLocalizer.storable(new Object[]{
+                    com.example.hms.service.maternity.ObstetricAlertEscalationWorker.alertMessageArg(messageKey,
+                        messageArgs, ""), measuredOn});
+                messageKey = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+            }
             String typeLabel = localizer.render(ITEM_TYPE_PREFIX + alertType, List.of(), staff);
             String message = localizer.render(messageKey, messageArgs, staff);
             String title = localizer.render(ITEM_TITLE_KEY, List.of(typeLabel, patientName, message), staff);
@@ -315,6 +323,12 @@ public class MaternalEarlyWarningService {
             ? NotificationLocalizer.key("patient.fallback.generic") : patientName;
         String key = keyOf(score);
         Object[] args = argsOf(score, patientArg);
+        // Offline capture: the page of a set received late says so itself, to every member of the circle.
+        String measuredOn = News2EscalationService.lateMeasureTime(saved);
+        if (measuredOn != null) {
+            args = new Object[]{NotificationLocalizer.key(key, args), measuredOn};
+            key = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+        }
         for (String recipient : circle) {
             if (!alreadyTold.add(recipient.toLowerCase(Locale.ROOT))) {
                 continue;

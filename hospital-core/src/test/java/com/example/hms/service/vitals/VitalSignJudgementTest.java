@@ -463,19 +463,29 @@ class VitalSignJudgementTest {
         PatientVitalSign live = bpSet(adult).systolicBpMmHg(190).diastolicBpMmHg(100)
             .organDamageSymptoms("CHEST_PAIN").build();
 
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
         judgement.escalate(live, judgement.judge(live), adult.getId(), hospitalId, "nurse_a", null);
-        verify(notifications, never()).createNotification(eq("vitals.alert.receivedLate"), any(), anyString(), anyString());
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), args.capture(), anyString(),
+            anyString());
+        // A set of now: the rule's own sentence, nothing around it.
+        assertThat(String.valueOf(args.getValue()[2])).doesNotContain("urgentAlert.receivedLate");
 
+        org.mockito.Mockito.clearInvocations(notifications);
         judgement.escalate(late, judgement.judge(late), adult.getId(), hospitalId, "nurse_a", null);
 
-        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
-        verify(notifications, times(2)).createNotification(eq("vitals.alert.receivedLate"), args.capture(),
-            anyString(), anyString());
-        assertThat(String.valueOf(args.getValue()[1])).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        // The notice itself says it, to each of its readers; there is no second notice.
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), args.capture(), anyString(),
+            anyString());
+        verify(notifications, never()).createNotification(eq("vitals.alert.receivedLate"), any(), anyString(), anyString());
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> sentence = (java.util.Map<String, Object>) args.getValue()[2];
+        assertThat(sentence).containsEntry("key", "urgentAlert.receivedLate");
+        assertThat(String.valueOf(((List<Object>) sentence.get("args")).get(1)))
+            .matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
         for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
             assertThat(com.example.hms.i18n.TestMessageSources.bundles()
-                .getMessage("vitals.alert.receivedLate", new Object[]{"Awa", "2026-11-10 09:00"}, locale))
-                .contains("Awa").contains("2026-11-10 09:00");
+                .getMessage("urgentAlert.receivedLate", new Object[]{"Severe pressure.", "2026-11-10 09:00"}, locale))
+                .startsWith("Severe pressure.").contains("2026-11-10 09:00");
         }
     }
 

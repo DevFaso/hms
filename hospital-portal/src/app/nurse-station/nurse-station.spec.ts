@@ -1863,6 +1863,59 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
     });
 
+    it('does not change the filter with no connection: the kept lists stay those of their own filter', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+      expect(component.filterMode()).toBe('me');
+      nurseServiceSpy.getVitalsDue.calls.reset();
+
+      connectivity.state.set('offline');
+      component.setFilter('all');
+
+      expect(component.filterMode()).toBe('me');
+      expect(nurseServiceSpy.getVitalsDue).not.toHaveBeenCalled();
+      expect(component.vitals().length).toBe(1);
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+      ).not.toBeNull();
+    });
+
+    it('goes back to the filter the lists were read with when the change of filter gets no answer', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+
+      // The connection drops as the filter is changed: the device does not know it yet.
+      nurseServiceSpy.getVitalsDue.and.callFake(() => {
+        connectivity.state.set('unreachable');
+        return unanswered(0);
+      });
+      nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+      component.setFilter('all');
+      fixture.detectChanges();
+
+      // The lists of « me » are never shown under « all ».
+      expect(component.filterMode()).toBe('me');
+      expect(component.vitals().length).toBe(1);
+      expect(component.workboard().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeTrue();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+      ).not.toBeNull();
+    });
+
     it('keeps the vitals-due list and the patient board on screen when a refresh gets no answer', () => {
       const due = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },
