@@ -143,6 +143,26 @@ class UrgentOrderNoticesTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void urgentReflexNoticeNamesBothOrders(boolean external) {
+        labOrder.setReflexParentOrderNumber("LAB-000042");
+        if (external) {
+            labOrder.setPerformingHospital(centralLaboratory);
+        }
+        UUID destination = external ? centralLaboratory.getId() : here.getId();
+        lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(destination), any()))
+            .thenReturn(List.of("tech"));
+
+        assertThat(notices.labOrderSaved(labOrder, null)).isTrue();
+        String key = external ? UrgentOrderNotices.LAB_EXTERNAL_REFLEX_KEY : UrgentOrderNotices.LAB_REFLEX_KEY;
+        Object[] args = labArgs(key);
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            assertThat(RenderingNotificationService.render(key, args, locale))
+                .contains("LAB-000042", "LAB-000084", "CRP");
+        }
+    }
+
     @Test
     void anUrgentOrderSentToAnotherLaboratoryIsToldThereAndNamesWhereItCameFrom() {
         labOrder.setPriority("urgent");

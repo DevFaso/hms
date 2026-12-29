@@ -46,6 +46,8 @@ public class UrgentOrderNotices {
     public static final String LAB_TYPE = "LAB_ORDER_URGENT";
     public static final String IMAGING_TYPE = "IMAGING_ORDER_URGENT";
 
+    static final String LAB_REFLEX_KEY = "lab.order.urgent.reflex.notification";
+    static final String LAB_EXTERNAL_REFLEX_KEY = "lab.order.urgent.external.reflex.notification";
     static final String LAB_KEY = "lab.order.urgent.notification";
     /** An order another hospital sent: the one notice says where it came from too. */
     static final String LAB_EXTERNAL_KEY = "lab.order.urgent.external.notification";
@@ -98,18 +100,25 @@ public class UrgentOrderNotices {
         UUID orderId = order.getId();
         UUID laboratoryId;
         Object[] args;
-        boolean external;
+        String key;
         try {
             laboratoryId = order.resolvePerformingHospitalId();
-            external = order.isPerformedExternally();
+            boolean external = order.isPerformedExternally();
             Object test = order.getLabTestDefinition() != null && order.getLabTestDefinition().getName() != null
                 ? order.getLabTestDefinition().getName()
                 : NotificationLocalizer.key(com.example.hms.mapper.LabOrderMapper.DELETED_TEST_LABEL);
             String code = com.example.hms.mapper.LabOrderMapper.orderCodeOf(order);
             Object label = priorityLabel(order.getPriority());
-            args = external
-                ? new Object[] {test, code, label, order.getHospital() != null ? order.getHospital().getName() : ""}
-                : new Object[] {test, code, label};
+            String parent = order.getReflexParentOrderNumber();
+            boolean reflex = parent != null && !parent.isBlank();
+            if (external) {
+                String origin = order.getHospital() != null ? order.getHospital().getName() : "";
+                key = reflex ? LAB_EXTERNAL_REFLEX_KEY : LAB_EXTERNAL_KEY;
+                args = reflex ? new Object[] {test, code, label, origin, parent} : new Object[] {test, code, label, origin};
+            } else {
+                key = reflex ? LAB_REFLEX_KEY : LAB_KEY;
+                args = reflex ? new Object[] {test, code, label, parent} : new Object[] {test, code, label};
+            }
         } catch (RuntimeException ex) {
             log.warn("Urgent notice not composed for lab order {}: {}", orderId, ex.getClass().getSimpleName());
             return false;
@@ -117,7 +126,6 @@ public class UrgentOrderNotices {
         if (laboratoryId == null) {
             return false;
         }
-        String key = external ? LAB_EXTERNAL_KEY : LAB_KEY;
         TransactionCallbacks.afterCommit(() -> deliver(laboratoryId, true, key, args, orderId));
         return true;
     }
