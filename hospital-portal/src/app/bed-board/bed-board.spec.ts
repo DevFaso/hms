@@ -1042,7 +1042,7 @@ describe('BedBoardComponent', () => {
     );
     const fixture = TestBed.createComponent(BedBoardComponent);
     fixture.detectChanges();
-    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1' }));
+    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1', newbornStay: true }));
     fixture.detectChanges();
 
     const select = (fixture.nativeElement as HTMLElement).querySelector(
