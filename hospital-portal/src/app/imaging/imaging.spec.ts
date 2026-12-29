@@ -460,6 +460,31 @@ describe('ImagingComponent', () => {
     expect(component.visibleReports().map((r) => r.id)).toEqual(['r2']);
   });
 
+  it('shows an outstanding critical version before a later acknowledged one', () => {
+    const first = mockReport({
+      id: 'v1',
+      reportVersion: 1,
+      criticalResultFlaggedAt: '2026-08-18T10:00:00',
+      criticalResultAcknowledgedAt: null,
+    });
+    const second = {
+      ...first,
+      id: 'v2',
+      reportVersion: 2,
+      criticalResultFlaggedAt: '2026-08-18T11:00:00',
+      criticalResultAcknowledgedAt: '2026-08-18T11:30:00',
+    };
+    const current = mockReport({ id: 'v3', reportVersion: 3, criticalResultFlaggedAt: null });
+    component.selectedReportVersions.set([first, second]);
+    expect(component.earlierCritical(current)).toBe(first);
+
+    component.selectedReportVersions.set([
+      { ...first, criticalResultAcknowledgedAt: '2026-08-18T12:00:00' },
+      second,
+    ]);
+    expect(component.earlierCritical(current)).toBe(second);
+  });
+
   it('flags critical and unacknowledged-critical reports', () => {
     const flagged = mockReport({ criticalResultFlaggedAt: '2026-08-18T10:00:00' });
     const acked = mockReport({
@@ -469,6 +494,19 @@ describe('ImagingComponent', () => {
     expect(component.isCritical(flagged)).toBeTrue();
     expect(component.isCriticalUnacked(flagged)).toBeTrue();
     expect(component.isCriticalUnacked(acked)).toBeFalse();
+    component.selectedReportVersions.set([{ ...acked, reportVersion: 1 }]);
+    expect(
+      component.earlierCritical({ ...acked, reportVersion: 2, criticalResultFlaggedAt: null })
+        ?.criticalResultAcknowledgedAt,
+    ).toBeTruthy();
+    component.selectedReportVersions.set([
+      { ...acked, reportVersion: 1 },
+      { ...flagged, reportVersion: 2 },
+    ]);
+    expect(
+      component.earlierCritical({ ...flagged, reportVersion: 3, criticalResultFlaggedAt: null })
+        ?.reportVersion,
+    ).toBe(2);
     expect(component.isCritical(mockReport())).toBeFalse();
   });
 

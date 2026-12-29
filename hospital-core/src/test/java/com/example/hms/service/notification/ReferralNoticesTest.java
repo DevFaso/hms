@@ -56,6 +56,24 @@ class ReferralNoticesTest {
 
 
     @Test
+    void administratorReceivesUnnamedReferralWhenOnlySenderIsAvailable() {
+        var referral = new GeneralReferral();
+        referral.setHospital(reader().getHospital());
+        referral.setReferringProvider(reader());
+        referral.setId(id);
+        var department = new Department();
+        department.setId(UUID.randomUUID());
+        referral.setTargetDepartment(department);
+        when(staff.findActiveUsernamesByHospitalDepartmentAndRole(eq(site), eq(department.getId()), anyString()))
+            .thenReturn(List.of("reader"));
+        when(teams.onCallDoctors(site)).thenReturn(Set.of("reader"));
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN")).thenReturn(List.of("admin"));
+        notices.submitted(referral);
+        verify(bell).createNotification("clinicalWork.referral.received", new Object[0], "admin", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+    }
+
+    @Test
     void departmentRecipientsAreDeduplicatedAndDoNotAlsoPageOnCall() {
         var referral = new GeneralReferral();
         var department = new Department();

@@ -170,7 +170,9 @@ class BedBoardServiceImplTest {
     void anOccupiedBedCarriesTheOccupant() {
         Bed occupied = bed(generalWard, "1", "101", BedStatus.OCCUPIED);
         Patient patient = patient("Aminata", "Diallo");
+        patient.setDateOfBirth(java.time.LocalDate.now().minusMonths(2));
         Admission admission = admission(patient, occupied);
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.EMERGENCY);
         when(bedRepository.findBoardBeds(hospitalId)).thenReturn(List.of(occupied));
         when(admissionRepository.findBedHoldingAdmissions(any(), any())).thenReturn(List.of(admission));
 
@@ -179,8 +181,21 @@ class BedBoardServiceImplTest {
         BedBoardDTO.OccupantDTO occupant =
             board.getWards().get(0).getRooms().get(0).getBeds().get(0).getOccupant();
         assertThat(occupant).isNotNull();
+        assertThat(occupant.getInfant()).isTrue();
         assertThat(occupant.getPatientName()).isEqualTo("Aminata Diallo");
         assertThat(occupant.getLengthOfStayDays()).isEqualTo(3);
+    }
+
+    @Test
+    void missingBirthDateLeavesInfantStatusUnknown() {
+        Bed occupied = bed(generalWard, "1", "101", BedStatus.OCCUPIED);
+        Patient patient = new Patient();
+        patient.setId(UUID.randomUUID());
+        when(bedRepository.findBoardBeds(hospitalId)).thenReturn(List.of(occupied));
+        when(admissionRepository.findBedHoldingAdmissions(any(), any())).thenReturn(List.of(admission(patient, occupied)));
+
+        var occupant = service.getBoard().getWards().get(0).getRooms().get(0).getBeds().get(0).getOccupant();
+        assertThat(occupant.getInfant()).isNull();
     }
 
     @Test

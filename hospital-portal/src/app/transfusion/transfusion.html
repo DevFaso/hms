@@ -370,9 +370,12 @@
                 </td>
                 <td>{{ u.source || '—' }}</td>
                 <td>
-                  <span class="status-badge {{ statusClass(u.status) }}">{{
-                    'TRANSFUSION.UNIT_STATUS_' + u.status | translate
-                  }}</span>
+                  <span
+                    class="status-badge {{
+                      statusClass(u.expired && u.status === 'AVAILABLE' ? 'EXPIRED' : u.status)
+                    }}"
+                    >{{ unitStatusLabel(u) | translate }}</span
+                  >
                   @if (u.awaitingReturn) {
                     {{ ' '
                     }}<span
@@ -986,7 +989,7 @@
                         <span class="status-badge {{ statusClass(u.status) }}">{{
                           u.status === 'CROSSMATCHED' && crossmatchBlocks(u.id)
                             ? ('TRANSFUSION.CROSSMATCH_REDO' | translate)
-                            : ('TRANSFUSION.UNIT_STATUS_' + u.status | translate)
+                            : (unitStatusLabel(u) | translate)
                         }}</span>
                       </td>
                       <td>

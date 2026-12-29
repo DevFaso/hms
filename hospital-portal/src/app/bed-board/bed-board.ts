@@ -30,7 +30,7 @@ import {
   IsolationService,
 } from '../services/isolation.service';
 import { TransferOrderResponse, TransferService } from '../services/transfer.service';
-import { BedService, WardResponse } from '../services/bed.service';
+import { BedService, WardResponse, newbornBed } from '../services/bed.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -385,11 +385,13 @@ export class BedBoardComponent implements OnInit {
     }
     const spokenFor = new Set(this.pendingTransfers().map((t) => t.toBedId));
     const eligible = this.eligibleBedIds();
+    const stay = this.transferTarget();
     const options = current.wards.flatMap((w) =>
       w.rooms
         .flatMap((r) => r.beds)
         .filter((b) => b.status === 'AVAILABLE' && !spokenFor.has(b.bedId))
         .filter((b) => eligible === null || eligible.has(b.bedId))
+        .filter((b) => stay?.infant !== false || !newbornBed(w.wardType, b.bedType))
         .map((b) => ({
           bedId: b.bedId,
           label: `${w.wardName} — ${b.bedNumber}`,

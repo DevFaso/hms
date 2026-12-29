@@ -66,6 +66,16 @@ class LabReflexRuleServiceImplTest {
     // ── createRule ────────────────────────────────────────────────────────────
 
     @Test
+    void thresholdOperatorsMatchEvaluation() {
+        assertThat(LabReflexRuleServiceImpl.canonicalCondition("""
+            {"thresholdOperator":">","thresholdValue":2}
+            """)).contains("\"GT\"");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LabReflexRuleServiceImpl.canonicalCondition("""
+            {"thresholdOperator":"?","thresholdValue":2}
+            """)).isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+    }
+
+    @Test
     void createRule_success() {
         LabReflexRuleRequestDTO request = LabReflexRuleRequestDTO.builder()
             .triggerTestDefinitionId(triggerTestDefId)
@@ -287,6 +297,32 @@ class LabReflexRuleServiceImplTest {
 
         assertThat(existingRule.getTriggerTestDefinition()).isEqualTo(triggerDef);
         assertThat(existingRule.getReflexTestDefinition()).isEqualTo(reflexDef);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"thresholdValue\":11}", "{\"thresholdOperator\":\"GT\"}", "{\"thresholdOperator\":\"?\",\"thresholdValue\":2}"
+    })
+    void creationRequiresACompleteThreshold(String condition) {
+        var request = LabReflexRuleRequestDTO.builder().triggerTestDefinitionId(triggerTestDefId)
+            .reflexTestDefinitionId(reflexTestDefId).condition(condition).active(true).build();
+        when(labTestDefinitionRepository.findById(triggerTestDefId)).thenReturn(Optional.of(triggerDef));
+        when(labTestDefinitionRepository.findById(reflexTestDefId)).thenReturn(Optional.of(reflexDef));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createRule(request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"thresholdValue\":11}", "{\"thresholdOperator\":\"GT\"}", "{\"thresholdOperator\":\"?\",\"thresholdValue\":2}"
+    })
+    void activatingWithBlankInputChecksTheStoredThreshold(String condition) {
+        var stored = LabReflexRule.builder().triggerTestDefinition(triggerDef).reflexTestDefinition(reflexDef)
+            .condition(condition).build();
+        when(reflexRuleRepository.findById(ruleId)).thenReturn(Optional.of(stored));
+        var request = LabReflexRuleRequestDTO.builder().active(true).condition("  ").build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.updateRule(ruleId, request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
     }
 
     @Test

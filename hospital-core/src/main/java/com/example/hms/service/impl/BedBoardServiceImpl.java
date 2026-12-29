@@ -244,6 +244,8 @@ public class BedBoardServiceImpl implements BedBoardService {
 
         return BedBoardDTO.OccupantDTO.builder()
             .admissionId(admission.getId())
+            .infant(patient == null || patient.getDateOfBirth() == null
+                ? null : com.example.hms.service.BedAssignmentService.isInfant(patient))
             .patientId(patientId)
             .patientName(patient != null ? patient.getFullName() : null)
             // MRN is per-hospital, so it resolves against the board's hospital

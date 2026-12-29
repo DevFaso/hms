@@ -39,7 +39,21 @@ public class ReferralNotices {
                     site, referral.getTargetDepartment().getId(), role));
             }
         }
-        if (readers.isEmpty()) readers.addAll(teams.onCallDoctors(site));
+        if (referral.getReceivingProvider() == null) {
+            var sender = referral.getReferringProvider();
+            String username = sender == null || sender.getUser() == null ? null : sender.getUser().getUsername();
+            readers.remove(username);
+            if (readers.isEmpty()) {
+                readers.addAll(teams.onCallDoctors(site));
+                readers.remove(username);
+            }
+            if (readers.isEmpty()) {
+                readers.addAll(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN"));
+                readers.remove(username);
+            }
+        } else if (readers.isEmpty()) {
+            readers.addAll(teams.onCallDoctors(site));
+        }
         send(readers, "clinicalWork.referral.received", referral.getId());
     }
 

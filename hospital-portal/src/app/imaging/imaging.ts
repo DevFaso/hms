@@ -2026,6 +2026,26 @@ export class ImagingComponent implements OnInit {
     return !!report.criticalResultFlaggedAt;
   }
 
+  earlierCritical(report: ImagingReportResponse): ImagingReportResponse | undefined {
+    // loadVersions sorts oldest first. Keep the newest match in each group.
+    let outstanding: ImagingReportResponse | undefined;
+    let acknowledged: ImagingReportResponse | undefined;
+    for (const version of this.selectedReportVersions()) {
+      if (
+        version.imagingOrderId !== report.imagingOrderId ||
+        version.reportVersion >= report.reportVersion
+      ) {
+        continue;
+      }
+      if (this.isCriticalUnacked(version)) {
+        outstanding = version;
+      } else if (this.isCritical(version)) {
+        acknowledged = version;
+      }
+    }
+    return outstanding ?? acknowledged;
+  }
+
   isCriticalUnacked(report: ImagingReportResponse): boolean {
     return !!report.criticalResultFlaggedAt && !report.criticalResultAcknowledgedAt;
   }

@@ -31,7 +31,7 @@ describe('LabCriticalPendingComponent', () => {
     } as LabResultResponse;
   }
 
-  function setup(hospitalId: string | null): void {
+  function setup(hospitalId: string | null, role = 'ROLE_HOSPITAL_ADMIN'): void {
     TestBed.configureTestingModule({
       imports: [LabCriticalPendingComponent, TranslateTestingModule.forRoot()],
       providers: [
@@ -42,7 +42,7 @@ describe('LabCriticalPendingComponent', () => {
           useValue: roleContextStub({
             superAdmin: false,
             hospitalId,
-            roles: ['ROLE_HOSPITAL_ADMIN'],
+            roles: [role],
           }),
         },
       ],
@@ -57,6 +57,14 @@ describe('LabCriticalPendingComponent', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('omits settings for laboratory directors', () => {
+    setup('h-1', 'ROLE_LAB_DIRECTOR');
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/lab-results/hospital/h-1/critical/unacknowledged')
+      .flush([]);
+    expect(fixture.componentInstance.settingsHospitalId()).toBeNull();
+  });
   it('lists the hospital critical results still paging, longest first, with no acknowledge control', () => {
     setup('h-1');
     fixture.detectChanges();

@@ -136,6 +136,11 @@ describe('NurseStationComponent — two-tier polling', () => {
     component.ngOnDestroy();
   });
 
+  it('shows long waits in days and hours', () => {
+    expect(component.formatWait(1500)).toMatch(/^1 .+ 1 h$/);
+    expect(component.formatWait(60)).toBe('1 h');
+  });
+
   it('defaults a super-admin-only session to hospital oversight without personal or clinical controls', () => {
     const context = TestBed.inject(RoleContextService);
     Object.assign(context, { isSuperAdmin: () => true, hasAnyActiveRole: () => false });

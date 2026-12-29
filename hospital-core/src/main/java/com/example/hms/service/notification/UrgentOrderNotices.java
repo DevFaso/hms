@@ -46,6 +46,8 @@ public class UrgentOrderNotices {
     public static final String LAB_TYPE = "LAB_ORDER_URGENT";
     public static final String IMAGING_TYPE = "IMAGING_ORDER_URGENT";
 
+    static final String LAB_REFLEX_KEY = "lab.order.urgent.reflex.notification";
+    static final String LAB_EXTERNAL_REFLEX_KEY = "lab.order.urgent.external.reflex.notification";
     static final String LAB_KEY = "lab.order.urgent.notification";
     /** An order another hospital sent: the one notice says where it came from too. */
     static final String LAB_EXTERNAL_KEY = "lab.order.urgent.external.notification";
@@ -98,18 +100,25 @@ public class UrgentOrderNotices {
         UUID orderId = order.getId();
         UUID laboratoryId;
         Object[] args;
-        boolean external;
+        String key;
         try {
             laboratoryId = order.resolvePerformingHospitalId();
-            external = order.isPerformedExternally();
+            boolean external = order.isPerformedExternally();
             Object test = order.getLabTestDefinition() != null && order.getLabTestDefinition().getName() != null
                 ? order.getLabTestDefinition().getName()
                 : NotificationLocalizer.key(com.example.hms.mapper.LabOrderMapper.DELETED_TEST_LABEL);
             String code = com.example.hms.mapper.LabOrderMapper.orderCodeOf(order);
             Object label = priorityLabel(order.getPriority());
-            args = external
-                ? new Object[] {test, code, label, order.getHospital() != null ? order.getHospital().getName() : ""}
-                : new Object[] {test, code, label};
+            String parent = order.getReflexParentOrderNumber();
+            boolean reflex = parent != null && !parent.isBlank();
+            if (external) {
+                String origin = order.getHospital() != null ? order.getHospital().getName() : "";
+                key = reflex ? LAB_EXTERNAL_REFLEX_KEY : LAB_EXTERNAL_KEY;
+                args = reflex ? new Object[] {test, code, label, origin, parent} : new Object[] {test, code, label, origin};
+            } else {
+                key = reflex ? LAB_REFLEX_KEY : LAB_KEY;
+                args = reflex ? new Object[] {test, code, label, parent} : new Object[] {test, code, label};
+            }
         } catch (RuntimeException ex) {
             log.warn("Urgent notice not composed for lab order {}: {}", orderId, ex.getClass().getSimpleName());
             return false;
@@ -117,7 +126,6 @@ public class UrgentOrderNotices {
         if (laboratoryId == null) {
             return false;
         }
-        String key = external ? LAB_EXTERNAL_KEY : LAB_KEY;
         TransactionCallbacks.afterCommit(() -> deliver(laboratoryId, true, key, args, orderId));
         return true;
     }
@@ -176,10 +184,36 @@ public class UrgentOrderNotices {
             ? STAT_LABEL_KEY : URGENT_LABEL_KEY);
     }
 
+    public void ultrasoundSaved(com.example.hms.model.UltrasoundOrder order, String previous) {
+        if (order == null || order.getHospital() == null || urgency(order.getPriority()) <= urgency(previous)) return;
+        UUID hospital = order.getHospital().getId();
+        UUID id = order.getId();
+        Object[] args = {priorityLabel(order.getPriority())};
+        if (hospital != null) TransactionCallbacks.afterCommit(() -> deliver(hospital,
+            List.of("ROLE_DOCTOR", "ROLE_MIDWIFE"), "ANNOUNCEMENT", "order.ultrasound.priority", args, id));
+    }
+
+    public void procedureSaved(com.example.hms.model.ProcedureOrder order) {
+        if (order == null || order.getHospital() == null || order.getUrgency() == null) return;
+        String key = switch (order.getUrgency()) {
+            case URGENT -> "order.procedure.urgent";
+            case EMERGENT -> "order.procedure.emergent";
+            default -> null;
+        };
+        UUID hospital = order.getHospital().getId();
+        UUID id = order.getId();
+        if (key != null && hospital != null) TransactionCallbacks.afterCommit(() -> deliver(hospital,
+            List.of("ROLE_DOCTOR", "ROLE_NURSE"), "ANNOUNCEMENT", key, new Object[0], id));
+    }
+
     /** {@code laboratory}: a laboratory order, told to the laboratory; else an imaging order, to the imaging team. */
     private void deliver(UUID hospitalId, boolean laboratory, String key, Object[] args, UUID orderId) {
         List<String> roles = laboratory ? LAB_ROLES : IMAGING_ROLES;
         String type = laboratory ? LAB_TYPE : IMAGING_TYPE;
+        deliver(hospitalId, roles, type, key, args, orderId);
+    }
+
+    private void deliver(UUID hospitalId, List<String> roles, String type, String key, Object[] args, UUID orderId) {
         TransactionTemplate own = new TransactionTemplate(transactionManager);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         Set<String> recipients;
@@ -204,7 +238,9 @@ public class UrgentOrderNotices {
             try {
                 // Each type is named at its own call: the guards that list the types written read them here.
                 own.executeWithoutResult(status -> {
-                    if (laboratory) {
+                    if ("ANNOUNCEMENT".equals(type)) {
+                        notificationService.createNotification(key, args, username, "ANNOUNCEMENT", orderId);
+                    } else if (LAB_TYPE.equals(type)) {
                         notificationService.createNotification(key, args, username, LAB_TYPE, orderId);
                     } else {
                         notificationService.createNotification(key, args, username, IMAGING_TYPE, orderId);

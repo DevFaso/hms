@@ -231,6 +231,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly encounterService = inject(EncounterService);
+  formatWait(minutes: number | undefined | null): string {
+    if (minutes == null) return '—';
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    const min = this.translate.instant('NURSE.MIN_UNIT');
+    if (!hours) return `${mins} ${min}`;
+    if (hours < 24) return `${hours} h` + (mins ? ` ${mins} ${min}` : '');
+    return (
+      `${Math.floor(hours / 24)} ${this.translate.instant('NURSE.DAY_UNIT')}` +
+      (hours % 24 ? ` ${hours % 24} h` : '')
+    );
+  }
+
   private readonly translate = inject(TranslateService);
   private readonly clinicalRules = inject(ClinicalRulesService);
   /**

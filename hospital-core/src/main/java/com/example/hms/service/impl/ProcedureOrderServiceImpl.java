@@ -44,6 +44,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Transactional
 public class ProcedureOrderServiceImpl implements ProcedureOrderService {
+    private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUrgentOrderNotices(com.example.hms.service.notification.UrgentOrderNotices notices) {
+        this.urgentOrderNotices = notices;
+    }
+
 
     private final ProcedureOrderRepository procedureOrderRepository;
     private final PatientRepository patientRepository;
@@ -134,6 +141,7 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             .build();
 
         ProcedureOrder saved = procedureOrderRepository.save(procedureOrder);
+        if (urgentOrderNotices != null) urgentOrderNotices.procedureSaved(saved);
         log.info("Created procedure order ID {} for patient {} - Procedure: {}", 
             saved.getId(), patient.getId(), request.getProcedureName());
 

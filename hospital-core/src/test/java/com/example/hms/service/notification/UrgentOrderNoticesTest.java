@@ -78,6 +78,29 @@ class UrgentOrderNoticesTest {
     }
 
     @Test
+    void additionalOrdersUseThePerformingTeamsOnce() {
+        var scan = new com.example.hms.model.UltrasoundOrder();
+        scan.setId(UUID.randomUUID());
+        scan.setHospital(here);
+        scan.setPriority("STAT");
+        var procedure = new com.example.hms.model.ProcedureOrder();
+        procedure.setHospital(here);
+        procedure.setId(UUID.randomUUID());
+        procedure.setUrgency(com.example.hms.enums.ProcedureUrgency.EMERGENT);
+        lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(here.getId(), "ROLE_MIDWIFE"))
+            .thenReturn(List.of("scan"));
+        lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(here.getId(), "ROLE_NURSE"))
+            .thenReturn(List.of("procedure"));
+        notices.ultrasoundSaved(scan, null);
+        notices.ultrasoundSaved(scan, "STAT");
+        notices.procedureSaved(procedure);
+        verify(notificationService).createNotification(eq("order.ultrasound.priority"), any(), eq("scan"),
+            eq("ANNOUNCEMENT"), eq(scan.getId()));
+        verify(notificationService).createNotification(eq("order.procedure.emergent"), any(), eq("procedure"),
+            eq("ANNOUNCEMENT"), eq(procedure.getId()));
+    }
+
+    @Test
     void aStatLabOrderRingsEveryLabRoleHolderOfTheOrderingHospitalOnce() {
         lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(here.getId(), "ROLE_LAB_TECHNICIAN"))
             .thenReturn(List.of("tech", "both"));
@@ -117,6 +140,26 @@ class UrgentOrderNoticesTest {
         for (Locale locale : List.of(Locale.FRENCH, Locale.ENGLISH, Locale.forLanguageTag("es"))) {
             assertThat(RenderingNotificationService.render(UrgentOrderNotices.LAB_KEY, args, locale))
                 .doesNotContain("Aminata", "Diallo", "{");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void urgentReflexNoticeNamesBothOrders(boolean external) {
+        labOrder.setReflexParentOrderNumber("LAB-000042");
+        if (external) {
+            labOrder.setPerformingHospital(centralLaboratory);
+        }
+        UUID destination = external ? centralLaboratory.getId() : here.getId();
+        lenient().when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(destination), any()))
+            .thenReturn(List.of("tech"));
+
+        assertThat(notices.labOrderSaved(labOrder, null)).isTrue();
+        String key = external ? UrgentOrderNotices.LAB_EXTERNAL_REFLEX_KEY : UrgentOrderNotices.LAB_REFLEX_KEY;
+        Object[] args = labArgs(key);
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            assertThat(RenderingNotificationService.render(key, args, locale))
+                .contains("LAB-000042", "LAB-000084", "CRP");
         }
     }
 
