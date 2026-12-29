@@ -15,12 +15,7 @@ const DISPLAY_FORMATS = {
   weekdayShort: 'EEE',
   weekday: 'EEEE',
 } as const;
-/**
- * `timeToday` (QA DF-01) is the time of a clinical value on a live card: the hour alone while the
- * value is of today at the hospital, and the whole date and time once it is of another day, so a
- * pulse charted five days ago never reads like this morning's.
- */
-export type DisplayDateStyle = keyof typeof DISPLAY_FORMATS | 'dateTime' | 'timeToday';
+export type DisplayDateStyle = keyof typeof DISPLAY_FORMATS | 'dateTime';
 
 /** Resolve an IANA zone at the instant displayed, including daylight-saving changes. */
 function angularTimezone(value: Date | string | number, timezone?: string): string | undefined {
@@ -64,14 +59,6 @@ export function displayDate(
       timezone?.includes('/') && typeof value === 'string' && value.includes('T')
         ? serverInstant(value)
         : value;
-    if (style === 'timeToday') {
-      // The same calendar day, each instant read in the zone it is displayed in.
-      const now = new Date();
-      const sameDay =
-        formatDate(formattedValue, 'yyyy-MM-dd', locale, resolvedTimezone) ===
-        formatDate(now, 'yyyy-MM-dd', locale, angularTimezone(now, timezone));
-      style = sameDay ? 'time' : 'dateTime';
-    }
     const pattern =
       style === 'dateTime'
         ? 'mediumDate'
@@ -117,8 +104,6 @@ export class DateTimePipe implements PipeTransform {
       style,
       timezone ?? displayTimeZone(),
       locale,
-      // « Today » moves at midnight under a value that did not change: asked again every minute.
-      style === 'timeToday' ? Math.floor(Date.now() / 60_000) : 0,
     ];
     if (key.length !== this.lastKey.length || key.some((part, i) => part !== this.lastKey[i])) {
       this.lastKey = key;

@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 
 /**
  * QA DF-01: the labour board read « 80 bpm (10:30) » for a pulse charted five days earlier. An hour with no day
- * is read as today's. A time shown on a screen is `dateTime: 'timeToday'` (the hour alone today, the whole date
- * on any other day) or a full `dateTime`; the bare `dateTime: 'time'` stays only where the day cannot be
- * mistaken, each place listed here with the reason.
+ * is read as today's. A time shown on a screen is the full `dateTime` (day and hour, always: a view left open
+ * over midnight must not turn into yesterday's bare hour); the bare `dateTime: 'time'` stays only where the day
+ * cannot be mistaken, each place listed here with the reason.
  */
 const APP = fileURLToPath(new URL('../src/app', import.meta.url));
 
@@ -46,6 +46,6 @@ test('the labour board never shows a charted value with a bare time', () => {
   const template = readFileSync(join(APP, 'labour-board/labour-board.html'), 'utf8');
   const values = template.slice(template.indexOf('class="labour-board-values"'));
   assert.ok(values.length > 0 && values.length < template.length);
-  assert.doesNotMatch(values, /dateTime:\s*'time'/);
-  assert.equal(values.match(/dateTime:\s*'timeToday'/g)?.length, 7);
+  assert.doesNotMatch(values, /dateTime:/);
+  assert.equal(values.match(/\| serverTime \| dateTime\b/g)?.length, 7);
 });

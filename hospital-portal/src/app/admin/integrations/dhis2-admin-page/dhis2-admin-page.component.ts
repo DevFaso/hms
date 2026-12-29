@@ -521,6 +521,8 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     this.saveError.set(null);
     const body: Dhis2FacilityConfigRequest = {
       ...this.configForm,
+      // Sent as it was checked: trimmed, and null when nothing was typed.
+      defaultDatasetUid: this.configForm.defaultDatasetUid?.trim() || null,
       dhis2OrgUnitUid: this.orgUnit() || null,
       ...(removesOrgUnit ? { clearDhis2OrgUnit: true } : {}),
     };

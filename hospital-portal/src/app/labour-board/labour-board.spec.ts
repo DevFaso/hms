@@ -127,14 +127,14 @@ describe('LabourBoardComponent', () => {
     discardPeriodicTasks();
   }));
 
-  it('QA DF-01: a value charted on an earlier day shows its date, not the hour alone', fakeAsync(() => {
+  it('QA DF-01: every charted value shows its day with its hour, today\u2019s included', fakeAsync(() => {
     const fiveDaysAgo = isoAgo(5 * 24 * 60);
-    create(of(board(row({ pulseBpm: 80, pulseAt: fiveDaysAgo, fetalHeartRateAt: isoAgo(0) }))));
+    const justNow = isoAgo(0);
+    create(of(board(row({ pulseBpm: 80, pulseAt: fiveDaysAgo, fetalHeartRateAt: justNow }))));
 
-    const year = fiveDaysAgo.slice(0, 4);
-    expect(el('labour-board-pulse')!.textContent).toContain(year);
-    // Charted this minute: the hour is enough.
-    expect(el('labour-board-fhr')!.textContent).not.toContain(year);
+    expect(el('labour-board-pulse')!.textContent).toContain(fiveDaysAgo.slice(0, 4));
+    // Always the day: a view left open over midnight never turns into a bare hour of yesterday.
+    expect(el('labour-board-fhr')!.textContent).toContain(justNow.slice(0, 4));
     discardPeriodicTasks();
   }));
 

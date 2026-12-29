@@ -1253,9 +1253,7 @@
           <div class="audit-list">
             @for (evt of hospitalAdminAuditEvents(); track evt.id) {
               <div class="audit-row">
-                <span class="audit-time">{{
-                  evt.eventTimestamp | serverTime | dateTime: 'timeToday'
-                }}</span>
+                <span class="audit-time">{{ evt.eventTimestamp | serverTime | dateTime }}</span>
                 <div class="audit-body">
                   <span class="audit-actor">{{
                     evt.userName ?? ('COMMON.SYSTEM' | translate)
@@ -1650,9 +1648,7 @@
                         [class]="'sev-' + (alert.severity | lowercase)"
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
-                      <span class="alert-time">{{
-                        alert.timestamp | serverTime | dateTime: 'timeToday'
-                      }}</span>
+                      <span class="alert-time">{{ alert.timestamp | serverTime | dateTime }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
                     <p class="alert-msg">{{ alert.message }}</p>
@@ -2009,9 +2005,7 @@
                         [class]="'sev-' + (alert.severity | lowercase)"
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
-                      <span class="alert-time">{{
-                        alert.timestamp | serverTime | dateTime: 'timeToday'
-                      }}</span>
+                      <span class="alert-time">{{ alert.timestamp | serverTime | dateTime }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
                     <p class="alert-msg">{{ alert.message }}</p>
