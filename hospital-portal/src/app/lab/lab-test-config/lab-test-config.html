@@ -1014,6 +1014,9 @@
                     <td>{{ rule.triggerTestDefinitionName }}</td>
                     <td>
                       <code>{{ describeCondition(rule) }}</code>
+                      @if (needsThresholdReview(rule)) {
+                        <strong>{{ 'LAB_TEST_CONFIG.CHECK_RULE' | translate }}</strong>
+                      }
                     </td>
                     <td>{{ rule.reflexTestDefinitionName }}</td>
                     <td>

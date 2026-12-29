@@ -202,6 +202,14 @@ describe('AdmissionsComponent', () => {
       });
     });
 
+    it('keeps the patient-eligible NICU and cot beds for emergency admissions', () => {
+      activeRoles = ['ROLE_DOCTOR'];
+      component.form.admissionType = 'EMERGENCY';
+      const beds = [{ wardType: 'NICU' }, { bedType: 'Berceau' }] as BedResponse[];
+      component.newAdmissionBeds.set(beds);
+      expect(component.availableNewAdmissionBeds()).toEqual(beds);
+    });
+
     it('a doctor keeps every admission action', () => {
       activeRoles = ['ROLE_DOCTOR'];
       expect(Object.values(gates()).every(Boolean)).toBeTrue();

@@ -133,6 +133,8 @@ import { refusalReason } from '../../shared/refusal-reason';
         padding: 1.5rem;
       }
       .order-set-admin__header {
+        flex-wrap: wrap;
+        gap: 1rem;
         display: flex;
         justify-content: space-between;
         align-items: center;

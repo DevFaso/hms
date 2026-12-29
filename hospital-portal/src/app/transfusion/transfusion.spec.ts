@@ -156,6 +156,11 @@ describe('TransfusionComponent', () => {
   describe('review of #1822: another filter, and late answers', () => {
     const refused = () => throwError(() => ({ status: 504 }));
 
+    it('labels expired stock as expired', () => {
+      expect(component.unitStatusLabel(mockUnit({ expired: true, status: 'AVAILABLE' }))).toBe(
+        'TRANSFUSION.EXPIRED',
+      );
+    });
     it('requests: a failed read of another status drops the rows; the same status keeps them', () => {
       component.loadRequests();
       expect(component.requests().length).toBe(1);

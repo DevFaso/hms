@@ -515,10 +515,12 @@ export class AdmissionsComponent implements OnInit {
   }
 
   availableNewAdmissionBeds(): BedResponse[] {
-    const beds = this.newAdmissionBeds();
-    return this.midwifeBedsOnly()
-      ? bedsAMidwifeAssigns(beds, this.form.admissionType === 'NEWBORN')
-      : beds;
+    return this.bedsForStay(this.newAdmissionBeds(), this.form.admissionType === 'NEWBORN');
+  }
+
+  private bedsForStay(beds: BedResponse[], newborn: boolean): BedResponse[] {
+    // The server checks age for this patient. Admission type only limits midwife permissions.
+    return this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
   }
 
   /* ── Discharge signals ── */
@@ -1252,11 +1254,7 @@ export class AdmissionsComponent implements OnInit {
     this.bedsLoading.set(true);
     this.bedService.getAvailableBeds(adm.patientId).subscribe({
       next: (beds) => {
-        this.availableBeds.set(
-          this.midwifeBedsOnly()
-            ? bedsAMidwifeAssigns(beds, adm.admissionType === 'NEWBORN')
-            : beds,
-        );
+        this.availableBeds.set(this.bedsForStay(beds, adm.admissionType === 'NEWBORN'));
         this.bedsLoading.set(false);
       },
       error: () => {
