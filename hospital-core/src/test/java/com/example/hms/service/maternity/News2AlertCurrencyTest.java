@@ -97,6 +97,15 @@ class News2AlertCurrencyTest {
     }
 
     @Test
+    void aCompleteLowWhoseTimeIsUncertainDoesNotCloseIt() {
+        PatientVitalSign uncertain = completeLow(T0.plusMinutes(25));
+        uncertain.setTimeUncertain(true);
+        later.add(uncertain);
+
+        assertThat(currency.noLongerUrgent(row)).isFalse();
+    }
+
+    @Test
     void aCompleteLowNewerThanEveryHighClosesIt() {
         later.add(incompleteHigh(T0.plusMinutes(10)));
         later.add(completeLow(T0.plusMinutes(25)));

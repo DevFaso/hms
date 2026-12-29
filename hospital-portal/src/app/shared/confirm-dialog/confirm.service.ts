@@ -27,11 +27,6 @@ export interface ConfirmRequest {
   tone?: 'danger' | 'primary';
   /** The dismissing button (defaults to "Annuler"). */
   dismissKey?: string;
-  /**
-   * Asked from the lock screen: the question is drawn over it, and the page stays locked whatever
-   * the answer. The question must then say nothing the locked screen would not.
-   */
-  overLockScreen?: boolean;
 }
 
 /**
@@ -58,7 +53,6 @@ export class ConfirmService {
   private open: ComponentRef<ConfirmDialogComponent> | null = null;
   /** Answers the open question; null when none is open. */
   private answerOpen: ((answer: boolean) => void) | null = null;
-  private openOverLockScreen = false;
 
   constructor() {
     // Review of #1729: the dialog is attached to <body>, outside the router
@@ -72,19 +66,9 @@ export class ConfirmService {
 
   ask(request: ConfirmRequest): Promise<boolean> {
     // One question at a time: a second ask while one is open is a "no".
-    if (this.open) {
-      // A question left open when the screen locked sits under the lock, where nobody can answer
-      // it: it is answered « no » (nothing is done), so the lock screen's own question can be asked.
-      if (!request.overLockScreen || this.openOverLockScreen) return Promise.resolve(false);
-      this.answerOpen?.(false);
-    }
+    if (this.open) return Promise.resolve(false);
     return new Promise<boolean>((resolve) => {
       const host = document.createElement('div');
-      if (request.overLockScreen) {
-        // Its own layer, above the lock screen's (lock-screen.scss).
-        host.style.position = 'relative';
-        host.style.zIndex = '10001';
-      }
       document.body.appendChild(host);
       const ref = createComponent(ConfirmDialogComponent, {
         environmentInjector: this.injector,
@@ -105,14 +89,12 @@ export class ConfirmService {
         host.remove();
         this.open = null;
         this.answerOpen = null;
-        this.openOverLockScreen = false;
         resolve(answer);
       };
       const confirmed = ref.instance.confirmed.subscribe(() => finish(true));
       const cancelled = ref.instance.cancelled.subscribe(() => finish(false));
       this.open = ref;
       this.answerOpen = finish;
-      this.openOverLockScreen = request.overLockScreen === true;
       this.appRef.attachView(ref.hostView);
       ref.changeDetectorRef.detectChanges();
     });

@@ -45,6 +45,9 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
      * checks (temperature, pulse, respiratory rate, blood pressure, SpO2,
      * consciousness). A weight, a height, a glucose or a pain score alone is
      * a measurement, not a round: it must not restart the round's clock.
+     * Offline capture: neither does a set whose time of measure is uncertain
+     * (it stays in the record and on screen; the round runs from the last set
+     * whose time is known).
      */
     @Query("""
         SELECT v FROM PatientVitalSign v
@@ -53,6 +56,7 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
                OR v.respiratoryRateBpm IS NOT NULL OR v.systolicBpMmHg IS NOT NULL
                OR v.diastolicBpMmHg IS NOT NULL OR v.spo2Percent IS NOT NULL
                OR v.consciousnessLevel IS NOT NULL)
+          AND v.timeUncertain = false
         ORDER BY v.recordedAt DESC
         """)
     List<PatientVitalSign> findObservationSets(@Param("patientId") UUID patientId,
@@ -71,6 +75,7 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
           AND v.recordedAt = (
             SELECT MAX(o.recordedAt) FROM PatientVitalSign o
             WHERE o.patient = v.patient AND o.hospital = v.hospital
+              AND o.timeUncertain = false
               AND (o.temperatureCelsius IS NOT NULL OR o.heartRateBpm IS NOT NULL
                    OR o.respiratoryRateBpm IS NOT NULL OR o.systolicBpMmHg IS NOT NULL
                    OR o.diastolicBpMmHg IS NOT NULL OR o.spo2Percent IS NOT NULL
@@ -79,6 +84,7 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
                OR v.respiratoryRateBpm IS NOT NULL OR v.systolicBpMmHg IS NOT NULL
                OR v.diastolicBpMmHg IS NOT NULL OR v.spo2Percent IS NOT NULL
                OR v.consciousnessLevel IS NOT NULL)
+          AND v.timeUncertain = false
         """)
     List<PatientVitalSign> findLatestObservationSets(@Param("hospitalId") UUID hospitalId,
                                                      @Param("patientIds") java.util.Collection<UUID> patientIds);

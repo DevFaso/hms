@@ -84,6 +84,18 @@ class VitalSetAlertCurrencyTest {
     }
 
     @Test
+    void aLaterNormalSetWhoseTimeIsUncertainClosesNothing() {
+        PatientVitalSign source = source(newbornDanger());
+        PatientVitalSign uncertain = set(T0.plusMinutes(2), newbornNormal());
+        uncertain.setTimeUncertain(true);
+        later.add(uncertain);
+
+        for (String type : List.of("THERMOREGULATION", "CARDIOVASCULAR", "RESPIRATORY", "OXYGENATION")) {
+            assertThat(currency.newbornFindingResolved(source.getId(), PATIENT, HOSPITAL, type)).as(type).isFalse();
+        }
+    }
+
+    @Test
     void aNewbornFindingStandsWithNoLaterSet() {
         PatientVitalSign source = source(newbornDanger());
 

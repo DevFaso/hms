@@ -317,23 +317,12 @@ describe('LockScreenComponent — unlock', () => {
     expect(idle.ensureServerLock).toHaveBeenCalled();
   });
 
-  it('switching user forgets the lock without putting the page back', () => {
+  it('signing out or switching user forgets the lock without putting the page back', () => {
     setUp({ tokenExpired: false });
+    component.signOut();
     component.switchUser();
 
-    expect(idle.release).toHaveBeenCalledTimes(1);
-    expect(idle.unlock).not.toHaveBeenCalled();
-  });
-
-  it('asking to sign out leaves the screen locked: the shell lifts the lock when it really signs out', () => {
-    setUp({ tokenExpired: false });
-    const asked = jasmine.createSpy('signedOut');
-    component.signedOut.subscribe(asked);
-
-    component.signOut();
-
-    expect(asked).toHaveBeenCalledTimes(1);
-    expect(idle.release).not.toHaveBeenCalled();
+    expect(idle.release).toHaveBeenCalledTimes(2);
     expect(idle.unlock).not.toHaveBeenCalled();
   });
 

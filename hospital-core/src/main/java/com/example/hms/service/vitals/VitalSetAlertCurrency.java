@@ -287,7 +287,9 @@ public class VitalSetAlertCurrency {
             LocalDateTime at = reading.getRecordedAt();
             if (urgent.test(reading)) {
                 latestUrgent = at.isAfter(latestUrgent) ? at : latestUrgent;
-            } else if (remeasured.test(reading) && (latestClear == null || at.isAfter(latestClear))) {
+            } else if (!reading.isTimeUncertain() && remeasured.test(reading)
+                && (latestClear == null || at.isAfter(latestClear))) {
+                // A set whose time is uncertain never closes an alert: it may be older than it says.
                 latestClear = at;
             }
         }

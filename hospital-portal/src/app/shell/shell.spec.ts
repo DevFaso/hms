@@ -323,58 +323,6 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       expect(auth.logout).toHaveBeenCalledTimes(1);
     });
 
-    it('asks the same question from the lock screen, over it, and stays locked on « Rester connecté »', async () => {
-      const { component, auth, ask, wipe, sync, waiting } = signedIn();
-      const idle = TestBed.inject(IdleService);
-      const release = idle.release as jasmine.Spy;
-      release.calls.reset();
-      waiting(2);
-      ask.and.resolveTo(false);
-
-      component.onLockScreenSignOut();
-      await settled();
-
-      // Behind the lock nothing can be sent; the question is the menu's, drawn over the lock.
-      expect(sync).not.toHaveBeenCalled();
-      expect(ask).toHaveBeenCalledOnceWith(
-        jasmine.objectContaining({
-          titleKey: 'OFFLINE.SIGN_OUT.TITLE',
-          messageKey: 'OFFLINE.SIGN_OUT.MESSAGE_OTHER',
-          params: { count: 2 },
-          overLockScreen: true,
-        }),
-      );
-      expect(wipe).not.toHaveBeenCalled();
-      expect(auth.logout).not.toHaveBeenCalled();
-      expect(release).not.toHaveBeenCalled();
-    });
-
-    it('deletes what waited and signs out from the lock screen once confirmed, even if the device refuses', async () => {
-      const { component, auth, ask, wipe, waiting } = signedIn();
-      const idle = TestBed.inject(IdleService);
-      const release = idle.release as jasmine.Spy;
-      release.calls.reset();
-      waiting(1);
-      ask.and.resolveTo(true);
-      wipe.and.rejectWith(new Error('storage refused'));
-
-      component.onLockScreenSignOut();
-      await settled();
-
-      expect(wipe).toHaveBeenCalledTimes(1);
-      expect(auth.logout).toHaveBeenCalledTimes(1);
-      expect(release).toHaveBeenCalled();
-    });
-
-    it('signs out from the lock screen at once when nothing waits', () => {
-      const { component, auth, ask } = signedIn();
-
-      component.onLockScreenSignOut();
-
-      expect(ask).not.toHaveBeenCalled();
-      expect(auth.logout).toHaveBeenCalledTimes(1);
-    });
-
     it('sends what waits first when the connection is there, and then asks nothing', async () => {
       const { component, auth, queue, ask, sync, wipe, waiting } = signedIn();
       waiting(1);
@@ -389,6 +337,19 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       expect(sync).toHaveBeenCalledTimes(1);
       expect(ask).not.toHaveBeenCalled();
       expect(wipe).toHaveBeenCalled();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('signs out from the lock screen without a question and keeps the sets for their author', async () => {
+      const { component, auth, ask, sync, wipe, waiting } = signedIn();
+      waiting(2);
+
+      component.onLockScreenSignOut();
+      await settled();
+
+      expect(ask).not.toHaveBeenCalled();
+      expect(sync).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
       expect(auth.logout).toHaveBeenCalledTimes(1);
     });
 

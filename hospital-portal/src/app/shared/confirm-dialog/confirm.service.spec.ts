@@ -50,36 +50,6 @@ describe('ConfirmService', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('draws a question asked from the lock screen over it, and any other question under it', async () => {
-    const layerOf = (): string =>
-      (dialog()?.closest('body > div') as HTMLElement | null)?.style.zIndex ?? '';
-
-    const over = service.ask({ titleKey: 'OFFLINE.SIGN_OUT.TITLE', overLockScreen: true });
-    // Above lock-screen.scss's 10000.
-    expect(Number(layerOf())).toBeGreaterThan(10000);
-    document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!.click();
-    await over;
-
-    const plain = service.ask({ titleKey: 'OFFLINE.SIGN_OUT.TITLE' });
-    expect(layerOf()).toBe('');
-    document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!.click();
-    await plain;
-  });
-
-  it('answers « no » to a question left under the lock screen, and asks the lock screen’s own', async () => {
-    const under = service.ask({ titleKey: 'COMMON.DELETE' });
-    const over = service.ask({ titleKey: 'OFFLINE.SIGN_OUT.TITLE', overLockScreen: true });
-
-    expect(await under).toBeFalse();
-    expect(document.querySelectorAll('[data-testid="confirm-dialog-confirm"]').length).toBe(1);
-    // A second one from the lock screen (a double click) changes nothing.
-    expect(
-      await service.ask({ titleKey: 'OFFLINE.SIGN_OUT.TITLE', overLockScreen: true }),
-    ).toBeFalse();
-    document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!.click();
-    expect(await over).toBeTrue();
-  });
-
   it('resolves false on Cancel and on Escape, and removes the dialog', async () => {
     const cancelled = service.ask({ titleKey: 'X' });
     document.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click();

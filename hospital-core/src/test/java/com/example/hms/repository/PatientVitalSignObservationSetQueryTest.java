@@ -65,6 +65,38 @@ class PatientVitalSignObservationSetQueryTest {
     }
 
     @Test
+    void aSetWhoseTimeIsUncertainIsNotTheLatestObservationSetAndStaysInTheRecord() {
+        LocalDateTime t = LocalDateTime.of(2026, 11, 1, 8, 0);
+        PatientVitalSign round = row(t, v -> v.setHeartRateBpm(88));
+        PatientVitalSign uncertain = row(t.plusHours(3), v -> {
+            v.setHeartRateBpm(90);
+            v.setTimeUncertain(true);
+        });
+        entityManager.flush();
+
+        // The round's clock, for one patient and for a ward, runs from the last set whose time is known.
+        assertThat(repository.findLatestObservationSet(patient.getId(), hospital.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(round.getId());
+        assertThat(repository.findLatestObservationSets(hospital.getId(), java.util.List.of(patient.getId())))
+            .extracting(PatientVitalSign::getId).containsExactly(round.getId());
+        // The reading itself is still the latest one shown.
+        assertThat(repository.findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(patient.getId(), hospital.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(uncertain.getId());
+    }
+
+    @Test
+    void aPatientWithOnlyASetOfUncertainTimeHasNoObservationSet() {
+        row(LocalDateTime.of(2026, 11, 1, 8, 0), v -> {
+            v.setHeartRateBpm(90);
+            v.setTimeUncertain(true);
+        });
+        entityManager.flush();
+
+        assertThat(repository.findLatestObservationSet(patient.getId(), hospital.getId())).isEmpty();
+        assertThat(repository.findLatestObservationSets(hospital.getId(), java.util.List.of(patient.getId()))).isEmpty();
+    }
+
+    @Test
     void eachRoundReadingAloneMakesAnObservationSet() {
         LocalDateTime t = LocalDateTime.of(2026, 11, 1, 8, 0);
         java.util.List<java.util.function.Consumer<PatientVitalSign>> readings = java.util.List.of(

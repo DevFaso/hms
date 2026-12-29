@@ -238,7 +238,9 @@ public class ObstetricAlertCurrency {
             java.time.LocalDateTime at = reading.getRecordedAt();
             if (score.riskBand() == com.example.hms.utility.NewsScoreCalculator.RiskBand.HIGH) {
                 latestHigh = at.isAfter(latestHigh) ? at : latestHigh;
-            } else if (score.complete() && (latestCompleteLow == null || at.isAfter(latestCompleteLow))) {
+            } else if (!reading.isTimeUncertain() && score.complete()
+                && (latestCompleteLow == null || at.isAfter(latestCompleteLow))) {
+                // A set whose time is uncertain never closes an alert: it may be older than it says.
                 latestCompleteLow = at;
             }
         }
