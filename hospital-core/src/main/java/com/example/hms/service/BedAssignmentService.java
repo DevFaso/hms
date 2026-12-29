@@ -275,7 +275,7 @@ public class BedAssignmentService {
 
     // Keep word boundaries in sync with newbornBed in bed.service.ts.
     private static final java.util.regex.Pattern COT_WORD = java.util.regex.Pattern.compile(
-        "(?:^|[^\\p{L}\\p{M}\\p{N}_])(?:cots?|cribs?|bassinets?|berceaux?|cunas?|nursery|n[eé]onat(?:al|ology)?|infant|nourrissons?)(?![\\p{L}\\p{M}\\p{N}_])",
+        "(?:^|[^\\p{L}\\p{M}\\p{N}_])(?:cots?|cribs?|bassinets?|berceaux?|cunas?|nursery|n[e\\x{E9}]onat(?:al|ology)?|infant|nourrissons?)(?![\\p{L}\\p{M}\\p{N}_])",
         java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
 
     private static boolean isCot(Bed bed) {
