@@ -2195,6 +2195,8 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         // r65 D2183: one hospital's critical results awaiting read-back.
         'lab-critical-pending',
         'lab-staff',
+        // One hospital's labour ward: GET /labor/board refuses a read with no hospital.
+        'labour-board',
         'maternity',
         'mortality',
         'nurse-station',
