@@ -2027,7 +2027,7 @@ export class ImagingComponent implements OnInit {
   }
 
   earlierCritical(report: ImagingReportResponse): ImagingReportResponse | undefined {
-    return this.selectedReportVersions().findLast(
+    return this.selectedReportVersions().slice().reverse().find(
       (v) =>
         v.imagingOrderId === report.imagingOrderId &&
         v.reportVersion < report.reportVersion &&
