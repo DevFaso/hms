@@ -5,6 +5,7 @@ import { ClinicalRulesService } from '../services/clinical-rules.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RoleContextService } from '../core/role-context.service';
 import { ConnectivityService } from '../core/connectivity.service';
+import { RecoveryReread } from '../core/recovery-reread';
 import type { CaptureMark } from '../offline/offline-clock';
 import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
 import { offlineCryptoAvailable } from '../offline/offline-crypto';
@@ -348,6 +349,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly listsMemory = inject(NurseStationListsMemory);
 
   /**
+   * Review of #1941: on a partial connection one read of the lists fails (connection said gone)
+   * and a sibling is answered (said back), and each « back » read the lists again, without end.
+   * One read at a recovery, none other for 30 s: the periodic refresh covers the rest.
+   */
+  private readonly recoveryReread = new RecoveryReread({
+    read: () => this.loadAll(!!this.lastRefreshed()),
+    wanted: () => true,
+    online: () => !this.unreachableNow(),
+    firstMs: 30_000,
+    maxMs: 30_000,
+    later: false,
+  });
+
+  /**
    * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
    * lists as they were last answered in this session come back, under the filter they were read
    * for. Each of the two is restored on its own, with its own time of answer: the patient board
@@ -392,8 +407,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       untracked(() => {
         if (state === 'online') {
           // QA OFF-06: the connection is back: the lists are read again now, not at the next poll
-          // (over the lists on screen, when there are some).
-          this.loadAll(!!this.lastRefreshed());
+          // (over the lists on screen, when there are some). Bounded (review of #1941).
+          this.recoveryReread.recovered();
         } else if (
           was === 'online' &&
           this.lastRefreshed() &&

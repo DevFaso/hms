@@ -17,6 +17,7 @@ import {
   OnInit,
   computed,
   effect,
+  viewChildren,
   inject,
   signal,
   untracked,
@@ -89,6 +90,7 @@ import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-aler
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 import { ConnectivityService } from '../core/connectivity.service';
+import { RecoveryReread } from '../core/recovery-reread';
 import { UnreadZeroDirective } from '../shared/unread/unread-zero.directive';
 import {
   EncounterService,
@@ -703,6 +705,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private noteUnread(err: unknown, source: DashboardSource): void {
     const status = err instanceof HttpErrorResponse ? err.status : 0;
     if (status >= 400 && status < 500) return;
+    this.loadFailures?.add(source);
     this.unreadSources.update((unread) => new Set(unread).add(source));
   }
 
@@ -720,26 +723,51 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * QA OFF-12: the connection is back while a notice says a read failed: the dashboard is read
    * again (the urgent alerts with it), without waiting for the reader to press « retry ».
    */
+  private readonly connectivity = inject(ConnectivityService);
   private readonly rereadWhenBackOnline = (() => {
-    const connectivity = inject(ConnectivityService);
+    const connectivity = this.connectivity;
     let before = connectivity.state();
     return effect(() => {
       const state = connectivity.state();
       const was = before;
       before = state;
       if (state !== 'online' || was === 'online') return;
-      untracked(() => {
-        if (this.dataUnread()) this.reloadDashboard();
-      });
+      untracked(() => this.recoveryReread.recovered());
     });
   })();
 
+  /**
+   * Review of #1941: bounded (one re-read at a recovery, then a growing delay), and a background
+   * read: on a partial connection each answer of the re-read said « back online » and started
+   * the next one, over a loading state, without end.
+   */
+  private readonly recoveryReread = new RecoveryReread({
+    read: () => this.reloadDashboard(true),
+    wanted: () => this.dataUnread(),
+    online: () => this.connectivity.state() === 'online',
+    firstMs: 30_000,
+    maxMs: 300_000,
+    later: true,
+  });
+  private readonly inBaskets = viewChildren(InBasketPanelComponent);
+  /** The current load reads over what is on screen: no loading state, no list emptied first. */
+  private quietLoad = false;
+  private loadSeq = 0;
+  /** The sources that failed since the current load began. */
+  private loadFailures: Set<DashboardSource> | null = null;
+
   /** Reads the dashboard again (the « could not be read » notice's retry). */
-  reloadDashboard(): void {
+  reloadDashboard(background = false): void {
     // The urgent alerts are read by their own service: a retry reads them again too, or the
     // notice would stay (and the alerts unread) after everything else was read.
     if (this.urgentAlertsUnread()) this.urgentAlerts.refreshMine();
-    this.loadDashboardData();
+    if (background) {
+      // The in-basket reads itself; in the background only a panel that says it failed asks again.
+      for (const panel of this.inBaskets()) {
+        if (panel.loadError() || panel.summaryError()) panel.refresh();
+      }
+    }
+    this.loadDashboardData(background);
   }
 
   readonly alertsWaiting = computed(
@@ -2763,6 +2791,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.recoveryReread.stop();
     if (this.clockInterval) clearInterval(this.clockInterval);
     this.langSub?.unsubscribe();
     this.wsEventsSub?.unsubscribe();
@@ -2904,15 +2933,31 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  private loadDashboardData(): void {
-    this.loading.set(true);
-    this.unreadSources.set(new Set());
-    this.scheduleLoading.set(true);
+  private loadDashboardData(background = false): void {
+    // For the reads started below, in this call: a background load empties no list first.
+    this.quietLoad = background;
+    const load = ++this.loadSeq;
+    const failures = new Set<DashboardSource>();
+    this.loadFailures = failures;
+    if (!background) {
+      this.loading.set(true);
+      this.unreadSources.set(new Set());
+      this.scheduleLoading.set(true);
+    }
     if (this.isNurse()) this.loadWalkIns();
 
     let pending = 0;
+    // Every read of this load has answered or failed.
+    const settle = () => {
+      this.loading.set(false);
+      if (load !== this.loadSeq) return;
+      this.loadFailures = null;
+      // A background load kept the marks while it was out: what it read is current again.
+      if (background) this.unreadSources.set(failures);
+      if (!this.dataUnread()) this.recoveryReread.settled();
+    };
     const done = () => {
-      if (--pending <= 0) this.loading.set(false);
+      if (--pending <= 0) settle();
     };
     // QA OFF-04: a read that got no answer (no connection, a server error) leaves its figures
     // unknown: said on the dashboard, and never shown as zero. A refusal (4xx) is an answer.
@@ -3140,7 +3185,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       const request = ++this.appointmentRequest;
       const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
       this.appointmentsError.set(false);
-      this.appointmentsLoading.set(true);
+      if (!this.quietLoad) this.appointmentsLoading.set(true);
       this.appointmentService.list({ fromDate: today, toDate: today }).subscribe({
         next: (appts) => {
           if (
@@ -3315,9 +3360,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     if (pending === 0) {
-      this.loading.set(false);
+      settle();
       this.scheduleLoading.set(false);
     }
+    this.quietLoad = false;
   }
 
   // ────────────────────────────────────────────────────────────
@@ -3341,7 +3387,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   loadWalkIns(): void {
     const request = ++this.walkInsRequest;
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
-    this.walkIns.set([]);
+    if (!this.quietLoad) this.walkIns.set([]);
     this.walkInsError.set(false);
     if (!this.roleContext.hasAnyActiveRole(['ROLE_NURSE'])) {
       this.walkInsLoading.set(false);
@@ -3352,7 +3398,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.walkInsError.set(true);
       return;
     }
-    this.walkInsLoading.set(true);
+    if (!this.quietLoad) this.walkInsLoading.set(true);
     forkJoin([
       this.encounterService.list({ hospitalId, status: 'ARRIVED' }),
       this.encounterService.list({ hospitalId, status: 'TRIAGE' }),
@@ -3385,9 +3431,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private loadImagingTechnicianOrders(): void {
     const request = ++this.imagingTechnicianRequest;
-    this.imagingTechnicianLoading.set(true);
+    if (!this.quietLoad) {
+      this.imagingTechnicianLoading.set(true);
+      this.imagingTechnicianOrders.set([]);
+    }
     this.imagingTechnicianError.set(false);
-    this.imagingTechnicianOrders.set([]);
     this.imagingService.getAllOrders().subscribe({
       next: (orders) => {
         if (request !== this.imagingTechnicianRequest) return;
@@ -3679,7 +3727,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Set BEFORE the request: clearing the error while `resultQueue` is still
     // empty otherwise drew "all results reviewed" for the whole request
     // window, on the first load and again on every Retry.
-    this.resultQueueLoading.set(true);
+    if (!this.quietLoad) this.resultQueueLoading.set(true);
     this.dashboardService.getResultReviewQueue().subscribe({
       next: (items) => {
         if (isCurrent()) {

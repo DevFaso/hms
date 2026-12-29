@@ -2375,6 +2375,23 @@ describe('NurseStationComponent — two-tier polling', () => {
         TestBed.tick();
         expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
         expect(component.loading()).toBeFalse();
+
+        // Review of #1941: a connection that comes and goes (one read fails, a sibling is
+        // answered) reads the lists once, not at every « back online ».
+        for (let flap = 0; flap < 20; flap++) {
+          connectivity.state.set('unreachable');
+          TestBed.tick();
+          connectivity.state.set('online');
+          TestBed.tick();
+        }
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        // Past the delay, the next recovery reads again.
+        jasmine.clock().tick(30_000);
+        connectivity.state.set('unreachable');
+        TestBed.tick();
+        connectivity.state.set('online');
+        TestBed.tick();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 2);
         hanging.complete();
       });
 
