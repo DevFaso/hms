@@ -587,9 +587,10 @@
     "FAILED_BODY": "No se muestra nada porque no se pudo leer nada. Esto no significa que ninguna mujer esté en trabajo de parto.",
     "EMPTY": "Ninguna mujer en trabajo de parto en este hospital (leído a las {{time}}).",
     "EMPTY_STALE": "Ninguna mujer estaba en trabajo de parto a las {{time}}, en la última lectura del tablero. No se pudo actualizar desde entonces.",
-    "SUMMARY": "Mujeres en trabajo de parto: {{count}} · con una alerta urgente: {{urgent}}",
+    "SUMMARY": "Mujeres en trabajo de parto: {{count}} · con una alerta urgente: {{urgent}}",
     "SINCE_ADMISSION_MINUTES": "Ingresada hace {{minutes}} min",
     "SINCE_ADMISSION_HOURS": "Ingresada hace {{hours}} h {{minutes}} min",
+    "SINCE_ADMISSION_DAYS": "Ingresada hace {{days}} d {{hours}} h",
     "GRAVIDA_PARA": "G{{gravida}} P{{para}}",
     "LEVEL_URGENT": "Alerta urgente",
     "LEVEL_CAUTION": "Alerta por evaluar",
@@ -602,6 +603,7 @@
     "ALERTS_ARIA": "Alertas vigentes",
     "OBSERVED_AGO_MINUTES": "hace {{minutes}} min",
     "OBSERVED_AGO_HOURS": "hace {{hours}} h {{minutes}} min",
+    "OBSERVED_AGO_DAYS": "hace {{days}} d {{hours}} h",
     "LAST_OBSERVATION": "Última observación",
     "NOTHING_CHARTED": "Aún no hay nada anotado en el partograma",
     "FHR": "Frecuencia cardíaca fetal",
@@ -1538,6 +1540,7 @@
     "OVERRIDE_REASON_REQUIRED": "Indique un motivo para anular este aviso crítico."
   },
   "DHIS2": {
+    "UID_FORMAT": "Un identificador DHIS2 tiene exactamente 11 letras o cifras y empieza por una letra. Corrija el identificador introducido.",
     "ADMIN": {
       "HEADING": "Exportación DHIS2 ADX",
       "TAB_CONFIG": "Configuración",
@@ -7557,7 +7560,7 @@
     "RESOLVED": "Resuelto",
     "RESOLVING": "Resolviendo…",
     "RESP_RATE": "Frec. resp.",
-    "SEARCH": "Nombre, teléfono, correo, historia",
+    "SEARCH": "Nombre, teléfono, correo, historia o código",
     "SECONDARY_PHONE": "Teléfono secundario",
     "SELECT_BLOOD_TYPE": "Seleccionar grupo sanguíneo",
     "SELECT_GENDER": "Seleccionar sexo",
@@ -9696,6 +9699,14 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "INTAKE_OUTPUT": "Ingresos y pérdidas de líquidos",
+        "NEWBORN_ASSESSMENT": "Evaluación del recién nacido",
+        "GUARANTOR": "Garante",
+        "PATIENT_PHOTO": "Foto del paciente",
+        "RECIPIENT_VERIFICATION": "Verificación del destinatario",
+        "VITAL_SIGN": "Signos vitales",
+        "POSTPARTUM": "Seguimiento posparto",
+        "TREATMENT_CONSENT": "Consentimiento al tratamiento",
         "HOSPITAL_BILLING_POLICY": "Política de facturación del establecimiento",
         "PARTNER_SMS_CONSENT": "Consentimiento SMS farmacia asociada",
         "UPLOAD": "Envío de archivo",

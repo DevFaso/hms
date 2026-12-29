@@ -228,7 +228,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
                           {{ part.key | translate: part.params }}{{ last ? '' : ', ' }}
                         }
                         @if (line.lastStepAt) {
-                          ({{ line.lastStepAt | serverTime | dateTime: 'time' }})
+                          ({{ line.lastStepAt | serverTime | dateTime: 'timeToday' }})
                         }
                         ·
                         {{

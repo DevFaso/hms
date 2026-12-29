@@ -141,6 +141,7 @@ describe('Dhis2MappingEditorComponent', () => {
         onFilterChange: () => void;
         onAdd: () => void;
         canAdd: () => boolean;
+        addGuard: () => string | boolean;
       };
     const choose = (kind: string) => {
       exposed().kind = kind;
@@ -189,6 +190,41 @@ describe('Dhis2MappingEditorComponent', () => {
           datasetUid: 'DS00000DEFK',
         }),
       );
+    });
+
+    it('QA DF-09: a malformed identifier is refused for its format, not as a missing field', () => {
+      choose('CONSULTATIONS');
+      expect(exposed().addGuard()).toBe(true);
+      exposed().newRow.dhis2DataElementUid = 'trop-court';
+      expect(exposed().addGuard()).toBe('DHIS2.UID_FORMAT');
+      exposed().onAdd();
+      expect(dhis2.createMapping).not.toHaveBeenCalled();
+      exposed().newRow.dhis2DataElementUid = 'DEconsult01';
+      expect(exposed().addGuard()).toBe(false);
+    });
+
+    it('QA DF-08: « Delete » is a styled button, not a bare browser one', () => {
+      dhis2.listMappings.and.returnValue(
+        of({
+          ...emptyPage,
+          content: [
+            {
+              id: 'm1',
+              hmsConceptSystem: 'urn:e-keneya:dhis2:indicator',
+              hmsConceptCode: 'CONSULTATIONS',
+              dhis2DataElementUid: 'DEconsult01',
+              periodType: 'MONTHLY',
+              active: true,
+            } as Dhis2DataElementMapping,
+          ],
+          totalElements: 1,
+          totalPages: 1,
+        }),
+      );
+      exposed().onFilterChange();
+      fixture.detectChanges();
+      const button = el().querySelector('[data-testid="dhis2-mapping-delete"]');
+      expect(button?.classList.contains('btn-secondary')).toBeTrue();
     });
 
     it('a diagnosis asks for its ICD-10 code and cannot be added without one', () => {

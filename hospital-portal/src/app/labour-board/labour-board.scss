@@ -194,7 +194,8 @@
 
 .labour-board-values {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  /* QA DF-03: seven values; 8.5rem keeps them on one line on a desktop, the seventh never alone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
   gap: 8px 16px;
   margin: 12px 0 0;
 

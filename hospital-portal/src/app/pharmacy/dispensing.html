@@ -1007,7 +1007,9 @@
             | translate
               : {
                   name: claimShownFor(action.rx)?.claimedByName ?? '',
-                  time: (claimShownFor(action.rx)?.claimedAt | serverTime | dateTime: 'time') ?? '',
+                  time:
+                    (claimShownFor(action.rx)?.claimedAt | serverTime | dateTime: 'timeToday') ??
+                    '',
                 }
         }}
       </p>
@@ -1274,7 +1276,8 @@
                       ·
                       {{
                         'PHARMACY.QUEUE_CLAIM.SINCE'
-                          | translate: { time: (claim.claimedAt | serverTime | dateTime: 'time') }
+                          | translate
+                            : { time: (claim.claimedAt | serverTime | dateTime: 'timeToday') }
                       }}
                     </span>
                   }

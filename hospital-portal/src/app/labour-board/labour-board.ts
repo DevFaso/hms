@@ -24,17 +24,30 @@ export const LABOUR_BOARD_REFRESH_SECONDS = 30;
 /** Without an answer for this long the board says it is out of date, whatever the reason. */
 export const LABOUR_BOARD_STALE_AFTER_SECONDS = LABOUR_BOARD_REFRESH_SECONDS * 3;
 
-/** A duration as the board words it: minutes under an hour, hours and minutes after. */
+/**
+ * A duration as the board words it: minutes under an hour, hours and minutes under a day, then
+ * days and hours (QA DF-02: « 114 h 2 min » made the reader divide by 24).
+ */
 export interface BoardDuration {
-  /** The suffix of the sentence's key (`…_MINUTES`, `…_HOURS`). */
-  unit: 'MINUTES' | 'HOURS';
-  params: { hours: number; minutes: number };
+  /** The suffix of the sentence's key (`…_MINUTES`, `…_HOURS`, `…_DAYS`). */
+  unit: 'MINUTES' | 'HOURS' | 'DAYS';
+  params: { days: number; hours: number; minutes: number };
 }
 
 export function boardDuration(totalMinutes: number | null): BoardDuration | null {
   if (totalMinutes === null || !Number.isFinite(totalMinutes) || totalMinutes < 0) return null;
-  const hours = Math.floor(totalMinutes / 60);
-  return { unit: hours === 0 ? 'MINUTES' : 'HOURS', params: { hours, minutes: totalMinutes % 60 } };
+  const minutes = totalMinutes % 60;
+  const totalHours = Math.floor(totalMinutes / 60);
+  if (totalHours >= 24) {
+    return {
+      unit: 'DAYS',
+      params: { days: Math.floor(totalHours / 24), hours: totalHours % 24, minutes },
+    };
+  }
+  return {
+    unit: totalHours === 0 ? 'MINUTES' : 'HOURS',
+    params: { days: 0, hours: totalHours, minutes },
+  };
 }
 
 /**

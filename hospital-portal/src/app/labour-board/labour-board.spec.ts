@@ -48,12 +48,24 @@ describe('boardDuration', () => {
   it('words minutes under an hour and hours and minutes after', () => {
     expect(boardDuration(0)).toEqual({
       unit: 'MINUTES',
-      params: { hours: 0, minutes: 0 },
+      params: { days: 0, hours: 0, minutes: 0 },
     });
     expect(boardDuration(59)?.unit).toBe('MINUTES');
     expect(boardDuration(125)).toEqual({
       unit: 'HOURS',
-      params: { hours: 2, minutes: 5 },
+      params: { days: 0, hours: 2, minutes: 5 },
+    });
+  });
+
+  it('QA DF-02: counts days from a day on, never « 114 h »', () => {
+    expect(boardDuration(23 * 60 + 59)?.unit).toBe('HOURS');
+    expect(boardDuration(24 * 60)).toEqual({
+      unit: 'DAYS',
+      params: { days: 1, hours: 0, minutes: 0 },
+    });
+    expect(boardDuration(114 * 60 + 2)).toEqual({
+      unit: 'DAYS',
+      params: { days: 4, hours: 18, minutes: 2 },
     });
   });
 
@@ -101,7 +113,7 @@ describe('LabourBoardComponent', () => {
     expect(el('labour-board-row')!.textContent).toContain('Synthetic Woman');
     expect(fixture.componentInstance.sinceAdmission(row())).toEqual({
       unit: 'HOURS',
-      params: { hours: 2, minutes: 5 },
+      params: { days: 0, hours: 2, minutes: 5 },
     });
     expect(el('labour-board-since')).not.toBeNull();
     expect(el('labour-board-fhr')!.textContent).toContain('138');
@@ -112,6 +124,17 @@ describe('LabourBoardComponent', () => {
     expect(link.getAttribute('href')).toBe(`/maternity?tab=labor&patientId=${PATIENT}`);
     expect(el('labour-board-updated')!.textContent).toContain('LABOUR_BOARD.LAST_UPDATED');
     expect(el('labour-board-stale')).toBeNull();
+    discardPeriodicTasks();
+  }));
+
+  it('QA DF-01: a value charted on an earlier day shows its date, not the hour alone', fakeAsync(() => {
+    const fiveDaysAgo = isoAgo(5 * 24 * 60);
+    create(of(board(row({ pulseBpm: 80, pulseAt: fiveDaysAgo, fetalHeartRateAt: isoAgo(0) }))));
+
+    const year = fiveDaysAgo.slice(0, 4);
+    expect(el('labour-board-pulse')!.textContent).toContain(year);
+    // Charted this minute: the hour is enough.
+    expect(el('labour-board-fhr')!.textContent).not.toContain(year);
     discardPeriodicTasks();
   }));
 

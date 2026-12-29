@@ -31,6 +31,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/patients/{patientId}/pro-responses")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "PRO_RESPONSE")
 @RequiredArgsConstructor
 @Tag(name = "PRO Responses", description = "Administer standardized instruments and act on the results")
 public class ProResponseController {

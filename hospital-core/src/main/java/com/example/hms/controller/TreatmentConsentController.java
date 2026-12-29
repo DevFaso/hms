@@ -38,6 +38,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/patients/{patientId}/treatment-consents")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "TREATMENT_CONSENT")
 @RequiredArgsConstructor
 @Tag(name = "Treatment Consent", description = "Consent-to-treat records (revoke, never delete)")
 @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.NONE,

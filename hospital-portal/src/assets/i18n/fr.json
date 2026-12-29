@@ -587,9 +587,10 @@
     "FAILED_BODY": "Rien n’est affiché, car rien n’a pu être lu. Cela ne veut pas dire qu’aucune femme n’est en travail.",
     "EMPTY": "Aucune femme en travail dans cet hôpital (lu à {{time}}).",
     "EMPTY_STALE": "Aucune femme n’était en travail à {{time}}, à la dernière lecture du tableau. Il n’a pas pu être actualisé depuis.",
-    "SUMMARY": "Femmes en travail : {{count}} · avec une alerte urgente : {{urgent}}",
+    "SUMMARY": "Femmes en travail : {{count}} · avec une alerte urgente : {{urgent}}",
     "SINCE_ADMISSION_MINUTES": "Admise depuis {{minutes}} min",
     "SINCE_ADMISSION_HOURS": "Admise depuis {{hours}} h {{minutes}} min",
+    "SINCE_ADMISSION_DAYS": "Admise depuis {{days}} j {{hours}} h",
     "GRAVIDA_PARA": "G{{gravida}} P{{para}}",
     "LEVEL_URGENT": "Alerte urgente",
     "LEVEL_CAUTION": "Alerte à évaluer",
@@ -602,6 +603,7 @@
     "ALERTS_ARIA": "Alertes en cours",
     "OBSERVED_AGO_MINUTES": "il y a {{minutes}} min",
     "OBSERVED_AGO_HOURS": "il y a {{hours}} h {{minutes}} min",
+    "OBSERVED_AGO_DAYS": "il y a {{days}} j {{hours}} h",
     "LAST_OBSERVATION": "Dernière observation",
     "NOTHING_CHARTED": "Rien n’est encore noté au partogramme",
     "FHR": "Rythme cardiaque fœtal",
@@ -1538,6 +1540,7 @@
     "OVERRIDE_REASON_REQUIRED": "Indiquez une raison pour outrepasser cet avis critique."
   },
   "DHIS2": {
+    "UID_FORMAT": "Un identifiant DHIS2 compte exactement 11 lettres ou chiffres et commence par une lettre. Corrigez l’identifiant saisi.",
     "ADMIN": {
       "HEADING": "Export DHIS2 ADX",
       "TAB_CONFIG": "Configuration",
@@ -7557,7 +7560,7 @@
     "RESOLVED": "Résolu",
     "RESOLVING": "Résolution…",
     "RESP_RATE": "Fréq. respiratoire",
-    "SEARCH": "Nom, téléphone, e-mail, dossier",
+    "SEARCH": "Nom, téléphone, e-mail, dossier, code santé",
     "SECONDARY_PHONE": "Téléphone secondaire",
     "SELECT_BLOOD_TYPE": "Sélectionner le groupe sanguin",
     "SELECT_GENDER": "Sélectionner le sexe",
@@ -9662,6 +9665,14 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "INTAKE_OUTPUT": "Apports et éliminations",
+        "NEWBORN_ASSESSMENT": "Examen du nouveau-né",
+        "GUARANTOR": "Garant",
+        "PATIENT_PHOTO": "Photo du patient",
+        "RECIPIENT_VERIFICATION": "Vérification du destinataire",
+        "VITAL_SIGN": "Constantes vitales",
+        "POSTPARTUM": "Surveillance post-partum",
+        "TREATMENT_CONSENT": "Consentement aux soins",
         "HOSPITAL_BILLING_POLICY": "Politique de facturation de l’établissement",
         "PARTNER_SMS_CONSENT": "Consentement SMS pharmacie partenaire",
         "UPLOAD": "Envoi de fichier",

@@ -42,6 +42,8 @@ import java.util.UUID;
 @Tag(name = "Panel Management",
     description = "Empanelments (primary provider / CHW) for one patient.")
 @SecurityRequirement(name = "bearerAuth")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "PANEL_ASSIGNMENT")
 public class PatientPanelController {
 
     private final PanelService panelService;

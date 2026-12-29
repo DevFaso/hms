@@ -42,6 +42,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/patients/{patientId}/photo")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "PATIENT_PHOTO")
 @RequiredArgsConstructor
 @Tag(name = "Patient Photo", description = "Authenticated patient photo capture and streaming")
 @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.NONE,

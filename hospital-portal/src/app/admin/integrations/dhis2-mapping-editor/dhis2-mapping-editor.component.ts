@@ -15,6 +15,7 @@ import {
   DHIS2_SYSTEM_INDICATOR,
   DHIS2_SYSTEM_VACCINE,
   DHIS2_UID_REGEX,
+  dhis2UidMalformed,
   Dhis2DataElementMapping,
   Dhis2DataElementMappingRequest,
   Dhis2MappingKind,
@@ -99,7 +100,7 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
                 <td>
                   <button
                     type="button"
-                    class="action-link delete-link"
+                    class="btn-secondary btn-sm"
                     (click)="onDelete(m.id)"
                     data-testid="dhis2-mapping-delete"
                   >
@@ -221,7 +222,7 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
           class="btn-primary"
           data-testid="dhis2-mapping-add-submit"
           [disabled]="saving()"
-          [appSubmitGuard]="!canAdd()"
+          [appSubmitGuard]="addGuard()"
           submitGuardRequired
         >
           {{ 'COMMON.ADD' | translate }}
@@ -364,9 +365,19 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
     );
   }
 
+  /** Why « Add » is refused: a malformed identifier is named as such (QA DF-09), else what is missing. */
+  protected addGuard(): string | boolean {
+    const malformed = dhis2UidMalformed(
+      this.newRow.datasetUid,
+      this.newRow.dhis2DataElementUid,
+      this.newRow.dhis2CategoryOptionComboUid,
+    );
+    return malformed ? this.translate.instant('DHIS2.UID_FORMAT') : !this.canAdd();
+  }
+
   protected onAdd(): void {
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
-    if (!hospitalId || !this.canAdd() || this.saving()) return;
+    if (!hospitalId || this.addGuard() || this.saving()) return;
     this.saving.set(true);
     this.dhis2.createMapping(hospitalId, this.newRow).subscribe({
       next: () => {

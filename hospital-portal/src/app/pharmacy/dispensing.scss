@@ -532,6 +532,12 @@ td.refill-cell > .cell-box {
   .refill-cell {
     min-width: 9rem;
   }
+
+  /* QA DF-11: « Paracétamo / l ». Breaking anywhere lets the column shrink under a common name; here
+     it keeps room for one (the status column had the room to give). A longer name still breaks. */
+  .queue-table td.medication-cell {
+    min-width: 6.5rem;
+  }
 }
 
 // QA R101-02: the route does not fit the product's form.
