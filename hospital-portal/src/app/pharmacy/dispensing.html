@@ -154,8 +154,8 @@
         @for (alert of check.alerts; track $index) {
           <p role="status" data-testid="dispense-preview">{{ alert }}</p>
         }
-        @if (check.prescriberReason) {
-          <p>{{ 'PHARMACY.PRESCRIBER_REASON' | translate }} {{ check.prescriberReason }}</p>
+        @if (check.prescriberReason; as explanation) {
+          <p>{{ 'PHARMACY.PRESCRIBER_REASON' | translate }} {{ explanation }}</p>
         }
       } @else if (reviewFailed()) {
         <p role="alert">{{ 'PHARMACY.REVIEW_UNAVAILABLE' | translate }}</p>
