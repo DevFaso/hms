@@ -520,9 +520,7 @@ export class AdmissionsComponent implements OnInit {
 
   private bedsForStay(beds: BedResponse[], newborn: boolean): BedResponse[] {
     const allowed = this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
-    return newborn
-      ? allowed
-      : allowed.filter(bed=>!newbornBed(bed.wardType,bed.bedType));
+    return newborn ? allowed : allowed.filter((bed) => !newbornBed(bed.wardType, bed.bedType));
   }
 
   /* ── Discharge signals ── */

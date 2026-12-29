@@ -614,7 +614,11 @@ describe('BedBoardComponent', () => {
               rooms: [
                 {
                   roomNumber: '101',
-                  beds: [bed({ bedId: 'free' }), bed({ bedId: 'cot',bedType:'Berceau' }),bed({ bedId: 'taken', status: 'OCCUPIED' })],
+                  beds: [
+                    bed({ bedId: 'free' }),
+                    bed({ bedId: 'cot', bedType: 'Berceau' }),
+                    bed({ bedId: 'taken', status: 'OCCUPIED' }),
+                  ],
                 },
               ],
             }),
@@ -957,10 +961,10 @@ describe('BedBoardComponent', () => {
     );
     component.ngOnInit();
 
-    component.transferTarget.set({...occupant(),newbornStay:false});
+    component.transferTarget.set({ ...occupant(), newbornStay: false });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free']);
-    component.transferTarget.set({...occupant(),newbornStay:true});
-    expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free','cot']);
+    component.transferTarget.set({ ...occupant(), newbornStay: true });
+    expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
   });
 
   it('offers only the beds /beds/available?patientId= allows for that patient (D651)', () => {

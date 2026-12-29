@@ -385,13 +385,13 @@ export class BedBoardComponent implements OnInit {
     }
     const spokenFor = new Set(this.pendingTransfers().map((t) => t.toBedId));
     const eligible = this.eligibleBedIds();
-    const stay=this.transferTarget();
+    const stay = this.transferTarget();
     const options = current.wards.flatMap((w) =>
       w.rooms
         .flatMap((r) => r.beds)
         .filter((b) => b.status === 'AVAILABLE' && !spokenFor.has(b.bedId))
         .filter((b) => eligible === null || eligible.has(b.bedId))
-        .filter(b=> !stay || stay.newbornStay || !newbornBed(w.wardType,b.bedType))
+        .filter((b) => !stay || stay.newbornStay || !newbornBed(w.wardType, b.bedType))
         .map((b) => ({
           bedId: b.bedId,
           label: `${w.wardName} — ${b.bedNumber}`,

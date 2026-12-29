@@ -141,6 +141,12 @@ export class BedService {
   }
 }
 
-export function newbornBed(wardType:string|null|undefined,bedType:string|null|undefined):boolean {
-return wardType==='NICU'||/cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson/i.test(bedType??'');
+export function newbornBed(
+  wardType: string | null | undefined,
+  bedType: string | null | undefined,
+): boolean {
+  return (
+    wardType === 'NICU' ||
+    /cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson/i.test(bedType ?? '')
+  );
 }
