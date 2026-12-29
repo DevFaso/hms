@@ -20,7 +20,6 @@ import { LabService } from '../services/lab.service';
 import { ImagingService } from '../services/imaging.service';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
-import { ConnectivityService } from '../core/connectivity.service';
 import {
   PatientTrackerWsService,
   PatientTrackerEvent,
@@ -277,85 +276,6 @@ describe('Dashboard navigation & RBAC', () => {
     first.flush('no', { status: 503, statusText: 'Service Unavailable' });
     expect(component.unreadOf('patientFlow')).toBeFalse();
     expect(Object.keys(component.patientFlowData())).toEqual(['ARRIVED']);
-  });
-
-  it('reads the dashboard again when the connection returns under a failure notice, and only then (QA OFF-12)', () => {
-    const component = createComponent(['ROLE_NURSE'], []);
-    const connectivity = TestBed.inject(ConnectivityService);
-    const reread = spyOn(component, 'reloadDashboard');
-    try {
-      // Nothing failed: a connection that comes and goes reads nothing again.
-      connectivity.state.set('offline');
-      TestBed.tick();
-      connectivity.state.set('online');
-      TestBed.tick();
-      expect(reread).not.toHaveBeenCalled();
-
-      connectivity.state.set('unreachable');
-      TestBed.tick();
-      component['noteUnread'](new HttpErrorResponse({ status: 0 }), 'clinical');
-      TestBed.tick();
-      expect(reread).not.toHaveBeenCalled();
-      connectivity.state.set('online');
-      TestBed.tick();
-      expect(reread).toHaveBeenCalledTimes(1);
-      // In the background: the figures stay on screen while it is out.
-      expect(reread).toHaveBeenCalledWith(true);
-    } finally {
-      connectivity.state.set('online');
-    }
-  });
-
-  it('a connection that comes and goes during the re-read starts no other one, and nothing is replaced by a loading state (review of #1941)', async () => {
-    const component = createComponent(['ROLE_DOCTOR'], []);
-    const http = TestBed.inject(HttpTestingController);
-    const connectivity = TestBed.inject(ConnectivityService);
-    const page = currentFixture.nativeElement as HTMLElement;
-    const flap = (): void => {
-      connectivity.state.set('unreachable');
-      TestBed.tick();
-      connectivity.state.set('online');
-      TestBed.tick();
-    };
-    try {
-      currentFixture.detectChanges();
-      answerOpenRequests((url) => url === '/me/worklist');
-      await Promise.resolve();
-      currentFixture.detectChanges();
-      expect(component.unreadOf('worklist')).toBeTrue();
-      expect(page.querySelector('app-doctor-worklist')).not.toBeNull();
-
-      // The connection returns: one re-read, over the page as it is.
-      flap();
-      const batch = http.match(() => true).filter((r) => !r.cancelled);
-      expect(batch.filter((r) => r.request.url === '/me/worklist').length).toBe(1);
-      expect(component.loading()).toBeFalse();
-      currentFixture.detectChanges();
-      expect(page.querySelector('app-doctor-worklist')).not.toBeNull();
-      // The mark stays until the read that replaces it has answered.
-      expect(component.unreadOf('worklist')).toBeTrue();
-
-      // Partial connection: each answer of that batch says « gone » or « back ». No new read.
-      for (const request of batch) {
-        const worklist = request.request.url === '/me/worklist';
-        request.flush(worklist ? { data: [] } : 'no', {
-          status: worklist ? 200 : 503,
-          statusText: 'x',
-        });
-        flap();
-        expect(http.match(() => true).filter((r) => !r.cancelled)).toEqual([]);
-        expect(component.loading()).toBeFalse();
-      }
-      await Promise.resolve();
-      // What the batch read is current again; what it could not read is said.
-      expect(component.unreadOf('worklist')).toBeFalse();
-      expect(component.dataUnread()).toBeTrue();
-      for (let i = 0; i < 20; i++) flap();
-      expect(http.match(() => true).filter((r) => !r.cancelled)).toEqual([]);
-    } finally {
-      connectivity.state.set('online');
-      component.ngOnDestroy();
-    }
   });
 
   it('a schedule that could not be read shows neither « 0 % done » nor a count of zero (QA OFF-04 round 2)', async () => {

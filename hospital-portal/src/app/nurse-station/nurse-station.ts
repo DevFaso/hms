@@ -353,14 +353,10 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * and a sibling is answered (said back), and each « back » read the lists again, without end.
    * One read at a recovery, none other for 30 s: the periodic refresh covers the rest.
    */
-  private readonly recoveryReread = new RecoveryReread({
-    read: () => this.loadAll(!!this.lastRefreshed()),
-    wanted: () => true,
-    online: () => !this.unreachableNow(),
-    firstMs: 30_000,
-    maxMs: 30_000,
-    later: false,
-  });
+  private readonly recoveryReread = new RecoveryReread(
+    () => this.loadAll(!!this.lastRefreshed()),
+    30_000,
+  );
 
   /**
    * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
