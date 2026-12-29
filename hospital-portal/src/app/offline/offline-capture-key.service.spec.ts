@@ -142,6 +142,28 @@ describe('OfflineCaptureKeyService', () => {
     expect(keys.ready()).toBeFalse();
   });
 
+  it('asks for the next account’s key at once, and an old answer does not clear that request', async () => {
+    const first = keys.ensure();
+    await settle();
+    TestBed.inject(SessionEndService).changeIdentity();
+    profile = { id: 'nurse-2' };
+    // The first request is still unanswered: the new account does not wait behind it.
+    const second = keys.ensure();
+    await settle();
+    const [old, own] = http.match('/me/offline-capture-key');
+    expect(own).toBeDefined();
+
+    old.flush({ key: KEY });
+    expect(await first).toBeNull();
+    // Still one request for the new account, not a third.
+    const again = keys.ensure();
+    http.expectNone('/me/offline-capture-key');
+    own.flush({ key: KEY });
+
+    expect((await second)?.owner).toBe(await captureOwner('nurse-2'));
+    expect(await again).toBe(await second);
+  });
+
   it('drops an answer that arrives after the person on screen changed', async () => {
     const asked = keys.ensure();
     await settle();

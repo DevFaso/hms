@@ -90,7 +90,14 @@ export class OfflineCaptureKeyService {
     if (!this.eligible()) return Promise.resolve(null);
     if (fresh) this.retries = 0;
     this.clearRetry();
-    this.loading ??= this.load().finally(() => (this.loading = null));
+    if (!this.loading) {
+      // Each request clears only its own reference: one that ends after the person on screen
+      // changed must not clear the request of whoever signed in since.
+      const request: Promise<CaptureSession | null> = this.load().finally(() => {
+        if (this.loading === request) this.loading = null;
+      });
+      this.loading = request;
+    }
     return this.loading;
   }
 
@@ -136,6 +143,8 @@ export class OfflineCaptureKeyService {
 
   private forget(): void {
     this.generation++;
+    // A request still on its way is nobody's: the next account asks for its own key at once.
+    this.loading = null;
     this.clearRetry();
     this.retries = 0;
     this.session = null;

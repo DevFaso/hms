@@ -112,7 +112,8 @@ describe('offline indicator and list (offline phase 1)', () => {
   it('says « En ligne » in words, with no count, when nothing waits', () => {
     expect(chip().dataset['state']).toBe('online');
     expect(chip().textContent).toContain('En ligne');
-    expect(chip().getAttribute('aria-label')).toBe('Connecté.');
+    expect(chip().getAttribute('aria-label')).toBe('En ligne.');
+    expect(chip().title).toBe('Connecté.');
     expect(byId('offline-status-count')).toBeNull();
   });
 
@@ -122,7 +123,7 @@ describe('offline indicator and list (offline phase 1)', () => {
 
     expect(chip().dataset['state']).toBe('offline');
     expect(chip().textContent).toContain('Hors connexion');
-    expect(chip().getAttribute('aria-label')).toBe('Pas de connexion.');
+    expect(chip().getAttribute('aria-label')).toBe('Hors connexion.');
   });
 
   it('says how many sets wait, in the name and as a count', () => {
@@ -133,8 +134,27 @@ describe('offline indicator and list (offline phase 1)', () => {
     expect(chip().dataset['state']).toBe('pending');
     expect(byId('offline-status-count')?.textContent?.trim()).toBe('2');
     expect(chip().getAttribute('aria-label')).toBe(
-      'Pas de connexion. 2 séries de signes vitaux attendent sur cet appareil d’être envoyées.',
+      'Hors connexion. 2 séries de signes vitaux attendent sur cet appareil d’être envoyées.',
     );
+  });
+
+  it('names the indicator with the word that is on screen, in every state', () => {
+    // a11y-smoke (label-content-name-mismatch): the accessible name holds the visible label.
+    const states: (() => void)[] = [
+      () => connectivity.state.set('online'),
+      () => connectivity.state.set('offline'),
+      () => connectivity.state.set('unreachable'),
+      () => items.set([item()]),
+      () => items.set([item(), item({ id: 'c2', status: 'rejected' })]),
+      () => connectivity.state.set('online'),
+    ];
+    for (const enter of states) {
+      enter();
+      fixture.detectChanges();
+      const visible = el().querySelector('.offline-label')!.textContent!.trim();
+      expect(visible).not.toBe('');
+      expect(chip().getAttribute('aria-label')).toContain(visible);
+    }
   });
 
   it('puts a refused set first: the indicator turns to « refusée »', () => {

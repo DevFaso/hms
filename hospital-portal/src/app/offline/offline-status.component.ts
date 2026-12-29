@@ -58,7 +58,7 @@ export type OfflineIndicatorState = 'online' | 'offline' | 'pending' | 'rejected
       class="offline-chip"
       data-testid="offline-status"
       [attr.data-state]="state()"
-      [attr.aria-label]="summary()"
+      [attr.aria-label]="name()"
       [title]="summary()"
       aria-haspopup="dialog"
       (click)="open.set(true)"
@@ -237,14 +237,27 @@ export class OfflineStatusComponent {
     ),
   );
 
-  /** The whole sentence: the indicator's accessible name, its tooltip and the list's first line. */
+  /**
+   * The indicator's accessible name: the word that is on screen, as it is written there, then
+   * what waits. A name that did not hold the visible word would fail whoever speaks it to their
+   * device (WCAG 2.5.3), in every state and language.
+   */
+  protected readonly name = computed(() => [`${this.label()}.`, ...this.waitingParts()].join(' '));
+
+  /** The whole sentence: the indicator's tooltip and the list's first line. */
   protected readonly summary = computed(() => {
     const online = this.connectivity.state() === 'online';
+    return [
+      this.translate.instant(online ? 'OFFLINE.SUMMARY.ONLINE' : 'OFFLINE.SUMMARY.OFFLINE'),
+      ...this.waitingParts(),
+    ].join(' ');
+  });
+
+  /** What waits on this device and what was refused, one sentence each; nothing when nothing does. */
+  private readonly waitingParts = computed(() => {
     const pending = this.queue.pendingCount();
     const rejected = this.queue.rejectedCount();
-    const parts = [
-      this.translate.instant(online ? 'OFFLINE.SUMMARY.ONLINE' : 'OFFLINE.SUMMARY.OFFLINE'),
-    ];
+    const parts: string[] = [];
     if (pending > 0) {
       parts.push(
         this.translate.instant(pluralKey('OFFLINE.SUMMARY.PENDING', pending), { count: pending }),
@@ -257,7 +270,7 @@ export class OfflineStatusComponent {
         }),
       );
     }
-    return parts.join(' ');
+    return parts;
   });
 
   constructor() {
