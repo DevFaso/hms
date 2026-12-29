@@ -460,6 +460,37 @@ class MaternalEarlyWarningServiceTest {
     }
 
     @Test
+    @DisplayName("offline capture: a set received late or of uncertain time pages but never starts the cool-down; a current HIGH minutes later still pages")
+    void aLateOrUncertainSetNeverStartsTheCoolDown() {
+        com.example.hms.repository.PatientVitalSignRepository vitals = withTheCoolDown();
+        under(News2Applicability.Status.OBSTETRIC, null);
+        PatientVitalSign late = setAt(MaternalEarlyWarning.Tier.HIGH);
+        late.setClientRequestId(java.util.UUID.randomUUID());
+        late.setRecordedAt(LocalDateTime.now().minusHours(3));
+        PatientVitalSign uncertain = setAt(MaternalEarlyWarning.Tier.HIGH);
+        uncertain.setTimeUncertain(true);
+        PatientVitalSign live = setAt(MaternalEarlyWarning.Tier.HIGH);
+        // The cool-down as the query reads it: a set of hers marked as paged at this level.
+        List<PatientVitalSign> hers = List.of(late, uncertain, live);
+        doAnswer(inv -> hers.stream().anyMatch(set -> set.getMewsPagedAt() != null))
+            .when(vitals).existsByPatient_IdAndHospital_IdAndMewsPagedTierInAndMewsPagedAtGreaterThanEqual(
+                eq(mother.getId()), eq(HERE), any(), any());
+
+        // Each is told...
+        assertThat(page(late, MaternalEarlyWarning.Tier.HIGH)).isNotEmpty();
+        assertThat(page(uncertain, MaternalEarlyWarning.Tier.HIGH)).isNotEmpty();
+        // ...and neither is marked: nothing a reading taken now could be held back by.
+        assertThat(late.getMewsPagedAt()).isNull();
+        assertThat(late.getMewsPagedTier()).isNull();
+        assertThat(uncertain.getMewsPagedAt()).isNull();
+
+        // The reading taken now, minutes later, at the same level: paged, and it starts the cool-down.
+        assertThat(page(live, MaternalEarlyWarning.Tier.HIGH)).contains("sf.oncall", "dr.oncall");
+        assertThat(live.getMewsPagedTier()).isEqualTo("HIGH");
+        assertThat(page(setAt(MaternalEarlyWarning.Tier.HIGH), MaternalEarlyWarning.Tier.HIGH)).isEmpty();
+    }
+
+    @Test
     @DisplayName("cool-down: paged at this level within 30 min, the same level pages nobody and the reading is not marked")
     void review1241_theSameLevelIsNotPagedAgainWithinTheCoolDown() {
         com.example.hms.repository.PatientVitalSignRepository vitals = withTheCoolDown();

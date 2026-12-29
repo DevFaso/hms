@@ -205,7 +205,8 @@ public class MaternalEarlyWarningService {
      * a severe pressure is a new emergency whatever was paged before. On the vitals paths nothing else
      * pages for it; a high page of ten minutes ago must not silence it.
      *
-     * <p>The reading that pages is marked with its level and the time, which is what the cool-down reads.
+     * <p>The reading that pages is marked with its level and the time, which is what the cool-down reads;
+     * a reading received late or of uncertain time is never marked.
      */
     public Page page(PatientVitalSign saved, Score score, UUID patientId, UUID hospitalId,
                      String recorderUsername, String visitPhysicianUsername, Collection<String> alreadyPaged) {
@@ -220,7 +221,10 @@ public class MaternalEarlyWarningService {
         Set<String> paged = notifyCircle(saved, score, alreadyTold,
             recipients(score.responseTier(), patientId, hospitalId, recorderUsername, visitPhysicianUsername));
         boolean told = toldByAnotherNotice || !paged.isEmpty();
-        if (saved != null && told) {
+        // Offline capture: a set received late, or of uncertain time, is told (its page says when it was
+        // measured) but never starts or extends the cool-down: a reading taken now, minutes later, at this
+        // level or a lower one, must still page. Only a current reading holds the next ones back.
+        if (saved != null && told && News2EscalationService.lateMeasureTime(saved) == null) {
             saved.setMewsPagedTier(score.responseTier().name());
             saved.setMewsPagedAt(LocalDateTime.now(clock));
         }

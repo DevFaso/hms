@@ -1814,6 +1814,29 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.vitalsCapturing()).toBeFalse();
     });
 
+    it('leaves a dialog opened for another patient as it is when the set has been stored', async () => {
+      let stored: () => void = () => undefined;
+      (queue.enqueue as jasmine.Spy).and.returnValue(
+        new Promise<void>((resolve) => (stored = resolve)),
+      );
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // While the set is being stored, the nurse closes the dialog and opens the next patient's.
+      component.closeVitalsDialog();
+      component.recordVitals('p2', 'Binta');
+      component.updateVitalsField('heartRateBpm', '72');
+      stored();
+      await fixture.whenStable();
+
+      expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p2');
+      expect(component.vitalsForm().heartRateBpm).toBe(72);
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
     it('keeps nothing when the session ended while the request waited: the next account never gets the set', async () => {
       const failure = new Subject<never>();
       nurseServiceSpy.captureVitals.and.returnValue(failure.asObservable());
@@ -1973,7 +1996,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       ).not.toBeNull();
     });
 
-    it('changes the filter and both lists in one step, only once both have answered', () => {
+    describe('changing the filter with a connection (as before offline working)', () => {
       const mine = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },
       ] as unknown as NurseVitalTask[];
@@ -1988,30 +2011,63 @@ describe('NurseStationComponent — two-tier polling', () => {
         { patientId: 'p1', patientName: 'Awa' },
         { patientId: 'p2', patientName: 'Binta' },
       ] as unknown as NurseWorkboardPatient[];
-      nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
-      nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
-      fixture.detectChanges();
 
-      const board$ = new Subject<NurseWorkboardPatient[]>();
-      nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
-      nurseServiceSpy.getWorkboard.and.returnValue(board$);
-      component.setFilter('all');
+      beforeEach(() => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
+        fixture.detectChanges();
+      });
 
-      // The vitals-due list has answered for « all », the board has not: nothing has changed yet.
-      expect(nurseServiceSpy.getVitalsDue.calls.mostRecent().args[0]).toEqual({ assignee: 'all' });
-      expect(component.filterMode()).toBe('me');
-      expect(component.vitals().length).toBe(1);
-      expect(component.workboard().length).toBe(1);
+      it('changes the filter at once, and each list follows as it answers', () => {
+        const board$ = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(board$);
+        component.setFilter('all');
 
-      board$.next(wholeBoard);
-      board$.complete();
+        // The filter does not wait for the slower group.
+        expect(component.filterMode()).toBe('all');
+        expect(nurseServiceSpy.getVitalsDue.calls.mostRecent().args[0]).toEqual({
+          assignee: 'all',
+        });
+        expect(component.vitals().length).toBe(2);
 
-      expect(component.filterMode()).toBe('all');
-      expect(component.vitals().length).toBe(2);
-      expect(component.workboard().length).toBe(2);
+        board$.next(wholeBoard);
+        board$.complete();
+
+        expect(component.workboard().length).toBe(2);
+      });
+
+      it('changes the filter even when the patient board cannot be read: it is never silently ignored', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(500));
+        component.setFilter('all');
+        fixture.detectChanges();
+
+        expect(component.filterMode()).toBe('all');
+        expect(component.vitals().length).toBe(2);
+        // The board of « me » is not shown as the board of « all ».
+        expect(component.workboard()).toEqual([]);
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+        ).toBeNull();
+      });
+
+      it('drops an answer for a filter that is no longer the one on screen', () => {
+        const slowAll$ = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(slowAll$);
+        component.setFilter('all');
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        component.setFilter('me');
+
+        slowAll$.next(everyone);
+        slowAll$.complete();
+
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(mine);
+      });
     });
 
-    it('drops a list answered for the new filter when the other one gets no answer', () => {
+    it('never shows a list of the filter before under the new one when the connection is lost between the two answers', () => {
       const mine = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },
       ] as unknown as NurseVitalTask[];
@@ -2034,18 +2090,14 @@ describe('NurseStationComponent — two-tier polling', () => {
         connectivity.state.set('unreachable');
         return unanswered(0);
       });
-      nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
       component.setFilter('all');
       fixture.detectChanges();
 
-      // Neither list of « all » is shown, under any filter: both lists are still those of « me ».
-      expect(component.filterMode()).toBe('me');
-      expect(component.vitals()).toEqual(mine);
-      expect(component.workboard()).toEqual(myBoard);
-      expect(component.listsAsOfLastAnswer()).toBeTrue();
-      expect(
-        fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
-      ).not.toBeNull();
+      // The filter is the one the vitals-due list on screen was read for, and the board of « me »
+      // is not kept under it.
+      expect(component.filterMode()).toBe('all');
+      expect(component.vitals()).toEqual(everyone);
+      expect(component.workboard()).toEqual([]);
     });
 
     it('keeps the vitals-due list and the patient board on screen when a refresh gets no answer', () => {

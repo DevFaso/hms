@@ -531,6 +531,32 @@ describe('OfflineVitalsQueueService', () => {
       expect(sent[1].age).toBe(60);
     });
 
+    it('vouches for the first set captured after an earlier sleep, with no reading of the device in between', async () => {
+      // Nothing waits. The device sleeps (or its clock is corrected); nothing looks at the clock.
+      clock.set(3 * HOUR);
+
+      // The nurse saves a set: the capture itself starts the watch again.
+      await queue.enqueue('c1', content('Awa'), queue.startCapture());
+      clock.pass(60_000);
+      await queue.sync();
+
+      expect(sent.map((s) => [s.age, s.uncertain])).toEqual([[60, false]]);
+    });
+
+    it('stops vouching for the sets seen before an interruption that a new capture brings to light', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      clock.set(3 * HOUR);
+
+      await queue.enqueue('c2', content('Binta'));
+      clock.pass(60_000);
+      await queue.sync();
+
+      expect(sent.map((s) => [s.item.id, s.uncertain])).toEqual([
+        ['c1', true],
+        ['c2', false],
+      ]);
+    });
+
     it('does not vouch for a capture that began before the interruption', async () => {
       const captured = queue.startCapture();
       clock.set(3 * HOUR);

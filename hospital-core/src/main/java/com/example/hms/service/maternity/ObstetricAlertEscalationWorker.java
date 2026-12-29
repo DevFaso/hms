@@ -234,8 +234,16 @@ public class ObstetricAlertEscalationWorker {
         List<UUID> worse = new ArrayList<>();
         for (ObstetricAlertEscalation open : escalationRepository.findOpenForPatient(alert.hospitalId(),
                 alert.patientId(), alert.sourceType(), alert.alertType() == null ? "" : alert.alertType())) {
-            if (open.getAcknowledgedAt() != null
-                    || !vitalSets.worse(open.getSourceType(), open.getAlertType(), open.getSourceId(), alert.sourceId())) {
+            if (open.getAcknowledgedAt() != null) {
+                continue;
+            }
+            boolean worseReading =
+                vitalSets.worse(open.getSourceType(), open.getAlertType(), open.getSourceId(), alert.sourceId());
+            // Offline capture: the open alert rests on a set received late (it says the reading may no longer
+            // show the patient's condition) and this reading is current. One alert per patient and type files
+            // no second one, so the open alert takes the current reading: it must not go on saying « late ».
+            boolean currentAfterLate = !worseReading && restsOnALateSet(open) && !receivedLate(alert.alertMessageKey());
+            if (!worseReading && !currentAfterLate) {
                 continue;
             }
             String before = open.getAlertMessage();
@@ -247,9 +255,21 @@ public class ObstetricAlertEscalationWorker {
             for (InBasketItem copy : inBasketItemRepository.findOpenByReference(open.getId(), REFERENCE_TYPE)) {
                 showLatest(copy, open, before);
             }
-            worse.add(open.getId());
+            if (worseReading) {
+                // Only a worse reading is announced as one; a current reading of the same alert shows on the
+                // alert and on every copy, unread again, and the ladder goes on with it.
+                worse.add(open.getId());
+            }
         }
         return worse;
+    }
+
+    private static boolean restsOnALateSet(ObstetricAlertEscalation open) {
+        return receivedLate(open.getAlertMessageKey());
+    }
+
+    private static boolean receivedLate(String alertMessageKey) {
+        return com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY.equals(alertMessageKey);
     }
 
     /** A copy still to acknowledge, now with the alert's latest value, back to unread. */

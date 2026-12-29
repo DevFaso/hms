@@ -250,6 +250,13 @@ export class OfflineVitalsQueueService {
 
   /** The moment a set is captured: read when the save begins, and handed to {@link enqueue}. */
   startCapture(): CaptureMark {
+    // An earlier sleep or correction of the clock, seen only now: the page stops vouching for what
+    // it saw before, and watches again from this instant. The set captured now is then vouched
+    // for on its own: the steady clock has run uninterrupted since its capture.
+    if (this.clock.interrupted()) {
+      this.dropWitnesses(this.clock.witnessedIds());
+      this.clock.restart();
+    }
     return this.clock.mark();
   }
 
@@ -266,7 +273,7 @@ export class OfflineVitalsQueueService {
   async enqueue(
     id: string,
     content: Omit<CaptureContent, 'rejection' | 'authorUserId'>,
-    captured: CaptureMark = this.clock.mark(),
+    captured: CaptureMark = this.startCapture(),
     author?: string | null,
   ): Promise<QueuedVitals> {
     const session = this.keys.current();
