@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionEndService } from '../core/session-end.service';
-import { OfflineCaptureKeyService } from './offline-capture-key.service';
+import { KEY_RETRY_DELAYS_MS, OfflineCaptureKeyService } from './offline-capture-key.service';
 import { captureOwner, importCaptureKey, seal, unseal } from './offline-crypto';
 
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 1)));
@@ -69,6 +69,66 @@ describe('OfflineCaptureKeyService', () => {
 
     expect(await asked).toBeNull();
     expect(keys.current()).toBeNull();
+  });
+
+  describe('after a failure that may pass', () => {
+    beforeEach(() => jasmine.clock().install());
+    afterEach(() => jasmine.clock().uninstall());
+
+    const fail = async (asked: Promise<unknown>, status: number): Promise<void> => {
+      http
+        .expectOne('/me/offline-capture-key')
+        .flush(null, { status, statusText: status === 0 ? 'Unknown Error' : 'Unavailable' });
+      await asked;
+    };
+
+    it('asks again by itself, and has the key when the server answers', async () => {
+      await fail(keys.ensure(), 503);
+      http.expectNone('/me/offline-capture-key');
+
+      jasmine.clock().tick(KEY_RETRY_DELAYS_MS[0]);
+      http.expectOne('/me/offline-capture-key').flush({ key: KEY });
+      jasmine.clock().uninstall();
+      await settle();
+      jasmine.clock().install();
+
+      expect(keys.ready()).toBeTrue();
+    });
+
+    it('stops after a bounded number of tries, and starts again when asked afresh', async () => {
+      let asked: Promise<unknown> = keys.ensure();
+      for (const delay of KEY_RETRY_DELAYS_MS) {
+        await fail(asked, 0);
+        jasmine.clock().tick(delay);
+        asked = keys.ensure();
+      }
+      await fail(asked, 0);
+      // The tries are used up: nothing more is asked, however long the session lasts.
+      jasmine.clock().tick(24 * 60 * 60 * 1000);
+      http.expectNone('/me/offline-capture-key');
+
+      // The connection came back (or the account, its roles): the count starts again.
+      await fail(keys.ensure(true), 502);
+      jasmine.clock().tick(KEY_RETRY_DELAYS_MS[0]);
+      http.expectOne('/me/offline-capture-key').flush({ key: KEY });
+    });
+
+    it('does not ask again after a refusal', async () => {
+      await fail(keys.ensure(), 403);
+
+      jasmine.clock().tick(24 * 60 * 60 * 1000);
+
+      http.expectNone('/me/offline-capture-key');
+    });
+
+    it('does not ask again once the session ended', async () => {
+      await fail(keys.ensure(), 503);
+      TestBed.inject(SessionEndService).end();
+
+      jasmine.clock().tick(24 * 60 * 60 * 1000);
+
+      http.expectNone('/me/offline-capture-key');
+    });
   });
 
   it('lets the key go at the end of the session', async () => {

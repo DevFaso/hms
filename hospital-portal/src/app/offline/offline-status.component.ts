@@ -268,7 +268,8 @@ export class OfflineStatusComponent {
       this.auth.currentProfile();
       const roles = this.roleContext.activeRoles;
       if (!roles || this.connectivity.state() !== 'online' || this.keys.ready()) return;
-      untracked(() => void this.keys.ensure());
+      // A new connection, account or role: the key service's own bounded retries start again.
+      untracked(() => void this.keys.ensure(true));
     });
   }
 

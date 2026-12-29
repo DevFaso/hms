@@ -2546,25 +2546,42 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       // A pass that fails changes nothing here: what is left is counted below.
       await this.offlineQueue.sync().catch(() => undefined);
     }
-    const left = this.offlineQueue.items().length;
-    if (left > 0) {
-      const confirmed = await this.confirmService.ask({
-        titleKey: 'OFFLINE.SIGN_OUT.TITLE',
-        messageKey: pluralKey('OFFLINE.SIGN_OUT.MESSAGE', left),
-        params: { count: left },
-        confirmKey: 'OFFLINE.SIGN_OUT.CONFIRM',
-        dismissKey: 'OFFLINE.SIGN_OUT.STAY',
-      });
-      if (!confirmed) return;
-    }
-    // The session ends whatever the device's storage answers: on a shared computer a sign-out
-    // that was confirmed always signs out. A cleanup that failed is said, not hidden.
-    try {
-      await this.offlineQueue.wipeOwn();
-    } catch {
-      this.toast.error(this.translate.instant('OFFLINE.SIGN_OUT.CLEANUP_FAILED'));
-    } finally {
-      this.signOut();
+    // Only the sets the reader was shown, and agreed to lose, are deleted. One that reached the
+    // device since (a save that was still being stored, another tab) is asked about again.
+    let shown: string[] = [];
+    for (;;) {
+      const waiting = this.offlineQueue.items().map((item) => item.id);
+      if (waiting.some((id) => !shown.includes(id))) {
+        shown = waiting;
+        const confirmed = await this.confirmService.ask({
+          titleKey: 'OFFLINE.SIGN_OUT.TITLE',
+          messageKey: pluralKey('OFFLINE.SIGN_OUT.MESSAGE', shown.length),
+          params: { count: shown.length },
+          confirmKey: 'OFFLINE.SIGN_OUT.CONFIRM',
+          dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+        });
+        if (!confirmed) return;
+      }
+      // From here no new set is kept on this device; the ones being stored are waited for, and
+      // the device is read again.
+      const release = this.offlineQueue.holdCaptures();
+      await this.offlineQueue.settled();
+      await this.offlineQueue.refresh();
+      if (this.offlineQueue.items().some((item) => !shown.includes(item.id))) {
+        release();
+        continue;
+      }
+      // The session ends whatever the device's storage answers: on a shared computer a sign-out
+      // that was confirmed always signs out. A cleanup that failed is said, not hidden.
+      try {
+        await this.offlineQueue.wipeOwn(shown);
+      } catch {
+        this.toast.error(this.translate.instant('OFFLINE.SIGN_OUT.CLEANUP_FAILED'));
+      } finally {
+        release();
+        this.signOut();
+      }
+      return;
     }
   }
 

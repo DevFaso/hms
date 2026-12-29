@@ -175,6 +175,10 @@ export class OfflineVitalsQueueService {
   private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
   private generation = 0;
+  /** A sign-out is under way: nothing new is kept. */
+  private closing = false;
+  /** The sets being stored right now. */
+  private readonly storing = new Set<Promise<unknown>>();
 
   constructor() {
     inject(SessionEndService).identityEnded$.subscribe(() => this.forget());
@@ -208,12 +212,26 @@ export class OfflineVitalsQueueService {
     return this.durable && offlineCryptoAvailable() && this.keys.current() !== null;
   }
 
-  /** An identifier for a set about to be sent or kept. */
   /** The account sets are kept for right now (its opaque name on this device); null with no key. */
   author(): string | null {
     return this.keys.current()?.owner ?? null;
   }
 
+  /**
+   * A sign-out is being carried out: no new set is kept until it is released (or the session
+   * ends). With {@link settled}, the sets its reader was shown are then all there is to delete.
+   */
+  holdCaptures(): () => void {
+    this.closing = true;
+    return () => (this.closing = false);
+  }
+
+  /** Resolves when every set that was being stored (encrypted, written) is stored or refused. */
+  async settled(): Promise<void> {
+    while (this.storing.size > 0) await Promise.allSettled([...this.storing]);
+  }
+
+  /** An identifier for a set about to be sent or kept. */
   newId(): string {
     return crypto.randomUUID();
   }
@@ -237,11 +255,20 @@ export class OfflineVitalsQueueService {
     if (author !== undefined && author !== session.owner) {
       throw new Error('offline capture: the account changed');
     }
+    // A sign-out that is deleting what its reader was shown: a set stored now would be one they
+    // were never asked about. The caller keeps the form open.
+    if (this.closing) throw new Error('offline capture: signing out');
     const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
     // The time that has really passed since the save, whatever the clock is set to meanwhile
     // (for as long as this page stays open).
     this.elapsedSince.set(id, { mark: performance.now(), capturedAt });
-    await this.write(session, item);
+    const stored = this.write(session, item);
+    this.storing.add(stored);
+    try {
+      await stored;
+    } finally {
+      this.storing.delete(stored);
+    }
     await this.refresh();
     this.announce();
     // No connection now: the effect above has nothing to react to until it returns, so ask again.
@@ -443,17 +470,19 @@ export class OfflineVitalsQueueService {
   }
 
   /**
-   * An explicit sign-out: every set of the signed-in account is deleted from this device. Sets of
-   * other accounts are left alone. Call before the session ends (the key names the account).
+   * An explicit sign-out: the sets named, the ones the reader was shown and agreed to lose, are
+   * deleted from this device when they are the signed-in account's. Nothing else is: a set that
+   * reached the device since (another tab) and the sets of other accounts stay. Call before the
+   * session ends (the key names the account).
    */
-  async wipeOwn(): Promise<void> {
+  async wipeOwn(ids: readonly string[]): Promise<void> {
     const session = this.keys.current();
     if (!session) return;
     const all = await this.store.list();
     try {
       await Promise.all(
         all
-          .filter((row) => row.owner === session.owner)
+          .filter((row) => row.owner === session.owner && ids.includes(row.id))
           // After a send of that very set, here or in another tab, has ended (a request has its own
           // time limit; a tab that never answers is not waited on for ever). A send that fails
           // later cannot write the set back: it only ever replaces a row that is still there.
@@ -462,7 +491,7 @@ export class OfflineVitalsQueueService {
     } finally {
       // Nothing of it stays on screen, whatever the device's storage answered, and whatever a
       // read of the device that was under way put back meanwhile.
-      this.items.set([]);
+      this.items.update((list) => list.filter((item) => !ids.includes(item.id)));
       this.announce();
     }
   }
@@ -542,6 +571,7 @@ export class OfflineVitalsQueueService {
   /** The end of the session: nothing readable stays in memory; the device keeps what it has. */
   private forget(): void {
     this.generation++;
+    this.closing = false;
     this.clearRetry();
     this.items.set([]);
     void this.refresh();

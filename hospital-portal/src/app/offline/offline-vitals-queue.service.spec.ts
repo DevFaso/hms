@@ -360,7 +360,7 @@ describe('OfflineVitalsQueueService', () => {
     const pass = queue.sync();
     await until(() => sent.length === 1);
     let wiped = false;
-    const wipe = queue.wipeOwn().then(() => (wiped = true));
+    const wipe = queue.wipeOwn(['c1']).then(() => (wiped = true));
     await new Promise((resolve) => setTimeout(resolve, 30));
     // The request is out: the deletion takes its turn after it.
     expect(wiped).toBeFalse();
@@ -463,7 +463,7 @@ describe('OfflineVitalsQueueService', () => {
     await queue.enqueue('c1', content('Awa'));
     spyOn(store, 'delete').and.rejectWith(new Error('storage refused'));
 
-    await expectAsync(queue.wipeOwn()).toBeRejected();
+    await expectAsync(queue.wipeOwn(['c1'])).toBeRejected();
 
     expect(queue.items()).toEqual([]);
   });
@@ -549,7 +549,7 @@ describe('OfflineVitalsQueueService', () => {
     expect(sent).toEqual([]);
     // The other account can neither delete it by its identifier nor wipe it by signing out.
     await queue.discard('c1');
-    await queue.wipeOwn();
+    await queue.wipeOwn(['c1']);
     expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
 
     // The second nurse's own set is theirs alone.
@@ -577,10 +577,36 @@ describe('OfflineVitalsQueueService', () => {
     await queue.refresh();
     await queue.enqueue('c2', content('Binta'));
 
-    await queue.wipeOwn();
+    await queue.wipeOwn(['c1', 'c2']);
 
     expect(queue.items()).toEqual([]);
     expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
+  });
+
+  it('deletes at a sign-out only the sets named: one the reader was not shown stays', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    await queue.enqueue('c2', content('Binta'));
+
+    await queue.wipeOwn(['c1']);
+
+    expect(queue.items().map((i) => i.id)).toEqual(['c2']);
+    expect((await store.list()).map((r) => r.id)).toEqual(['c2']);
+  });
+
+  it('keeps no new set while a sign-out holds captures, and waits for one being stored', async () => {
+    const storing = queue.enqueue('c1', content('Awa'));
+    const release = queue.holdCaptures();
+    // The set that was being stored is there once `settled` answers.
+    await queue.settled();
+    expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
+    await storing;
+
+    await expectAsync(queue.enqueue('c2', content('Binta'))).toBeRejected();
+    expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
+
+    release();
+    await queue.enqueue('c3', content('Binta'));
+    expect((await store.list()).map((r) => r.id).sort()).toEqual(['c1', 'c3']);
   });
 
   it('stops writing when the session ends while a set is being sent', async () => {

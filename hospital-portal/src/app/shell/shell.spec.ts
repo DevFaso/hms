@@ -218,6 +218,8 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       const confirm = TestBed.inject(ConfirmService);
       const sync = spyOn(queue, 'sync').and.resolveTo({ sent: 0, rejected: 0, waiting: 0 });
       const wipe = spyOn(queue, 'wipeOwn').and.resolveTo();
+      // The device holds what the screen shows, unless a test says a set reached it since.
+      const refresh = spyOn(queue, 'refresh').and.resolveTo();
       const ask = spyOn(confirm, 'ask');
       const waiting = (count: number): void =>
         queue.items.set(
@@ -232,10 +234,10 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
             request: {},
           })),
         );
-      return { component, auth, queue, connectivity, sync, wipe, ask, waiting };
+      return { component, auth, queue, connectivity, sync, wipe, ask, waiting, refresh };
     }
     const settled = async (): Promise<void> => {
-      for (let i = 0; i < 5; i++) await Promise.resolve();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
     };
 
     afterEach(() => {
@@ -291,6 +293,60 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       expect(ask.calls.mostRecent().args[0].messageKey).toBe('OFFLINE.SIGN_OUT.MESSAGE_ONE');
       // The wipe needs the session's key: it comes first.
       expect(order).toEqual(['wipe', 'logout']);
+      // Only what the question counted.
+      expect(wipe).toHaveBeenCalledOnceWith(['c0']);
+    });
+
+    it('asks again when a set reached the device after the question, and deletes only what was shown', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting, refresh } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      // A save that was still being stored lands while the question is open.
+      let reads = 0;
+      refresh.and.callFake(async () => {
+        if (++reads === 1) waiting(2);
+      });
+      ask.and.returnValues(Promise.resolve(true), Promise.resolve(false));
+
+      component.logout();
+      await settled();
+
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(ask.calls.argsFor(0)[0].params).toEqual({ count: 1 });
+      expect(ask.calls.argsFor(1)[0].params).toEqual({ count: 2 });
+      // « Rester connecté » on the second question: nothing is deleted, the session stays.
+      expect(wipe).not.toHaveBeenCalled();
+      expect(auth.logout).not.toHaveBeenCalled();
+
+      ask.and.resolveTo(true);
+      component.logout();
+      await settled();
+      expect(wipe).toHaveBeenCalledOnceWith(['c0', 'c1']);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps no new set while a confirmed sign-out deletes, and waits for one being stored', async () => {
+      const { component, auth, queue, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      const order: string[] = [];
+      let stored!: () => void;
+      spyOn(queue, 'settled').and.callFake(
+        () => new Promise<void>((resolve) => (stored = () => (order.push('stored'), resolve()))),
+      );
+      const hold = spyOn(queue, 'holdCaptures').and.callThrough();
+      wipe.and.callFake(async () => void order.push('wipe'));
+      auth.logout.and.callFake(() => void order.push('logout'));
+
+      component.logout();
+      await settled();
+
+      expect(hold).toHaveBeenCalledTimes(1);
+      expect(order).toEqual([]);
+      stored();
+      await settled();
+      expect(order).toEqual(['stored', 'wipe', 'logout']);
     });
 
     it('signs out even when the device refuses to delete what waited, and says so', async () => {

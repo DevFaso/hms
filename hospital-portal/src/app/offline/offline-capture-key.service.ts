@@ -1,4 +1,4 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -14,6 +14,19 @@ export const OFFLINE_CAPTURE_ROLES: readonly string[] = [
   'ROLE_MIDWIFE',
   'ROLE_DOCTOR',
 ];
+
+/**
+ * How long after a failure that may pass (no answer, a gateway, a busy server) the key is asked
+ * for again, while the same session lasts. A bounded number of tries: after the last one, the key
+ * is asked for again only when the connection returns or the session changes.
+ */
+export const KEY_RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000, 45_000, 120_000];
+
+/** A failure that may pass on its own: the server was not reached, or could not answer now. */
+function mayPass(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse)) return false;
+  return error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+}
 
 /** What the signed-in account needs to read and write its own waiting sets. */
 export interface CaptureSession {
@@ -43,6 +56,9 @@ export class OfflineCaptureKeyService {
   private loading: Promise<CaptureSession | null> | null = null;
   /** Raised when the person on screen changes: an answer still on its way is then nobody's. */
   private generation = 0;
+  /** Tries already made again after a failure that may pass, in this session and connection. */
+  private retries = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     inject(SessionEndService).identityEnded$.subscribe(() => this.forget());
@@ -65,11 +81,15 @@ export class OfflineCaptureKeyService {
   /**
    * Asks the server for the key when the account is eligible and the key is not in memory yet.
    * Resolves null when it cannot be had (not eligible, no connection, refused): offline capture
-   * is then not offered, and nothing is stored.
+   * is then not offered, and nothing is stored. After a failure that may pass it is asked for
+   * again by itself, a bounded number of times; `fresh` (the connection is back, the account or
+   * its roles are now known) starts that count again.
    */
-  ensure(): Promise<CaptureSession | null> {
+  ensure(fresh = false): Promise<CaptureSession | null> {
     if (this.session) return Promise.resolve(this.session);
     if (!this.eligible()) return Promise.resolve(null);
+    if (fresh) this.retries = 0;
+    this.clearRetry();
     this.loading ??= this.load().finally(() => (this.loading = null));
     return this.loading;
   }
@@ -90,14 +110,34 @@ export class OfflineCaptureKeyService {
       if (generation !== this.generation) return null;
       this.session = { owner, key };
       this.ready.set(true);
+      this.retries = 0;
       return this.session;
-    } catch {
+    } catch (error) {
+      if (generation === this.generation && mayPass(error)) this.retryLater();
       return null;
     }
   }
 
+  /** Asks again later, for the same session only, until the tries are used up. */
+  private retryLater(): void {
+    const delay = KEY_RETRY_DELAYS_MS[this.retries];
+    if (delay === undefined || this.retryTimer !== null) return;
+    this.retries++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.ensure();
+    }, delay);
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
   private forget(): void {
     this.generation++;
+    this.clearRetry();
+    this.retries = 0;
     this.session = null;
     this.ready.set(false);
   }
