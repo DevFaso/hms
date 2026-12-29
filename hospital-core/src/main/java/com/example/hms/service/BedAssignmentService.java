@@ -152,7 +152,7 @@ public class BedAssignmentService {
         if (!bed.isActive() || !claimableFrom.contains(bed.getStatus())) {
             throw refusal(field, "bed.r7.notAvailable", bedLabel(bed));
         }
-        requireBedFitsStay(bed, admission, field);
+        requireWardFitsPatient(bed, admission.getPatient(), field);
 
         if (current != null) {
             markAvailable(current);
@@ -197,6 +197,9 @@ public class BedAssignmentService {
      * (QA D1366 class); a null field refuses without one.
      */
     public static void requireWardFitsPatient(Bed bed, com.example.hms.model.Patient patient, String field) {
+        if (isCot(bed) && !isNeonatal(bed) && !isInfant(patient)) {
+            throw refusal(field, "bed.ward.infantOnly", bedLabel(bed));
+        }
         if (bed.getWard() == null || bed.getWard().getWardType() == null || patient == null) {
             return;
         }
@@ -262,14 +265,6 @@ public class BedAssignmentService {
             return INFANT_WARD_ORDER.size() * 2;
         }
         return rank * 2 + (type == com.example.hms.enums.WardType.MATERNITY && !isCot(bed) ? 1 : 0);
-    }
-
-    public static void requireBedFitsStay(Bed bed, Admission admission, String field) {
-        if ((isNeonatal(bed) || isCot(bed))
-                && admission.getAdmissionType() != com.example.hms.enums.AdmissionType.NEWBORN) {
-            throw refusal(field, "bed.ward.newbornOnly", bedLabel(bed));
-        }
-        requireWardFitsPatient(bed, admission.getPatient(), field);
     }
 
     private static boolean isCot(Bed bed) {

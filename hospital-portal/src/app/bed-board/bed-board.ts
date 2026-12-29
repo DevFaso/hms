@@ -391,7 +391,7 @@ export class BedBoardComponent implements OnInit {
         .flatMap((r) => r.beds)
         .filter((b) => b.status === 'AVAILABLE' && !spokenFor.has(b.bedId))
         .filter((b) => eligible === null || eligible.has(b.bedId))
-        .filter((b) => !stay || stay.newbornStay || !newbornBed(w.wardType, b.bedType))
+        .filter((b) => !stay || stay.infant || !newbornBed(w.wardType, b.bedType))
         .map((b) => ({
           bedId: b.bedId,
           label: `${w.wardName} — ${b.bedNumber}`,

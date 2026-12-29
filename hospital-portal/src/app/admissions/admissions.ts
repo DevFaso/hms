@@ -50,7 +50,7 @@ import {
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { fromServerDateTime, serverInstant } from '../shared/date-utils';
-import { BedService, BedResponse, newbornBed } from '../services/bed.service';
+import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
@@ -519,8 +519,8 @@ export class AdmissionsComponent implements OnInit {
   }
 
   private bedsForStay(beds: BedResponse[], newborn: boolean): BedResponse[] {
-    const allowed = this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
-    return newborn ? allowed : allowed.filter((bed) => !newbornBed(bed.wardType, bed.bedType));
+    // The server checks age for this patient. Admission type only limits midwife permissions.
+    return this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
   }
 
   /* ── Discharge signals ── */

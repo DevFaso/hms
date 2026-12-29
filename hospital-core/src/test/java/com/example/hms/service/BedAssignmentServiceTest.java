@@ -68,13 +68,16 @@ class BedAssignmentServiceTest {
     }
 
     @Test
-    void cotRequiresNewbornStay() {
+    void cotRequiresAnInfantRegardlessOfAdmissionType() {
+        admission.setPatient(patient("FEMALE", 28));
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.NEWBORN);
         Bed cot = bed("B01", BedStatus.AVAILABLE);
         cot.setBedType("Berceau");
         when(bedRepository.findByIdAndWard_Hospital_Id(cot.getId(), hospitalId)).thenReturn(Optional.of(cot));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.assignBed(admission, cot.getId()))
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
-        admission.setAdmissionType(com.example.hms.enums.AdmissionType.NEWBORN);
+        admission.setPatient(patient("FEMALE", 0));
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.TRANSFER);
         service.assignBed(admission, cot.getId());
         assertThat(admission.getBed()).isSameAs(cot);
     }
@@ -549,6 +552,19 @@ class BedAssignmentServiceTest {
     }
 
     @Test
+    void emergencyAdmissionOfAnInfantCanUseANicuBed() {
+        ward.setWardType(WardType.NICU);
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.EMERGENCY);
+        admission.setPatient(patient("FEMALE", 0));
+        admission.getPatient().setDateOfBirth(java.time.LocalDate.now().minusWeeks(3));
+        Bed bed = bed("N01", BedStatus.AVAILABLE);
+        when(bedRepository.findByIdAndWard_Hospital_Id(bed.getId(), hospitalId)).thenReturn(Optional.of(bed));
+        service.assignBed(admission, bed.getId());
+        assertThat(admission.getBed()).isSameAs(bed);
+        assertThat(bed.getStatus()).isEqualTo(BedStatus.OCCUPIED);
+    }
+
+    @Test
     void d431_aToddlerIsRefusedANicuBed() {
         ward.setWardType(WardType.NICU);
         admission.setPatient(patient("FEMALE", 2));
@@ -557,7 +573,7 @@ class BedAssignmentServiceTest {
         UUID cotId = cot.getId();
 
         assertThatThrownBy(() -> service.assignBed(admission, cotId))
-            .isInstanceOf(BusinessException.class);
+            .hasFieldOrPropertyWithValue("messageKey", "bed.ward.nicuMismatch");
         assertThat(cot.getStatus()).isEqualTo(BedStatus.AVAILABLE);
     }
 

@@ -202,11 +202,12 @@ describe('AdmissionsComponent', () => {
       });
     });
 
-    it('offers cots only on newborn stays', () => {
-      component.newAdmissionBeds.set([{ bedType: 'Berceau' } as BedResponse]);
-      expect(component.availableNewAdmissionBeds()).toEqual([]);
-      component.form.admissionType = 'NEWBORN';
-      expect(component.availableNewAdmissionBeds().length).toBe(1);
+    it('keeps the patient-eligible NICU and cot beds for emergency admissions', () => {
+      activeRoles = ['ROLE_DOCTOR'];
+      component.form.admissionType = 'EMERGENCY';
+      const beds = [{ wardType: 'NICU' }, { bedType: 'Berceau' }] as BedResponse[];
+      component.newAdmissionBeds.set(beds);
+      expect(component.availableNewAdmissionBeds()).toEqual(beds);
     });
 
     it('a doctor keeps every admission action', () => {

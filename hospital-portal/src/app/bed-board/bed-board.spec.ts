@@ -961,9 +961,9 @@ describe('BedBoardComponent', () => {
     );
     component.ngOnInit();
 
-    component.transferTarget.set({ ...occupant(), newbornStay: false });
+    component.transferTarget.set({ ...occupant(), infant: false });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free']);
-    component.transferTarget.set({ ...occupant(), newbornStay: true });
+    component.transferTarget.set({ ...occupant(), infant: true });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
   });
 
@@ -1042,7 +1042,7 @@ describe('BedBoardComponent', () => {
     );
     const fixture = TestBed.createComponent(BedBoardComponent);
     fixture.detectChanges();
-    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1', newbornStay: true }));
+    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1', infant: true }));
     fixture.detectChanges();
 
     const select = (fixture.nativeElement as HTMLElement).querySelector(

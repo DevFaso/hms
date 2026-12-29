@@ -181,11 +181,21 @@ class TransferServiceImplTest {
     // ── Ordering ────────────────────────────────────────────────────────
 
     @Test
-    void destinationCotNeedsANewbornStayBeforeReservation() {
+    void transferAdmissionOfAnInfantCanReserveACot() {
+        patient.setDateOfBirth(java.time.LocalDate.now().minusMonths(6));
+        admission.setAdmissionType(com.example.hms.enums.AdmissionType.TRANSFER);
+        destinationBed.setBedType("Berceau");
+        service.requestTransfer(base().build());
+        verify(bedAssignmentService).reserveBed(destinationBed.getId(), hospitalId);
+    }
+
+    @Test
+    void destinationCotNeedsAnInfantBeforeReservation() {
+        patient.setDateOfBirth(java.time.LocalDate.now().minusYears(28));
         destinationBed.setBedType("Berceau");
         assertThatThrownBy(() -> service.requestTransfer(base().build()))
             .hasFieldOrPropertyWithValue("field", "toBedId")
-            .hasFieldOrPropertyWithValue("messageKey", "bed.ward.newbornOnly");
+            .hasFieldOrPropertyWithValue("messageKey", "bed.ward.infantOnly");
         verify(bedAssignmentService, never()).reserveBed(any(), any());
         verify(transferOrderRepository, never()).save(any());
     }
