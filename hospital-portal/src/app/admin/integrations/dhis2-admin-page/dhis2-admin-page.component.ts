@@ -289,7 +289,7 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
              its actions always concern the same hospital. -->
           @for (hospital of hospitalKey(); track hospital) {
             @if (activeTab() === 'mappings') {
-              <app-dhis2-mapping-editor />
+              <app-dhis2-mapping-editor [config]="loadedConfig()" />
             }
           }
         </section>

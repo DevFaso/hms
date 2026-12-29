@@ -69,6 +69,36 @@ describe('Dhis2MappingEditorComponent', () => {
     expect(dhis2.listMappings).toHaveBeenCalledWith('h1', 'DS00000DEFK', 0, 200); // QA D1347
   });
 
+  it('QA DV-02: with no dataset in the filter it asks for one, and never says « no mapping »', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="dhis2-mapping-needs-dataset"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="dhis2-mapping-empty"]')).toBeNull();
+    expect(dhis2.listMappings).not.toHaveBeenCalled();
+  });
+
+  it('QA DV-02: starts from the configured dataset and lists its mappings', () => {
+    dhis2.listMappings.and.returnValue(
+      of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }),
+    );
+    fixture.componentRef.setInput('config', { id: 'cfg-1', defaultDatasetUid: 'DS00000DEFK' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(dhis2.listMappings).toHaveBeenCalledWith('h1', 'DS00000DEFK', 0, 200);
+    expect((component as any).newRow.datasetUid).toBe('DS00000DEFK');
+    // Read and empty: now « no mapping » is true, and said.
+    expect(el.querySelector('[data-testid="dhis2-mapping-needs-dataset"]')).toBeNull();
+    expect(el.querySelector('[data-testid="dhis2-mapping-empty"]')).not.toBeNull();
+
+    // The same settings arriving again do not overwrite what was typed since.
+    (component as any).filterDatasetUid = 'DS00000XYZA';
+    fixture.componentRef.setInput('config', { id: 'cfg-1', defaultDatasetUid: 'DS00000DEFK' });
+    fixture.detectChanges();
+    expect((component as any).filterDatasetUid).toBe('DS00000XYZA');
+  });
+
   it('REGRESSION: onFilterChange syncs newRow.datasetUid (Copilot bug #1)', () => {
     dhis2.listMappings.and.returnValue(
       of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }),
