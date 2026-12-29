@@ -3044,7 +3044,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     spyOn(router, 'navigate').and.resolveTo(true);
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
-    pharmacySvc.reviewForDispense.and.returnValue(of({data:{alerts:[]}}) as never);
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
