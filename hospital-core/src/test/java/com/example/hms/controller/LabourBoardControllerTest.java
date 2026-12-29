@@ -1,8 +1,8 @@
 package com.example.hms.controller;
 
 import com.example.hms.controller.support.ControllerAuthUtils;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardRowDTO;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardResponse;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardRowResponse;
 import com.example.hms.security.audit.PatientAccessAuditInterceptor;
 import com.example.hms.service.LaborService;
 import com.example.hms.service.maternity.LabourBoardService;
@@ -70,8 +70,8 @@ class LabourBoardControllerTest {
     @Test
     @DisplayName("the women shown with their values are named to the access audit; a restricted chart is not")
     void namesTheWomenShownToTheAccessAudit() {
-        LabourBoardRowDTO shown = LabourBoardRowDTO.builder().patientId(UUID.randomUUID()).build();
-        LabourBoardRowDTO restricted = LabourBoardRowDTO.builder().patientId(UUID.randomUUID()).chartRestricted(true)
+        LabourBoardRowResponse shown = LabourBoardRowResponse.builder().patientId(UUID.randomUUID()).build();
+        LabourBoardRowResponse restricted = LabourBoardRowResponse.builder().patientId(UUID.randomUUID()).chartRestricted(true)
             .build();
         when(authUtils.resolveHospitalScope(auth, null, true)).thenReturn(HOSPITAL);
         when(boardService.boardAt(HOSPITAL)).thenReturn(board(shown, restricted));
@@ -83,7 +83,7 @@ class LabourBoardControllerTest {
             .isEqualTo(List.of(shown.getPatientId()));
     }
 
-    private static LabourBoardDTO board(LabourBoardRowDTO... rows) {
-        return LabourBoardDTO.builder().generatedAt(LocalDateTime.now()).rows(List.of(rows)).build();
+    private static LabourBoardResponse board(LabourBoardRowResponse... rows) {
+        return LabourBoardResponse.builder().generatedAt(LocalDateTime.now()).rows(List.of(rows)).build();
     }
 }

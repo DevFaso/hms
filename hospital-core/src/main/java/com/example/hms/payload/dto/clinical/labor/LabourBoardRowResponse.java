@@ -19,7 +19,7 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class LabourBoardRowDTO {
+public class LabourBoardRowResponse {
 
     private UUID episodeId;
     private UUID patientId;
@@ -54,7 +54,7 @@ public class LabourBoardRowDTO {
     private LocalDateTime temperatureAt;
 
     /** The alerts that still stand, most severe first. */
-    private List<LabourBoardAlertDTO> alerts;
+    private List<LabourBoardAlertResponse> alerts;
     /** The most severe standing alert's level (URGENT, CAUTION, INFO); null with none. */
     private String highestSeverity;
 

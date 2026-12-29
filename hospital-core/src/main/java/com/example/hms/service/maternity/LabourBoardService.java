@@ -7,9 +7,9 @@ import com.example.hms.mapper.LaborMapper;
 import com.example.hms.model.labor.LaborEpisode;
 import com.example.hms.model.labor.LaborPartographEntry;
 import com.example.hms.payload.dto.clinical.labor.LaborAlertDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardAlertDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardRowDTO;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardAlertResponse;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardResponse;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardRowResponse;
 import com.example.hms.repository.LaborEpisodeRepository;
 import com.example.hms.repository.LaborPartographEntryRepository;
 import com.example.hms.security.chart.RestrictedChartGate;
@@ -56,7 +56,7 @@ public class LabourBoardService {
     private final ObjectProvider<RestrictedChartGate> restrictedChartGate;
 
     @Transactional(readOnly = true)
-    public LabourBoardDTO boardAt(UUID hospitalId) {
+    public LabourBoardResponse boardAt(UUID hospitalId) {
         if (hospitalId == null) {
             // One hospital's board, as its labour list: there is no global one.
             throw new BusinessException("maternity.labor.hospitalRequiredToList");
@@ -75,29 +75,29 @@ public class LabourBoardService {
                 entriesByEpisode.computeIfAbsent(entry.getEpisode().getId(), id -> new ArrayList<>()).add(entry);
             }
         }
-        List<LabourBoardRowDTO> rows = new ArrayList<>();
+        List<LabourBoardRowResponse> rows = new ArrayList<>();
         for (LaborEpisode episode : episodes) {
             rows.add(blocked.contains(patientIdOf(episode))
                 ? restrictedRow(episode)
                 : row(episode, entriesByEpisode.getOrDefault(episode.getId(), List.of())));
         }
         rows.sort(MOST_URGENT_FIRST);
-        return LabourBoardDTO.builder().generatedAt(LocalDateTime.now()).rows(rows).build();
+        return LabourBoardResponse.builder().generatedAt(LocalDateTime.now()).rows(rows).build();
     }
 
     /** The alert level, then the woman unobserved for the longest time. */
-    static final Comparator<LabourBoardRowDTO> MOST_URGENT_FIRST = Comparator
+    static final Comparator<LabourBoardRowResponse> MOST_URGENT_FIRST = Comparator
         .comparingInt(LabourBoardService::severityRank)
         .thenComparing(LabourBoardService::lastSeenAt, Comparator.nullsFirst(Comparator.naturalOrder()));
 
-    private static int severityRank(LabourBoardRowDTO row) {
+    private static int severityRank(LabourBoardRowResponse row) {
         if (LaborAlertSeverity.URGENT.name().equals(row.getHighestSeverity())) {
             return 0;
         }
         return LaborAlertSeverity.CAUTION.name().equals(row.getHighestSeverity()) ? 1 : 2;
     }
 
-    private static LocalDateTime lastSeenAt(LabourBoardRowDTO row) {
+    private static LocalDateTime lastSeenAt(LabourBoardRowResponse row) {
         return row.getLatestObservationAt() != null ? row.getLatestObservationAt() : row.getAdmittedAt();
     }
 
@@ -114,8 +114,8 @@ public class LabourBoardService {
         return episode.getPatient() != null ? episode.getPatient().getId() : null;
     }
 
-    private static LabourBoardRowDTO identity(LaborEpisode episode) {
-        return LabourBoardRowDTO.builder()
+    private static LabourBoardRowResponse identity(LaborEpisode episode) {
+        return LabourBoardRowResponse.builder()
             .episodeId(episode.getId())
             .patientId(patientIdOf(episode))
             .patientName(episode.getPatient() != null ? episode.getPatient().getFullName() : null)
@@ -125,15 +125,15 @@ public class LabourBoardService {
             .build();
     }
 
-    private static LabourBoardRowDTO restrictedRow(LaborEpisode episode) {
-        LabourBoardRowDTO row = identity(episode);
+    private static LabourBoardRowResponse restrictedRow(LaborEpisode episode) {
+        LabourBoardRowResponse row = identity(episode);
         row.setChartRestricted(true);
         return row;
     }
 
     /** @param entries the episode's entries, oldest first */
-    private LabourBoardRowDTO row(LaborEpisode episode, List<LaborPartographEntry> entries) {
-        LabourBoardRowDTO row = identity(episode);
+    private LabourBoardRowResponse row(LaborEpisode episode, List<LaborPartographEntry> entries) {
+        LabourBoardRowResponse row = identity(episode);
         row.setMinorSafeguardingUnderYears(
             minorLabourSafeguarding.coveredThresholdYears(episode.getPatient(), episode.getAdmittedAt()));
         row.setGestationalAgeWeeks(episode.getGestationalAgeWeeks());
@@ -145,14 +145,14 @@ public class LabourBoardService {
         for (int i = entries.size() - 1; i >= 0; i--) {
             readInto(row, entries.get(i));
         }
-        List<LabourBoardAlertDTO> alerts = standingAlerts(episode, entries);
+        List<LabourBoardAlertResponse> alerts = standingAlerts(episode, entries);
         row.setAlerts(alerts);
         row.setHighestSeverity(alerts.isEmpty() ? null : alerts.get(0).getSeverity());
         return row;
     }
 
     /** Each measure the row does not hold yet takes this entry's value, with the entry's time. */
-    private static void readInto(LabourBoardRowDTO row, LaborPartographEntry entry) {
+    private static void readInto(LabourBoardRowResponse row, LaborPartographEntry entry) {
         LocalDateTime at = entry.getObservationTime();
         if (row.getFetalHeartRateBpm() == null && entry.getFetalHeartRateBpm() != null) {
             row.setFetalHeartRateBpm(entry.getFetalHeartRateBpm());
@@ -183,14 +183,14 @@ public class LabourBoardService {
     }
 
     /** The standing alerts, each with the sentence the partograph shows for it (the reader's language). */
-    private List<LabourBoardAlertDTO> standingAlerts(LaborEpisode episode, List<LaborPartographEntry> entries) {
+    private List<LabourBoardAlertResponse> standingAlerts(LaborEpisode episode, List<LaborPartographEntry> entries) {
         // The second stage counts from the first 10 cm charted. An episode continued from another hospital counts
         // from the labour's, which this read does not load: its second-stage alert keeps its stored sentence.
         LocalDateTime fullDilationAt = episode.getTransferredFrom() != null ? null : entries.stream()
             .filter(entry -> entry.getCervicalDilationCm() != null && entry.getObservationTime() != null
                 && entry.getCervicalDilationCm() >= LaborAlertArgs.FULL_DILATION_CM)
             .map(LaborPartographEntry::getObservationTime).min(Comparator.naturalOrder()).orElse(null);
-        List<LabourBoardAlertDTO> alerts = new ArrayList<>();
+        List<LabourBoardAlertResponse> alerts = new ArrayList<>();
         for (LabourStandingAlerts.Standing standing : LabourStandingAlerts.of(entries)) {
             LaborPartographEntry entry = standing.entry();
             // The mapper keeps the entry's alert order: the sentence is read at the alert's own place.
@@ -199,7 +199,7 @@ public class LabourBoardService {
             int index = entry.getAlerts().indexOf(standing.alert());
             String message = index >= 0 && rendered != null && index < rendered.size()
                 ? rendered.get(index).getMessage() : standing.alert().getMessage();
-            alerts.add(LabourBoardAlertDTO.builder()
+            alerts.add(LabourBoardAlertResponse.builder()
                 .type(standing.alert().getType().name())
                 .severity(standing.alert().getSeverity().name())
                 .code(standing.alert().getCode())

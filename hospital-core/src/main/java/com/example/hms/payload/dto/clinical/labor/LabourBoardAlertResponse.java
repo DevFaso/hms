@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class LabourBoardAlertDTO {
+public class LabourBoardAlertResponse {
 
     private String type;
     private String severity;

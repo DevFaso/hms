@@ -60,18 +60,18 @@ public class LaborWardController {
     @Operation(summary = "The labour board of this hospital: every woman in labour, most urgent first",
         description = "Not paged: the active labours of one hospital are its labour ward, a handful of rows.",
         security = @SecurityRequirement(name = "bearerAuth"))
-    public ResponseEntity<com.example.hms.payload.dto.clinical.labor.LabourBoardDTO> board(
+    public ResponseEntity<com.example.hms.payload.dto.clinical.labor.LabourBoardResponse> board(
         @RequestParam(name = "hospitalId", required = false) UUID hospitalId,
         Authentication auth,
         jakarta.servlet.http.HttpServletRequest request
     ) {
         authUtils.requireAuth(auth);
         UUID resolvedHospitalId = authUtils.resolveHospitalScope(auth, hospitalId, true);
-        com.example.hms.payload.dto.clinical.labor.LabourBoardDTO board = labourBoardService.boardAt(resolvedHospitalId);
+        com.example.hms.payload.dto.clinical.labor.LabourBoardResponse board = labourBoardService.boardAt(resolvedHospitalId);
         request.setAttribute(com.example.hms.security.audit.PatientAccessAuditInterceptor.SHOWN_PATIENTS_ATTRIBUTE,
             board.getRows().stream()
                 .filter(row -> !row.isChartRestricted() && row.getPatientId() != null)
-                .map(com.example.hms.payload.dto.clinical.labor.LabourBoardRowDTO::getPatientId)
+                .map(com.example.hms.payload.dto.clinical.labor.LabourBoardRowResponse::getPatientId)
                 .toList());
         return ResponseEntity.ok(board);
     }

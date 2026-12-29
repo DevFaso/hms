@@ -9,8 +9,8 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.labor.LaborEpisode;
 import com.example.hms.model.labor.LaborPartographEntry;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardRowDTO;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardResponse;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardRowResponse;
 import com.example.hms.repository.LaborEpisodeRepository;
 import com.example.hms.repository.LaborPartographEntryRepository;
 import com.example.hms.security.chart.RestrictedChartGate;
@@ -83,8 +83,8 @@ class LabourBoardServiceTest {
         return entry;
     }
 
-    private static List<String> names(LabourBoardDTO board) {
-        return board.getRows().stream().map(LabourBoardRowDTO::getPatientName).toList();
+    private static List<String> names(LabourBoardResponse board) {
+        return board.getRows().stream().map(LabourBoardRowResponse::getPatientName).toList();
     }
 
     @Test
@@ -104,7 +104,7 @@ class LabourBoardServiceTest {
         slow.setFetalHeartRateBpm(90);
         slow.addAlert(LaborAlertType.FETAL_HEART_RATE, LaborAlertSeverity.URGENT, "labor-fetal-bradycardia", "slow", "f");
 
-        LabourBoardDTO board = service.boardAt(HOSPITAL);
+        LabourBoardResponse board = service.boardAt(HOSPITAL);
 
         assertThat(names(board)).containsExactly("Synthetic Urgent", "Synthetic Caution", "Synthetic NeverObserved",
             "Synthetic QuietOld", "Synthetic QuietRecent");
@@ -134,7 +134,7 @@ class LabourBoardServiceTest {
         second.setFetalHeartRateBpm(144);
         second.setSystolicBpMmHg(122);
 
-        LabourBoardRowDTO row = service.boardAt(HOSPITAL).getRows().get(0);
+        LabourBoardRowResponse row = service.boardAt(HOSPITAL).getRows().get(0);
 
         assertThat(row.getEntryCount()).isEqualTo(2);
         assertThat(row.getLatestObservationAt()).isEqualTo(NOW.minusMinutes(30));
@@ -158,7 +158,7 @@ class LabourBoardServiceTest {
     void nothingCharted() {
         woman("Admitted", 1);
 
-        LabourBoardRowDTO row = service.boardAt(HOSPITAL).getRows().get(0);
+        LabourBoardRowResponse row = service.boardAt(HOSPITAL).getRows().get(0);
 
         assertThat(row.getEntryCount()).isZero();
         assertThat(row.getLatestObservationAt()).isNull();
@@ -179,9 +179,9 @@ class LabourBoardServiceTest {
         when(gate.blockedAmong(any())).thenReturn(Set.of(restricted.getPatient().getId()));
         when(safeguarding.coveredThresholdYears(any(), any())).thenReturn(13);
 
-        LabourBoardDTO board = service.boardAt(HOSPITAL);
+        LabourBoardResponse board = service.boardAt(HOSPITAL);
 
-        LabourBoardRowDTO row = board.getRows().stream().filter(LabourBoardRowDTO::isChartRestricted).findFirst()
+        LabourBoardRowResponse row = board.getRows().stream().filter(LabourBoardRowResponse::isChartRestricted).findFirst()
             .orElseThrow();
         assertThat(row.getPatientId()).isEqualTo(restricted.getPatient().getId());
         assertThat(row.getPatientName()).isEqualTo("Synthetic Restricted");
@@ -201,7 +201,7 @@ class LabourBoardServiceTest {
     @Test
     @DisplayName("an empty ward is an empty board, with its time")
     void anEmptyWard() {
-        LabourBoardDTO board = service.boardAt(HOSPITAL);
+        LabourBoardResponse board = service.boardAt(HOSPITAL);
 
         assertThat(board.getRows()).isEmpty();
         assertThat(board.getGeneratedAt()).isNotNull();

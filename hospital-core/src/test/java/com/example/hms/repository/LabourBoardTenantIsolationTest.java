@@ -9,8 +9,8 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.User;
 import com.example.hms.model.labor.LaborEpisode;
 import com.example.hms.model.labor.LaborPartographEntry;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardDTO;
-import com.example.hms.payload.dto.clinical.labor.LabourBoardRowDTO;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardResponse;
+import com.example.hms.payload.dto.clinical.labor.LabourBoardRowResponse;
 import com.example.hms.security.chart.RestrictedChartGate;
 import com.example.hms.service.maternity.LabourBoardService;
 import com.example.hms.service.safeguarding.MinorLabourSafeguarding;
@@ -72,8 +72,8 @@ class LabourBoardTenantIsolationTest {
         entities.flush();
         entities.clear();
 
-        LabourBoardDTO boardHere = service.boardAt(here.getId());
-        LabourBoardDTO boardNextDoor = service.boardAt(nextDoor.getId());
+        LabourBoardResponse boardHere = service.boardAt(here.getId());
+        LabourBoardResponse boardNextDoor = service.boardAt(nextDoor.getId());
 
         assertThat(boardHere.getRows()).singleElement().satisfies(row -> {
             assertThat(row.getEpisodeId()).isEqualTo(ours.getId());
@@ -105,7 +105,7 @@ class LabourBoardTenantIsolationTest {
         entities.flush();
         entities.clear();
 
-        assertThat(service.boardAt(here.getId()).getRows()).extracting(LabourBoardRowDTO::getPatientName)
+        assertThat(service.boardAt(here.getId()).getRows()).extracting(LabourBoardRowResponse::getPatientName)
             .containsExactly("Synthetic Active");
     }
 
@@ -118,7 +118,7 @@ class LabourBoardTenantIsolationTest {
         entities.flush();
         entities.clear();
 
-        LabourBoardRowDTO row = service.boardAt(here.getId()).getRows().get(0);
+        LabourBoardRowResponse row = service.boardAt(here.getId()).getRows().get(0);
 
         assertThat(row.getCervicalDilationCm()).isEqualTo(7);
         assertThat(row.getCervicalDilationAt()).isEqualTo(now.minusMinutes(10));

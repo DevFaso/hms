@@ -13,9 +13,9 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class LabourBoardDTO {
+public class LabourBoardResponse {
 
     /** When the server read the board (server time, like every time on it). */
     private LocalDateTime generatedAt;
-    private List<LabourBoardRowDTO> rows;
+    private List<LabourBoardRowResponse> rows;
 }
