@@ -23,9 +23,11 @@ public class NurseVitalCaptureResponseDTO {
 
     /**
      * Offline capture: true when this set had already been stored under the same device identifier.
-     * Nothing was written and no alert was raised again; the alert lists are then empty.
+     * Nothing was written and nobody was alerted again; the lists below repeat the first answer's.
      */
     private boolean alreadyRecorded;
+    /** Offline capture: the set is stored with an uncertain time of measure (the device's clock changed). */
+    private boolean timeUncertain;
     /** The newborn warnings on this set; empty for any patient 28 days old or more. */
     private List<NewbornVitalAlertDTO> newbornAlerts;
 

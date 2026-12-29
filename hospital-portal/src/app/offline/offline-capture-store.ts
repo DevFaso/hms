@@ -19,6 +19,16 @@ export interface StoredCapture {
   status: 'pending' | 'rejected';
   /** Attempts to send it that did not get an answer. */
   attempts: number;
+  /**
+   * The latest time (this device's clock) at which the row was seen waiting. A clock that reads
+   * earlier than this was set back since.
+   */
+  seenAt?: number;
+  /**
+   * The device's clock was seen to change while the set waited: its age cannot be trusted. Never
+   * cleared once set. Says nothing of the patient or the readings.
+   */
+  timeUncertain?: boolean;
   /** AES-GCM nonce of `data`. */
   iv: Uint8Array;
   /** The encrypted content. */
@@ -30,9 +40,16 @@ export interface OfflineCaptureStore {
   put(item: StoredCapture): Promise<void>;
   /**
    * Replaces a row only if it is still there, in one step: a row deleted meanwhile (a sign-out,
-   * its owner, another tab) is never written back. Answers whether it was written.
+   * its owner, another tab) is never written back. Answers whether it was written. The mark of an
+   * uncertain time and the latest time seen never go backwards: what the row holds is kept.
    */
   putIfPresent(item: StoredCapture): Promise<boolean>;
+  /**
+   * Sets the clock marks of a row that is still there, and nothing else of it, in one step: its
+   * status, its attempts and its content stay what they are at that moment. The marks never go
+   * backwards. Answers whether the row was there.
+   */
+  markClock(id: string, marks: ClockMarks): Promise<boolean>;
   delete(id: string): Promise<void>;
   list(): Promise<StoredCapture[]>;
 }
@@ -44,6 +61,22 @@ const IDB_VERSION = 1;
 /** Oldest first: the order the sets are sent in. */
 function oldestFirst(items: StoredCapture[]): StoredCapture[] {
   return items.sort((a, b) => a.capturedAt - b.capturedAt || a.id.localeCompare(b.id));
+}
+
+/** What the device noticed of its own clock while a row waited. */
+export interface ClockMarks {
+  seenAt?: number;
+  timeUncertain?: boolean;
+}
+
+/** `item`, with the clock marks of the row it replaces carried over when they say more. */
+function keepingClockMarks(item: StoredCapture, held: ClockMarks): StoredCapture {
+  const seenAt = Math.max(item.seenAt ?? 0, held.seenAt ?? 0);
+  return {
+    ...item,
+    ...(seenAt > 0 ? { seenAt } : {}),
+    ...(item.timeUncertain || held.timeUncertain ? { timeUncertain: true } : {}),
+  };
 }
 
 /** The browser's IndexedDB: survives a reload, a closed tab and a restart. */
@@ -85,10 +118,26 @@ export class IndexedDbCaptureStore implements OfflineCaptureStore {
     let written = false;
     // One transaction: nothing can delete the row between the read and the write.
     await this.write((store) => {
-      const existing = store.getKey(item.id);
+      const existing = store.get(item.id);
       existing.onsuccess = () => {
-        if (existing.result === undefined) return;
-        store.put(item);
+        const held = existing.result as StoredCapture | undefined;
+        if (held === undefined) return;
+        store.put(keepingClockMarks(item, held));
+        written = true;
+      };
+    });
+    return written;
+  }
+
+  async markClock(id: string, marks: ClockMarks): Promise<boolean> {
+    let written = false;
+    // One transaction: the row written back is the row as it is now, never an older copy of it.
+    await this.write((store) => {
+      const existing = store.get(id);
+      existing.onsuccess = () => {
+        const held = existing.result as StoredCapture | undefined;
+        if (held === undefined) return;
+        store.put(keepingClockMarks(held, marks));
         written = true;
       };
     });
@@ -118,8 +167,16 @@ export class InMemoryCaptureStore implements OfflineCaptureStore {
   }
 
   async putIfPresent(item: StoredCapture): Promise<boolean> {
-    if (!this.rows.has(item.id)) return false;
-    this.rows.set(item.id, { ...item });
+    const held = this.rows.get(item.id);
+    if (!held) return false;
+    this.rows.set(item.id, keepingClockMarks(item, held));
+    return true;
+  }
+
+  async markClock(id: string, marks: ClockMarks): Promise<boolean> {
+    const held = this.rows.get(id);
+    if (!held) return false;
+    this.rows.set(id, keepingClockMarks(held, marks));
     return true;
   }
 

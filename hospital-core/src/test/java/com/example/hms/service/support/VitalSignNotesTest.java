@@ -51,6 +51,24 @@ class VitalSignNotesTest {
 
     /** The guard: the score's sentence is composed only at read time, never stored. */
     @Test
+    void aSetWithAnUncertainTimeSaysSoFirstInTheReadersLanguage() {
+        MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        PatientVitalSign vital = new PatientVitalSign();
+        vital.setTimeUncertain(true);
+        vital.setNotes("agitée");
+
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        assertThat(VitalSignNotes.display(vital))
+            .isEqualTo("Heure de mesure incertaine (l’horloge de l’appareil a changé) · agitée");
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        assertThat(VitalSignNotes.display(vital)).isEqualTo("Time of measure uncertain (the device clock changed) · agitée");
+        LocaleContextHolder.setLocale(Locale.forLanguageTag("es"));
+        assertThat(VitalSignNotes.display(vital)).startsWith("Hora de medición incierta");
+        vital.setTimeUncertain(false);
+        assertThat(VitalSignNotes.display(vital)).isEqualTo("agitée");
+    }
+
+    @Test
     void noWriterComposesTheScoreIntoStoredText() throws IOException {
         List<String> offenders = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(MAIN)) {

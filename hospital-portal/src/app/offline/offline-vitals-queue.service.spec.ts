@@ -66,7 +66,7 @@ describe('OfflineVitalsQueueService', () => {
   let store: InMemoryCaptureStore;
   let keys: FakeKeys;
   let hospital: ReturnType<typeof signal<string | null>>;
-  let sent: { item: QueuedVitals; age: number }[];
+  let sent: { item: QueuedVitals; age: number; uncertain: boolean }[];
   let answer: (item: QueuedVitals) => Promise<SentVitals['response']>;
   let queue: OfflineVitalsQueueService;
   let connectivity: ConnectivityService;
@@ -94,8 +94,8 @@ describe('OfflineVitalsQueueService', () => {
         { provide: RoleContextService, useValue: { effectiveHospitalIdForRequest: hospital } },
         {
           provide: OFFLINE_VITALS_SENDER,
-          useValue: (item: QueuedVitals, age: number) => {
-            sent.push({ item, age });
+          useValue: (item: QueuedVitals, age: number, uncertain: boolean) => {
+            sent.push({ item, age, uncertain });
             return answer(item);
           },
         },
@@ -340,6 +340,79 @@ describe('OfflineVitalsQueueService', () => {
 
     expect(await store.list()).toEqual([]);
     expect(queue.items()).toEqual([]);
+  });
+
+  describe('a device clock that changes while a set waits (review round 3)', () => {
+    const HOUR = 3_600_000;
+
+    it('sends a set as of a certain time when the clock only went forward', async () => {
+      await queue.enqueue('c1', content('Awa'), Date.now() - 5 * 60_000);
+
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeFalse();
+      expect(sent[0].age).toBeGreaterThanOrEqual(299);
+    });
+
+    it('marks a set whose save is in the clock’s future: the clock was set back since', async () => {
+      // Saved when the clock read two hours ahead of what it reads now.
+      await queue.enqueue('c1', content('Awa'), Date.now() + 2 * HOUR);
+      await queue.refresh();
+
+      expect(queue.items()[0].timeUncertain).toBeTrue();
+      expect((await store.list())[0].timeUncertain).toBeTrue();
+
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeTrue();
+      // Never a set of the future, and never made to look newer than the device can vouch for.
+      expect(sent[0].age).toBeGreaterThanOrEqual(0);
+    });
+
+    it('marks a set that was seen waiting at a time later than the clock now reads', async () => {
+      await queue.enqueue('c1', content('Awa'), Date.now() - 10 * 60_000);
+      const row = (await store.list())[0];
+      // The row was last seen when the clock read three hours ahead: it was set back since.
+      await store.put({ ...row, seenAt: Date.now() + 3 * HOUR });
+
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeTrue();
+    });
+
+    it('trusts the time that really passed in this page over a clock that says less', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      // Ten minutes really pass; the clock is set back by nine of them meanwhile.
+      const real = performance.now();
+      spyOn(performance, 'now').and.returnValue(real + 10 * 60_000);
+      const wall = Date.now();
+      spyOn(Date, 'now').and.returnValue(wall + 60_000);
+
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeTrue();
+      expect(sent[0].age).toBeGreaterThanOrEqual(599);
+    });
+
+    it('keeps the mark through a failed attempt and a later one, and for another account’s rows', async () => {
+      await queue.enqueue('c1', content('Awa'), Date.now() + 2 * HOUR);
+      answer = () => Promise.reject(refused(0));
+      await queue.sync();
+
+      const row = (await store.list())[0];
+      expect(row.timeUncertain).toBeTrue();
+      expect(row.attempts).toBe(1);
+
+      // Another account's row is marked too (only its times are read), and stays unreadable.
+      await store.put({ ...row, id: 'other', owner: 'someone-else', timeUncertain: undefined });
+      await queue.refresh();
+      expect((await store.list()).find((r) => r.id === 'other')?.timeUncertain).toBeTrue();
+      expect(queue.items().map((i) => i.id)).toEqual(['c1']);
+
+      answer = () => Promise.resolve({ vitalSignId: 'v', timeUncertain: true });
+      await queue.sync();
+      expect(sent[sent.length - 1].uncertain).toBeTrue();
+    });
   });
 
   it('clears the screen at a sign-out even when the device refuses the deletion', async () => {

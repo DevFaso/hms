@@ -224,7 +224,8 @@ export class LockScreenComponent implements OnInit {
   }
 
   signOut(): void {
-    this.idle.release();
+    // The lock is not lifted here: the shell may still have a question to ask (vital signs that
+    // wait on this device), and the screen stays locked until the sign-out really happens.
     this.signedOut.emit();
   }
 

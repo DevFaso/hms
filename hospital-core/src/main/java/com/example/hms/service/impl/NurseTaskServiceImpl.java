@@ -2696,20 +2696,28 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         Hospital hospital = hospitalRepository.findClinicalById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, hospitalId));
 
-        if (!patient.isRegisteredInHospital(hospitalId)) {
-            // QA D1870 (round 53): a patient not registered here is "not found", like GET /patients/{id};
-            // a distinct answer told a caller holding the id that the patient exists at another hospital.
-            throw new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId);
-        }
         // Offline capture: a set the device already sent is answered from the stored row, before any
-        // rule runs again and with no second alert, encounter change or row.
+        // rule runs again and with no second alert, encounter change or row. Before every rule that
+        // may have changed since it was stored (a registration ended, a discharge, a death, its age):
+        // the answer is about a set this hospital holds for this patient, and nothing else.
         java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> alreadyStored =
             findCapturedVitals(request.getClientRequestId(), patientId, hospitalId);
         if (alreadyStored.isPresent()) {
             return alreadyStored.get();
         }
+        if (!patient.isRegisteredInHospital(hospitalId)) {
+            // QA D1870 (round 53): a patient not registered here is "not found", like GET /patients/{id};
+            // a distinct answer told a caller holding the id that the patient exists at another hospital.
+            throw new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId);
+        }
         // The set is dated when it was measured: the device reports its age, never a time of day.
         long ageSeconds = request.getCapturedSecondsAgo() == null ? 0L : Math.max(0L, request.getCapturedSecondsAgo());
+        // The limit of a new set only: a set already stored was answered above, whatever its age now.
+        if (ageSeconds > NurseVitalCaptureRequestDTO.MAX_CAPTURED_SECONDS_AGO) {
+            throw new BusinessException("nurse.vitals.capturedAge.range");
+        }
+        // The device's clock changed between the measure and the sending: the age is a best estimate.
+        boolean timeUncertain = Boolean.TRUE.equals(request.getTimeUncertain());
         LocalDateTime measuredAt = LocalDateTime.now().minusSeconds(ageSeconds);
         com.example.hms.service.support.DeceasedPatientGuard.refuseCareAfterDeath(
             patient, ageSeconds > 0 ? measuredAt : null, "recordedAt");
@@ -2725,6 +2733,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .hospital(hospital)
             .recordedAt(measuredAt)
             .clientRequestId(request.getClientRequestId())
+            .timeUncertain(timeUncertain)
             .source("NURSE_STATION")
             .temperatureCelsius(request.getTemperatureCelsius())
             .heartRateBpm(request.getHeartRateBpm())
@@ -2774,15 +2783,20 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // TRIAGE  → WAITING_FOR_PHYSICIAN  (patient was already in triage, now done)
         // Offline capture: a set measured earlier advances only the visit it was measured in. A
         // visit that began after the measure (the patient came back since) keeps its own triage.
-        LocalDateTime measuredBefore = ageSeconds > 0 ? measuredAt : null;
-        advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.ARRIVED, measuredBefore);
-        advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.TRIAGE, measuredBefore);
+        // A set whose time cannot be trusted moves no visit at all: it may be older than it says, and
+        // belong to an earlier visit. The nurse triages the visit on screen with a set taken now.
+        if (!timeUncertain) {
+            LocalDateTime measuredBefore = ageSeconds > 0 ? measuredAt : null;
+            advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.ARRIVED, measuredBefore);
+            advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.TRIAGE, measuredBefore);
+        }
 
         log.info("Vitals captured: patientId={}, nurse={}, significant={}", patientId, nurseUserId, clinicallySig);
         return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
             .vitalSignId(vital.getId())
             .clinicallySignificant(clinicallySig)
             .recordedAt(vital.getRecordedAt())
+            .timeUncertain(timeUncertain)
             .newbornAlerts(vitalSignJudgement.alerts(judgement))
             .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
             .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
@@ -2831,12 +2845,18 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // The nurse whose first answer was lost reads the same warnings as that answer carried:
             // the stored set is judged again (the same rules, at the time it was measured). Nothing is
             // escalated a second time: the first request already told who had to be told.
+            // The stored set is read, never changed: the judgement marks a set significant when it is,
+            // and the mark the first request stored is put back, so a replay cannot rewrite the record
+            // (the patient's circumstances may have changed since).
+            boolean storedSignificance = stored.isClinicallySignificant();
             com.example.hms.service.vitals.VitalSignJudgement.Judgement judgement = vitalSignJudgement.judge(stored);
+            stored.setClinicallySignificant(storedSignificance);
             return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
                 .vitalSignId(stored.getId())
-                .clinicallySignificant(stored.isClinicallySignificant())
+                .clinicallySignificant(storedSignificance)
                 .recordedAt(stored.getRecordedAt())
                 .alreadyRecorded(true)
+                .timeUncertain(stored.isTimeUncertain())
                 .newbornAlerts(vitalSignJudgement.alerts(judgement))
                 .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
                 .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))

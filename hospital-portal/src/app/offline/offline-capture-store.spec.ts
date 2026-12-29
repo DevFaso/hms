@@ -38,6 +38,41 @@ function behavesAsAStore(name: string, make: () => OfflineCaptureStore): void {
       expect(await store.putIfPresent(row(id, 3))).toBeFalse();
       expect((await store.list()).some((r) => r.id === id)).toBeFalse();
     });
+
+    it('marks the clock of a row without touching what the row has become meanwhile', async () => {
+      await store.put(row(id));
+      // The row changed since whoever marks it last read it (a refusal, in another tab).
+      await store.putIfPresent({ ...row(id, 2), status: 'rejected' });
+
+      expect(await store.markClock(id, { seenAt: 50, timeUncertain: true })).toBeTrue();
+
+      const held = (await store.list()).find((r) => r.id === id);
+      expect(held?.status).toBe('rejected');
+      expect(held?.attempts).toBe(2);
+      expect(held?.seenAt).toBe(50);
+      expect(held?.timeUncertain).toBeTrue();
+    });
+
+    it('never moves the clock marks backwards, by a mark or by an update', async () => {
+      await store.put(row(id));
+      await store.markClock(id, { seenAt: 50, timeUncertain: true });
+
+      await store.markClock(id, { seenAt: 10 });
+      await store.putIfPresent(row(id, 1));
+
+      const held = (await store.list()).find((r) => r.id === id);
+      expect(held?.seenAt).toBe(50);
+      expect(held?.timeUncertain).toBeTrue();
+      expect(held?.attempts).toBe(1);
+    });
+
+    it('marks nothing on a row that was deleted', async () => {
+      await store.put(row(id));
+      await store.delete(id);
+
+      expect(await store.markClock(id, { timeUncertain: true })).toBeFalse();
+      expect((await store.list()).some((r) => r.id === id)).toBeFalse();
+    });
   });
 }
 

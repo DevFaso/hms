@@ -123,6 +123,11 @@ export type OfflineIndicatorState = 'online' | 'offline' | 'pending' | 'rejected
                           | translate: { when: (item.capturedAt | dateTime) }
                       }}
                     </p>
+                    @if (item.timeUncertain) {
+                      <p class="offline-item-reason" data-testid="offline-queue-time-uncertain">
+                        {{ 'OFFLINE.QUEUE.TIME_UNCERTAIN' | translate }}
+                      </p>
+                    }
                     <p class="offline-item-readings">{{ readings(item) }}</p>
                     @if (item.status === 'rejected') {
                       <p class="offline-item-reason" data-testid="offline-queue-reason">
@@ -345,7 +350,16 @@ export class OfflineStatusComponent {
 
   /** The server stored a set: say so, with the warnings it raised on it. */
   private announceSent({ item, response }: SentVitals): void {
-    this.toast.success(this.translate.instant('OFFLINE.TOAST.SENT', { patient: item.patientName }));
+    if (response?.timeUncertain) {
+      // Stored, but not as a set of a known time: the nurse checks it, and triages with a new set.
+      this.toast.warning(
+        this.translate.instant('OFFLINE.TOAST.SENT_TIME_UNCERTAIN', { patient: item.patientName }),
+      );
+    } else {
+      this.toast.success(
+        this.translate.instant('OFFLINE.TOAST.SENT', { patient: item.patientName }),
+      );
+    }
     announceNewbornWarning(response?.newbornAlerts, this.toast, this.translate, item.patientName);
     announcePostpartumWarning(
       response?.postpartumAlerts,

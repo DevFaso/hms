@@ -17777,7 +17777,8 @@
       "DELETE_TITLE": "¿Eliminar estos signos vitales de este dispositivo?",
       "DELETE_MESSAGE": "Los signos vitales de {{patient}} no se han registrado en la historia del paciente. Una vez eliminados aquí no se pueden recuperar.",
       "SEND_NOW": "Enviar ahora",
-      "SENDING": "Enviando…"
+      "SENDING": "Enviando…",
+      "TIME_UNCERTAIN": "Hora de medición incierta: el reloj de este dispositivo cambió después del registro. La serie se guardará con esa mención y no hará avanzar ninguna visita."
     },
     "READING": {
       "TEMPERATURE": "Temperatura {{value}} °C",
@@ -17796,7 +17797,8 @@
       "KEPT": "Sin conexión: los signos vitales de {{patient}} se guardan en este dispositivo y se enviarán cuando vuelva la conexión. Las alertas solo se calcularán entonces.",
       "CANNOT_KEEP": "Sin conexión, y estos signos vitales no se pueden guardar en este dispositivo. Anótelos en papel e introdúzcalos cuando vuelva la conexión.",
       "SENT": "Los signos vitales de {{patient}} introducidos sin conexión se han registrado.",
-      "STILL_WAITING": "El servidor sigue sin responder. Los signos vitales permanecen en este dispositivo y se enviarán más tarde."
+      "STILL_WAITING": "El servidor sigue sin responder. Los signos vitales permanecen en este dispositivo y se enviarán más tarde.",
+      "SENT_TIME_UNCERTAIN": "Los signos vitales de {{patient}} se registraron con una hora de medición incierta, porque el reloj del dispositivo cambió. Compruébelos en la historia y tómelos de nuevo ahora si el paciente espera."
     },
     "NURSE": {
       "LISTS_TITLE": "Sin conexión.",

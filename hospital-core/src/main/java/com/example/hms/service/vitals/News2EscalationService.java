@@ -163,17 +163,28 @@ public class News2EscalationService {
 
     /** A set kept on a device counts as received late once it is older than this when it is stored. */
     static final Duration LATE_AFTER = Duration.ofMinutes(10);
+    /** Before the time of a set whose device could not vouch for it: about, in every language. */
+    static final String UNCERTAIN_TIME_MARK = "≈ ";
 
     /**
      * When a set a device kept (it carries the device's identifier) was measured, in the hospital's
-     * time, if it is stored more than {@link #LATE_AFTER} after the measure; null for every other set.
+     * time, if it is stored more than {@link #LATE_AFTER} after the measure or if its time is
+     * uncertain (then marked as an estimate); null for every other set.
      */
     static String lateMeasureTime(PatientVitalSign vital) {
-        if (vital == null || vital.getClientRequestId() == null || vital.getRecordedAt() == null
-                || !vital.getRecordedAt().isBefore(java.time.LocalDateTime.now().minus(LATE_AFTER))) {
+        if (vital == null || vital.getRecordedAt() == null) {
             return null;
         }
-        return com.example.hms.service.escalation.UrgentAlertReading.timeOf(vital.getRecordedAt(), vital.getHospital());
+        String time = com.example.hms.service.escalation.UrgentAlertReading.timeOf(vital.getRecordedAt(), vital.getHospital());
+        if (vital.isTimeUncertain()) {
+            // The device could not vouch for the time: never read as current, and the time is an
+            // estimate, whether or not the set carries a device identifier.
+            return UNCERTAIN_TIME_MARK + time;
+        }
+        if (vital.getClientRequestId() == null) {
+            return null;
+        }
+        return vital.getRecordedAt().isBefore(java.time.LocalDateTime.now().minus(LATE_AFTER)) ? time : null;
     }
 
     /**

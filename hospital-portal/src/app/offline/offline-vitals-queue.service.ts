@@ -50,6 +50,8 @@ export interface QueuedVitals extends CaptureContent {
   capturedAt: number;
   status: 'pending' | 'rejected';
   attempts: number;
+  /** The device's clock changed while the set waited: it is sent as a set whose time is uncertain. */
+  timeUncertain?: boolean;
 }
 
 /** What one pass of sending did. */
@@ -63,26 +65,33 @@ export interface SyncResult {
 /** A set the server has just stored, with what the server said about it. */
 export interface SentVitals {
   item: QueuedVitals;
-  response: NurseVitalCaptureResponse & { alreadyRecorded?: boolean };
+  response: NurseVitalCaptureResponse & { alreadyRecorded?: boolean; timeUncertain?: boolean };
 }
 
 /** Sends one set; an object so a spec can stand in for the network. */
 export type VitalsSender = (
   item: QueuedVitals,
   capturedSecondsAgo: number,
+  /** The device could not vouch for that age (its clock changed since the save). */
+  timeUncertain: boolean,
 ) => Promise<SentVitals['response']>;
 
 export const OFFLINE_VITALS_SENDER = new InjectionToken<VitalsSender>('OfflineVitalsSender', {
   providedIn: 'root',
   factory: () => {
     const http = inject(HttpClient);
-    return (item, capturedSecondsAgo) => {
+    return (item, capturedSecondsAgo, timeUncertain) => {
       // The hospital the set was captured at, and only while it is still the one on screen.
       const scope = targetHospitalRequestOptions(item.hospitalId);
       return firstValueFrom(
         http.post<SentVitals['response']>(
           `/nurse/patients/${item.patientId}/vitals`,
-          { ...item.request, clientRequestId: item.id, capturedSecondsAgo },
+          {
+            ...item.request,
+            clientRequestId: item.id,
+            capturedSecondsAgo,
+            ...(timeUncertain ? { timeUncertain: true } : {}),
+          },
           {
             headers: scope.headers,
             // Sent in the background: a refusal is shown in the list, not as a page error.
@@ -110,6 +119,13 @@ export function isUnreachable(error: unknown): boolean {
 
 /** How long after a pass that left sets waiting the next one is tried. */
 export const SYNC_RETRY_MS = 30_000;
+/**
+ * A set is dated by its age, which the device's clock gives. The clock is believed unless it is
+ * seen to go back by more than this: then the age is no longer trusted.
+ */
+export const CLOCK_TOLERANCE_MS = 120_000;
+/** How often, at most, a waiting row is stamped with the time it was last seen. */
+const SEEN_EVERY_MS = 20_000;
 const SYNC_LOCK = 'hms-offline-vitals-sync';
 const ITEM_LOCK = 'hms-offline-vitals-item';
 /** How long a sign-out waits for a send of one set in flight (a request's own limit is 20 s). */
@@ -153,6 +169,8 @@ export class OfflineVitalsQueueService {
   private inFlight: Promise<SyncResult> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private channel: BroadcastChannel | null = null;
+  /** When each set kept in this page was saved, on a clock that only goes forward. */
+  private readonly elapsedSince = new Map<string, { mark: number; capturedAt: number }>();
   /** The sets being sent or deleted in this tab, where the browser has no locks. */
   private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
@@ -208,6 +226,9 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     if (!session || !this.available()) throw new Error('offline capture unavailable');
     const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
+    // The time that has really passed since the save, whatever the clock is set to meanwhile
+    // (for as long as this page stays open).
+    this.elapsedSince.set(id, { mark: performance.now(), capturedAt });
     await this.write(session, item);
     await this.refresh();
     this.announce();
@@ -284,11 +305,17 @@ export class OfflineVitalsQueueService {
     const row = (await this.store.list()).find((candidate) => candidate.id === item.id);
     if (!row || row.owner !== session.owner || row.status !== 'pending') return 'gone';
     if (generation !== this.generation) return 'stop';
-    const age = Math.max(0, Math.round((Date.now() - item.capturedAt) / 1000));
+    const timing = this.timingOf(row);
+    if (timing.uncertain && !row.timeUncertain) {
+      // Remembered on the device: a later attempt, after the clock has caught up, says it too.
+      await this.store.markClock(row.id, { timeUncertain: true });
+    }
+    item = { ...item, timeUncertain: timing.uncertain };
     try {
-      const response = await this.send(item, age);
+      const response = await this.send(item, timing.ageSeconds, timing.uncertain);
       // Stored by the server: only now does it leave the device.
       await this.store.delete(item.id);
+      this.elapsedSince.delete(item.id);
       if (generation === this.generation) this.sent$.next({ item, response });
       return 'sent';
     } catch (error) {
@@ -306,6 +333,44 @@ export class OfflineVitalsQueueService {
       // while its request was out (a sign-out here or in another tab) is not written back.
       const kept = await this.rewrite(session, { ...item, attempts: item.attempts + 1 });
       return kept ? 'unanswered' : 'gone';
+    }
+  }
+
+  /**
+   * How old a waiting set is, and whether that can be trusted. The age is the largest the device
+   * can vouch for (a set is never made to look more recent than it is); it is uncertain when the
+   * clock was seen to go back since the save: the row was marked, the clock now reads earlier than
+   * a time the row was seen at, or more time has really passed in this page than the clock says.
+   */
+  private timingOf(row: StoredCapture): { ageSeconds: number; uncertain: boolean } {
+    const now = Date.now();
+    const byClock = now - row.capturedAt;
+    const started = this.elapsedSince.get(row.id);
+    const really =
+      started && started.capturedAt === row.capturedAt ? performance.now() - started.mark : null;
+    const uncertain =
+      row.timeUncertain === true ||
+      clockWentBack(row, now) ||
+      (really !== null && really - byClock > CLOCK_TOLERANCE_MS);
+    return {
+      ageSeconds: Math.max(0, Math.round(Math.max(byClock, really ?? 0) / 1000)),
+      uncertain,
+    };
+  }
+
+  /**
+   * Looks at the clock against every waiting row of this device (whoever owns it: only the row's
+   * own times are read). A row the clock has gone back on is marked for good; the others are
+   * stamped with the time they were seen, so a later change of the clock shows.
+   */
+  private async observeClock(): Promise<void> {
+    const now = Date.now();
+    for (const row of await this.store.list()) {
+      if (clockWentBack(row, now)) {
+        if (!row.timeUncertain) await this.store.markClock(row.id, { timeUncertain: true });
+      } else if (now - (row.seenAt ?? row.capturedAt) > SEEN_EVERY_MS) {
+        await this.store.markClock(row.id, { seenAt: now });
+      }
     }
   }
 
@@ -391,6 +456,7 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     const generation = this.generation;
     try {
+      await this.observeClock();
       const all = await this.store.list();
       const own = session ? await this.open(session, all) : [];
       if (generation !== this.generation) return;
@@ -417,6 +483,7 @@ export class OfflineVitalsQueueService {
           capturedAt: row.capturedAt,
           status: row.status,
           attempts: row.attempts,
+          ...(row.timeUncertain ? { timeUncertain: true } : {}),
         });
       } catch {
         /* Not readable with this key: never shown, never sent, never deleted here. */
@@ -426,21 +493,32 @@ export class OfflineVitalsQueueService {
   }
 
   private async write(session: CaptureSession, item: QueuedVitals): Promise<void> {
-    const { id, capturedAt, status, attempts, ...content } = item;
+    const { id, capturedAt, status, attempts, timeUncertain, ...content } = item;
     const sealed = await seal(session.key, content, bound(id, session.owner));
-    await this.store.put({ id, owner: session.owner, capturedAt, status, attempts, ...sealed });
+    await this.store.put({
+      id,
+      owner: session.owner,
+      capturedAt,
+      status,
+      attempts,
+      seenAt: Math.max(capturedAt, Date.now()),
+      ...(timeUncertain ? { timeUncertain: true } : {}),
+      ...sealed,
+    });
   }
 
   /** Replaces a row that is still on the device; answers false, and writes nothing, when it is gone. */
   private async rewrite(session: CaptureSession, item: QueuedVitals): Promise<boolean> {
-    const { id, capturedAt, status, attempts, ...content } = item;
+    const { id, capturedAt, status, attempts, timeUncertain, ...content } = item;
     const sealed = await seal(session.key, content, bound(id, session.owner));
+    // The clock marks of the row (the time it was last seen, an uncertain time) are kept by the store.
     return this.store.putIfPresent({
       id,
       owner: session.owner,
       capturedAt,
       status,
       attempts,
+      ...(timeUncertain ? { timeUncertain: true } : {}),
       ...sealed,
     });
   }
@@ -458,9 +536,12 @@ export class OfflineVitalsQueueService {
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       if (this.pendingCount() === 0) return;
-      // The device itself says it has no network: its `online` event starts the next pass.
-      if (this.connectivity.state() === 'offline') this.retryLater();
-      else void this.sync();
+      // The device itself says it has no network: its `online` event starts the next pass. The
+      // clock is looked at meanwhile, so a change made while the sets wait is seen when it happens.
+      if (this.connectivity.state() === 'offline') {
+        void this.observeClock().catch(() => undefined);
+        this.retryLater();
+      } else void this.sync();
     }, SYNC_RETRY_MS);
   }
 
@@ -476,6 +557,11 @@ export class OfflineVitalsQueueService {
       /* The channel is closed. */
     }
   }
+}
+
+/** The clock reads earlier than a time this row was captured or seen at: it was set back since. */
+function clockWentBack(row: StoredCapture, now: number): boolean {
+  return now < Math.max(row.capturedAt, row.seenAt ?? 0) - CLOCK_TOLERANCE_MS;
 }
 
 function bound(id: string, owner: string): string {

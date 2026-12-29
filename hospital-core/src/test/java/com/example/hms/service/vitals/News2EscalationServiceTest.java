@@ -143,6 +143,12 @@ class News2EscalationServiceTest {
         assertThat(News2EscalationService.lateMeasureTime(keptButFresh)).isNull();
         assertThat(News2EscalationService.lateMeasureTime(backdated)).isNull();
         assertThat(News2EscalationService.lateMeasureTime(null)).isNull();
+        // A set whose device could not vouch for its time never reads as current, however recent it says it is.
+        keptButFresh.setTimeUncertain(true);
+        assertThat(News2EscalationService.lateMeasureTime(keptButFresh)).startsWith("≈ ");
+        // The mark alone decides: a set with no device identifier is told the same way.
+        backdated.setTimeUncertain(true);
+        assertThat(News2EscalationService.lateMeasureTime(backdated)).startsWith("≈ ");
     }
 
     @Test

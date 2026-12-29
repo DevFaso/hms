@@ -104,11 +104,20 @@ public class NurseVitalCaptureRequestDTO {
      * the set correctly. Absent or zero: measured now.
      */
     @Min(value = 0, message = "{nurse.vitals.capturedAge.range}")
-    @Max(value = MAX_CAPTURED_SECONDS_AGO, message = "{nurse.vitals.capturedAge.range}")
     private Long capturedSecondsAgo;
 
-    /** The oldest set a device may still send: seven days. */
+    /**
+     * The oldest set a device may still send as a new one: seven days. Checked by the service after
+     * it has looked for a set already stored under the same identifier, so a set that was stored in
+     * time and whose answer was lost is still answered, however late the device asks again.
+     */
     public static final long MAX_CAPTURED_SECONDS_AGO = 7L * 24 * 60 * 60;
+
+    /**
+     * Offline capture: the device saw its clock change between the measure and the sending, so the
+     * age above cannot be trusted. The set is stored with that mark and moves no visit forward.
+     */
+    private Boolean timeUncertain;
 
     @com.example.hms.validation.ReportedOn("diastolicBpMmHg")
     @AssertTrue(message = "{vitals.bloodPressure.invalid}")

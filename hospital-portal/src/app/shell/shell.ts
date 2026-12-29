@@ -2533,8 +2533,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    * sent first when the connection allows; for any that remain the reader is asked, since a
    * sign-out deletes them from the device. « Rester connecté » keeps the session and the sets.
    */
-  private async signOutWithWaitingCaptures(): Promise<void> {
-    if (this.offlineQueue.pendingCount() > 0 && this.connectivity.state() === 'online') {
+  private async signOutWithWaitingCaptures(fromLockScreen = false): Promise<void> {
+    // Behind the lock nothing is sent: the server refuses every request of a locked session.
+    if (
+      !fromLockScreen &&
+      this.offlineQueue.pendingCount() > 0 &&
+      this.connectivity.state() === 'online'
+    ) {
       // A pass that fails changes nothing here: what is left is counted below.
       await this.offlineQueue.sync().catch(() => undefined);
     }
@@ -2546,6 +2551,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         params: { count: left },
         confirmKey: 'OFFLINE.SIGN_OUT.CONFIRM',
         dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+        overLockScreen: fromLockScreen,
       });
       if (!confirmed) return;
     }
@@ -2556,12 +2562,19 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     } catch {
       this.toast.error(this.translate.instant('OFFLINE.SIGN_OUT.CLEANUP_FAILED'));
     } finally {
-      this.signOut();
+      if (fromLockScreen) this.tearDownAndRedirect();
+      else this.signOut();
     }
   }
 
   /** Called when user clicks "Sign out instead" on the lock screen */
   onLockScreenSignOut(): void {
+    // Offline phase 1: the same question as a sign-out from the menu. The screen stays locked while
+    // it is asked, and after « Rester connecté ».
+    if (this.offlineQueue.items().length > 0) {
+      void this.signOutWithWaitingCaptures(true);
+      return;
+    }
     this.tearDownAndRedirect();
   }
 

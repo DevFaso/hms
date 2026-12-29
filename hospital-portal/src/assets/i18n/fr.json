@@ -17777,7 +17777,8 @@
       "DELETE_TITLE": "Supprimer ces signes vitaux de cet appareil ?",
       "DELETE_MESSAGE": "Les signes vitaux de {{patient}} n’ont pas été enregistrés dans le dossier du patient. Une fois supprimés ici, ils ne peuvent pas être récupérés.",
       "SEND_NOW": "Envoyer maintenant",
-      "SENDING": "Envoi en cours…"
+      "SENDING": "Envoi en cours…",
+      "TIME_UNCERTAIN": "Heure de mesure incertaine : l’horloge de cet appareil a changé depuis la saisie. La série sera enregistrée avec cette mention et ne fera avancer aucune consultation."
     },
     "READING": {
       "TEMPERATURE": "Température {{value}} °C",
@@ -17796,7 +17797,8 @@
       "KEPT": "Pas de connexion : les signes vitaux de {{patient}} sont gardés sur cet appareil et seront envoyés au retour de la connexion. Les alertes ne seront calculées qu’à ce moment-là.",
       "CANNOT_KEEP": "Pas de connexion, et ces signes vitaux ne peuvent pas être gardés sur cet appareil. Notez-les sur papier et saisissez-les au retour de la connexion.",
       "SENT": "Les signes vitaux de {{patient}} saisis sans connexion ont été enregistrés.",
-      "STILL_WAITING": "Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard."
+      "STILL_WAITING": "Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard.",
+      "SENT_TIME_UNCERTAIN": "Les signes vitaux de {{patient}} ont été enregistrés avec une heure de mesure incertaine, car l’horloge de l’appareil a changé. Vérifiez-les dans le dossier et reprenez les signes vitaux maintenant si le patient attend."
     },
     "NURSE": {
       "LISTS_TITLE": "Pas de connexion.",

@@ -268,6 +268,25 @@ describe('offline indicator and list (offline phase 1)', () => {
     expect(toast.push.calls.mostRecent().args[1]).toContain('Tension sévère : recontrôler.');
   });
 
+  it('says so when a set was recorded with an uncertain time, instead of a plain success', () => {
+    sent$.next({ item: item(), response: { vitalSignId: 'v1', timeUncertain: true } });
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning.calls.mostRecent().args[0]).toContain('heure de mesure incertaine');
+  });
+
+  it('marks in the list a set whose time the device can no longer vouch for', () => {
+    items.set([item({ timeUncertain: true }), item({ id: 'c2' })]);
+    open();
+
+    const marks = fixture.nativeElement.querySelectorAll(
+      '[data-testid="offline-queue-time-uncertain"]',
+    );
+    expect(marks.length).toBe(1);
+    expect(marks[0].textContent).toContain('Heure de mesure incertaine');
+  });
+
   it('closes on Escape and on its button', () => {
     open();
     expect(byId('offline-queue')).not.toBeNull();

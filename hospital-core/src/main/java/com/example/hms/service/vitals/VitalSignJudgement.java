@@ -248,7 +248,47 @@ public class VitalSignJudgement {
         MaternalEarlyWarningService.PageStatus maternalPage = escalateEarlyWarning(saved, judgement, patientId,
             hospitalId, recorderUsername, visitPhysicianUsername, cover == null ? MaternityCover.NONE : cover);
         notifyUrgentNewbornFindings(saved, judgement, patientId, hospitalId, recorderUsername, visitPhysicianUsername);
+        notifyReceivedLate(saved, judgement, patientId, hospitalId, recorderUsername, visitPhysicianUsername);
         return maternalPage;
+    }
+
+    static final String RECEIVED_LATE_NOTICE_KEY = "vitals.alert.receivedLate";
+
+    /**
+     * Offline capture: the maternal early-warning page and the severe-pressure notice do not say when
+     * the set was measured. For a set a device kept and sent late (or whose time is uncertain) that
+     * raised one of them, the same readers get one more notice: when it was measured, and that it may
+     * no longer be the patient's condition. The NEWS2 page says it itself; a newborn's notice already
+     * carries the time, so a newborn's urgent finding gets this notice only when that time is
+     * uncertain. Never stops anything: the vital set is the record.
+     */
+    private void notifyReceivedLate(PatientVitalSign saved, Judgement judgement, UUID patientId, UUID hospitalId,
+                                    String recorderUsername, String visitPhysicianUsername) {
+        if (saved == null || judgement == null || patientId == null || hospitalId == null) {
+            return;
+        }
+        boolean raised = judgement.newborn()
+            ? saved.isTimeUncertain() && judgement.newbornFindings().stream()
+                .anyMatch(f -> f.severity() == NewbornAlertSeverity.URGENT)
+            : judgement.bloodPressure().raised() || judgement.maternalSignificant();
+        if (!raised) {
+            return;
+        }
+        String measuredOn = News2EscalationService.lateMeasureTime(saved);
+        if (measuredOn == null) {
+            return;
+        }
+        String fullName = saved.getPatient() != null ? Objects.toString(saved.getPatient().getFullName(), "") : "";
+        Object patientArg = fullName.isBlank() ? NotificationLocalizer.key("patient.fallback.generic") : fullName;
+        Object[] args = {patientArg, measuredOn};
+        for (String recipient : news2EscalationService.recipients(patientId, hospitalId, recorderUsername,
+            visitPhysicianUsername)) {
+            try {
+                notificationService.createNotification(RECEIVED_LATE_NOTICE_KEY, args, recipient, NOTIFICATION_TYPE);
+            } catch (RuntimeException ex) {
+                log.warn("Late vital-set notice not created: {}", ex.getClass().getSimpleName());
+            }
+        }
     }
 
     /** QA D1564: each URGENT newborn finding reaches the recorder and the physicians, in their language. */

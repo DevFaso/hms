@@ -4870,4 +4870,9 @@
         <sqlFile path="V820__offline_capture_keys.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V821: offline capture of vital signs. A mark on a set whose device could not vouch for the time of the measure. Additive, default false. -->
+    <changeSet id="V821-vital-sign-time-uncertain" author="hms-team" runOnChange="false">
+        <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

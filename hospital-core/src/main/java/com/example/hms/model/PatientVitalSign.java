@@ -83,6 +83,15 @@ public class PatientVitalSign extends BaseEntity {
     @Column(name = "client_request_id")
     private java.util.UUID clientRequestId;
 
+    /**
+     * Offline capture: the device could not vouch for the time of the measure (its clock changed
+     * between the measure and the sending). {@code recordedAt} is then the best estimate; the set
+     * moved no visit forward, and whoever is told of it is told that its time is uncertain.
+     */
+    @Builder.Default
+    @Column(name = "time_uncertain", nullable = false)
+    private boolean timeUncertain = false;
+
     @Column(name = "temperature_celsius")
     private Double temperatureCelsius;
 

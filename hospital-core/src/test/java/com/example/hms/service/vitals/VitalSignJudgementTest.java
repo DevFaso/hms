@@ -233,6 +233,33 @@ class VitalSignJudgementTest {
     }
 
     @Test
+    void aNewbornsUrgentFindingOfASetWithAnUncertainTimeAlsoSaysTheTimeIsAnEstimate() {
+        Patient baby = bornDaysAgo(4);
+        UUID hospitalId = UUID.randomUUID();
+        when(news2.recipients(baby.getId(), hospitalId, "nurse_a", null))
+            .thenReturn(new LinkedHashSet<>(List.of("nurse_a", "dr_a")));
+        // Its own notice already carries the time: a late set with a trusted time adds nothing.
+        PatientVitalSign late = set(baby).heartRateBpm(80).clientRequestId(UUID.randomUUID()).build();
+        judgement.escalate(late, judgement.judge(late), baby.getId(), hospitalId, "nurse_a", null);
+        verify(notifications, never()).createNotification(eq("vitals.alert.receivedLate"), any(), anyString(), anyString());
+
+        PatientVitalSign uncertain = set(baby).heartRateBpm(80).clientRequestId(UUID.randomUUID())
+            .timeUncertain(true).build();
+        judgement.escalate(uncertain, judgement.judge(uncertain), baby.getId(), hospitalId, "nurse_a", null);
+
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.receivedLate"), args.capture(),
+            anyString(), anyString());
+        assertThat(String.valueOf(args.getValue()[1])).startsWith("≈ ");
+
+        // Nothing urgent on an uncertain set: nobody is told anything.
+        org.mockito.Mockito.clearInvocations(notifications);
+        PatientVitalSign calm = set(baby).heartRateBpm(115).timeUncertain(true).build();
+        judgement.escalate(calm, judgement.judge(calm), baby.getId(), hospitalId, "nurse_a", null);
+        verify(notifications, never()).createNotification(anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
     void theAlertsAreInTheRecordersLanguage() {
         LocaleContextHolder.setLocale(Locale.FRENCH);
         PatientVitalSign vital = set(bornDaysAgo(4)).heartRateBpm(80).build();
@@ -420,6 +447,36 @@ class VitalSignJudgementTest {
 
         verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), any(), anyString(),
             eq("SEVERE_HYPERTENSION"));
+    }
+
+    /** Offline capture (review): a severe-pressure notice says nothing of the time, so a late set adds it. */
+    @Test
+    void aSeverePressureOfASetReceivedLateAlsoSaysWhenItWasMeasuredAndASetOfNowDoesNot() {
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        Patient adult = motherDeliveredBefore(false);
+        UUID hospitalId = UUID.randomUUID();
+        when(news2.recipients(adult.getId(), hospitalId, "nurse_a", null))
+            .thenReturn(new LinkedHashSet<>(List.of("nurse_a", "dr_a")));
+        // Kept on a device and stored long after the measure (the fixture's set is dated in the past).
+        PatientVitalSign late = bpSet(adult).systolicBpMmHg(190).diastolicBpMmHg(100)
+            .organDamageSymptoms("CHEST_PAIN").clientRequestId(UUID.randomUUID()).build();
+        PatientVitalSign live = bpSet(adult).systolicBpMmHg(190).diastolicBpMmHg(100)
+            .organDamageSymptoms("CHEST_PAIN").build();
+
+        judgement.escalate(live, judgement.judge(live), adult.getId(), hospitalId, "nurse_a", null);
+        verify(notifications, never()).createNotification(eq("vitals.alert.receivedLate"), any(), anyString(), anyString());
+
+        judgement.escalate(late, judgement.judge(late), adult.getId(), hospitalId, "nurse_a", null);
+
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.receivedLate"), args.capture(),
+            anyString(), anyString());
+        assertThat(String.valueOf(args.getValue()[1])).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            assertThat(com.example.hms.i18n.TestMessageSources.bundles()
+                .getMessage("vitals.alert.receivedLate", new Object[]{"Awa", "2026-11-10 09:00"}, locale))
+                .contains("Awa").contains("2026-11-10 09:00");
+        }
     }
 
     @Test

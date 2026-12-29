@@ -17777,7 +17777,8 @@
       "DELETE_TITLE": "Delete these vital signs from this device?",
       "DELETE_MESSAGE": "The vital signs of {{patient}} have not been recorded in the patient’s record. Once deleted here they cannot be recovered.",
       "SEND_NOW": "Send now",
-      "SENDING": "Sending…"
+      "SENDING": "Sending…",
+      "TIME_UNCERTAIN": "Time of measure uncertain: this device’s clock changed after the save. The set will be recorded with that mark and will not move any visit forward."
     },
     "READING": {
       "TEMPERATURE": "Temperature {{value}} °C",
@@ -17796,7 +17797,8 @@
       "KEPT": "No connection: the vital signs of {{patient}} are kept on this device and will be sent when the connection returns. Warnings are only worked out then.",
       "CANNOT_KEEP": "No connection, and these vital signs cannot be kept on this device. Write them down on paper and enter them when the connection returns.",
       "SENT": "The vital signs of {{patient}} entered without a connection have been recorded.",
-      "STILL_WAITING": "Still no answer from the server. The vital signs stay on this device and will be sent later."
+      "STILL_WAITING": "Still no answer from the server. The vital signs stay on this device and will be sent later.",
+      "SENT_TIME_UNCERTAIN": "The vital signs of {{patient}} were recorded with an uncertain time of measure, because the device’s clock changed. Check them in the record, and take the vital signs again now if the patient is waiting."
     },
     "NURSE": {
       "LISTS_TITLE": "No connection.",

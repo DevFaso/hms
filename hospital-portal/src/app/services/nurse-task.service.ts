@@ -350,6 +350,8 @@ export interface NurseVitalCaptureResponse {
   maternalAlerts?: NewbornVitalAlert[];
   /** Offline capture: the server had already stored this set under the same identifier. */
   alreadyRecorded?: boolean;
+  /** Offline capture: stored with an uncertain time of measure (the device's clock changed). */
+  timeUncertain?: boolean;
 }
 
 export interface NurseVitalCaptureRequest {
