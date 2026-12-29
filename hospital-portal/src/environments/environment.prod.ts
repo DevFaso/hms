@@ -13,6 +13,9 @@ export const environment = {
   playStoreUrl: '',
   // Public support address shown under the sign-in page's brand panel.
   supportEmail: 'support@e-keneya.com',
+  // Offline phase 1: the service worker that lets the application open with no network
+  // (public/offline-sw.js). On for the hosted builds.
+  offlineShell: true,
   faroCollectorUrl:
     'https://faro-collector-prod-us-east-2.grafana.net/collect/68020ea38dd231d753b47556676f9b7c',
   // Prod Keycloak issuer is the Railway-hosted Keycloak (Phase 2.8.A,

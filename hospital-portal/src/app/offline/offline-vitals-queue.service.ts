@@ -1,0 +1,408 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import {
+  DestroyRef,
+  Injectable,
+  InjectionToken,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Subject, firstValueFrom } from 'rxjs';
+
+import { ConnectivityService } from '../core/connectivity.service';
+import { targetHospitalRequestOptions } from '../core/request-scope';
+import { RoleContextService } from '../core/role-context.service';
+import { SessionEndService } from '../core/session-end.service';
+import type {
+  NurseVitalCaptureRequest,
+  NurseVitalCaptureResponse,
+} from '../services/nurse-task.service';
+import { BACKGROUND_REQUEST } from '../services/ws-transport';
+import { CaptureSession, OfflineCaptureKeyService } from './offline-capture-key.service';
+import {
+  OFFLINE_CAPTURE_DURABLE,
+  OFFLINE_CAPTURE_STORE,
+  StoredCapture,
+} from './offline-capture-store';
+import { offlineCryptoAvailable, seal, unseal } from './offline-crypto';
+
+/** The server's refusal of a set, kept with it so its owner reads why. */
+export interface CaptureRejection {
+  status: number;
+  /** The server's own sentence, in the reader's language at the time; null when it gave none. */
+  message: string | null;
+}
+
+/** What is encrypted: everything that says whose reading it is. */
+interface CaptureContent {
+  patientId: string;
+  patientName: string;
+  hospitalId: string;
+  request: NurseVitalCaptureRequest;
+  rejection?: CaptureRejection | null;
+}
+
+/** One waiting set, as its owner sees it. */
+export interface QueuedVitals extends CaptureContent {
+  id: string;
+  capturedAt: number;
+  status: 'pending' | 'rejected';
+  attempts: number;
+}
+
+/** What one pass of sending did. */
+export interface SyncResult {
+  sent: number;
+  rejected: number;
+  /** Still waiting: no answer, or captured at a hospital that is not the one on screen. */
+  waiting: number;
+}
+
+/** A set the server has just stored, with what the server said about it. */
+export interface SentVitals {
+  item: QueuedVitals;
+  response: NurseVitalCaptureResponse & { alreadyRecorded?: boolean };
+}
+
+/** Sends one set; an object so a spec can stand in for the network. */
+export type VitalsSender = (
+  item: QueuedVitals,
+  capturedSecondsAgo: number,
+) => Promise<SentVitals['response']>;
+
+export const OFFLINE_VITALS_SENDER = new InjectionToken<VitalsSender>('OfflineVitalsSender', {
+  providedIn: 'root',
+  factory: () => {
+    const http = inject(HttpClient);
+    return (item, capturedSecondsAgo) => {
+      // The hospital the set was captured at, and only while it is still the one on screen.
+      const scope = targetHospitalRequestOptions(item.hospitalId);
+      return firstValueFrom(
+        http.post<SentVitals['response']>(
+          `/nurse/patients/${item.patientId}/vitals`,
+          { ...item.request, clientRequestId: item.id, capturedSecondsAgo },
+          {
+            headers: scope.headers,
+            // Sent in the background: a refusal is shown in the list, not as a page error.
+            context: scope.context.set(BACKGROUND_REQUEST, true),
+          },
+        ),
+      );
+    };
+  },
+});
+
+/**
+ * The server read the set and refused it: sending it again unchanged gets the same answer, so it
+ * leaves the line and is shown to its owner. Every other failure (no answer, a gateway, a session
+ * to renew, a locked screen, a server error) keeps it waiting.
+ */
+export const REJECTION_STATUSES: readonly number[] = [400, 404, 409, 410, 422];
+
+/** Whether a failed write never reached a server that could answer it: the set may be kept. */
+export function isUnreachable(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse)) return false;
+  if (error.status === 503) return error.headers?.get('X-Readonly-Mode') !== 'true';
+  return error.status === 0 || error.status === 502 || error.status === 504;
+}
+
+/** How long after a pass that left sets waiting the next one is tried. */
+export const SYNC_RETRY_MS = 30_000;
+const SYNC_LOCK = 'hms-offline-vitals-sync';
+const CHANNEL = 'hms.offline-capture';
+
+/**
+ * Offline phase 1: vital signs captured at the nurse station while the connection is down.
+ *
+ * - A set is stored on this device encrypted with its owner's key (OfflineCaptureKeyService),
+ *   under an identifier of its own.
+ * - When the connection returns each set is sent once, oldest first. The server stores a set once
+ *   per identifier, so a lost answer or a second tab cannot make two readings of one.
+ * - A set leaves the device only when the server has stored it, or when its owner deletes it. A
+ *   set the server refuses stays, marked, with the server's reason.
+ * - At the end of a session the key leaves memory: nothing here is readable, by anybody, until
+ *   the same account signs in again. An explicit sign-out deletes the account's own sets
+ *   ({@link wipeOwn}; the shell asks first when some were not sent).
+ */
+@Injectable({ providedIn: 'root' })
+export class OfflineVitalsQueueService {
+  private readonly store = inject(OFFLINE_CAPTURE_STORE);
+  private readonly durable = inject(OFFLINE_CAPTURE_DURABLE);
+  private readonly keys = inject(OfflineCaptureKeyService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly roleContext = inject(RoleContextService);
+  private readonly send = inject(OFFLINE_VITALS_SENDER);
+
+  /** The signed-in account's own sets, oldest first. Empty while nobody is signed in. */
+  readonly items = signal<QueuedVitals[]>([]);
+  readonly pending = computed(() => this.items().filter((item) => item.status === 'pending'));
+  readonly rejected = computed(() => this.items().filter((item) => item.status === 'rejected'));
+  readonly pendingCount = computed(() => this.pending().length);
+  readonly rejectedCount = computed(() => this.rejected().length);
+  /** Sets on this device that belong to another account, or to nobody signed in: a number only. */
+  readonly othersWaiting = signal(0);
+  readonly syncing = signal(false);
+  /** Each set the server stored, as it happens (the shell says so, with the server's warnings). */
+  readonly sent$ = new Subject<SentVitals>();
+
+  private inFlight: Promise<SyncResult> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private channel: BroadcastChannel | null = null;
+  /** Raised at the end of a session: a pass still running stops writing. */
+  private generation = 0;
+
+  constructor() {
+    inject(SessionEndService).identityEnded$.subscribe(() => this.forget());
+    void this.refresh();
+    // The key arrived (a sign-in): the account's own sets can be read again.
+    effect(() => {
+      if (this.keys.ready()) untracked(() => void this.refresh());
+    });
+    // The key is here and the connection is back, a set was added, or the hospital on screen
+    // changed (a set is sent only to the hospital it was captured at): send.
+    effect(() => {
+      const ready = this.keys.ready();
+      const online = this.connectivity.state() === 'online';
+      const waiting = this.pendingCount();
+      this.roleContext.effectiveHospitalIdForRequest();
+      if (ready && online && waiting > 0) untracked(() => void this.sync());
+    });
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.channel = new BroadcastChannel(CHANNEL);
+      // Another tab of this browser changed the line.
+      this.channel.onmessage = () => void this.refresh();
+    }
+    inject(DestroyRef).onDestroy(() => {
+      this.clearRetry();
+      this.channel?.close();
+    });
+  }
+
+  /** Whether a set can be kept on this device now: a browser that can, and the key in memory. */
+  available(): boolean {
+    return this.durable && offlineCryptoAvailable() && this.keys.current() !== null;
+  }
+
+  /** An identifier for a set about to be sent or kept. */
+  newId(): string {
+    return crypto.randomUUID();
+  }
+
+  /**
+   * Keeps a set on this device. `id` is the identifier the set was (or would have been) sent
+   * with, so a request whose answer was lost and this stored copy are one set for the server.
+   * Rejects when it cannot be stored; the caller then keeps the form open.
+   */
+  async enqueue(
+    id: string,
+    content: Omit<CaptureContent, 'rejection'>,
+    capturedAt = Date.now(),
+  ): Promise<QueuedVitals> {
+    const session = this.keys.current();
+    if (!session || !this.available()) throw new Error('offline capture unavailable');
+    const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
+    await this.write(session, item);
+    await this.refresh();
+    this.announce();
+    // No connection now: the effect above has nothing to react to until it returns, so ask again.
+    if (this.connectivity.state() !== 'online') this.retryLater();
+    return item;
+  }
+
+  /**
+   * Sends every waiting set of the signed-in account once, oldest first. Calls made while a pass
+   * runs join it; another tab running one makes this a no-op (the browser's lock).
+   */
+  sync(): Promise<SyncResult> {
+    this.inFlight ??= this.locked().finally(() => (this.inFlight = null));
+    return this.inFlight;
+  }
+
+  private async locked(): Promise<SyncResult> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks) return this.pass();
+    return (
+      (await locks.request(SYNC_LOCK, { ifAvailable: true }, (lock) =>
+        lock ? this.pass() : null,
+      )) ?? { sent: 0, rejected: 0, waiting: this.pending().length }
+    );
+  }
+
+  private async pass(): Promise<SyncResult> {
+    const session = this.keys.current();
+    const generation = this.generation;
+    const result: SyncResult = { sent: 0, rejected: 0, waiting: 0 };
+    if (!session) return result;
+    this.clearRetry();
+    this.syncing.set(true);
+    let unanswered = false;
+    try {
+      // Read again from the device: another tab may have sent or deleted some.
+      const queue = (await this.read(session)).filter((item) => item.status === 'pending');
+      for (const item of queue) {
+        if (generation !== this.generation) break;
+        if (unanswered || item.hospitalId !== this.roleContext.effectiveHospitalIdForRequest()) {
+          result.waiting++;
+          continue;
+        }
+        const age = Math.max(0, Math.round((Date.now() - item.capturedAt) / 1000));
+        try {
+          const response = await this.send(item, age);
+          // Stored by the server: only now does it leave the device.
+          await this.store.delete(item.id);
+          result.sent++;
+          if (generation === this.generation) this.sent$.next({ item, response });
+        } catch (error) {
+          if (generation !== this.generation) break;
+          const status = error instanceof HttpErrorResponse ? error.status : -1;
+          if (REJECTION_STATUSES.includes(status)) {
+            await this.write(session, {
+              ...item,
+              status: 'rejected',
+              rejection: { status, message: refusalSentence(error) },
+            });
+            result.rejected++;
+          } else {
+            // No answer to act on: it keeps its place, and so does everything behind it.
+            await this.write(session, { ...item, attempts: item.attempts + 1 });
+            result.waiting++;
+            unanswered = true;
+          }
+        }
+      }
+    } finally {
+      this.syncing.set(false);
+      if (generation === this.generation) {
+        await this.refresh();
+        this.announce();
+        if (unanswered) this.retryLater();
+      }
+    }
+    return result;
+  }
+
+  /** A refused set goes back in line (its owner corrected what the server refused, or asks again). */
+  async retry(id: string): Promise<void> {
+    const session = this.keys.current();
+    const item = this.items().find((candidate) => candidate.id === id);
+    if (!session || !item) return;
+    await this.write(session, { ...item, status: 'pending', rejection: null });
+    await this.refresh();
+    this.announce();
+  }
+
+  /** Its owner deletes a set from this device; it is never sent. */
+  async discard(id: string): Promise<void> {
+    if (!this.items().some((item) => item.id === id)) return;
+    await this.store.delete(id);
+    await this.refresh();
+    this.announce();
+  }
+
+  /**
+   * An explicit sign-out: every set of the signed-in account is deleted from this device. Sets of
+   * other accounts are left alone. Call before the session ends (the key names the account).
+   */
+  async wipeOwn(): Promise<void> {
+    const session = this.keys.current();
+    if (!session) return;
+    const all = await this.store.list();
+    await Promise.all(
+      all.filter((row) => row.owner === session.owner).map((row) => this.store.delete(row.id)),
+    );
+    this.items.set([]);
+    this.announce();
+  }
+
+  /** Reads the device again: the signed-in account's sets, and how many belong to others. */
+  async refresh(): Promise<void> {
+    const session = this.keys.current();
+    const generation = this.generation;
+    try {
+      const all = await this.store.list();
+      const own = session ? await this.open(session, all) : [];
+      if (generation !== this.generation) return;
+      this.items.set(own);
+      this.othersWaiting.set(all.filter((row) => !session || row.owner !== session.owner).length);
+    } catch {
+      /* The device's storage did not answer: what is on screen stays. */
+    }
+  }
+
+  private async read(session: CaptureSession): Promise<QueuedVitals[]> {
+    return this.open(session, await this.store.list());
+  }
+
+  /** The account's own rows, decrypted. A row that does not open is left where it is, unread. */
+  private async open(session: CaptureSession, rows: StoredCapture[]): Promise<QueuedVitals[]> {
+    const own: QueuedVitals[] = [];
+    for (const row of rows.filter((candidate) => candidate.owner === session.owner)) {
+      try {
+        const content = await unseal<CaptureContent>(session.key, row, bound(row.id, row.owner));
+        own.push({
+          ...content,
+          id: row.id,
+          capturedAt: row.capturedAt,
+          status: row.status,
+          attempts: row.attempts,
+        });
+      } catch {
+        /* Not readable with this key: never shown, never sent, never deleted here. */
+      }
+    }
+    return own;
+  }
+
+  private async write(session: CaptureSession, item: QueuedVitals): Promise<void> {
+    const { id, capturedAt, status, attempts, ...content } = item;
+    const sealed = await seal(session.key, content, bound(id, session.owner));
+    await this.store.put({ id, owner: session.owner, capturedAt, status, attempts, ...sealed });
+  }
+
+  /** The end of the session: nothing readable stays in memory; the device keeps what it has. */
+  private forget(): void {
+    this.generation++;
+    this.clearRetry();
+    this.items.set([]);
+    void this.refresh();
+  }
+
+  private retryLater(): void {
+    this.clearRetry();
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.pendingCount() === 0) return;
+      // The device itself says it has no network: its `online` event starts the next pass.
+      if (this.connectivity.state() === 'offline') this.retryLater();
+      else void this.sync();
+    }, SYNC_RETRY_MS);
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  private announce(): void {
+    try {
+      this.channel?.postMessage('changed');
+    } catch {
+      /* The channel is closed. */
+    }
+  }
+}
+
+function bound(id: string, owner: string): string {
+  return `${id}|${owner}`;
+}
+
+/** The server's own sentence for a refusal, when it gave one. */
+function refusalSentence(error: unknown): string | null {
+  if (!(error instanceof HttpErrorResponse)) return null;
+  const body = error.error as { message?: unknown; fieldErrors?: Record<string, unknown> } | null;
+  const field = Object.values(body?.fieldErrors ?? {}).find((value) => typeof value === 'string');
+  if (typeof field === 'string' && field.trim()) return field.trim();
+  return typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : null;
+}

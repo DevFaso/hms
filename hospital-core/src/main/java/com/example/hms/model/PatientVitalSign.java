@@ -76,6 +76,13 @@ public class PatientVitalSign extends BaseEntity {
     @Column(name = "source", length = 40)
     private String source;
 
+    /**
+     * The identifier the capturing device gave this set (offline capture, V819); null for a set sent
+     * without one. Unique when present, so a set sent twice is stored once.
+     */
+    @Column(name = "client_request_id")
+    private java.util.UUID clientRequestId;
+
     @Column(name = "temperature_celsius")
     private Double temperatureCelsius;
 

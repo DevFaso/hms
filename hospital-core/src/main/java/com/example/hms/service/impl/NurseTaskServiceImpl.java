@@ -2701,7 +2701,18 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // a distinct answer told a caller holding the id that the patient exists at another hospital.
             throw new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId);
         }
-        com.example.hms.service.support.DeceasedPatientGuard.refuseCareAfterDeath(patient, null, "recordedAt");
+        // Offline capture: a set the device already sent is answered from the stored row, before any
+        // rule runs again and with no second alert, encounter change or row.
+        java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> alreadyStored =
+            findCapturedVitals(request.getClientRequestId(), patientId, hospitalId);
+        if (alreadyStored.isPresent()) {
+            return alreadyStored.get();
+        }
+        // The set is dated when it was measured: the device reports its age, never a time of day.
+        long ageSeconds = request.getCapturedSecondsAgo() == null ? 0L : Math.max(0L, request.getCapturedSecondsAgo());
+        LocalDateTime measuredAt = LocalDateTime.now().minusSeconds(ageSeconds);
+        com.example.hms.service.support.DeceasedPatientGuard.refuseCareAfterDeath(
+            patient, ageSeconds > 0 ? measuredAt : null, "recordedAt");
         requireNotDischargedWithoutVisit(patientId, hospitalId);
         // QA D1077: a head circumference is a child's measure (the growth tab's age rule).
         com.example.hms.service.support.PatientMeasureRules.requireHeadCircumferenceApplicable(
@@ -2710,7 +2721,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         PatientVitalSign vital = PatientVitalSign.builder()
             .patient(patient)
             .hospital(hospital)
-            .recordedAt(LocalDateTime.now())
+            .recordedAt(measuredAt)
+            .clientRequestId(request.getClientRequestId())
             .source("NURSE_STATION")
             .temperatureCelsius(request.getTemperatureCelsius())
             .heartRateBpm(request.getHeartRateBpm())
@@ -2782,11 +2794,40 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
             .vitalSignId(vital.getId())
             .clinicallySignificant(clinicallySig)
+            .recordedAt(vital.getRecordedAt())
             .newbornAlerts(vitalSignJudgement.alerts(judgement))
             .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
             .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
             .maternalAlerts(vitalSignJudgement.maternalAlerts(judgement, maternalPage))
             .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> findCapturedVitals(
+            UUID clientRequestId, UUID patientId, UUID hospitalId) {
+        if (clientRequestId == null) {
+            return java.util.Optional.empty();
+        }
+        return vitalSignRepository.findByClientRequestId(clientRequestId).map(stored -> {
+            boolean samePatient = stored.getPatient() != null && stored.getPatient().getId().equals(patientId);
+            boolean sameHospital = stored.getHospital() != null && stored.getHospital().getId().equals(hospitalId);
+            if (!samePatient || !sameHospital) {
+                // The identifier names another patient's or another hospital's set: nothing of it is told.
+                throw new com.example.hms.exception.ConflictException(
+                    com.example.hms.utility.MessageUtil.resolve("nurse.vitals.clientRequestConflict"));
+            }
+            return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
+                .vitalSignId(stored.getId())
+                .clinicallySignificant(stored.isClinicallySignificant())
+                .recordedAt(stored.getRecordedAt())
+                .alreadyRecorded(true)
+                .newbornAlerts(List.of())
+                .postpartumAlerts(List.of())
+                .hypertensionAlerts(List.of())
+                .maternalAlerts(List.of())
+                .build();
+        });
     }
 
     @Override

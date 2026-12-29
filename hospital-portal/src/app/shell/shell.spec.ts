@@ -1,3 +1,6 @@
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 import { EmpiStatusService } from '../reception/empi-status.service';
 import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -196,6 +199,127 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       }
     }
     visit(routes);
+  });
+
+  describe('offline phase 1: signing out while vital signs wait on this device', () => {
+    function signedIn() {
+      const { component } = createComponent({
+        activeRole: 'ROLE_NURSE',
+        roles: ['ROLE_NURSE'],
+        wildcardPermission: false,
+      });
+      const router = TestBed.inject(Router);
+      spyOn(router, 'navigateByUrl').and.resolveTo(true);
+      Object.assign(TestBed.inject(PermissionService), { clear: jasmine.createSpy('clear') });
+      const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+      const queue = TestBed.inject(OfflineVitalsQueueService);
+      const connectivity = TestBed.inject(ConnectivityService);
+      const confirm = TestBed.inject(ConfirmService);
+      const sync = spyOn(queue, 'sync').and.resolveTo({ sent: 0, rejected: 0, waiting: 0 });
+      const wipe = spyOn(queue, 'wipeOwn').and.resolveTo();
+      const ask = spyOn(confirm, 'ask');
+      const waiting = (count: number): void =>
+        queue.items.set(
+          Array.from({ length: count }, (_, i) => ({
+            id: `c${i}`,
+            capturedAt: i,
+            status: 'pending' as const,
+            attempts: 0,
+            patientId: 'p',
+            patientName: 'Awa',
+            hospitalId: 'h1',
+            request: {},
+          })),
+        );
+      return { component, auth, queue, connectivity, sync, wipe, ask, waiting };
+    }
+    const settled = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+
+    afterEach(() => {
+      TestBed.inject(OfflineVitalsQueueService).items.set([]);
+      TestBed.inject(ConnectivityService).state.set('online');
+    });
+
+    it('signs out at once, with no question, when nothing waits', () => {
+      const { component, auth, ask, wipe } = signedIn();
+
+      component.logout();
+
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('asks before deleting what was not sent, and stays signed in on « Rester connecté »', async () => {
+      const { component, auth, connectivity, ask, wipe, sync, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(2);
+      ask.and.resolveTo(false);
+
+      component.logout();
+      await settled();
+
+      // No connection: nothing could be sent first.
+      expect(sync).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          titleKey: 'OFFLINE.SIGN_OUT.TITLE',
+          messageKey: 'OFFLINE.SIGN_OUT.MESSAGE_OTHER',
+          params: { count: 2 },
+          dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+        }),
+      );
+      expect(wipe).not.toHaveBeenCalled();
+      expect(auth.logout).not.toHaveBeenCalled();
+    });
+
+    it('deletes the reader’s own sets from the device, then signs out, once confirmed', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      const order: string[] = [];
+      wipe.and.callFake(async () => void order.push('wipe'));
+      auth.logout.and.callFake(() => void order.push('logout'));
+
+      component.logout();
+      await settled();
+
+      expect(ask.calls.mostRecent().args[0].messageKey).toBe('OFFLINE.SIGN_OUT.MESSAGE_ONE');
+      // The wipe needs the session's key: it comes first.
+      expect(order).toEqual(['wipe', 'logout']);
+    });
+
+    it('sends what waits first when the connection is there, and then asks nothing', async () => {
+      const { component, auth, queue, ask, sync, wipe, waiting } = signedIn();
+      waiting(1);
+      sync.and.callFake(async () => {
+        queue.items.set([]);
+        return { sent: 1, rejected: 0, waiting: 0 };
+      });
+
+      component.logout();
+      await settled();
+
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).toHaveBeenCalled();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the sets alone when somebody else ends the session from the lock screen', () => {
+      const { component, auth, ask, wipe, waiting } = signedIn();
+      waiting(1);
+
+      component.onSwitchUser();
+
+      // Another person at a shared workstation never deletes the first one's readings.
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
+    });
   });
 
   it('D2001: the lock-screen lockout signs out and opens the sign-in page with the reason', () => {

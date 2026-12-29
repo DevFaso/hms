@@ -16,6 +16,10 @@ import java.util.UUID;
 @Repository
 public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSign, UUID> {
 
+    /** Offline capture (V819): the set stored under a device's identifier, if any. */
+    java.util.Optional<PatientVitalSign> findByClientRequestId(UUID clientRequestId);
+
+
     Optional<PatientVitalSign> findFirstByPatient_IdOrderByRecordedAtDesc(UUID patientId);
 
     Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(UUID patientId, UUID hospitalId);

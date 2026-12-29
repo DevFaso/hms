@@ -28,6 +28,11 @@
     </div>
   </div>
 
+  @if (listsAsOfLastAnswer()) {
+    <!-- Offline phase 1: what is on screen is the last answer, and only vital signs can be entered. -->
+    <app-offline-lists-note [time]="lastRefreshed() | serverTime | dateTime: 'time'" />
+  }
+
   <section class="care-overview">
     <div class="overview-heading">
       <div>

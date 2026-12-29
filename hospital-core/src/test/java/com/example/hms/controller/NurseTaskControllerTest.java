@@ -67,6 +67,39 @@ class NurseTaskControllerTest {
         lenient().when(authUtils.hasAuthority(auth, "ROLE_SUPER_ADMIN")).thenReturn(false);
     }
 
+    /* Offline phase 1: POST /nurse/patients/{id}/vitals sent twice at the same moment. */
+
+    @Test
+    void captureVitalsThatLostTheRaceAnswersWithTheSetTheOtherRequestStored() {
+        UUID patientId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        var request = com.example.hms.payload.dto.nurse.NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(72).clientRequestId(clientRequestId).build();
+        var stored = com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
+            .vitalSignId(UUID.randomUUID()).alreadyRecorded(true).build();
+        when(nurseTaskService.captureVitals(patientId, NURSE_ID, HOSPITAL_ID, request))
+            .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_patient_vitals_client_request"));
+        when(nurseTaskService.findCapturedVitals(clientRequestId, patientId, HOSPITAL_ID))
+            .thenReturn(Optional.of(stored));
+
+        var response = controller.captureVitals(patientId, null, request, auth);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isSameAs(stored);
+    }
+
+    @Test
+    void captureVitalsThatFailedForAnotherReasonStillFails() {
+        UUID patientId = UUID.randomUUID();
+        var request = com.example.hms.payload.dto.nurse.NurseVitalCaptureRequestDTO.builder().heartRateBpm(72).build();
+        var failure = new org.springframework.dao.DataIntegrityViolationException("another constraint");
+        when(nurseTaskService.captureVitals(patientId, NURSE_ID, HOSPITAL_ID, request)).thenThrow(failure);
+        when(nurseTaskService.findCapturedVitals(null, patientId, HOSPITAL_ID)).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.captureVitals(patientId, null, request, auth))
+            .isSameAs(failure);
+    }
+
     /* ═══════════════════════════════════════════════════════════════════
        GET /nurse/vitals/due
        ═══════════════════════════════════════════════════════════════════ */

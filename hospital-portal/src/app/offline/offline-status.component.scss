@@ -1,0 +1,152 @@
+// Offline phase 1: the connection indicator of the top bar and the list of what waits.
+
+:host {
+  display: inline-flex;
+}
+
+.offline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+.offline-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--success-text);
+}
+
+// The state is said in words (the label, the count, the accessible name); the colour only helps.
+.offline-chip[data-state='offline'] .offline-dot,
+.offline-chip[data-state='pending'] .offline-dot {
+  background: var(--warning-text);
+}
+
+.offline-chip[data-state='rejected'] .offline-dot {
+  background: var(--danger-text);
+}
+
+.offline-chip[data-state='offline'],
+.offline-chip[data-state='pending'] {
+  border-color: var(--warning-text);
+}
+
+.offline-chip[data-state='rejected'] {
+  border-color: var(--danger-text);
+}
+
+.offline-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  color: var(--surface);
+  text-align: center;
+}
+
+// A narrow top bar keeps the dot and the count; the words stay in the accessible name.
+@container topbar (max-width: 900px) {
+  .offline-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.offline-state {
+  font-weight: 700;
+
+  &[data-state='offline'],
+  &[data-state='pending'] {
+    color: var(--warning-text);
+  }
+
+  &[data-state='rejected'] {
+    color: var(--danger-text);
+  }
+}
+
+.offline-note,
+.offline-item-hint,
+.offline-item-when {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.offline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  &[data-status='rejected'] {
+    border-color: var(--danger-text);
+  }
+}
+
+.offline-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.offline-item-status {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--warning-text);
+
+  &[data-status='rejected'] {
+    color: var(--danger-text);
+  }
+}
+
+.offline-item-readings {
+  overflow-wrap: anywhere;
+}
+
+.offline-item-reason {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.offline-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}

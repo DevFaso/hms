@@ -346,7 +346,15 @@ public class NurseTaskController {
             .orElseThrow(() -> new BusinessException(NURSE_IDENTITY_ERROR));
         UUID scopedHospital = ensureHospitalScope(auth, hospitalId);
         // QA D1564: the nurse is told what the set raised (a newborn's warnings), so 200 with a body.
-        return ResponseEntity.ok(nurseTaskService.captureVitals(patientId, nurseUserId, scopedHospital, request));
+        try {
+            return ResponseEntity.ok(nurseTaskService.captureVitals(patientId, nurseUserId, scopedHospital, request));
+        } catch (org.springframework.dao.DataIntegrityViolationException raced) {
+            // Offline capture: the same set arrived twice at once and the other request stored it
+            // (the unique index of V819). This one wrote nothing; it answers with the stored set.
+            return nurseTaskService.findCapturedVitals(request.getClientRequestId(), patientId, scopedHospital)
+                .map(ResponseEntity::ok)
+                .orElseThrow(() -> raced);
+        }
     }
 
     @GetMapping("/admissions/pending")

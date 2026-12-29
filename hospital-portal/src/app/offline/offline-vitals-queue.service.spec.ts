@@ -1,0 +1,367 @@
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { ConnectivityService } from '../core/connectivity.service';
+import { RoleContextService } from '../core/role-context.service';
+import { SessionEndService } from '../core/session-end.service';
+import { CaptureSession, OfflineCaptureKeyService } from './offline-capture-key.service';
+import {
+  InMemoryCaptureStore,
+  OFFLINE_CAPTURE_DURABLE,
+  OFFLINE_CAPTURE_STORE,
+} from './offline-capture-store';
+import { captureOwner } from './offline-crypto';
+import {
+  OFFLINE_VITALS_SENDER,
+  OfflineVitalsQueueService,
+  QueuedVitals,
+  SentVitals,
+  isUnreachable,
+} from './offline-vitals-queue.service';
+
+/** The key service, with the sign-in and the sign-out in the spec's hands. */
+class FakeKeys {
+  readonly ready = signal(false);
+  private session: CaptureSession | null = null;
+  current(): CaptureSession | null {
+    return this.session;
+  }
+  eligible(): boolean {
+    return true;
+  }
+  ensure(): Promise<CaptureSession | null> {
+    return Promise.resolve(this.session);
+  }
+  signIn(session: CaptureSession): void {
+    this.session = session;
+    this.ready.set(true);
+  }
+  signOut(): void {
+    this.session = null;
+    this.ready.set(false);
+  }
+}
+
+async function sessionFor(userId: string): Promise<CaptureSession> {
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+  return { key, owner: await captureOwner(userId) };
+}
+
+/** Waits for something the service does on its own time (a lock, a read of the device). */
+async function until(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !condition(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  expect(condition()).withContext('waited for the condition').toBeTrue();
+}
+
+const refused = (status: number, body: unknown = null): HttpErrorResponse =>
+  new HttpErrorResponse({ status, error: body });
+
+describe('OfflineVitalsQueueService', () => {
+  let store: InMemoryCaptureStore;
+  let keys: FakeKeys;
+  let hospital: ReturnType<typeof signal<string | null>>;
+  let sent: { item: QueuedVitals; age: number }[];
+  let answer: (item: QueuedVitals) => Promise<SentVitals['response']>;
+  let queue: OfflineVitalsQueueService;
+  let connectivity: ConnectivityService;
+  let nurse: CaptureSession;
+
+  const content = (patientName: string, hospitalId = 'h1') => ({
+    patientId: `id-${patientName}`,
+    patientName,
+    hospitalId,
+    request: { temperatureCelsius: 38.2, heartRateBpm: 110, onOxygen: false },
+  });
+
+  /** The device is offline unless a test says otherwise, so nothing is sent behind its back. */
+  beforeEach(async () => {
+    store = new InMemoryCaptureStore();
+    keys = new FakeKeys();
+    hospital = signal<string | null>('h1');
+    sent = [];
+    answer = () => Promise.resolve({ vitalSignId: 'v1' });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: OFFLINE_CAPTURE_STORE, useValue: store },
+        { provide: OFFLINE_CAPTURE_DURABLE, useValue: true },
+        { provide: OfflineCaptureKeyService, useValue: keys },
+        { provide: RoleContextService, useValue: { effectiveHospitalIdForRequest: hospital } },
+        {
+          provide: OFFLINE_VITALS_SENDER,
+          useValue: (item: QueuedVitals, age: number) => {
+            sent.push({ item, age });
+            return answer(item);
+          },
+        },
+      ],
+    });
+    connectivity = TestBed.inject(ConnectivityService);
+    connectivity.state.set('offline');
+    nurse = await sessionFor('nurse-1');
+    keys.signIn(nurse);
+    queue = TestBed.inject(OfflineVitalsQueueService);
+    await queue.refresh();
+  });
+
+  it('keeps a set on the device, encrypted, and shows it to its owner', async () => {
+    await queue.enqueue('c1', content('Awa Traoré'));
+
+    expect(queue.pendingCount()).toBe(1);
+    expect(queue.items()[0].patientName).toBe('Awa Traoré');
+    const [row] = await store.list();
+    expect(row.owner).toBe(nurse.owner);
+    // Nothing that names the patient or the readings is stored in the clear.
+    const clear = JSON.stringify({ ...row, data: undefined, iv: undefined });
+    expect(clear).not.toContain('Awa');
+    expect(clear).not.toContain('id-Awa');
+    expect(new TextDecoder().decode(row.data)).not.toContain('Awa');
+  });
+
+  it('refuses to keep a set when the key is not in memory', async () => {
+    keys.signOut();
+
+    expect(queue.available()).toBeFalse();
+    await expectAsync(queue.enqueue('c1', content('Awa'))).toBeRejected();
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('sends each waiting set once, oldest first, and removes it only when stored', async () => {
+    await queue.enqueue('c1', content('Awa'), Date.now() - 120_000);
+    await queue.enqueue('c2', content('Binta'), Date.now() - 60_000);
+    const told: string[] = [];
+    queue.sent$.subscribe((s) => told.push(s.item.id));
+
+    const result = await queue.sync();
+
+    expect(result).toEqual({ sent: 2, rejected: 0, waiting: 0 });
+    expect(sent.map((s) => s.item.id)).toEqual(['c1', 'c2']);
+    // The age the server dates the set with: about two minutes, never a time of day.
+    expect(sent[0].age).toBeGreaterThanOrEqual(119);
+    expect(sent[0].age).toBeLessThan(180);
+    expect(told).toEqual(['c1', 'c2']);
+    expect(queue.items()).toEqual([]);
+    expect(await store.list()).toEqual([]);
+
+    // Nothing is left to send a second time.
+    await queue.sync();
+    expect(sent.length).toBe(2);
+  });
+
+  it('joins a pass already running instead of sending the same set twice', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let release!: () => void;
+    answer = () => new Promise((resolve) => (release = () => resolve({ vitalSignId: 'v1' })));
+
+    const first = queue.sync();
+    const second = queue.sync();
+    await until(() => sent.length === 1);
+    release();
+    await Promise.all([first, second]);
+
+    expect(sent.length).toBe(1);
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('sends a set again under the same identifier when the answer was lost', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    answer = () => Promise.reject(refused(0));
+
+    expect(await queue.sync()).toEqual({ sent: 0, rejected: 0, waiting: 1 });
+    expect(queue.items()[0].attempts).toBe(1);
+    expect(queue.items()[0].status).toBe('pending');
+
+    // The server had stored it: the second attempt, same identifier, is answered « already recorded ».
+    answer = () => Promise.resolve({ vitalSignId: 'v1', alreadyRecorded: true });
+    expect(await queue.sync()).toEqual({ sent: 1, rejected: 0, waiting: 0 });
+    expect(sent.map((s) => s.item.id)).toEqual(['c1', 'c1']);
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('stops at the first set that gets no answer and keeps the order', async () => {
+    await queue.enqueue('c1', content('Awa'), 1000);
+    await queue.enqueue('c2', content('Binta'), 2000);
+    answer = () => Promise.reject(refused(504));
+
+    expect(await queue.sync()).toEqual({ sent: 0, rejected: 0, waiting: 2 });
+    expect(sent.map((s) => s.item.id)).toEqual(['c1']);
+    expect(queue.items().map((i) => i.attempts)).toEqual([1, 0]);
+  });
+
+  it('keeps a set the server refuses, with its reason, and goes on with the next', async () => {
+    await queue.enqueue('c1', content('Awa'), 1000);
+    await queue.enqueue('c2', content('Binta'), 2000);
+    answer = (item) =>
+      item.id === 'c1'
+        ? Promise.reject(refused(400, { fieldErrors: { recordedAt: 'Patient décédé.' } }))
+        : Promise.resolve({ vitalSignId: 'v2' });
+
+    expect(await queue.sync()).toEqual({ sent: 1, rejected: 1, waiting: 0 });
+
+    expect(queue.rejectedCount()).toBe(1);
+    const [kept] = queue.items();
+    expect(kept.id).toBe('c1');
+    expect(kept.status).toBe('rejected');
+    expect(kept.rejection).toEqual({ status: 400, message: 'Patient décédé.' });
+    expect(kept.request.temperatureCelsius).toBe(38.2);
+    // A refused set is never sent again by itself.
+    await queue.sync();
+    expect(sent.map((s) => s.item.id)).toEqual(['c1', 'c2']);
+  });
+
+  it('puts a refused set back in line when its owner asks, and deletes one only when asked', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    answer = () => Promise.reject(refused(422, { message: 'Refusé.' }));
+    await queue.sync();
+
+    await queue.retry('c1');
+    expect(queue.items()[0].status).toBe('pending');
+    expect(queue.items()[0].rejection).toBeNull();
+
+    await queue.discard('c1');
+    expect(queue.items()).toEqual([]);
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('keeps waiting on a session to renew, a locked screen or a server error', async () => {
+    for (const status of [401, 403, 423, 500, 503]) {
+      await queue.enqueue(`c${status}`, content('Awa'));
+      answer = () => Promise.reject(refused(status));
+      await queue.sync();
+      expect(queue.items()[0].status).withContext(String(status)).toBe('pending');
+      await queue.discard(`c${status}`);
+    }
+  });
+
+  it('holds a set entered at another hospital until that hospital is on screen again', async () => {
+    await queue.enqueue('c1', content('Awa', 'h2'));
+
+    expect(await queue.sync()).toEqual({ sent: 0, rejected: 0, waiting: 1 });
+    expect(sent).toEqual([]);
+
+    hospital.set('h2');
+    expect(await queue.sync()).toEqual({ sent: 1, rejected: 0, waiting: 0 });
+  });
+
+  it('sends by itself when the connection returns', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    expect(sent).toEqual([]);
+
+    connectivity.state.set('online');
+    TestBed.tick();
+    // No call to sync() here: the service starts the pass by itself.
+    await until(() => sent.length === 1 && queue.items().length === 0);
+
+    expect(sent.map((s) => s.item.id)).toEqual(['c1']);
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('leaves nothing readable at the end of the session, and gives it back to the same account', async () => {
+    await queue.enqueue('c1', content('Awa'));
+
+    keys.signOut();
+    TestBed.inject(SessionEndService).end();
+    await queue.refresh();
+
+    // The session ended without a sign-out (the server ended it): the set stays, unreadable.
+    expect(queue.items()).toEqual([]);
+    expect(queue.othersWaiting()).toBe(1);
+    expect((await store.list()).length).toBe(1);
+    expect(await queue.sync()).toEqual({ sent: 0, rejected: 0, waiting: 0 });
+    expect(sent).toEqual([]);
+
+    keys.signIn(nurse);
+    await queue.refresh();
+    expect(queue.items().map((i) => i.patientName)).toEqual(['Awa']);
+    expect(queue.othersWaiting()).toBe(0);
+  });
+
+  it('never shows or sends one account’s sets to another account on the same device', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    keys.signOut();
+    TestBed.inject(SessionEndService).end();
+
+    keys.signIn(await sessionFor('nurse-2'));
+    await queue.refresh();
+
+    expect(queue.items()).toEqual([]);
+    expect(queue.othersWaiting()).toBe(1);
+    await queue.sync();
+    expect(sent).toEqual([]);
+    // The other account can neither delete it by its identifier nor wipe it by signing out.
+    await queue.discard('c1');
+    await queue.wipeOwn();
+    expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
+
+    // The second nurse's own set is theirs alone.
+    await queue.enqueue('c2', content('Binta'));
+    expect(queue.items().map((i) => i.id)).toEqual(['c2']);
+  });
+
+  it('does not open a set moved under another account’s name, even with the right key', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    const [row] = await store.list();
+    const other = await captureOwner('nurse-2');
+    await store.put({ ...row, owner: other });
+    keys.signIn({ key: nurse.key, owner: other });
+
+    await queue.refresh();
+
+    expect(queue.items()).toEqual([]);
+  });
+
+  it('deletes the account’s own sets at an explicit sign-out, and only those', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    keys.signOut();
+    TestBed.inject(SessionEndService).end();
+    keys.signIn(await sessionFor('nurse-2'));
+    await queue.refresh();
+    await queue.enqueue('c2', content('Binta'));
+
+    await queue.wipeOwn();
+
+    expect(queue.items()).toEqual([]);
+    expect((await store.list()).map((r) => r.id)).toEqual(['c1']);
+  });
+
+  it('stops writing when the session ends while a set is being sent', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let fail!: () => void;
+    answer = () => new Promise((_, reject) => (fail = () => reject(refused(400))));
+
+    const pass = queue.sync();
+    await until(() => sent.length === 1);
+    keys.signOut();
+    TestBed.inject(SessionEndService).end();
+    fail();
+    await pass;
+
+    // Not marked refused on behalf of somebody who is no longer there.
+    expect((await store.list())[0].status).toBe('pending');
+  });
+});
+
+describe('isUnreachable', () => {
+  it('is true only when no server answered the write', () => {
+    expect(isUnreachable(refused(0))).toBeTrue();
+    expect(isUnreachable(refused(502))).toBeTrue();
+    expect(isUnreachable(refused(504))).toBeTrue();
+    expect(isUnreachable(refused(503))).toBeTrue();
+    expect(isUnreachable(refused(400))).toBeFalse();
+    expect(isUnreachable(refused(500))).toBeFalse();
+    expect(isUnreachable(new Error('x'))).toBeFalse();
+  });
+
+  it('is false for the read-only mode, which refuses writes on purpose', () => {
+    const readOnly = new HttpErrorResponse({
+      status: 503,
+      headers: new HttpHeaders({ 'X-Readonly-Mode': 'true' }),
+    });
+    expect(isUnreachable(readOnly)).toBeFalse();
+  });
+});

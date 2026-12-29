@@ -28,7 +28,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { PluralPipe } from '../shared/i18n/plural';
+import { PluralPipe, pluralKey } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
@@ -73,6 +73,9 @@ import { storedLang, switchLanguage } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { OfflineStatusComponent } from '../offline/offline-status.component';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 
 interface NavItem {
   wrapLabel?: boolean;
@@ -120,6 +123,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
     DrawerDialogDirective,
     MinorReadOnlyBannerComponent,
     StaffInvitationsBannerComponent,
+    OfflineStatusComponent,
   ],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -198,6 +202,8 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly urgentRegister = inject(UrgentRegisterAccessService);
   readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly offlineQueue = inject(OfflineVitalsQueueService);
   private readonly injector = inject(Injector);
   private readonly shellHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private notifSub?: Subscription;
@@ -2507,10 +2513,43 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   logout(): void {
+    // Offline phase 1: sets of vital signs still on this device are the reader's to decide on.
+    if (this.offlineQueue.items().length > 0) {
+      void this.signOutWithWaitingCaptures();
+      return;
+    }
+    this.signOut();
+  }
+
+  private signOut(): void {
     this.permissions.clear();
     clearReportedSilent403s();
     this.auth.logout();
     this.router.navigateByUrl('/login');
+  }
+
+  /**
+   * Offline phase 1: the reader signs out while sets of vital signs wait on this device. They are
+   * sent first when the connection allows; for any that remain the reader is asked, since a
+   * sign-out deletes them from the device. « Rester connecté » keeps the session and the sets.
+   */
+  private async signOutWithWaitingCaptures(): Promise<void> {
+    if (this.offlineQueue.pendingCount() > 0 && this.connectivity.state() === 'online') {
+      await this.offlineQueue.sync();
+    }
+    const left = this.offlineQueue.items().length;
+    if (left > 0) {
+      const confirmed = await this.confirmService.ask({
+        titleKey: 'OFFLINE.SIGN_OUT.TITLE',
+        messageKey: pluralKey('OFFLINE.SIGN_OUT.MESSAGE', left),
+        params: { count: left },
+        confirmKey: 'OFFLINE.SIGN_OUT.CONFIRM',
+        dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+      });
+      if (!confirmed) return;
+    }
+    await this.offlineQueue.wipeOwn();
+    this.signOut();
   }
 
   /** Called when user clicks "Sign out instead" on the lock screen */

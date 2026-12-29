@@ -1,0 +1,297 @@
+import { registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
+import { LOCALE_ID, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
+import { Subject } from 'rxjs';
+
+import { AuthService } from '../auth/auth.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { RoleContextService } from '../core/role-context.service';
+import { ToastService } from '../core/toast.service';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
+import fr from '../../assets/i18n/fr.json';
+import { OfflineCaptureKeyService } from './offline-capture-key.service';
+import { OfflineDeviceNoticeComponent } from './offline-device-notice.component';
+import { OfflineStatusComponent } from './offline-status.component';
+import {
+  OfflineVitalsQueueService,
+  QueuedVitals,
+  SentVitals,
+} from './offline-vitals-queue.service';
+
+const item = (over: Partial<QueuedVitals> = {}): QueuedVitals => ({
+  id: 'c1',
+  capturedAt: Date.UTC(2026, 11, 28, 9, 30),
+  status: 'pending',
+  attempts: 0,
+  patientId: 'p1',
+  patientName: 'Awa Traoré',
+  hospitalId: 'h1',
+  request: { temperatureCelsius: 38.5, systolicBpMmHg: 150, diastolicBpMmHg: 95, onOxygen: true },
+  ...over,
+});
+
+describe('offline indicator and list (offline phase 1)', () => {
+  let fixture: ComponentFixture<OfflineStatusComponent>;
+  let connectivity: ConnectivityService;
+  const items = signal<QueuedVitals[]>([]);
+  const othersWaiting = signal(0);
+  const syncing = signal(false);
+  const ready = signal(true);
+  let sent$: Subject<SentVitals>;
+  let queue: jasmine.SpyObj<Pick<OfflineVitalsQueueService, 'sync' | 'retry' | 'discard'>>;
+  let keys: { ready: typeof ready; eligible: () => boolean; ensure: jasmine.Spy };
+  let toast: jasmine.SpyObj<ToastService>;
+  let confirm: jasmine.SpyObj<ConfirmService>;
+
+  beforeEach(() => {
+    registerLocaleData(localeFr, 'fr');
+    items.set([]);
+    othersWaiting.set(0);
+    syncing.set(false);
+    ready.set(true);
+    sent$ = new Subject<SentVitals>();
+    queue = jasmine.createSpyObj('queue', ['sync', 'retry', 'discard']);
+    queue.sync.and.resolveTo({ sent: 0, rejected: 0, waiting: 0 });
+    queue.retry.and.resolveTo();
+    queue.discard.and.resolveTo();
+    keys = { ready, eligible: () => true, ensure: jasmine.createSpy('ensure').and.resolveTo(null) };
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'warning', 'push']);
+    confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
+    TestBed.configureTestingModule({
+      imports: [
+        OfflineStatusComponent,
+        OfflineDeviceNoticeComponent,
+        TranslateTestingModule.forRoot(),
+      ],
+      providers: [
+        {
+          provide: OfflineVitalsQueueService,
+          useValue: Object.assign(queue, {
+            items,
+            othersWaiting,
+            syncing,
+            sent$,
+            pendingCount: () => items().filter((i) => i.status === 'pending').length,
+            rejectedCount: () => items().filter((i) => i.status === 'rejected').length,
+          }),
+        },
+        { provide: OfflineCaptureKeyService, useValue: keys },
+        { provide: AuthService, useValue: { currentProfile: signal({ id: 'nurse-1' }) } },
+        {
+          provide: RoleContextService,
+          useValue: { activeRoles: ['ROLE_NURSE'], effectiveHospitalIdForRequest: () => 'h1' },
+        },
+        { provide: ToastService, useValue: toast },
+        { provide: ConfirmService, useValue: confirm },
+        { provide: LOCALE_ID, useValue: 'fr' },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    connectivity = TestBed.inject(ConnectivityService);
+    connectivity.state.set('online');
+    fixture = TestBed.createComponent(OfflineStatusComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => connectivity.state.set('online'));
+
+  const el = (): HTMLElement => fixture.nativeElement;
+  const chip = (): HTMLButtonElement => el().querySelector('[data-testid="offline-status"]')!;
+  const open = (): void => {
+    chip().click();
+    fixture.detectChanges();
+  };
+  const byId = <T extends HTMLElement>(id: string): T | null =>
+    el().querySelector<T>(`[data-testid="${id}"]`);
+
+  it('says « En ligne » in words, with no count, when nothing waits', () => {
+    expect(chip().dataset['state']).toBe('online');
+    expect(chip().textContent).toContain('En ligne');
+    expect(chip().getAttribute('aria-label')).toBe('Connecté.');
+    expect(byId('offline-status-count')).toBeNull();
+  });
+
+  it('says « Hors connexion » when the connection is down', () => {
+    connectivity.state.set('unreachable');
+    fixture.detectChanges();
+
+    expect(chip().dataset['state']).toBe('offline');
+    expect(chip().textContent).toContain('Hors connexion');
+    expect(chip().getAttribute('aria-label')).toBe('Pas de connexion.');
+  });
+
+  it('says how many sets wait, in the name and as a count', () => {
+    connectivity.state.set('offline');
+    items.set([item(), item({ id: 'c2' })]);
+    fixture.detectChanges();
+
+    expect(chip().dataset['state']).toBe('pending');
+    expect(byId('offline-status-count')?.textContent?.trim()).toBe('2');
+    expect(chip().getAttribute('aria-label')).toBe(
+      'Pas de connexion. 2 séries de signes vitaux attendent sur cet appareil d’être envoyées.',
+    );
+  });
+
+  it('puts a refused set first: the indicator turns to « refusée »', () => {
+    items.set([item(), item({ id: 'c2', status: 'rejected' })]);
+    fixture.detectChanges();
+
+    expect(chip().dataset['state']).toBe('rejected');
+    expect(chip().getAttribute('aria-label')).toContain(
+      '1 série a été refusée par le serveur et demande votre attention.',
+    );
+  });
+
+  it('lists each waiting set with its patient and its readings, each with its unit', () => {
+    items.set([item()]);
+    open();
+
+    const row = byId('offline-queue-item')!;
+    expect(row.textContent).toContain('Awa Traoré');
+    expect(row.textContent).toContain('En attente d’envoi');
+    expect(row.textContent).toContain('Température 38,5 °C');
+    expect(row.textContent).toContain('Tension artérielle 150/95 mmHg');
+    expect(row.textContent).toContain('Sous oxygène');
+  });
+
+  it('shows why the server refused a set, and lets its owner send it again', () => {
+    items.set([
+      item({ status: 'rejected', rejection: { status: 400, message: 'Patient sorti.' } }),
+    ]);
+    open();
+
+    expect(byId('offline-queue-reason')?.textContent).toContain('Patient sorti.');
+    byId<HTMLButtonElement>('offline-queue-retry')!.click();
+    expect(queue.retry).toHaveBeenCalledOnceWith('c1');
+  });
+
+  it('says a refusal came without a reason rather than showing nothing', () => {
+    items.set([item({ status: 'rejected', rejection: { status: 404, message: null } })]);
+    open();
+
+    expect(byId('offline-queue-reason')?.textContent).toContain(
+      'Le serveur a refusé cette série sans donner de motif.',
+    );
+  });
+
+  it('deletes a set only after its owner confirms', async () => {
+    items.set([item()]);
+    open();
+
+    confirm.ask.and.resolveTo(false);
+    byId<HTMLButtonElement>('offline-queue-delete')!.click();
+    await fixture.whenStable();
+    expect(queue.discard).not.toHaveBeenCalled();
+
+    confirm.ask.and.resolveTo(true);
+    byId<HTMLButtonElement>('offline-queue-delete')!.click();
+    await fixture.whenStable();
+    expect(confirm.ask.calls.mostRecent().args[0].params).toEqual({ patient: 'Awa Traoré' });
+    expect(queue.discard).toHaveBeenCalledOnceWith('c1');
+  });
+
+  it('says a set entered at another hospital waits for that hospital', () => {
+    items.set([item({ hospitalId: 'h2' })]);
+    open();
+
+    expect(byId('offline-queue-item')!.textContent).toContain(
+      'En attente : saisie dans un autre hôpital',
+    );
+  });
+
+  it('sends on request, and says so when the server still does not answer', async () => {
+    items.set([item()]);
+    open();
+    queue.sync.and.resolveTo({ sent: 0, rejected: 0, waiting: 1 });
+
+    byId<HTMLButtonElement>('offline-queue-send')!.click();
+    await fixture.whenStable();
+
+    expect(queue.sync).toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard.',
+    );
+  });
+
+  it('has nothing to send when nothing waits', () => {
+    open();
+
+    expect(byId('offline-queue-empty')).not.toBeNull();
+    expect(byId('offline-queue-send')).toBeNull();
+  });
+
+  it('says that sets of another account wait here, by their number alone', () => {
+    othersWaiting.set(3);
+    open();
+
+    expect(byId('offline-others')?.textContent).toContain('3');
+    expect(byId('offline-queue-item')).toBeNull();
+  });
+
+  it('says when the device is not ready to keep anything yet', () => {
+    ready.set(false);
+    open();
+
+    expect(byId('offline-not-ready')).not.toBeNull();
+  });
+
+  it('asks for the key while the connection is there, and not while it is down', () => {
+    ready.set(false);
+    keys.ensure.calls.reset();
+    connectivity.state.set('offline');
+    fixture.detectChanges();
+    expect(keys.ensure).not.toHaveBeenCalled();
+
+    connectivity.state.set('online');
+    fixture.detectChanges();
+    expect(keys.ensure).toHaveBeenCalled();
+  });
+
+  it('tells the nurse a set was recorded, with the warnings the server raised on it', () => {
+    sent$.next({
+      item: item(),
+      response: {
+        vitalSignId: 'v1',
+        hypertensionAlerts: [{ message: 'Tension sévère : recontrôler.' } as never],
+      },
+    });
+
+    expect(toast.success).toHaveBeenCalledWith(
+      'Les signes vitaux de Awa Traoré saisis sans connexion ont été enregistrés.',
+    );
+    expect(toast.push).toHaveBeenCalled();
+    expect(toast.push.calls.mostRecent().args[1]).toContain('Tension sévère : recontrôler.');
+  });
+
+  it('closes on Escape and on its button', () => {
+    open();
+    expect(byId('offline-queue')).not.toBeNull();
+
+    byId<HTMLButtonElement>('offline-queue-close')!.click();
+    fixture.detectChanges();
+    expect(byId('offline-queue')).toBeNull();
+  });
+
+  describe('on the sign-in page', () => {
+    it('says how many sets wait on this device, and nothing when none does', () => {
+      const notice = TestBed.createComponent(OfflineDeviceNoticeComponent);
+      notice.detectChanges();
+      expect(notice.nativeElement.textContent.trim()).toBe('');
+
+      othersWaiting.set(1);
+      notice.detectChanges();
+      expect(notice.nativeElement.textContent).toContain(
+        '1 série de signes vitaux attend sur cet appareil.',
+      );
+
+      othersWaiting.set(4);
+      notice.detectChanges();
+      expect(notice.nativeElement.textContent).toContain('4 séries de signes vitaux attendent');
+    });
+  });
+});

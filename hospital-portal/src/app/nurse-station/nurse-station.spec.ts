@@ -1,3 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ConnectivityService } from '../core/connectivity.service';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 import { displayDate } from '../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../core/role-context.service';
 import { formatDate } from '@angular/common';
@@ -12,6 +15,8 @@ import {
   NurseFlowBoard,
   NurseHandoff,
   NurseMedicationTask,
+  NurseVitalTask,
+  NurseWorkboardPatient,
 } from '../services/nurse-task.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
@@ -1725,6 +1730,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       spo2Percent: 97,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
     expect(toastSpy.error).toHaveBeenCalledWith('SpO2 out of range');
   });
@@ -1744,6 +1751,143 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       painScale: 6,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
+    });
+  });
+
+  describe('offline phase 1: vital signs with no connection', () => {
+    const unanswered = (status: number) => throwError(() => new HttpErrorResponse({ status }));
+    let queue: OfflineVitalsQueueService;
+    let connectivity: ConnectivityService;
+
+    beforeEach(() => {
+      queue = TestBed.inject(OfflineVitalsQueueService);
+      connectivity = TestBed.inject(ConnectivityService);
+      connectivity.state.set('online');
+      spyOn(queue, 'available').and.returnValue(true);
+      spyOn(queue, 'enqueue').and.callFake((id, content) =>
+        Promise.resolve({ ...content, id, capturedAt: 1, status: 'pending', attempts: 0 }),
+      );
+    });
+
+    afterEach(() => connectivity.state.set('online'));
+
+    it('keeps the set on the device, under the identifier it was sent with, when the server does not answer', async () => {
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      const sentId = nurseServiceSpy.captureVitals.calls.mostRecent().args[1].clientRequestId;
+      expect(sentId).toEqual(jasmine.any(String));
+      // One identifier for the request whose answer was lost and for the copy kept: one set.
+      expect(queue.enqueue).toHaveBeenCalledOnceWith(sentId as string, {
+        patientId: 'p1',
+        patientName: 'Awa',
+        hospitalId: 'h1',
+        request: { heartRateBpm: 118, onOxygen: false },
+      });
+      expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      expect(component.vitalsCaptureFor()).toBeNull();
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('keeps the set at once, without a request, when the connection is already known to be down', async () => {
+      connectivity.state.set('unreachable');
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+      expect(component.vitalsCaptureFor()).toBeNull();
+    });
+
+    it('keeps the dialog and what was typed, and says so, when the device cannot keep the set', async () => {
+      (queue.available as jasmine.Spy).and.returnValue(false);
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('OFFLINE.TOAST.CANNOT_KEEP');
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
+      expect(component.vitalsForm().heartRateBpm).toBe(80);
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('never keeps a set the server answered with a refusal', async () => {
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(400));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
+    });
+
+    it('keeps the vitals-due list and the patient board on screen when a refresh gets no answer', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+      expect(component.vitals().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
+      const answeredAt = component.lastRefreshed();
+      toastSpy.error.calls.reset();
+
+      connectivity.state.set('offline');
+      nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+      nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+      component.loadAll();
+      fixture.detectChanges();
+
+      expect(component.vitals().length).toBe(1);
+      expect(component.workboard().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeTrue();
+      // The time shown is still the last answer's, and the medication list is NOT kept.
+      expect(component.lastRefreshed()).toBe(answeredAt);
+      expect(component.medicationsFailed()).toBeTrue();
+      expect(component.medications()).toEqual([]);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-offline-lists"]'),
+      ).not.toBeNull();
+
+      // The connection is back: the lists are the server's again and the note goes.
+      connectivity.state.set('online');
+      nurseServiceSpy.getVitalsDue.and.returnValue(of([]));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(of([]));
+      nurseServiceSpy.getWorkboard.and.returnValue(of([]));
+      component.loadAll();
+      fixture.detectChanges();
+      expect(component.vitals()).toEqual([]);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
+    });
+
+    it('still empties the list and says the read failed when the server answers with an error', () => {
+      nurseServiceSpy.getVitalsDue.and.returnValue(
+        of([{ id: 'v1', patientId: 'p1' }] as unknown as NurseVitalTask[]),
+      );
+      fixture.detectChanges();
+
+      nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(500));
+      component.loadAll();
+
+      expect(component.vitalsFailed()).toBeTrue();
+      expect(component.vitals()).toEqual([]);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
     });
   });
 
@@ -1776,6 +1920,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       bloodGlucoseMgDl: 101,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
   });
 
@@ -1798,6 +1944,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       bloodGlucoseMgDl: 126,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
   });
 

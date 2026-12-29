@@ -92,6 +92,24 @@ public class NurseVitalCaptureRequestDTO {
      */
     private java.util.List<com.example.hms.enums.MaternalConcern> maternalConcerns;
 
+    /**
+     * Offline capture: the identifier the device gave this set. Sending the same set again (a lost
+     * answer, a retry after the connection returned) answers with the stored set and writes nothing.
+     */
+    private java.util.UUID clientRequestId;
+
+    /**
+     * Offline capture: how long ago the set was measured, in seconds, by the device's own count at
+     * the moment it sends. An age, not a time of day, so a device whose clock is wrong still dates
+     * the set correctly. Absent or zero: measured now.
+     */
+    @Min(value = 0, message = "{nurse.vitals.capturedAge.range}")
+    @Max(value = MAX_CAPTURED_SECONDS_AGO, message = "{nurse.vitals.capturedAge.range}")
+    private Long capturedSecondsAgo;
+
+    /** The oldest set a device may still send: seven days. */
+    public static final long MAX_CAPTURED_SECONDS_AGO = 7L * 24 * 60 * 60;
+
     @com.example.hms.validation.ReportedOn("diastolicBpMmHg")
     @AssertTrue(message = "{vitals.bloodPressure.invalid}")
     @JsonIgnore

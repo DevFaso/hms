@@ -17,6 +17,15 @@ public class NurseVitalCaptureResponseDTO {
 
     private UUID vitalSignId;
     private boolean clinicallySignificant;
+
+    /** When the set was measured (the server's clock, less the age the device reported). */
+    private java.time.LocalDateTime recordedAt;
+
+    /**
+     * Offline capture: true when this set had already been stored under the same device identifier.
+     * Nothing was written and no alert was raised again; the alert lists are then empty.
+     */
+    private boolean alreadyRecorded;
     /** The newborn warnings on this set; empty for any patient 28 days old or more. */
     private List<NewbornVitalAlertDTO> newbornAlerts;
 

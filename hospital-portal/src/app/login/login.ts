@@ -30,6 +30,7 @@ import { SESSION_LIFETIME_REASON } from '../auth/session-lifetime';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
+import { OfflineDeviceNoticeComponent } from '../offline/offline-device-notice.component';
 import { LegalLinksComponent } from '../legal/legal-links';
 import { toE164 } from '../shared/phone-number';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -60,6 +61,7 @@ const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
     BrandMarkComponent,
     LegalLinksComponent,
     RoleLabelPipe,
+    OfflineDeviceNoticeComponent,
   ],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.Eager,

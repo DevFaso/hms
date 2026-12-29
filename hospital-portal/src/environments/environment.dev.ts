@@ -12,6 +12,9 @@ export const environment = {
   playStoreUrl: '',
   // Public support address shown under the sign-in page's brand panel.
   supportEmail: 'support@e-keneya.com',
+  // Offline phase 1: the service worker that lets the application open with no network
+  // (public/offline-sw.js). On for the hosted builds.
+  offlineShell: true,
   faroCollectorUrl: '',
   // Hosted dev tier (Railway, served at https://dev.e-keneya.com).
   // Targets the per-env Railway Keycloak provisioned per

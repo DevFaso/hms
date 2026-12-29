@@ -29,6 +29,10 @@ import ts from 'typescript';
  */
 export const WALL_CLOCK = new Map([
   [
+    'offline/offline-status.component.ts:capturedAt',
+    "the device's own clock reading (epoch milliseconds) when a nurse saved vital signs with no connection: an exact instant, never a server string",
+  ],
+  [
     'imaging/imaging.html:scheduledAt',
     "an imaging order's planned slot (LocalDate + typed local time), built as a local Date",
   ],

@@ -40,6 +40,10 @@ const PATIENT_DATA = {
     "a minor patient's own rights in the portal",
   'src/app/pharmacy/queue-claim-coordinator.service.ts#QueueClaimCoordinatorService':
     'the dispensing page on screen, which shows a patient and an order',
+  'src/app/offline/offline-vitals-queue.service.ts#OfflineVitalsQueueService':
+    'the vital signs entered without a connection that wait on this device (patient names, readings), readable only while their owner is signed in',
+  'src/app/offline/offline-capture-key.service.ts#OfflineCaptureKeyService':
+    "the signed-in account's key for what the device keeps while it waits",
 };
 
 /**
