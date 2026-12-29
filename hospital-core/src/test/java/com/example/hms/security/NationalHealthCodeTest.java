@@ -69,6 +69,20 @@ class NationalHealthCodeTest {
             .isEqualTo("Twins share card [redacted], checked");
         assertThat(NationalHealthCode.auditReason(null, "AB-12345")).isNull();
     }
+    @Test
+    void theReasonLosesTheCodeInEveryWritingThatReadsAsIt() {
+        for (String written : java.util.List.of("AB-12 345/X", "ab - 12345 / x", "A B-1 2 3 4 5/X", "AB-12\u00A0345/X",
+                "AB-12\u200B345/X", "\uFF21\uFF22-12345/X", "AB-12\n345/X")) {
+            assertThat(NationalHealthCode.auditReason("Same card " + written + " seen twice", "AB-12345/X"))
+                .as(written).isEqualTo("Same card [redacted] seen twice");
+        }
+        assertThat(NationalHealthCode.auditReason("AB-12345/XAB-12 345/X and ab-12345/x", "AB-12345/X"))
+            .doesNotContain("12345", "12 345");
+        assertThat(NationalHealthCode.auditReason("Stra\u00DFe 12 card", "STRASSE12")).isEqualTo("[redacted] card");
+        assertThat(NationalHealthCode.auditReason("Twins, seen with both parents", "AB-12345/X"))
+            .isEqualTo("Twins, seen with both parents");
+    }
+
 
     @Test
     void lookupEntriesNeedAnIndexKey() {

@@ -174,23 +174,42 @@ public class PatientNationalHealthCodeService {
         for (String entry : NationalHealthCode.candidates(canonical)) {
             patients.findByNationalHealthCodeBidxInScope(entry).forEach(patient -> keep(matches, patient, canonical));
         }
-        // Codes with no lookup entry yet (no index key, or a row the index has not reached): compared one by one.
+        // Codes with no lookup entry yet (no index key, or a row the index has not reached): the stored
+        // values are read a page a query and compared here; only a record that matches is loaded.
+        Set<UUID> unindexed = new java.util.LinkedHashSet<>();
         UUID after = new UUID(0, 0);
         boolean firstPage = true;
         while (true) {
-            List<String> page = patients.findUnindexedNationalHealthCodeIdsInScope(after, firstPage);
-            for (String id : page) {
-                patients.findNationalIdPatientInScope(UUID.fromString(id))
-                    .forEach(patient -> keep(matches, patient, canonical));
+            List<Object[]> page = patients.findUnindexedNationalHealthCodeCandidatesInScope(after, firstPage);
+            for (Object[] row : page) {
+                if (NationalHealthCode.matches(canonical, readStored((String) row[1]))) {
+                    unindexed.add(UUID.fromString((String) row[0]));
+                }
             }
             if (page.size() < PAGE) break;
-            after = UUID.fromString(page.getLast());
+            after = UUID.fromString((String) page.getLast()[0]);
             firstPage = false;
+        }
+        unindexed.removeAll(matches.keySet());
+        for (UUID id : unindexed) {
+            patients.findNationalIdPatientInScope(id).forEach(patient -> keep(matches, patient, canonical));
         }
         if (exclude != null) matches.remove(exclude);
         matches.values().removeIf(patient -> !patients.isFindableByPatientSearch(patient.getId()));
         return List.copyOf(matches.values());
     }
+
+    /** A stored value as the record would give it; one that cannot be read matches nothing and stops no other row. */
+    private static String readStored(String column) {
+        try {
+            return STORED.convertToEntityAttribute(column);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private static final com.example.hms.security.EncryptedStringConverter STORED =
+        new com.example.hms.security.EncryptedStringConverter();
 
     private static void keep(Map<UUID, Patient> matches, Patient patient, String canonical) {
         String stored;

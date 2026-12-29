@@ -123,7 +123,7 @@ curl -s -G -H "Authorization: Bearer $TOKEN" \
 
 | Field | Current binding | Target (P1, gap #5) |
 | --- | --- | --- |
-| `Patient.identifier` | `urn:hms:patient:id`, `urn:hms:hospital:{id}:mrn`, and, when the record carries one, the national health code as a secondary identifier under `urn:hms:patient:national-health-code` (read-only: an inbound resource never sets it) | unchanged; the issuing authority's own naming system once the official format is confirmed |
+| `Patient.identifier` | `urn:hms:patient:id`, `urn:hms:hospital:{id}:mrn` (the national health code is never emitted: it is read whole only through the audited reveal) | unchanged |
 | `Condition.code` | ICD-10 / ICD-11 when `icdVersion` set (P1 #1: ICD-11 MMS format now validated), else local | ICD-10 + WHO ICD-11 |
 | `MedicationRequest.medication.coding` | RxNorm if numeric, else local | RxNorm + WHO ATC |
 | `MedicationCatalogItem` | ATC + RxNorm fields validated against canonical patterns (P1 #1) | ATC + RxNorm in MedicationRequest mapping once Prescription↔Catalog FK lands |

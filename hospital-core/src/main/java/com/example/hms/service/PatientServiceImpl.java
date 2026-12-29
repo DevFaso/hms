@@ -294,7 +294,7 @@ public class PatientServiceImpl implements PatientService {
     private PatientNationalHealthCodeService.Change prepareNationalHealthCode(Patient patient, String input,
                                                                            boolean allowDuplicate, String reason) {
         if (input == null) return PatientNationalHealthCodeService.Change.unchanged();
-        if (nationalHealthCodes == null) throw new IllegalStateException("National health code service is not available");
+        java.util.Objects.requireNonNull(nationalHealthCodes, "nationalHealthCodes");
         return nationalHealthCodes.prepare(patient, input, allowDuplicate, reason);
     }
 
@@ -1057,18 +1057,33 @@ public class PatientServiceImpl implements PatientService {
         // Read through the name index, the search says so, and says when it matched more than it read.
         com.example.hms.utility.PatientSearchNotice.record(searched);
         List<Patient> found = new ArrayList<>(searched.getContent());
-        if (page == 0 && mrn == null && typedName == null && dob == null && emailPattern == null
+        // Exact identifier matches come first in the whole result, not on its first page only: they are
+        // merged with the ordinary matches before the page is cut, so no patient is pushed off a page
+        // boundary and every page keeps its place.
+        List<Patient> exact = new ArrayList<>();
+        if (mrn == null && typedName == null && dob == null && emailPattern == null
                 && trimToNull(criteria.getPhone()) == null) {
             // QA D2521 (r65): twelve digits typed into the one search box may be the patient's IU
             // (stored encrypted, found by its keyed fingerprint), read above as a phone number and
             // found nobody. The exact IU match comes first, in the same scope and filters.
-            prependNationalUniqueIdMatches(found, typedPhone, hospitalId, activeFilter, size);
+            exact.addAll(nationalUniqueIdMatches(typedPhone));
         }
-        if (page == 0 && mrn == null) {
+        if (mrn == null) {
             // V810: what is typed into the one search box may be the patient's national health code (stored
             // encrypted, found by its keyed lookup entry). The exact match comes first, in the same scope
             // and filters; whoever is found is confirmed on the other identity details shown, never linked.
-            prependNationalHealthCodeMatches(found, singleTypedTerm(criteria), hospitalId, activeFilter, size);
+            exact.addAll(nationalHealthCodeMatches(singleTypedTerm(criteria)));
+        }
+        exact = withinSearchFilters(exact, hospitalId, activeFilter);
+        if (!exact.isEmpty()) {
+            List<Patient> ordinary = found;
+            if (page > 0) {
+                // Every ordinary match up to the end of this page: the page is cut from the merged list.
+                long upTo = Math.min(((long) page + 1) * size, MAX_MERGED_SEARCH_ROWS);
+                ordinary = patientRepository.searchPatientsExtended(mrn, namePattern, dob, phonePattern,
+                    emailPattern, hospitalId, activeFilter, PageRequest.of(0, (int) upTo)).getContent();
+            }
+            found = pageOfMerged(exact, ordinary, page, size);
         }
         boolean nameOnly = mrn == null && dob == null && phonePattern == null && emailPattern == null;
         if (nameOnly && page == 0 && found.size() < size && isEmailFragmentCandidate(typedName)) {
@@ -1098,48 +1113,51 @@ public class PatientServiceImpl implements PatientService {
         return given.size() == 1 ? given.get(0) : null;
     }
 
-    /** V810: the patients whose national health code is {@code term}, first, within the search's hospital and status filters. */
-    private void prependNationalHealthCodeMatches(List<Patient> found, String term, UUID hospitalId,
-                                                  Boolean activeFilter, int size) {
+    /** How far into a search the exact identifier matches are still merged in; past it a page is the ordinary one. */
+    private static final int MAX_MERGED_SEARCH_ROWS = 5000;
+
+    /** V810: the patients whose national health code is {@code term}. */
+    private List<Patient> nationalHealthCodeMatches(String term) {
         if (term == null || nationalHealthCodes == null) {
-            return;
+            return List.of();
         }
-        prependIdentifierMatches(found, nationalHealthCodes.matchesForSearch(term), hospitalId, activeFilter, size);
+        return nationalHealthCodes.matchesForSearch(term);
     }
 
-    /** QA D2521: the patients whose IU is {@code term}, first, within the search's hospital and status filters. */
-    private void prependNationalUniqueIdMatches(List<Patient> found, String term, UUID hospitalId,
-                                                Boolean activeFilter, int size) {
+    /** QA D2521: the patients whose IU is {@code term}. */
+    private List<Patient> nationalUniqueIdMatches(String term) {
         if (term == null || nationalUniqueIds == null) {
-            return;
+            return List.of();
         }
         PatientNationalUniqueIdService identities = nationalUniqueIds.getIfAvailable();
-        if (identities == null) {
-            return;
-        }
-        prependIdentifierMatches(found, identities.matchesForSearch(term), hospitalId, activeFilter, size);
+        return identities == null ? List.of() : identities.matchesForSearch(term);
     }
 
-    /** Exact identifier matches go first, under the hospital and status filters of the search that found them. */
-    private static void prependIdentifierMatches(List<Patient> found, List<Patient> exact, UUID hospitalId,
-                                                 Boolean activeFilter, int size) {
-        List<Patient> matches = exact.stream()
+    /** The exact identifier matches the search itself would keep: its hospital and status filters, each patient once. */
+    private static List<Patient> withinSearchFilters(List<Patient> exact, UUID hospitalId, Boolean activeFilter) {
+        Set<UUID> seen = new HashSet<>();
+        return exact.stream()
             .filter(p -> activeFilter == null || activeFilter.equals(p.isActive()))
             .filter(p -> hospitalId == null || p.getHospitalRegistrations().stream()
                 .anyMatch(r -> r.isActive() && r.getHospital() != null && hospitalId.equals(r.getHospital().getId())))
+            .filter(p -> seen.add(p.getId()))
             .toList();
-        if (matches.isEmpty()) {
-            return;
-        }
+    }
+
+    /**
+     * One page of the merged result: the exact matches, then the ordinary matches that are not among
+     * them. {@code ordinary} holds the ordinary matches from the first up to the end of this page.
+     */
+    private static List<Patient> pageOfMerged(List<Patient> exact, List<Patient> ordinary, int page, int size) {
         Set<UUID> seen = new HashSet<>();
-        matches.forEach(p -> seen.add(p.getId()));
-        List<Patient> rest = found.stream().filter(p -> !seen.contains(p.getId())).toList();
-        found.clear();
-        found.addAll(matches);
-        found.addAll(rest);
-        if (found.size() > size) {
-            found.subList(size, found.size()).clear();
+        exact.forEach(p -> seen.add(p.getId()));
+        List<Patient> merged = new ArrayList<>(exact);
+        ordinary.stream().filter(p -> seen.add(p.getId())).forEach(merged::add);
+        long from = (long) page * size;
+        if (from >= merged.size()) {
+            return new ArrayList<>();
         }
+        return new ArrayList<>(merged.subList((int) from, (int) Math.min(from + size, merged.size())));
     }
 
     /**

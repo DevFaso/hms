@@ -86,12 +86,12 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     List<Patient> findByNationalHealthCodeBidxInScope(@Param("entry") String entry);
 
     /**
-     * V810: the ids, in the caller's scope, of the patients who hold a national health code that has no
-     * lookup entry (no index key configured, or a row the index has not reached yet), a page at a time.
-     * Ids only: the caller loads each one in scope and compares the value it decrypts.
+     * V810: the patients of the caller's scope who hold a national health code that has no lookup entry
+     * (no index key configured, or a row the index has not reached yet), a page at a time: id and stored
+     * value. One query a page; the caller compares the values and loads only the records that match.
      */
     @Query(value = """
-        SELECT CAST(p.id AS varchar) FROM clinical.patients p
+        SELECT CAST(p.id AS varchar), p.national_health_code FROM clinical.patients p
         WHERE p.national_health_code IS NOT NULL AND p.national_health_code <> ''
           AND p.national_health_code_bidx IS NULL
           AND (:firstPage = true OR p.id > :after)
@@ -103,7 +103,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
                     OR r.hospital_id IN (:#{@tenantContext.effectiveHospitalIdsOrNone()})))))
         ORDER BY p.id LIMIT 200
         """, nativeQuery = true)
-    List<String> findUnindexedNationalHealthCodeIdsInScope(@Param("after") UUID after, @Param("firstPage") boolean firstPage);
+    List<Object[]> findUnindexedNationalHealthCodeCandidatesInScope(@Param("after") UUID after, @Param("firstPage") boolean firstPage);
 
     /** Raw scoped candidates: a damaged historical value cannot abort hydration of an entire page. */
     @Query(value = """

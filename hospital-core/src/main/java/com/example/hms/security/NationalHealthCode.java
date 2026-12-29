@@ -85,16 +85,49 @@ public final class NationalHealthCode {
         return MASK + code.substring(code.offsetByCodePoints(0, length - shown));
     }
 
-    /** A reason typed by staff, without the code it is about: the code never enters an audit payload. */
+    /**
+     * A reason typed by staff, without the code it is about: the code never enters an audit payload.
+     * Every writing {@link #normalize} reads as the code is removed: in groups, in another case, in
+     * compatibility forms.
+     */
     public static String auditReason(String reason, String canonical) {
         if (reason == null) return null;
-        String safe = reason;
-        if (canonical != null && !canonical.isEmpty()) {
-            safe = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(canonical),
-                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
-                .matcher(safe).replaceAll("[redacted]");
+        return PatientNationalUniqueId.auditReason(redact(reason, canonical));
+    }
+
+    private static String redact(String reason, String canonical) {
+        if (canonical == null || canonical.isEmpty()) return reason;
+        String text = Normalizer.normalize(reason, Normalizer.Form.NFKC);
+        // The reason as normalize() would read it, each character remembering the code point it came from.
+        StringBuilder folded = new StringBuilder(text.length());
+        List<int[]> origin = new java.util.ArrayList<>(text.length());
+        for (int i = 0; i < text.length(); ) {
+            int point = text.codePointAt(i);
+            int next = i + Character.charCount(point);
+            boolean skipped = Character.isWhitespace(point) || Character.isSpaceChar(point)
+                || Character.isISOControl(point) || Character.getType(point) == Character.FORMAT;
+            if (!skipped) {
+                String upper = new String(Character.toChars(point)).toUpperCase(Locale.ROOT);
+                for (int k = 0; k < upper.length(); k++) origin.add(new int[] {i, next});
+                folded.append(upper);
+            }
+            i = next;
         }
-        return PatientNationalUniqueId.auditReason(safe);
+        boolean[] hidden = new boolean[text.length()];
+        boolean any = false;
+        for (int at = folded.indexOf(canonical); at >= 0; at = folded.indexOf(canonical, at + 1)) {
+            int from = origin.get(at)[0];
+            int to = origin.get(at + canonical.length() - 1)[1];
+            java.util.Arrays.fill(hidden, from, to, true);
+            any = true;
+        }
+        if (!any) return text;
+        StringBuilder safe = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            if (!hidden[i]) safe.append(text.charAt(i));
+            else if (i == 0 || !hidden[i - 1]) safe.append("[redacted]");
+        }
+        return safe.toString();
     }
 
     private static FieldBusinessException invalid() {

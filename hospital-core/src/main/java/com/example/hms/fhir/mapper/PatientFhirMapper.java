@@ -35,11 +35,6 @@ import java.util.regex.Pattern;
 public class PatientFhirMapper {
 
     private static final String IDENTIFIER_SYSTEM_INTERNAL_ID = "urn:hms:patient:id";
-    /**
-     * The patient's national health code. A neutral system of this application: the issuing authority's
-     * own naming system is not settled, and a reader must not take this one for it.
-     */
-    public static final String IDENTIFIER_SYSTEM_NATIONAL_HEALTH_CODE = "urn:hms:patient:national-health-code";
     private static final String IDENTIFIER_SYSTEM_MRN_PREFIX = "urn:hms:hospital:";
     private static final String MRN_SYSTEM_SUFFIX = ":mrn";
     private static final Pattern MRN_SYSTEM_PATTERN = Pattern.compile(
@@ -85,7 +80,8 @@ public class PatientFhirMapper {
             addMrnIdentifiers(out, src.getHospitalRegistrations(), everyMrn ? null : mrnHospitalId);
         }
 
-        addNationalHealthCode(out, src);
+        // The national health code is never emitted: this resource is read by roles the audited reveal
+        // refuses, and a FHIR read leaves no disclosure audit (PatientNationalHealthCodeService#reveal).
 
         addName(out, src);
         addTelecom(out, src);
@@ -102,21 +98,6 @@ public class PatientFhirMapper {
             );
         }
         return out;
-    }
-
-    /**
-     * The national health code, when the record carries one: the identifier another health system knows
-     * the patient by, which is what an exchange is keyed on. Read-only here: an inbound resource never
-     * sets it ({@link #applyFhirUpdates} ignores it), so the desk's duplicate check is not bypassed.
-     */
-    private void addNationalHealthCode(org.hl7.fhir.r4.model.Patient out, Patient src) {
-        String code = src.getNationalHealthCode();
-        if (code == null || code.isBlank()) return;
-        Identifier identifier = new Identifier()
-            .setSystem(IDENTIFIER_SYSTEM_NATIONAL_HEALTH_CODE)
-            .setValue(code.trim());
-        identifier.setUse(Identifier.IdentifierUse.SECONDARY);
-        out.addIdentifier(identifier);
     }
 
     /** The MRNs of {@code regs}; only those at {@code onlyHospitalId} unless it is null. */

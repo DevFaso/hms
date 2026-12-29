@@ -36,8 +36,6 @@ class PatientNationalHealthCodeGuardTest {
         "service/PatientNationalHealthCodeService.java",
         // the lookup entry follows the value on every write
         "security/index/PatientSearchIndex.java",
-        // the identifier an exchange with another health system is keyed on; inbound resources never set it
-        "fhir/mapper/PatientFhirMapper.java",
         // hands the code a request carries to the boundary; never the stored one
         "controller/PatientNationalHealthCodeController.java",
         "service/PatientServiceImpl.java",

@@ -60,7 +60,7 @@ class PatientNationalHealthCodeServiceTest {
         when(session.doReturningWork(any())).thenReturn(false);
         when(auditProvider.getObject()).thenReturn(audit);
         when(roles.requireActiveHospitalId()).thenReturn(hospitalId);
-        when(patients.findUnindexedNationalHealthCodeIdsInScope(any(), anyBoolean())).thenReturn(List.of());
+        when(patients.findUnindexedNationalHealthCodeCandidatesInScope(any(), anyBoolean())).thenReturn(List.of());
     }
 
     @AfterEach
@@ -194,11 +194,22 @@ class PatientNationalHealthCodeServiceTest {
     void aCodeWithNoLookupEntryIsStillFound() {
         BlindIndexKeyHolder.setRingForTesting(null);
         Patient other = holder(CODE);
-        when(patients.findUnindexedNationalHealthCodeIdsInScope(any(), anyBoolean()))
-            .thenReturn(List.of(other.getId().toString()));
+        // 450 coded patients, no index key: three queries of values, and one record loaded (the match).
+        java.util.List<Object[]> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < 449; i++) rows.add(new Object[] {new UUID(1, i + 1L).toString(), "ZZ-" + (10000 + i)});
+        rows.add(new Object[] {other.getId().toString(), "ab-12 345/x"});
+        rows.sort(java.util.Comparator.comparing(row -> UUID.fromString((String) row[0])));
+        when(patients.findUnindexedNationalHealthCodeCandidatesInScope(any(), anyBoolean())).thenAnswer(call -> {
+            UUID after = call.getArgument(0);
+            boolean first = call.getArgument(1);
+            return rows.stream().filter(row -> first || UUID.fromString((String) row[0]).compareTo(after) > 0)
+                .limit(200).toList();
+        });
         when(patients.findNationalIdPatientInScope(other.getId())).thenReturn(List.of(other));
         assertThat(service.check(CODE, null).matches()).hasSize(1);
         verify(patients, never()).findByNationalHealthCodeBidxInScope(anyString());
+        verify(patients, org.mockito.Mockito.times(3)).findUnindexedNationalHealthCodeCandidatesInScope(any(), anyBoolean());
+        verify(patients, org.mockito.Mockito.times(1)).findNationalIdPatientInScope(any());
     }
 
     @Test
