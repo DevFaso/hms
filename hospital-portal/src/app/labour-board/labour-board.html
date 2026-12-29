@@ -1,0 +1,305 @@
+<div class="page-container labour-board" data-testid="labour-board">
+  <header class="page-header labour-board-header">
+    <div>
+      <h1 class="page-title">{{ 'LABOUR_BOARD.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'LABOUR_BOARD.SUBTITLE' | translate }}</p>
+    </div>
+    <div class="labour-board-status">
+      <p class="labour-board-updated" data-testid="labour-board-updated">
+        @if (lastUpdatedAt(); as updated) {
+          {{
+            'LABOUR_BOARD.LAST_UPDATED'
+              | translate: { time: (updated | serverTime | dateTime: 'time') }
+          }}
+          ·
+          {{ 'LABOUR_BOARD.AUTO_REFRESH' | translate: { seconds: refreshSeconds } }}
+        } @else {
+          {{ 'LABOUR_BOARD.NOT_YET_UPDATED' | translate }}
+        }
+      </p>
+      <button
+        type="button"
+        class="btn-secondary btn-sm"
+        data-testid="labour-board-refresh"
+        [disabled]="loading()"
+        (click)="refresh()"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+        {{ (loading() ? 'LABOUR_BOARD.REFRESHING' : 'LABOUR_BOARD.REFRESH') | translate }}
+      </button>
+    </div>
+  </header>
+
+  @if (stale()) {
+    <!-- A failed refresh is said, over the rows it could not replace: never an empty board, never zeros. -->
+    <div class="labour-board-stale" role="alert" data-testid="labour-board-stale">
+      <span class="material-symbols-outlined" aria-hidden="true">sync_problem</span>
+      <div>
+        <strong>{{ 'LABOUR_BOARD.STALE_TITLE' | translate }}</strong>
+        <p>
+          {{
+            'LABOUR_BOARD.STALE_BODY'
+              | translate: { time: (lastUpdatedAt() | serverTime | dateTime: 'time') }
+          }}
+        </p>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" [disabled]="loading()" (click)="refresh()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
+
+  @if (!board()) {
+    @if (refreshFailed()) {
+      <div class="labour-board-failed" role="alert" data-testid="labour-board-failed">
+        <span class="material-symbols-outlined" aria-hidden="true">error</span>
+        <div>
+          <strong>{{ 'LABOUR_BOARD.FAILED_TITLE' | translate }}</strong>
+          <p>{{ 'LABOUR_BOARD.FAILED_BODY' | translate }}</p>
+        </div>
+        <button
+          type="button"
+          class="btn-secondary btn-sm"
+          [disabled]="loading()"
+          (click)="refresh()"
+        >
+          {{ 'COMMON.RETRY' | translate }}
+        </button>
+      </div>
+    } @else {
+      <p class="muted" role="status">{{ 'COMMON.LOADING' | translate }}</p>
+    }
+  } @else if (rows().length === 0) {
+    <p class="labour-board-empty" role="status" data-testid="labour-board-empty">
+      {{
+        (stale() ? 'LABOUR_BOARD.EMPTY_STALE' : 'LABOUR_BOARD.EMPTY')
+          | translate: { time: (lastUpdatedAt() | serverTime | dateTime: 'time') }
+      }}
+    </p>
+  } @else {
+    <p class="labour-board-summary" role="status" data-testid="labour-board-summary">
+      {{ 'LABOUR_BOARD.SUMMARY' | translate: { count: rows().length, urgent: urgentCount() } }}
+    </p>
+    <ul class="labour-board-list" [class.is-stale]="stale()">
+      @for (row of rows(); track row.episodeId) {
+        <li
+          class="labour-board-card"
+          data-testid="labour-board-row"
+          [attr.data-severity]="
+            row.chartRestricted ? 'RESTRICTED' : (row.highestSeverity ?? 'NONE')
+          "
+        >
+          <div class="labour-board-card-head">
+            <div class="labour-board-who">
+              <h2 class="labour-board-name">
+                {{ row.patientName || ('COMMON.UNKNOWN' | translate) }}
+              </h2>
+              @if (row.minorSafeguardingUnderYears) {
+                <span class="labor-ward-minor" role="note" data-testid="labour-board-minor">
+                  <span class="material-symbols-outlined" aria-hidden="true">shield_person</span>
+                  {{ 'LABOR.WARD_MINOR' | translate: { years: row.minorSafeguardingUnderYears } }}
+                </span>
+              }
+              <p class="muted labour-board-admitted">
+                @if (sinceAdmission(row); as since) {
+                  <strong data-testid="labour-board-since">{{
+                    'LABOUR_BOARD.SINCE_ADMISSION_' + since.unit | translate: since.params
+                  }}</strong>
+                  ·
+                }
+                {{
+                  'LABOR.WARD_ADMITTED'
+                    | translate: { time: (row.admittedAt | serverTime | dateTime) }
+                }}
+                @if (row.gestationalAgeWeeks) {
+                  · {{ 'LABOR.WARD_WEEKS' | translate: { weeks: row.gestationalAgeWeeks } }}
+                }
+                @if (hasGravidaPara(row)) {
+                  ·
+                  {{
+                    'LABOUR_BOARD.GRAVIDA_PARA'
+                      | translate: { gravida: row.gravida, para: row.para }
+                  }}
+                }
+              </p>
+            </div>
+            <div class="labour-board-level">
+              @if (row.chartRestricted) {
+                <span class="risk-badge risk-low" data-testid="labour-board-restricted">
+                  <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                  {{ 'PATIENTS.CHART_RESTRICTED_CHIP' | translate }}
+                </span>
+              } @else if (row.highestSeverity === 'URGENT') {
+                {{ ' '
+                }}<span class="risk-badge risk-high" data-testid="labour-board-level">
+                  <span class="material-symbols-outlined" aria-hidden="true">emergency</span>
+                  {{ 'LABOUR_BOARD.LEVEL_URGENT' | translate }}
+                </span>
+              } @else if (row.highestSeverity === 'CAUTION') {
+                {{ ' '
+                }}<span class="risk-badge risk-moderate" data-testid="labour-board-level">
+                  <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                  {{ 'LABOUR_BOARD.LEVEL_CAUTION' | translate }}
+                </span>
+              } @else {
+                {{ ' '
+                }}<span class="risk-badge risk-low" data-testid="labour-board-level">
+                  {{ 'LABOUR_BOARD.LEVEL_NONE' | translate }}
+                </span>
+              }
+              <a
+                class="btn-secondary btn-sm"
+                data-testid="labour-board-open"
+                routerLink="/maternity"
+                [queryParams]="{ tab: 'labor', patientId: row.patientId }"
+                [attr.aria-label]="
+                  'LABOUR_BOARD.OPEN_ARIA'
+                    | translate: { name: row.patientName || ('COMMON.UNKNOWN' | translate) }
+                "
+              >
+                {{ 'LABOR.WARD_OPEN' | translate }}
+              </a>
+            </div>
+          </div>
+
+          @if (row.chartRestricted) {
+            <p class="muted" data-testid="labour-board-restricted-note">
+              {{ 'LABOUR_BOARD.RESTRICTED_NOTE' | translate }}
+            </p>
+          } @else {
+            @if (alertsToRead(row.alerts); as alerts) {
+              @if (alerts.length > 0) {
+                <ul
+                  class="labour-board-alerts"
+                  data-testid="labour-board-alerts"
+                  [attr.aria-label]="'LABOUR_BOARD.ALERTS_ARIA' | translate"
+                >
+                  @for (alert of alerts; track $index) {
+                    <li [attr.data-severity]="alert.severity">
+                      <span class="{{ alertSeverityClass(alert.severity) }}">{{
+                        (alert.severity === 'URGENT'
+                          ? 'LABOUR_BOARD.SEVERITY_URGENT'
+                          : alert.severity === 'CAUTION'
+                            ? 'LABOUR_BOARD.SEVERITY_CAUTION'
+                            : 'LABOUR_BOARD.SEVERITY_INFO'
+                        ) | translate
+                      }}</span>
+                      <span class="labour-board-alert-kind"
+                        >{{ 'LABOR.ALERT_' + alert.type | translate
+                        }}{{ 'COMMON.COLON' | translate }}</span
+                      >
+                      <span class="labour-board-alert-text">{{ alert.message }}</span>
+                      @if (ago(alert.observedAt); as observed) {
+                        {{ ' '
+                        }}<span class="muted">
+                          ({{
+                            'LABOUR_BOARD.OBSERVED_AGO_' + observed.unit
+                              | translate: observed.params
+                          }})
+                        </span>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            }
+            @if (observationOverdue(row)) {
+              <p class="labour-board-overdue" data-testid="labour-board-overdue">
+                <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+                {{ 'LABOR.OBSERVATION_OVERDUE' | translate }}
+              </p>
+            }
+
+            <dl class="labour-board-values">
+              <div>
+                <dt>{{ 'LABOUR_BOARD.LAST_OBSERVATION' | translate }}</dt>
+                <dd data-testid="labour-board-last-observation">
+                  @if (row.latestObservationAt) {
+                    @if (ago(row.latestObservationAt); as observed) {
+                      {{
+                        'LABOUR_BOARD.OBSERVED_AGO_' + observed.unit | translate: observed.params
+                      }}
+                    }
+                    <span class="muted"
+                      >({{ row.latestObservationAt | serverTime | dateTime: 'time' }})</span
+                    >
+                  } @else {
+                    {{ 'LABOUR_BOARD.NOTHING_CHARTED' | translate }}
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOUR_BOARD.FHR' | translate }}</dt>
+                <dd data-testid="labour-board-fhr">
+                  {{ row.fetalHeartRateBpm | measure: 'bpm' }}
+                  @if (row.fetalHeartRateAt) {
+                    <span class="muted"
+                      >({{ row.fetalHeartRateAt | serverTime | dateTime: 'time' }})</span
+                    >
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOUR_BOARD.DILATION' | translate }}</dt>
+                <dd data-testid="labour-board-dilation">
+                  {{ row.cervicalDilationCm | measure: 'cm' }}
+                  @if (row.cervicalDilationAt) {
+                    <span class="muted"
+                      >({{ row.cervicalDilationAt | serverTime | dateTime: 'time' }})</span
+                    >
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOR.CONTRACTIONS_TEN' | translate }}</dt>
+                <dd data-testid="labour-board-contractions">
+                  {{ row.contractionsPerTenMinutes ?? '—' }}
+                  @if (row.contractionsAt) {
+                    <span class="muted"
+                      >({{ row.contractionsAt | serverTime | dateTime: 'time' }})</span
+                    >
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOUR_BOARD.BLOOD_PRESSURE' | translate }}</dt>
+                <dd data-testid="labour-board-bp">
+                  @if (hasBloodPressure(row)) {
+                    {{ row.systolicBpMmHg ?? '—' }}/{{ row.diastolicBpMmHg ?? '—' }} mmHg
+                    @if (row.bloodPressureAt) {
+                      <span class="muted"
+                        >({{ row.bloodPressureAt | serverTime | dateTime: 'time' }})</span
+                      >
+                    }
+                  } @else {
+                    —
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOR.PULSE' | translate }}</dt>
+                <dd data-testid="labour-board-pulse">
+                  {{ row.pulseBpm | measure: 'bpm' }}
+                  @if (row.pulseAt) {
+                    <span class="muted">({{ row.pulseAt | serverTime | dateTime: 'time' }})</span>
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'LABOUR_BOARD.TEMPERATURE' | translate }}</dt>
+                <dd data-testid="labour-board-temperature">
+                  {{ row.temperatureCelsius | measure: '°C' }}
+                  @if (row.temperatureAt) {
+                    <span class="muted"
+                      >({{ row.temperatureAt | serverTime | dateTime: 'time' }})</span
+                    >
+                  }
+                </dd>
+              </div>
+            </dl>
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>

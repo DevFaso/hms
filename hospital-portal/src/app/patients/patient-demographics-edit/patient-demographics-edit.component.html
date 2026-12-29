@@ -45,6 +45,15 @@
           (updated)="onNationalUniqueIdUpdated($event)"
           (ready)="nationalUniqueIdReady = $event"
         />
+        <app-national-health-code-editor
+          [patientId]="patient.id"
+          [masked]="patient.nationalHealthCodeMasked"
+          [scope]="identityScope"
+          inputId="demoNationalHealthCode"
+          [serverError]="nationalHealthCodeError"
+          (updated)="onNationalHealthCodeUpdated($event)"
+          (ready)="nationalHealthCodeReady = $event"
+        />
       }
       <div class="edit-grid">
         <div class="field-group">

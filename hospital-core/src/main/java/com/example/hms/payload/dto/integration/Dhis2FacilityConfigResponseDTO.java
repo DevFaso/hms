@@ -22,6 +22,8 @@ public record Dhis2FacilityConfigResponseDTO(
     boolean authSecretConfigured,
     Dhis2PeriodType defaultPeriodType,
     String defaultDatasetUid,
+    /** The hospital's DHIS2 organisation unit, or null when none is entered yet (an export needs one). */
+    String dhis2OrgUnitUid,
     LocalDateTime lastExportAt,
     boolean active,
     LocalDateTime createdAt,

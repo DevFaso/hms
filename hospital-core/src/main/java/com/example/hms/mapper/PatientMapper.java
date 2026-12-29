@@ -238,6 +238,7 @@ public class PatientMapper {
         return withIdentityStatus(PatientResponseDTO.builder(), patient)
             .id(patient.getId())
             .nationalUniqueIdMasked(com.example.hms.security.PatientNationalUniqueId.masked(patient.getNationalUniqueId()))
+            .nationalHealthCodeMasked(com.example.hms.security.NationalHealthCode.masked(patient.getNationalHealthCode()))
             .firstName(patient.getFirstName())
             .lastName(patient.getLastName())
             .middleName(patient.getMiddleName())

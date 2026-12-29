@@ -27,6 +27,20 @@ public class PatientProfileUpdateRequestDTO {
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String nationalUniqueIdDuplicateReason;
 
+    /**
+     * Optional national health code (free text, no format check); null/omitted retains, explicit empty clears.
+     * See {@code NationalHealthCode}.
+     */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String nationalHealthCode;
+
+    /** The staff's decision to save a code another record of this hospital already holds. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private boolean allowNationalHealthCodeDuplicate;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String nationalHealthCodeDuplicateReason;
+
     // QA D926: the front desk corrects the identity a patient was registered
     // with. Each field is optional (null = unchanged); a required one sent
     // blank is refused, never cleared.

@@ -257,7 +257,8 @@ public class ControlledWitnessConfirmation {
                 .eventType(status == AuditStatus.SUCCESS ? AuditEventType.MFA_VERIFIED : AuditEventType.MFA_FAILURE)
                 .status(status)
                 .eventDescription(description)
-                .entityType(AUDIT_ENTITY)
+                .entityType(purpose == WitnessConfirmationPurpose.STOCK_ADJUSTMENT
+                    ? "StockAdjustmentConfirmation" : AUDIT_ENTITY)
                 .resourceId(witness.getId().toString())
                 .details(details)
                 .build());

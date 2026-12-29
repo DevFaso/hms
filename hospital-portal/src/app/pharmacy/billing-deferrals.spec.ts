@@ -135,6 +135,7 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
         canReview: true,
       }),
     ]);
+    expect(host.querySelector('app-pharmacy-eyebrow')).not.toBeNull();
     expect(host.querySelector('[data-testid="deferrals-provisional"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="deferral-approve-d-1"]')).not.toBeNull();
     // Whoever asked, or a pharmacist, gets no decision: the row says another person decides.

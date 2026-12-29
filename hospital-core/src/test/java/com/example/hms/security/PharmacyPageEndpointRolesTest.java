@@ -76,6 +76,7 @@ class PharmacyPageEndpointRolesTest {
             Map.entry("dispensing#handOver", QUEUE_ACTIONS),
             Map.entry("dispensing#markReady", QUEUE_ACTIONS),
             Map.entry("dispensing#releaseQueueRow", QUEUE_ACTIONS),
+            Map.entry("dispensing#reviewForDispense", QUEUE_ACTIONS),
             Map.entry("dispensing#takeOverQueueRow", QUEUE_ACTIONS),
             Map.entry("stock-routing#backOrder", "@if (canAct && !stockResult()!.sufficient"),
             Map.entry("stock-routing#printForPatient", "@if (canAct && "),

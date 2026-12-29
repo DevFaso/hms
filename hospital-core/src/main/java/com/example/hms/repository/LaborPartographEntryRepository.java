@@ -27,6 +27,15 @@ public interface LaborPartographEntryRepository extends JpaRepository<LaborParto
         + "where e.episode.id in :episodeIds and e.cervicalDilationCm >= 10")
     java.time.LocalDateTime fullDilationFirstObservedAtIn(@Param("episodeIds") java.util.Collection<UUID> episodeIds);
 
+    /**
+     * The labour board: every entry of these episodes (already authorized: one hospital's active labours), oldest
+     * first, with their alerts, in ONE query for the whole ward.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"alerts"})
+    @Query("select e from LaborPartographEntry e where e.episode.id in :episodeIds "
+        + "order by e.observationTime asc, e.createdAt asc")
+    List<LaborPartographEntry> findBoardEntries(@Param("episodeIds") java.util.Collection<UUID> episodeIds);
+
     /** QA D605: the latest charted entry of an episode, to tell whether an urgent alert still stands. */
     java.util.Optional<LaborPartographEntry> findFirstByEpisode_IdOrderByObservationTimeDesc(UUID episodeId);
 

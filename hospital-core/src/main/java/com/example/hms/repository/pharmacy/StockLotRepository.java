@@ -56,6 +56,16 @@ public interface StockLotRepository extends JpaRepository<StockLot, UUID> {
     int addReceipt(@Param("id") UUID id, @Param("quantity") BigDecimal quantity,
                    @Param("now") LocalDateTime now);
 
+    interface UnavailableQuantity {
+        UUID getItemId();
+        BigDecimal getQuantity();
+    }
+
+    @Query("SELECT l.inventoryItem.id AS itemId, SUM(l.remainingQuantity) AS quantity FROM StockLot l "
+        + "WHERE l.inventoryItem.id IN :ids AND l.expiryDate <= CURRENT_DATE AND l.remainingQuantity > 0 "
+        + "GROUP BY l.inventoryItem.id")
+    List<UnavailableQuantity> expiredForItems(@Param("ids") List<UUID> ids);
+
     /** All lots, including expired ones: the book balance is not just stock currently available for dispensing. */
     @Query("SELECT COALESCE(SUM(l.remainingQuantity), 0) FROM StockLot l WHERE l.inventoryItem.id = :itemId")
     BigDecimal sumRemainingForItem(@Param("itemId") UUID itemId);

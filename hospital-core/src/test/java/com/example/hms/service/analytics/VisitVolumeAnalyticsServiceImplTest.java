@@ -74,6 +74,7 @@ class VisitVolumeAnalyticsServiceImplTest {
         assertThat(result.scope()).isEqualTo(Scope.NETWORK);
         assertThat(result.period()).isEqualTo("2026-11");
         assertThat(result.totalVisits()).isEqualTo(533);
+        assertThat(result.hospitals()).allMatch(row -> "A1".equals(row.hospitalCode()));
         assertThat(result.hospitals()).extracting(HospitalVisitsDTO.HospitalVisits::hospitalName)
             .containsExactly("Hospital A", "Hospital B");
         assertThat(result.hospitals()).extracting(HospitalVisitsDTO.HospitalVisits::visits).containsExactly(412L, 121L);
@@ -95,6 +96,19 @@ class VisitVolumeAnalyticsServiceImplTest {
             assertThat(only.hospitalId()).isEqualTo(hospitalA);
             assertThat(only.visits()).isEqualTo(88);
         });
+        verify(encounterRepository, never()).countReceivedVisitsByHospital(any(), any(), any());
+        verify(encounterRepository, never()).countReceivedVisitsAtHospital(
+            org.mockito.ArgumentMatchers.eq(hospitalB), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("the count shared with the DHIS2 export is the chart's, for the hospital it is given and no other")
+    void sharedCountIsTheChartsDefinition() {
+        when(encounterRepository.countReceivedVisitsAtHospital(hospitalA, FROM, TO,
+            VisitVolumeAnalyticsServiceImpl.NOT_A_VISIT)).thenReturn(88L);
+
+        assertThat(service.receivedVisitsAt(hospitalA, FROM, TO)).isEqualTo(88);
+
         verify(encounterRepository, never()).countReceivedVisitsByHospital(any(), any(), any());
         verify(encounterRepository, never()).countReceivedVisitsAtHospital(
             org.mockito.ArgumentMatchers.eq(hospitalB), any(), any(), any());
@@ -156,6 +170,7 @@ class VisitVolumeAnalyticsServiceImplTest {
     private static HospitalVisitCount row(UUID id, String name, long total) {
         return new HospitalVisitCount() {
             @Override public UUID getHospitalId() { return id; }
+            @Override public String getHospitalCode() { return "A1"; }
             @Override public String getHospitalName() { return name; }
             @Override public long getTotal() { return total; }
         };

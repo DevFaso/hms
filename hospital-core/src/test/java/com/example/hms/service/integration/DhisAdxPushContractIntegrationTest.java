@@ -79,7 +79,7 @@ class DhisAdxPushContractIntegrationTest {
         config = Dhis2FacilityConfig.builder().baseUrl(BASE_URL).authMode(Dhis2AuthMode.PAT)
             .authSecretEnvVar("CDX_FAKE_DHIS_TOKEN").defaultPeriodType(Dhis2PeriodType.MONTHLY).build();
         when(repository.findByHospital_IdAndActiveTrue(hospitalId)).thenReturn(Optional.of(config));
-        when(aggregator.aggregateImmunizations(eq(hospitalId), eq("cdxDataset1"),
+        when(aggregator.aggregate(eq(hospitalId), eq("cdxDataset1"),
             eq(Dhis2PeriodType.MONTHLY), any(), any())).thenReturn(new DhisAdxAggregator.AggregationResult(
                 List.of(new AggregatedDataValue("cdxOrgUnit1", "cdxElement1", "cdxCategory", "7"),
                     new AggregatedDataValue("cdxOrgUnit1", "cdxElement2", null, "0")), 0, "cdxOrgUnit1"));
@@ -110,7 +110,7 @@ class DhisAdxPushContractIntegrationTest {
     }
 
     private Dhis2ExportRun trigger() {
-        return service.triggerImmunizationsExport(hospitalId, "cdxDataset1",
+        return service.triggerExport(hospitalId, "cdxDataset1",
             Dhis2PeriodType.MONTHLY, "202610", null);
     }
 

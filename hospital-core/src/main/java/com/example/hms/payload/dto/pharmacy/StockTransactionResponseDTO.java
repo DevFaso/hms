@@ -32,6 +32,7 @@ public class StockTransactionResponseDTO {
     private String performedByName;
     private UUID witnessedBy;
     private String witnessedByName;
+    private boolean controlled;
     /** QA D158: the lot's number, so the ledger never shows its id. */
     private String stockLotNumber;
     private LocalDateTime createdAt;

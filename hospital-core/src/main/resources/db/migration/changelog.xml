@@ -4860,4 +4860,15 @@
     <changeSet id="V789-lab-order-cancellation-time" author="hms-team" runOnChange="false">
         <sqlFile path="V789__lab_order_cancellation_time.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="false"/>    </changeSet>
+    <!-- V810: an optional national health code on the patient record, stored encrypted, with its keyed lookup entry. Additive; never unique. -->
+    <changeSet id="V810-patient-national-health-code" author="hms-team" runOnChange="false">
+        <sqlFile path="V810__patient_national_health_code.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V813: one DHIS2 organisation unit per hospital (partial unique index). Skipped with a notice, changing
+         nothing, if two hospitals already share one. splitStatements=false: the file is one DO block. -->
+    <changeSet id="V813-hospital-dhis2-org-unit-unique" author="hms-team" runOnChange="false">
+        <sqlFile path="V813__hospital_dhis2_org_unit_unique.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
 </databaseChangeLog>

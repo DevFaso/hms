@@ -52,7 +52,7 @@ public class DhisAdxScheduler {
         final String periodIso = priorPeriodToken(config);
         log.info("DHIS2 scheduler pushing hospital={} dataset={} period={}",
             config.getHospital().getId(), config.getDefaultDatasetUid(), periodIso);
-        exportService.triggerImmunizationsExport(
+        exportService.triggerExport(
             config.getHospital().getId(),
             config.getDefaultDatasetUid(),
             config.getDefaultPeriodType(),

@@ -94,6 +94,7 @@ class PacsSettingsServiceTest {
         // No transaction in a unit test: afterCommit runs the action at once.
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getHospitalId()).isEqualTo(hospital.getId());
         assertThat(row.getValue().getEventDescription()).isEqualTo("PACS settings changed");
         assertThat(String.valueOf(row.getValue().getDetails())).contains("authPassword");
         assertThat(String.valueOf(row.getValue().getDetails())).doesNotContain(SECRET);

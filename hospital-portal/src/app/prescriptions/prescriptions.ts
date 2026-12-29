@@ -1522,6 +1522,8 @@ export class PrescriptionsComponent implements OnInit {
    * the caller's language (a 403 used to replace the page with /error/403
    * and lose the form; a 400 showed only in a toast).
    */
+  private blockedSaveToast?: number;
+
   protected readonly formError = signal('');
 
   /**
@@ -1710,6 +1712,10 @@ export class PrescriptionsComponent implements OnInit {
         if (session !== this.formSession) return;
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
+        if (this.cdsCriticalBlocked() && this.blockedSaveToast != null) {
+          this.toast.dismiss(this.blockedSaveToast);
+        }
+        this.blockedSaveToast = undefined;
         this.cdsCriticalBlocked.set(false);
         this.clearStrengthConflictAnswer();
         this.toast.success(
@@ -1747,10 +1753,13 @@ export class PrescriptionsComponent implements OnInit {
           // Checked again and refused: whatever was answered or being chosen is behind us.
           this.choosingOtherItem.set(null);
           this.strengthAnswerPending.set(false);
-          this.toast.error(
+          const message =
             this.extractErrorMessage(err) ||
-              this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED'),
-          );
+            this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          this.toast.error(message);
+          this.blockedSaveToast = this.toast
+            .toasts?.()
+            .find((t) => t.type === 'error' && t.message === message)?.id;
         } else {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else

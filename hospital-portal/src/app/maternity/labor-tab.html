@@ -28,6 +28,11 @@
       aria-labelledby="labor-ward-title"
     >
       <h3 id="labor-ward-title" class="section-heading">{{ 'LABOR.WARD_TITLE' | translate }}</h3>
+      <p>
+        <a routerLink="/labour-board" data-testid="labor-ward-board-link">{{
+          'LABOUR_BOARD.OPEN_BOARD' | translate
+        }}</a>
+      </p>
       @switch (wardState()) {
         @case ('loading') {
           <p class="muted" role="status">{{ 'COMMON.LOADING' | translate }}</p>

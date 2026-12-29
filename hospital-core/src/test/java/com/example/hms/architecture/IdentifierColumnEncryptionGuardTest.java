@@ -284,6 +284,7 @@ class IdentifierColumnEncryptionGuardTest {
         // one way
         allowed.put("EmailChangeSend.addressHash", ONE_WAY);
         allowed.put("Patient.nationalUniqueIdHash", ONE_WAY);
+        allowed.put("Patient.nationalHealthCodeBidx", ONE_WAY);
         // The blind-index entries of the patient's e-mail address and phone numbers: keyed hashes.
         allowed.put("User.emailBidx", ONE_WAY);
         allowed.put("User.nameBidx", ONE_WAY);

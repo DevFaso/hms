@@ -31,6 +31,7 @@ import { refusalReason } from '../../../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directive';
 import { PageHeaderComponent } from '../../../shared/page-header/page-header.component';
+import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
 
 type Tab = 'config' | 'mappings' | 'exports';
 
@@ -41,6 +42,7 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
     authSecretEnvVar: '',
     defaultPeriodType: 'MONTHLY',
     defaultDatasetUid: null,
+    dhis2OrgUnitUid: null,
     active: true,
   };
 }
@@ -217,6 +219,26 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
                 [pattern]="uidPattern"
               />
             </label>
+            <label>
+              {{ 'DHIS2.CONFIG.ORG_UNIT_UID' | translate }}
+              <input
+                appFormControl
+                type="text"
+                data-testid="dhis2-config-org-unit"
+                [(ngModel)]="configForm.dhis2OrgUnitUid"
+                name="dhis2OrgUnitUid"
+                maxlength="11"
+                [pattern]="uidPattern"
+                aria-describedby="dhis2-config-org-unit-hint"
+              />
+            </label>
+            <p
+              class="dhis2-admin__hint"
+              id="dhis2-config-org-unit-hint"
+              data-testid="dhis2-config-org-unit-hint"
+            >
+              {{ 'DHIS2.CONFIG.ORG_UNIT_HINT' | translate }}
+            </p>
             <label class="dhis2-admin__inline-toggle">
               <input
                 type="checkbox"
@@ -359,6 +381,12 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
         margin: 0;
         color: var(--danger, #b00020);
       }
+      .dhis2-admin__hint {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--text-secondary, #5f6368);
+      }
       .dhis2-admin__last-export {
         flex-basis: 100%;
         font-size: 0.875rem;
@@ -390,6 +418,7 @@ export class Dhis2AdminPageComponent implements OnDestroy {
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly confirm = inject(ConfirmService);
   private loadSub?: Subscription;
 
   /**
@@ -437,6 +466,7 @@ export class Dhis2AdminPageComponent implements OnDestroy {
             authSecretEnvVar: cfg.authSecretEnvVar,
             defaultPeriodType: cfg.defaultPeriodType,
             defaultDatasetUid: cfg.defaultDatasetUid,
+            dhis2OrgUnitUid: cfg.dhis2OrgUnitUid,
             active: cfg.active,
           };
         }
@@ -456,22 +486,47 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     return (
       !!this.configForm.baseUrl &&
       ENV_VAR_REGEX.test(this.configForm.authSecretEnvVar) &&
+      // Empty is allowed (the hospital then has none); anything typed must be a DHIS2 identifier.
+      (!this.orgUnit() || DHIS2_UID_REGEX.test(this.orgUnit())) &&
       this.configReady()
     );
   }
 
-  protected onSaveConfig(): void {
+  private orgUnit(): string {
+    return (this.configForm.dhis2OrgUnitUid ?? '').trim();
+  }
+
+  protected async onSaveConfig(): Promise<void> {
     const hospitalId = this.configHospitalId();
     if (!hospitalId || !this.canSaveConfig() || this.saving()) return;
+    // An empty field never removes the organisation unit by itself: the server
+    // keeps the hospital's (one this form may never have been shown). Emptying a
+    // unit that WAS shown is a removal, and it is confirmed before it is sent.
+    const removesOrgUnit = !this.orgUnit() && !!this.loadedConfig()?.dhis2OrgUnitUid;
+    if (removesOrgUnit) {
+      const confirmed = await this.confirm.ask({
+        titleKey: 'DHIS2.CONFIG.ORG_UNIT_REMOVE_CONFIRM',
+        confirmKey: 'DHIS2.CONFIG.ORG_UNIT_REMOVE',
+      });
+      if (!confirmed || this.configHospitalId() !== hospitalId || this.saving()) return;
+    }
     this.saving.set(true);
     this.saveError.set(null);
-    this.dhis2.upsertFacilityConfig(hospitalId, this.configForm).subscribe({
+    const body: Dhis2FacilityConfigRequest = {
+      ...this.configForm,
+      dhis2OrgUnitUid: this.orgUnit() || null,
+      ...(removesOrgUnit ? { clearDhis2OrgUnit: true } : {}),
+    };
+    this.dhis2.upsertFacilityConfig(hospitalId, body).subscribe({
       next: (cfg) => {
         this.saving.set(false);
         // An answer that lands after a hospital switch belongs to the other
         // hospital: it is not shown as this one's settings.
         if (this.configHospitalId() !== hospitalId) return;
         this.loadedConfig.set(cfg);
+        // The unit the hospital now has, as the server holds it: one kept
+        // although the form was empty is shown, not left looking absent.
+        this.configForm.dhis2OrgUnitUid = cfg?.dhis2OrgUnitUid ?? null;
         this.toast.success(this.translate.instant('DHIS2.CONFIG.SAVED'));
       },
       error: (err) => {

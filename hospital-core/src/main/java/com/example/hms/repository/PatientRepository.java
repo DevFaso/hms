@@ -71,6 +71,40 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         + "WHERE p.nationalUniqueIdHash = :hash AND (:exclude IS NULL OR p.id <> :exclude)")
     boolean existsOtherNationalUniqueIdHash(@Param("hash") String hash, @Param("exclude") UUID exclude);
 
+    /**
+     * V810: the patients in the caller's scope whose national health code gives this lookup entry. Same
+     * scope as {@link #findByNationalUniqueIdHashInScope}: an active registration, at a hospital of the caller.
+     */
+    @Query("""
+        SELECT DISTINCT p FROM PatientHospitalRegistration r JOIN r.patient p
+        WHERE p.nationalHealthCodeBidx = :entry AND r.active = true
+          AND (:#{@tenantContext.isGlobalView()} = true OR (
+            :#{@tenantContext.hasHospitalScope()} = true AND (
+              p.hospitalId IN :#{@tenantContext.effectiveHospitalIdsOrNone()}
+              OR r.hospital.id IN :#{@tenantContext.effectiveHospitalIdsOrNone()})))
+        """)
+    List<Patient> findByNationalHealthCodeBidxInScope(@Param("entry") String entry);
+
+    /**
+     * V810: the patients of the caller's scope who hold a national health code that has no lookup entry
+     * (no index key configured, or a row the index has not reached yet), a page at a time: id and stored
+     * value. One query a page; the caller compares the values and loads only the records that match.
+     */
+    @Query(value = """
+        SELECT CAST(p.id AS varchar), p.national_health_code FROM clinical.patients p
+        WHERE p.national_health_code IS NOT NULL AND p.national_health_code <> ''
+          AND p.national_health_code_bidx IS NULL
+          AND (:firstPage = true OR p.id > :after)
+          AND EXISTS (SELECT 1 FROM clinical.patient_hospital_registrations r
+              WHERE r.patient_id = p.id AND r.is_active = true
+                AND (:#{@tenantContext.isGlobalView()} = true OR
+                    (:#{@tenantContext.hasHospitalScope()} = true AND
+                    (p.hospital_id IN (:#{@tenantContext.effectiveHospitalIdsOrNone()})
+                    OR r.hospital_id IN (:#{@tenantContext.effectiveHospitalIdsOrNone()})))))
+        ORDER BY p.id LIMIT 200
+        """, nativeQuery = true)
+    List<Object[]> findUnindexedNationalHealthCodeCandidatesInScope(@Param("after") UUID after, @Param("firstPage") boolean firstPage);
+
     /** Raw scoped candidates: a damaged historical value cannot abort hydration of an entire page. */
     @Query(value = """
         SELECT CAST(p.id AS varchar), p.national_unique_id FROM clinical.patients p
