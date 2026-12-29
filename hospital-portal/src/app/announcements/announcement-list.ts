@@ -6,6 +6,8 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { HospitalService } from '../services/hospital.service';
+import { effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -108,10 +110,28 @@ export class AnnouncementListComponent implements OnInit {
   }
 
   // ---------- Create ----------
-  readonly recipientName = () =>
-    this.roleContext.isSuperAdmin() && this.roleContext.globalView()
-      ? null
-      : this.roleContext.activeHospitalName() || '—';
+  private readonly hospitals=inject(HospitalService);
+  private readonly lookedUp=signal<{id:string;name:string}|null>(null);
+
+  constructor(){
+    effect(cleanup=>{
+      if(!this.showModal() || this.editing()) return;
+      const id=this.roleContext.effectiveHospitalIdForRequest();
+      if (!id || this.roleContext.workHospitals.some(site=>site.id===id)) return;
+      const lookup=this.hospitals.getById(id).subscribe({
+        next:site=>this.lookedUp.set({id,name:site.name}),
+        error:()=>this.lookedUp.set(null)
+      });
+      cleanup(()=>lookup.unsubscribe());
+    });
+  }
+
+  recipientName():string|null {
+    const id=this.roleContext.effectiveHospitalIdForRequest();
+    if(!id) return this.roleContext.isSuperAdmin() && this.roleContext.globalView() ? null : '—';
+    const lookup=this.lookedUp();
+    return this.roleContext.workHospitals.find(site=>site.id===id)?.name ?? (lookup?.id===id?lookup.name:'—');
+  }
 
   openCreate(): void {
     this.formText = '';
