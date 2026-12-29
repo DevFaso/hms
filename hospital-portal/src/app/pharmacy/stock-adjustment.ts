@@ -1,3 +1,4 @@
+import { signedStockQuantity } from '../shared/stock-quantity';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
@@ -1375,12 +1376,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   signedQuantity(tx: StockTransactionResponse): string {
-    const q = Number(tx.quantity);
-    const magnitude = Math.abs(q);
-    if (tx.transactionType === 'ADJUSTMENT') return (q < 0 ? '-' : '+') + magnitude;
-    // QA R97-35: a conversion adds to the count (the ledger's sign), also when its terms cannot be read.
-    if (['RECEIPT', 'RETURN', 'CONVERSION'].includes(tx.transactionType)) return '+' + magnitude;
-    return '-' + magnitude;
+    return signedStockQuantity(tx.transactionType, Number(tx.quantity));
   }
 
   getTypeClass(type: string): string {

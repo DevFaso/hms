@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -52,6 +53,7 @@ type Step = 'approve' | 'reject' | 'cancel' | 'review';
     RuleStatusComponent,
     CommonModule,
     FormsModule,
+    PharmacyEyebrowComponent,
     TranslatePipe,
     CfaPipe,
     DashPipe,

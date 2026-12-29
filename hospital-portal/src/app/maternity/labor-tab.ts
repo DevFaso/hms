@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
@@ -342,10 +342,34 @@ export class LaborTabComponent {
     () => this.arrivalReason,
   );
 
+  /** Optional: the tab is also built where no router is (its own specs). */
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
     this.loadWard();
+    this.openFromLink();
+  }
+
+  /**
+   * The labour board links to a woman's labour (`/maternity?tab=labor&patientId=…`): she is opened
+   * as if picked from the list, by the same lookup and the same refusals. The link is used once:
+   * it leaves the address, so coming back to the tab shows the list and not her record again.
+   */
+  private openFromLink(): void {
+    const patientId = this.route?.snapshot.queryParamMap.get('patientId');
+    if (!patientId) return;
+    void this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: null, patientId: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientId)) {
+      this.openFromWard({ patientId });
+    }
   }
 
   loadWard(): void {
@@ -375,7 +399,7 @@ export class LaborTabComponent {
    * it answers, its answer is dropped: it used to switch the screen back to the woman of the list and
    * empty what had been typed for the patient picked since.
    */
-  openFromWard(row: LaborEpisodeResponse): void {
+  openFromWard(row: Pick<LaborEpisodeResponse, 'patientId'>): void {
     if (this.openingWardPatientId()) return;
     this.openingWardPatientId.set(row.patientId);
     const current = this.late.beginRead('open');

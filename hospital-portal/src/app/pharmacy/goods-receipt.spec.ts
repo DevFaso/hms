@@ -47,6 +47,10 @@ describe('GoodsReceiptComponent', () => {
     expect(component.witnessLoadFailed()).toBeFalse();
   });
 
+  it('warns on short dated deliveries across a year boundary', () => {
+    expect(component.shortDated('2027-01-01', new Date(2026, 11, 31))).toBeTrue();
+    expect(component.shortDated('2027-02-01', new Date(2026, 11, 31))).toBeFalse();
+  });
   it('keeps lot medication search local to loaded rows', () => {
     component.inventoryItems.set(items as any);
     component.recentLots.set([

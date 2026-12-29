@@ -355,7 +355,8 @@ class ForeignPatientWriteGuardTest {
         return switch (requestField) {
             case "userId" -> stored.getUser().getId();
             case "isActive" -> stored.isActive();
-            case "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason" -> "held by no record";
+            case "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason",
+                 "allowNationalHealthCodeDuplicate", "nationalHealthCodeDuplicateReason" -> "held by no record";
             default -> storedField(requestField).get(stored);
         };
     }

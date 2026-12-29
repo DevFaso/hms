@@ -136,7 +136,8 @@ public class StockAdjustmentSecondPerson {
         Set<String> roles = StockCountService.CONFIRMER_ROLE_CODES;
         List<User> holders = assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, roles);
         for (User holder : holders == null ? List.<User>of() : holders) {
-            if (holder != null && holder.getId() != null && !holder.getId().equals(performerId)) {
+            if (holder != null && holder.getId() != null && !holder.getId().equals(performerId)
+                    && !ControlledWitnessConfirmation.METHOD_UNAVAILABLE.equals(confirmation.methodFor(holder))) {
                 others.putIfAbsent(holder.getId(), holder);
             }
         }

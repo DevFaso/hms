@@ -1,3 +1,4 @@
+import { signedStockQuantity } from '../shared/stock-quantity';
 import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../core/enum-label.service';
@@ -389,6 +390,25 @@ export class AuditDescriptionService {
       const domain = pattern.localise?.[name];
       values[name] = domain ? this.localise(raw, domain) : raw;
     });
+    if (pattern.key.startsWith('AUDIT.DESC.STOCK_TRANSACTION') && values['quantity']) {
+      const quantity = Number(values['quantity']);
+      if (Number.isFinite(quantity)) {
+        const signed = signedStockQuantity(match[1], quantity);
+        values['quantity'] =
+          signed +
+          ' ' +
+          this.translate.instant(
+            Math.abs(quantity) === 1 ? 'PHARMACY.AUDIT_UNIT' : 'PHARMACY.AUDIT_UNITS',
+          );
+      }
+      const reason = values['reason']?.match(
+        /^(DAMAGE|EXPIRY_WRITE_OFF|CYCLE_COUNT_VARIANCE|CONTROLLED_DISCREPANCY)(?=:|$)/,
+      );
+      if (reason)
+        values['reason'] =
+          this.translate.instant(`PHARMACY.ADJ_REASON_${reason[1]}`) +
+          values['reason'].slice(reason[0].length);
+    }
     const text: unknown = this.translate.instant(pattern.key, values);
     return typeof text === 'string' ? text.replaceAll(/\s{2,}/g, ' ').trim() : match[0];
   }

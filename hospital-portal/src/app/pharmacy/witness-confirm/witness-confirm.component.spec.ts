@@ -86,6 +86,9 @@ describe('WitnessConfirmComponent (QA D2679)', () => {
     expect(field().type).toBe('text');
     expect(field().getAttribute('inputmode')).toBe('numeric');
     expect(host().querySelector('label')!.textContent).toContain('PHARMACY.WITNESS_CONFIRM_CODE');
+    fixture.componentRef.setInput('adjustment', true);
+    fixture.detectChanges();
+    expect(host().querySelector('label')!.textContent).toContain('PHARMACY.SECOND_PERSON_CODE');
   });
 
   it('sends the witness and what they typed, then says the witness is confirmed and drops the secret', () => {

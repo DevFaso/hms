@@ -1524,7 +1524,7 @@ class StockOutRoutingServiceImplTest {
         RoutingDecisionResponseDTO dto = RoutingDecisionResponseDTO.builder().build();
 
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
-        when(routingDecisionRepository.findByDecidedForPatientId(patientQueryId, pageable))
+        when(routingDecisionRepository.findByDecidedForPatientIdAndPrescription_Hospital_Id(patientQueryId, hospitalId, pageable))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(decision)));
         when(routingMapper.toResponseDTO(decision)).thenReturn(dto);
 

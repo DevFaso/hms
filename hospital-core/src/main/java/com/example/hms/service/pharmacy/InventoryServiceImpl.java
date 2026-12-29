@@ -334,7 +334,19 @@ public class InventoryServiceImpl implements InventoryService {
                 ? inventoryItemRepository.findByPharmacyIdAndActiveTrue(pharmacyId, pageable)
                 : inventoryItemRepository.findByPharmacyIdAndActiveTrueAndIdGreaterThan(pharmacyId, afterId,
                         PageRequest.of(0, pageable.getPageSize(), Sort.by("id")));
-        return items.map(inventoryItemMapper::toResponseDTO);
+        var expired = new java.util.HashMap<UUID, java.math.BigDecimal>();
+        if (!items.isEmpty()) {
+            stockLotRepository.expiredForItems(items.stream().map(InventoryItem::getId).toList())
+                .forEach(row -> expired.put(row.getItemId(), row.getQuantity()));
+        }
+        return items.map(item -> {
+            var response = inventoryItemMapper.toResponseDTO(item);
+            if (response.getQuantityOnHand() != null) {
+                response.setSellableQuantity(response.getQuantityOnHand()
+                    .subtract(expired.getOrDefault(item.getId(), java.math.BigDecimal.ZERO)).max(java.math.BigDecimal.ZERO));
+            }
+            return response;
+        });
     }
 
     @Override

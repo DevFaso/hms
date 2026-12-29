@@ -820,6 +820,14 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         ],
       },
       {
+        icon: 'monitor_heart',
+        label: 'Labour board',
+        translationKey: 'NAV.LABOUR_BOARD',
+        route: '/labour-board',
+        // The roles of GET /labor/board, the ones that read labour episodes and partographs.
+        roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+      },
+      {
         icon: 'medication',
         label: 'Prescriptions',
         translationKey: 'NAV.PRESCRIPTIONS',

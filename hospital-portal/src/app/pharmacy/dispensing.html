@@ -150,6 +150,16 @@
         [dispensePrescriptionId]="readsChart() ? null : selectedPrescription?.id"
       />
 
+      @if (review(); as check) {
+        @for (alert of check.alerts; track $index) {
+          <p role="status" data-testid="dispense-preview">{{ alert }}</p>
+        }
+        @if (check.prescriberReason; as explanation) {
+          <p>{{ 'PHARMACY.PRESCRIBER_REASON' | translate }} {{ explanation }}</p>
+        }
+      } @else if (reviewFailed()) {
+        <p role="alert">{{ 'PHARMACY.REVIEW_UNAVAILABLE' | translate }}</p>
+      }
       <!-- QA D1555: the order's allergy cards against the patient's current allergies. -->
       @if (selectedPrescription?.allergyAlerts?.length) {
         <section

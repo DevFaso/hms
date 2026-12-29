@@ -392,8 +392,8 @@ public class ObstetricAlertCurrency {
         return true;
     }
 
-    /** The values LaborServiceImpl evaluates for each URGENT partograph alert type. */
-    private static List<Object> partographValues(String type, LaborPartographEntry e) {
+    /** The values LaborServiceImpl evaluates for each partograph alert type (the labour board reads them too). */
+    static List<Object> partographValues(String type, LaborPartographEntry e) {
         return switch (type) {
             case "FETAL_HEART_RATE" -> Arrays.asList(e.getFetalHeartRateBpm());
             case "LABOR_PROGRESS" -> Arrays.asList(e.getCervicalDilationCm());

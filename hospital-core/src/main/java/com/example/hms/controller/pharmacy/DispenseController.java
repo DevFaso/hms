@@ -80,6 +80,12 @@ public class DispenseController {
                 dispenseService.searchWorkQueue(body.term(), pageable, claim)));
     }
 
+    @GetMapping("/work-queue/{prescriptionId}/review")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
+    public ResponseEntity<ApiResponseWrapper<DispenseService.Review>> reviewForDispense(@PathVariable UUID prescriptionId) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(dispenseService.reviewForDispense(prescriptionId)));
+    }
+
     @PostMapping("/work-queue/{prescriptionId}/claim")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Claim a work-queue prescription",

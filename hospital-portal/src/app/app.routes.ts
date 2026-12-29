@@ -1347,6 +1347,19 @@ export const routes: Routes = [
         loadComponent: () => import('./maternity/maternity').then((m) => m.MaternityComponent),
       },
 
+      // The labour board: the roles that read labour episodes and partographs (GET /labor/board).
+      // No reception, no administration: the board shows partograph values.
+      {
+        path: 'labour-board',
+        canActivate: [RoleGuard],
+        data: {
+          requiresHospitalScope: true,
+          roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+        },
+        loadComponent: () =>
+          import('./labour-board/labour-board').then((m) => m.LabourBoardComponent),
+      },
+
       // Prescriptions
       {
         path: 'prescriptions',

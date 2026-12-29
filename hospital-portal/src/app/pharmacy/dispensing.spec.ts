@@ -151,6 +151,7 @@ describe('DispensingComponent', () => {
 
   beforeEach(async () => {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
+      'reviewForDispense',
       'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
@@ -221,6 +222,7 @@ describe('DispensingComponent', () => {
     // QA D2120: the actions are a pharmacist's (a super-admin only reads the queue).
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -241,6 +243,8 @@ describe('DispensingComponent', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();
     expect(component.canAct).toBeFalse();
+    component.selectPrescription(mockWorkQueue.data.content[0]);
+    expect(pharmacySvc.reviewForDispense).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[data-testid="dispense-form"]')).toBeNull();
     component.submitDispense();
     expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
@@ -521,7 +525,12 @@ describe('DispensingComponent', () => {
 
   it('should open dispense form when prescription selected', () => {
     const rx = mockWorkQueue.data.content[0];
+    pharmacySvc.reviewForDispense.and.returnValue(
+      of({ data: { alerts: ['Check'], prescriberReason: 'Reviewed' } }) as never,
+    );
     component.selectPrescription(rx);
+    expect(component.review()?.alerts).toEqual(['Check']);
+    expect(component.review()?.prescriberReason).toBe('Reviewed');
 
     expect(component.showForm()).toBeTrue();
     expect(component.form.prescriptionId).toBe('rx-1');
@@ -2951,6 +2960,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       'listWitnessCandidates',
       'getDispenseSettings',
       'markReady',
+      'reviewForDispense',
       'claimQueueRow',
       'takeOverQueueRow',
       'releaseQueueRow',
@@ -3036,6 +3046,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     spyOn(router, 'navigate').and.resolveTo(true);
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();

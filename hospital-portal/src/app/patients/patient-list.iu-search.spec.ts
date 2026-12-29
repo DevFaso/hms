@@ -29,7 +29,12 @@ describe('PatientListComponent: a search by IU (QA D2521)', () => {
 
   beforeEach(() => {
     roles = ['ROLE_RECEPTIONIST'];
-    patients = jasmine.createSpyObj('PatientService', ['list', 'searchNationalUniqueId']);
+    patients = jasmine.createSpyObj('PatientService', [
+      'list',
+      'searchNationalUniqueId',
+      'searchNationalHealthCode',
+    ]);
+    patients.searchNationalHealthCode.and.returnValue(of([]));
     patients.list.and.returnValue(of([row('1', 'Kabore'), row('2', 'Sawadogo')]));
     patients.searchNationalUniqueId.and.returnValue(of([row('2', 'Sawadogo')]));
     const hospitals = jasmine.createSpyObj('HospitalService', ['list', 'getMyHospitalAsResponse']);

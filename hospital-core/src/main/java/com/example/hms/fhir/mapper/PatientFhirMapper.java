@@ -80,6 +80,9 @@ public class PatientFhirMapper {
             addMrnIdentifiers(out, src.getHospitalRegistrations(), everyMrn ? null : mrnHospitalId);
         }
 
+        // The national health code is never emitted: this resource is read by roles the audited reveal
+        // refuses, and a FHIR read leaves no disclosure audit (PatientNationalHealthCodeService#reveal).
+
         addName(out, src);
         addTelecom(out, src);
         addAddress(out, src);

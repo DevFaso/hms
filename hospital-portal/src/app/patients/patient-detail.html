@@ -136,6 +136,7 @@
       </div>
       <div class="header-actions">
         <app-national-unique-id-view [patientId]="p.id" [masked]="p.nationalUniqueIdMasked" />
+        <app-national-health-code-view [patientId]="p.id" [masked]="p.nationalHealthCodeMasked" />
         @if (canEditDemographics()) {
           <!-- QA D926: the desk corrects the identity, contact and guardian. -->
           <button

@@ -17,6 +17,8 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -187,6 +189,7 @@ type MaternityTab =
   selector: 'app-maternity',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     ListLoadFailedComponent,
     NumberEntryDirective,
     DateTimeFieldComponent,
@@ -223,6 +226,8 @@ export class MaternityComponent implements OnInit {
     return this.clock.today();
   }
   private readonly maternityService = inject(MaternityService);
+  /** Optional: the page is also built where no router is (its own specs). */
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly authorship = inject(AuthorshipService);
   private readonly referralService = inject(ObgynReferralService);
@@ -287,6 +292,8 @@ export class MaternityComponent implements OnInit {
   readonly canSeeLabor = this.canSeeBirthPlans;
 
   activeTab = signal<MaternityTab>('board');
+  /** The tab a link named (`?tab=labor`), until it is brought into view and focused (QA R109-05). */
+  readonly arrivalTab = signal<MaternityTab | null>(null);
 
   /* ── Board (maternal histories) ── */
   readonly boardCounts = worklistCounts<BoardWorklist>();
@@ -464,6 +471,11 @@ export class MaternityComponent implements OnInit {
       this.activeTab.set(
         this.canSeeReferrals ? 'referrals' : this.canSeePrenatal ? 'prenatal' : 'board',
       );
+    }
+    // The labour board links here with ?tab=labor (and the woman to open, read by the labour tab).
+    if (this.canSeeLabor && this.route?.snapshot.queryParamMap.get('tab') === 'labor') {
+      this.activeTab.set('labor');
+      this.arrivalTab.set('labor');
     }
     this.referralMode.set(
       this.canListHospitalReferrals ? 'hospital' : this.canListAssigned ? 'assigned' : 'patient',
