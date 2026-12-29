@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PartographEntryResponse } from '../services/labor.service';
 
+/** Hours between two labels of the time axis, the first that keeps at most twelve intervals. */
+const HOUR_STEPS = [1, 2, 3, 4, 6, 12, 24, 48];
+
 interface ChartPoint {
   x: number;
   y: number;
@@ -35,7 +38,7 @@ interface ChartPoint {
         [attr.aria-label]="ariaLabel()"
       >
         <!-- grid -->
-        @for (line of hourGrid; track line.hour) {
+        @for (line of hourGrid(); track line.hour) {
           <line
             [attr.x1]="line.x"
             [attr.y1]="fhrTop"
@@ -167,27 +170,29 @@ interface ChartPoint {
 
         <!-- WHO alert + action lines -->
         <line
-          [attr.x1]="alertLine.x1"
-          [attr.y1]="alertLine.y1"
-          [attr.x2]="alertLine.x2"
-          [attr.y2]="alertLine.y2"
+          [attr.x1]="alertLine().x1"
+          [attr.y1]="alertLine().y1"
+          [attr.x2]="alertLine().x2"
+          [attr.y2]="alertLine().y2"
           stroke="#d97706"
           stroke-width="1.5"
           stroke-dasharray="6 3"
         />
         <line
-          [attr.x1]="actionLine.x1"
-          [attr.y1]="actionLine.y1"
-          [attr.x2]="actionLine.x2"
-          [attr.y2]="actionLine.y2"
+          [attr.x1]="actionLine().x1"
+          [attr.y1]="actionLine().y1"
+          [attr.x2]="actionLine().x2"
+          [attr.y2]="actionLine().y2"
           stroke="#dc2626"
           stroke-width="1.5"
           stroke-dasharray="6 3"
         />
+        <!-- On a stretched axis the line is short: its label moves to the right of its top end, above
+             the frame, so it never runs back over the scale on the left. -->
         <text
-          [attr.x]="alertLine.x2 - 4"
-          [attr.y]="alertLine.y2 - 4"
-          text-anchor="end"
+          [attr.x]="alertLabel().x"
+          [attr.y]="alertLine().y2 - 4"
+          [attr.text-anchor]="alertLabel().anchor"
           class="line-label alert-label"
         >
           {{ 'LABOR.ALERT_LINE' | translate }}
@@ -196,8 +201,8 @@ interface ChartPoint {
              at its end and below it, the label ran back across the line it
              names (the line climbs 1 cm/h to the left of that point). -->
         <text
-          [attr.x]="actionLabel.x"
-          [attr.y]="actionLabel.y"
+          [attr.x]="actionLabel().x"
+          [attr.y]="actionLabel().y"
           text-anchor="start"
           class="line-label action-label"
         >
@@ -267,6 +272,15 @@ interface ChartPoint {
           ><span class="swatch swatch-action"></span>{{ 'LABOR.ACTION_LINE' | translate }}</span
         >
       </figcaption>
+      @if (axisExtended()) {
+        <!-- QA DV-01: a long labour stretches the time axis; said, so the squeezed lines are not misread. -->
+        <p class="partograph-extended" role="note" data-testid="partograph-axis-extended">
+          {{
+            'LABOR.PARTOGRAPH_AXIS_EXTENDED'
+              | translate: { hours: maxHours(), standard: standardHours }
+          }}
+        </p>
+      }
       @if (isEmpty()) {
         <p class="partograph-empty" data-testid="partograph-empty">
           {{ 'LABOR.PARTOGRAPH_EMPTY' | translate }}
@@ -302,6 +316,7 @@ interface ChartPoint {
         fill: #374151;
         font-weight: 600;
       }
+      .partograph-extended,
       .partograph-empty {
         margin: 0.4rem 0 0;
         font-size: 0.8rem;
@@ -386,14 +401,33 @@ export class PartographChartComponent {
 
   readonly height = this.contractionTop + this.contractionHeight + 32;
 
-  /** X axis spans 0–12 h of active phase; Y axis 0–10 cm (descent shares 0–5). */
-  readonly maxHours = 12;
+  /** The WHO sheet's span: 12 h of active phase. Y axis 0–10 cm (descent shares 0–5). */
+  readonly standardHours = 12;
   readonly maxCm = 10;
 
-  readonly hourGrid = Array.from({ length: this.maxHours + 1 }, (_, hour) => ({
-    hour,
-    x: this.xFor(hour),
-  }));
+  /**
+   * QA DV-01: the time axis covers the latest entry. It was fixed at 12 h and every later entry was
+   * left off the chart without a word (a 172 /min at 54 h was only in the table). The axis starts at
+   * the active phase as before and only its end moves, so the alert and action lines keep their
+   * hours: they are squeezed with the scale, never shifted.
+   */
+  readonly hourStep = computed(() => {
+    const latest = Math.max(this.standardHours, ...this.plottableHours());
+    return HOUR_STEPS.find((step) => latest / step <= this.standardHours) ?? Math.ceil(latest / 12);
+  });
+  readonly maxHours = computed(() => {
+    const latest = Math.max(this.standardHours, ...this.plottableHours());
+    return Math.ceil(latest / this.hourStep()) * this.hourStep();
+  });
+  readonly axisExtended = computed(() => this.maxHours() > this.standardHours);
+
+  /** One line and one label per step: every hour on the standard sheet, fewer on a long labour. */
+  readonly hourGrid = computed(() =>
+    Array.from({ length: this.maxHours() / this.hourStep() + 1 }, (_, index) => {
+      const hour = index * this.hourStep();
+      return { hour, x: this.xFor(hour) };
+    }),
+  );
   readonly cmGrid = Array.from({ length: this.maxCm + 1 }, (_, cm) => ({
     cm,
     y: this.yFor(cm),
@@ -408,25 +442,35 @@ export class PartographChartComponent {
   }));
 
   /** Alert line: (0 h, 4 cm) → (6 h, 10 cm). */
-  readonly alertLine = {
+  readonly alertLine = computed(() => ({
     x1: this.xFor(0),
     y1: this.yFor(4),
     x2: this.xFor(6),
     y2: this.yFor(10),
-  };
+  }));
   /** Action line: 4 h to the right of the alert line. */
-  readonly actionLine = {
+  readonly actionLine = computed(() => ({
     x1: this.xFor(4),
     y1: this.yFor(4),
     x2: this.xFor(10),
     y2: this.yFor(10),
-  };
+  }));
 
-  /** QA D811: the action line's label sits right of its top end, clear of the line. */
-  readonly actionLabel = {
-    x: this.actionLine.x2 + 4,
-    y: this.actionLine.y2 + 3,
-  };
+  /** Left of the line's top end on the standard sheet; right of it once the axis is stretched. */
+  readonly alertLabel = computed(() =>
+    this.axisExtended()
+      ? { x: this.alertLine().x2 + 4, anchor: 'start' }
+      : { x: this.alertLine().x2 - 4, anchor: 'end' },
+  );
+
+  /**
+   * QA D811: the action line's label sits right of its top end, clear of the line. On a stretched
+   * axis it drops a line, under the alert label that now starts beside it.
+   */
+  readonly actionLabel = computed(() => ({
+    x: this.actionLine().x2 + 4,
+    y: this.actionLine().y2 + (this.axisExtended() ? 10 : 3),
+  }));
 
   readonly dilationPointsAttr = computed<ChartPoint[]>(() =>
     this.pointsFor((entry) => entry.cervicalDilationCm),
@@ -469,6 +513,14 @@ export class PartographChartComponent {
     }),
   );
 
+  /** The hours of every entry the chart can place: timed from the active phase and finite. */
+  private plottableHours(): number[] {
+    return this.entries()
+      .map((entry) => entry.hoursSinceActivePhaseStart)
+      .filter((hours): hours is number => typeof hours === 'number' && Number.isFinite(hours));
+  }
+
+  /** Every entry timed from the active phase that holds the value: none is left out for its hour. */
   private pointsFor(
     value: (entry: PartographEntryResponse) => number | null,
     yOf: (value: number) => number = (cm) => this.yFor(cm),
@@ -476,8 +528,8 @@ export class PartographChartComponent {
     return this.entries()
       .filter(
         (entry) =>
-          entry.hoursSinceActivePhaseStart != null &&
-          entry.hoursSinceActivePhaseStart <= this.maxHours &&
+          typeof entry.hoursSinceActivePhaseStart === 'number' &&
+          Number.isFinite(entry.hoursSinceActivePhaseStart) &&
           value(entry) != null,
       )
       .map((entry) => ({
@@ -495,11 +547,13 @@ export class PartographChartComponent {
 
   private xFor(hours: number): number {
     const plotWidth = this.width - this.padLeft - this.padRight;
-    return this.padLeft + (hours / this.maxHours) * plotWidth;
+    return this.padLeft + (hours / this.maxHours()) * plotWidth;
   }
 
+  /** Clamped to the cervicogram so an out-of-range value stays visible at its edge. */
   private yFor(cm: number): number {
-    return this.padTop + (1 - cm / this.maxCm) * this.cervixHeight;
+    const clamped = Math.min(this.maxCm, Math.max(0, cm));
+    return this.padTop + (1 - clamped / this.maxCm) * this.cervixHeight;
   }
 
   /** Clamped to the strip so an out-of-range reading stays visible at its edge. */

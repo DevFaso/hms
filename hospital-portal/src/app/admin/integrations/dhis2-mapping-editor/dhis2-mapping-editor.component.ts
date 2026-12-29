@@ -1,6 +1,15 @@
 import { FormControlStyleDirective } from '../../../shared/forms/form-control-style.directive';
 import { allRows } from '../../../shared/all-pages';
-import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -18,6 +27,7 @@ import {
   dhis2UidMalformed,
   Dhis2DataElementMapping,
   Dhis2DataElementMappingRequest,
+  Dhis2FacilityConfig,
   Dhis2MappingKind,
   Dhis2PeriodType,
   dhis2MappingKind,
@@ -113,7 +123,12 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
         </table>
       }
 
-      @if (!loading() && !error() && rows().length === 0) {
+      @if (!datasetChosen()) {
+        <!-- QA DV-02: nothing was looked up yet. « No mapping » is said only of a dataset that was read. -->
+        <p class="dhis2-mappings__empty" role="status" data-testid="dhis2-mapping-needs-dataset">
+          {{ 'DHIS2.MAPPINGS.NEEDS_DATASET' | translate }}
+        </p>
+      } @else if (!loading() && !error() && rows().length === 0) {
         <p class="dhis2-mappings__empty" data-testid="dhis2-mapping-empty">
           {{ 'DHIS2.MAPPINGS.EMPTY' | translate }}
         </p>
@@ -297,6 +312,30 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
   private listSub?: Subscription;
+
+  /** The hospital's stored settings, when the page has read them: the filter starts from their dataset. */
+  readonly config = input<Dhis2FacilityConfig | null>(null);
+  private prefilledFor: string | null = null;
+
+  constructor() {
+    // QA DV-02: the tab opened on an empty filter and said « no mapping » although the default
+    // dataset was known and had mappings. Once per stored config, and only into an empty filter:
+    // what the administrator typed is not overwritten.
+    effect(() => {
+      const cfg = this.config();
+      if (!cfg || this.prefilledFor === cfg.id) return;
+      this.prefilledFor = cfg.id;
+      if (!this.filterDatasetUid && cfg.defaultDatasetUid) {
+        this.filterDatasetUid = cfg.defaultDatasetUid;
+        untracked(() => this.onFilterChange());
+      }
+    });
+  }
+
+  /** A dataset is named in the filter, so its mappings are (being) read. */
+  protected datasetChosen(): boolean {
+    return DHIS2_UID_REGEX.test(this.filterDatasetUid);
+  }
 
   ngOnDestroy(): void {
     this.listSub?.unsubscribe();
