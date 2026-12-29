@@ -2537,6 +2537,81 @@ class NurseTaskServiceImplTest {
         verify(encounterRepository, never()).save(any());
     }
 
+    /** Review round 2, F1: the nurse whose first answer was lost reads the warnings it carried. */
+    @Test
+    void captureVitalsSentTwiceAnswersWithTheWarningsOfTheFirstAnswerAndAlertsNobodyAgain() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        Patient baby = Patient.builder().build();
+        baby.setId(patientId);
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(4));
+        Hospital hospital = Hospital.builder().build();
+        hospital.setId(hospitalId);
+        registerPatientAtHospital(baby, hospital);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(baby));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(80).clientRequestId(clientRequestId).capturedSecondsAgo(600L).build();
+
+        var first = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        ArgumentCaptor<PatientVitalSign> captor = ArgumentCaptor.forClass(PatientVitalSign.class);
+        verify(vitalSignRepository).save(captor.capture());
+        PatientVitalSign stored = captor.getValue();
+        stored.setId(UUID.randomUUID());
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+        org.mockito.Mockito.clearInvocations(news2EscalationService, notificationRepository, encounterRepository);
+
+        var replay = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        assertThat(first.getNewbornAlerts()).isNotEmpty();
+        assertThat(replay.isAlreadyRecorded()).isTrue();
+        assertThat(replay.isClinicallySignificant()).isEqualTo(first.isClinicallySignificant());
+        assertThat(replay.getNewbornAlerts())
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactlyElementsOf(first.getNewbornAlerts());
+        assertThat(replay.getHypertensionAlerts()).isEqualTo(first.getHypertensionAlerts());
+        assertThat(replay.getPostpartumAlerts()).isEqualTo(first.getPostpartumAlerts());
+        // One row, and nobody is told a second time.
+        verify(vitalSignRepository, org.mockito.Mockito.times(1)).save(any());
+        org.mockito.Mockito.verifyNoInteractions(news2EscalationService, notificationRepository);
+        verify(encounterRepository, never()).save(any());
+    }
+
+    /** Review round 2, F4: a child's measure is judged on the day it was taken, not the day it arrived. */
+    @Test
+    void captureVitalsJudgesAHeadCircumferenceOnTheDayOfTheMeasure() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        // Twenty years old today: nineteen two days ago, when the set was measured.
+        pat.setDateOfBirth(java.time.LocalDate.now().minusYears(20));
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        registerPatientAtHospital(pat, hosp);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(pat));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hosp));
+        UUID clientRequestId = UUID.randomUUID();
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(72).headCircumferenceCm(56.0).clientRequestId(clientRequestId)
+            .capturedSecondsAgo(2L * 24 * 3600).build());
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+
+        // The same measure taken now is an adult's, and refused as before.
+        NurseVitalCaptureRequestDTO now = NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(72).headCircumferenceCm(56.0).build();
+        assertThatThrownBy(() -> service.captureVitals(patientId, nurseId, hospitalId, now))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("vitals.headCircumference.notApplicable");
+    }
+
     @Test
     void captureVitalsRefusesAnIdentifierThatNamesAnotherPatientsSet() {
         UUID patientId = UUID.randomUUID();

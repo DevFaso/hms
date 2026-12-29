@@ -28,6 +28,11 @@ export interface StoredCapture {
 /** Durable storage of the waiting sets. */
 export interface OfflineCaptureStore {
   put(item: StoredCapture): Promise<void>;
+  /**
+   * Replaces a row only if it is still there, in one step: a row deleted meanwhile (a sign-out,
+   * its owner, another tab) is never written back. Answers whether it was written.
+   */
+  putIfPresent(item: StoredCapture): Promise<boolean>;
   delete(id: string): Promise<void>;
   list(): Promise<StoredCapture[]>;
 }
@@ -76,6 +81,20 @@ export class IndexedDbCaptureStore implements OfflineCaptureStore {
     return this.write((store) => store.put(item));
   }
 
+  async putIfPresent(item: StoredCapture): Promise<boolean> {
+    let written = false;
+    // One transaction: nothing can delete the row between the read and the write.
+    await this.write((store) => {
+      const existing = store.getKey(item.id);
+      existing.onsuccess = () => {
+        if (existing.result === undefined) return;
+        store.put(item);
+        written = true;
+      };
+    });
+    return written;
+  }
+
   delete(id: string): Promise<void> {
     return this.write((store) => store.delete(id));
   }
@@ -96,6 +115,12 @@ export class InMemoryCaptureStore implements OfflineCaptureStore {
 
   async put(item: StoredCapture): Promise<void> {
     this.rows.set(item.id, { ...item });
+  }
+
+  async putIfPresent(item: StoredCapture): Promise<boolean> {
+    if (!this.rows.has(item.id)) return false;
+    this.rows.set(item.id, { ...item });
+    return true;
   }
 
   async delete(id: string): Promise<void> {

@@ -112,6 +112,8 @@ export function isUnreachable(error: unknown): boolean {
 export const SYNC_RETRY_MS = 30_000;
 const SYNC_LOCK = 'hms-offline-vitals-sync';
 const ITEM_LOCK = 'hms-offline-vitals-item';
+/** How long a sign-out waits for a send of one set in flight (a request's own limit is 20 s). */
+export const WIPE_WAIT_MS = 25_000;
 const CHANNEL = 'hms.offline-capture';
 
 /**
@@ -293,16 +295,17 @@ export class OfflineVitalsQueueService {
       if (generation !== this.generation) return 'stop';
       const status = error instanceof HttpErrorResponse ? error.status : -1;
       if (REJECTION_STATUSES.includes(status)) {
-        await this.write(session, {
+        const kept = await this.rewrite(session, {
           ...item,
           status: 'rejected',
           rejection: { status, message: refusalSentence(error) },
         });
-        return 'rejected';
+        return kept ? 'rejected' : 'gone';
       }
-      // No answer to act on: it keeps its place, and so does everything behind it.
-      await this.write(session, { ...item, attempts: item.attempts + 1 });
-      return 'unanswered';
+      // No answer to act on: it keeps its place, and so does everything behind it. A set deleted
+      // while its request was out (a sign-out here or in another tab) is not written back.
+      const kept = await this.rewrite(session, { ...item, attempts: item.attempts + 1 });
+      return kept ? 'unanswered' : 'gone';
     }
   }
 
@@ -310,10 +313,27 @@ export class OfflineVitalsQueueService {
    * One set at a time, in every tab of this browser: a set is never deleted while it is being
    * sent, and never sent once deleted. Without the browser's locks the tab's own order holds.
    */
-  private withItem<T>(id: string, work: () => Promise<T>): Promise<T> {
+  private withItem<T>(id: string, work: () => Promise<T>, waitMs?: number): Promise<T> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (locks) return locks.request(`${ITEM_LOCK}:${id}`, work) as Promise<T>;
-    const turn = (this.busy.get(id) ?? Promise.resolve()).catch(() => undefined).then(work);
+    if (locks) {
+      if (waitMs === undefined) return locks.request(`${ITEM_LOCK}:${id}`, work) as Promise<T>;
+      // A bounded wait: past it the work is done without the lock.
+      const signal = AbortSignal.timeout(waitMs);
+      return (locks.request(`${ITEM_LOCK}:${id}`, { signal }, work) as Promise<T>).catch(
+        (error: unknown) => {
+          if (signal.aborted && (error as { name?: string } | null)?.name === 'TimeoutError') {
+            return work();
+          }
+          throw error;
+        },
+      );
+    }
+    const prior = (this.busy.get(id) ?? Promise.resolve()).catch(() => undefined);
+    const waited =
+      waitMs === undefined
+        ? prior
+        : Promise.race([prior, new Promise((resolve) => setTimeout(resolve, waitMs))]);
+    const turn = waited.then(work);
     this.busy.set(id, turn);
     return turn.finally(() => {
       if (this.busy.get(id) === turn) this.busy.delete(id);
@@ -325,7 +345,9 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     const item = this.items().find((candidate) => candidate.id === id);
     if (!session || !item) return;
-    await this.write(session, { ...item, status: 'pending', rejection: null });
+    await this.withItem(id, () =>
+      this.rewrite(session, { ...item, status: 'pending', rejection: null }),
+    );
     await this.refresh();
     this.announce();
   }
@@ -347,16 +369,19 @@ export class OfflineVitalsQueueService {
     const session = this.keys.current();
     if (!session) return;
     const all = await this.store.list();
-    // What is on screen goes first, whatever the device's storage then answers.
-    this.items.set([]);
     try {
       await Promise.all(
         all
           .filter((row) => row.owner === session.owner)
-          // No waiting on a send still in flight: sent or not, the set leaves this device.
-          .map((row) => this.store.delete(row.id)),
+          // After a send of that very set, here or in another tab, has ended (a request has its own
+          // time limit; a tab that never answers is not waited on for ever). A send that fails
+          // later cannot write the set back: it only ever replaces a row that is still there.
+          .map((row) => this.withItem(row.id, () => this.store.delete(row.id), WIPE_WAIT_MS)),
       );
     } finally {
+      // Nothing of it stays on screen, whatever the device's storage answered, and whatever a
+      // read of the device that was under way put back meanwhile.
+      this.items.set([]);
       this.announce();
     }
   }
@@ -404,6 +429,20 @@ export class OfflineVitalsQueueService {
     const { id, capturedAt, status, attempts, ...content } = item;
     const sealed = await seal(session.key, content, bound(id, session.owner));
     await this.store.put({ id, owner: session.owner, capturedAt, status, attempts, ...sealed });
+  }
+
+  /** Replaces a row that is still on the device; answers false, and writes nothing, when it is gone. */
+  private async rewrite(session: CaptureSession, item: QueuedVitals): Promise<boolean> {
+    const { id, capturedAt, status, attempts, ...content } = item;
+    const sealed = await seal(session.key, content, bound(id, session.owner));
+    return this.store.putIfPresent({
+      id,
+      owner: session.owner,
+      capturedAt,
+      status,
+      attempts,
+      ...sealed,
+    });
   }
 
   /** The end of the session: nothing readable stays in memory; the device keeps what it has. */

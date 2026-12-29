@@ -2716,7 +2716,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         requireNotDischargedWithoutVisit(patientId, hospitalId);
         // QA D1077: a head circumference is a child's measure (the growth tab's age rule).
         com.example.hms.service.support.PatientMeasureRules.requireHeadCircumferenceApplicable(
-            patient, request.getHeadCircumferenceCm(), java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+            patient, request.getHeadCircumferenceCm(),
+            // On the day of the measure: a set kept on a device is judged as it was when it was taken.
+            ageSeconds > 0 ? measuredAt.toLocalDate() : java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
 
         PatientVitalSign vital = PatientVitalSign.builder()
             .patient(patient)
@@ -2812,7 +2814,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> findCapturedVitals(
             UUID clientRequestId, UUID patientId, UUID hospitalId) {
         if (clientRequestId == null) {
@@ -2826,15 +2828,22 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 throw new com.example.hms.exception.ConflictException(
                     com.example.hms.utility.MessageUtil.resolve("nurse.vitals.clientRequestConflict"));
             }
+            // The nurse whose first answer was lost reads the same warnings as that answer carried:
+            // the stored set is judged again (the same rules, at the time it was measured). Nothing is
+            // escalated a second time: the first request already told who had to be told.
+            com.example.hms.service.vitals.VitalSignJudgement.Judgement judgement = vitalSignJudgement.judge(stored);
             return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
                 .vitalSignId(stored.getId())
                 .clinicallySignificant(stored.isClinicallySignificant())
                 .recordedAt(stored.getRecordedAt())
                 .alreadyRecorded(true)
-                .newbornAlerts(List.of())
-                .postpartumAlerts(List.of())
-                .hypertensionAlerts(List.of())
-                .maternalAlerts(List.of())
+                .newbornAlerts(vitalSignJudgement.alerts(judgement))
+                .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
+                .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
+                // What became of the first request's page is not known here, so the sentence is the
+                // careful one: tell the team directly. It never claims that somebody was told.
+                .maternalAlerts(vitalSignJudgement.maternalAlerts(judgement,
+                    com.example.hms.service.vitals.MaternalEarlyWarningService.PageStatus.NOBODY))
                 .build();
         });
     }

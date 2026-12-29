@@ -279,6 +279,69 @@ describe('OfflineVitalsQueueService', () => {
     expect(sent.length).toBe(1);
   });
 
+  it('does not write back a set deleted while its request was out and then failed (review round 2)', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let fail!: (status: number) => void;
+    answer = () => new Promise((_, reject) => (fail = (status) => reject(refused(status))));
+
+    // No answer at all: the attempt would be counted on the row.
+    let pass = queue.sync();
+    await until(() => sent.length === 1);
+    // Another tab's confirmed sign-out deleted it (that tab does not hold this tab's key).
+    await store.delete('c1');
+    fail(0);
+    expect((await pass).waiting).toBe(0);
+    expect(await store.list()).toEqual([]);
+
+    // A refusal: the row would be rewritten as refused.
+    await queue.enqueue('c2', content('Binta'));
+    pass = queue.sync();
+    await until(() => sent.length === 2);
+    await store.delete('c2');
+    fail(422);
+    expect((await pass).rejected).toBe(0);
+    expect(await store.list()).toEqual([]);
+
+    // Nothing is left to send later.
+    answer = () => Promise.resolve({ vitalSignId: 'v' });
+    await queue.sync();
+    expect(sent.length).toBe(2);
+  });
+
+  it('waits at a sign-out for a send in flight, and the set is then gone for good', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let fail!: () => void;
+    answer = () => new Promise((_, reject) => (fail = () => reject(refused(0))));
+
+    const pass = queue.sync();
+    await until(() => sent.length === 1);
+    let wiped = false;
+    const wipe = queue.wipeOwn().then(() => (wiped = true));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The request is out: the deletion takes its turn after it.
+    expect(wiped).toBeFalse();
+
+    fail();
+    await pass;
+    await wipe;
+
+    expect(await store.list()).toEqual([]);
+    expect(queue.items()).toEqual([]);
+  });
+
+  it('does not put back in line a refused set that was deleted meanwhile', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    answer = () => Promise.reject(refused(422));
+    await queue.sync();
+    expect(queue.items()[0].status).toBe('rejected');
+
+    await store.delete('c1');
+    await queue.retry('c1');
+
+    expect(await store.list()).toEqual([]);
+    expect(queue.items()).toEqual([]);
+  });
+
   it('clears the screen at a sign-out even when the device refuses the deletion', async () => {
     await queue.enqueue('c1', content('Awa'));
     spyOn(store, 'delete').and.rejectWith(new Error('storage refused'));

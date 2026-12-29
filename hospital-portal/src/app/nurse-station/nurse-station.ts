@@ -1552,9 +1552,14 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // Offline phase 1: the set carries an identifier of its own, so the copy kept on this device
     // when the connection fails and a request whose answer was lost are one set for the server.
     const captureId = offlineCryptoAvailable() ? this.offlineQueue.newId() : null;
+    // The time of the measure is the time of this save: read before any request, so a save that
+    // waits for an answer that never comes is not dated by the end of that wait.
+    const capturedAt = Date.now();
+    // And it belongs to the hospital on screen at that moment, whatever is on screen when the wait ends.
+    const capturedHospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (captureId && this.unreachableNow() && this.offlineQueue.available()) {
       // Already known to be down: kept at once, without waiting for a request to time out.
-      this.keepVitalsOnDevice(captureId, target, form);
+      this.keepVitalsOnDevice(captureId, target, form, capturedAt, capturedHospitalId);
       return;
     }
     const sent: NurseVitalCaptureRequest = captureId
@@ -1604,7 +1609,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       error: (err: { error?: { fieldErrors?: Record<string, string> } }) => {
         if (captureId && isUnreachable(err)) {
           // No answer from the server: the set is kept on this device and sent later.
-          this.keepVitalsOnDevice(captureId, target, form);
+          this.keepVitalsOnDevice(captureId, target, form, capturedAt, capturedHospitalId);
           return;
         }
         // A 400 from the plausibility bounds carries the server's translated
@@ -1633,8 +1638,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     captureId: string,
     target: { patientId: string; patientName: string },
     form: NurseVitalCaptureRequest,
+    capturedAt: number,
+    hospitalId: string | null,
   ): void {
-    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     const cannotKeep = (): void => {
       this.toast.error(this.translate.instant('OFFLINE.TOAST.CANNOT_KEEP'));
       this.vitalsCapturing.set(false);
@@ -1644,12 +1650,16 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       return;
     }
     this.offlineQueue
-      .enqueue(captureId, {
-        patientId: target.patientId,
-        patientName: target.patientName,
-        hospitalId,
-        request: form,
-      })
+      .enqueue(
+        captureId,
+        {
+          patientId: target.patientId,
+          patientName: target.patientName,
+          hospitalId,
+          request: form,
+        },
+        capturedAt,
+      )
       .then(() => {
         this.toast.warning(
           this.translate.instant('OFFLINE.TOAST.KEPT', { patient: target.patientName }),

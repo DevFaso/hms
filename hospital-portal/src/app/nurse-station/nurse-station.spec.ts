@@ -1766,8 +1766,14 @@ describe('NurseStationComponent — two-tier polling', () => {
       connectivity = TestBed.inject(ConnectivityService);
       connectivity.state.set('online');
       spyOn(queue, 'available').and.returnValue(true);
-      spyOn(queue, 'enqueue').and.callFake((id, content) =>
-        Promise.resolve({ ...content, id, capturedAt: 1, status: 'pending', attempts: 0 }),
+      spyOn(queue, 'enqueue').and.callFake((id, content, capturedAt) =>
+        Promise.resolve({
+          ...content,
+          id,
+          capturedAt: capturedAt ?? 1,
+          status: 'pending',
+          attempts: 0,
+        }),
       );
     });
 
@@ -1783,16 +1789,40 @@ describe('NurseStationComponent — two-tier polling', () => {
       const sentId = nurseServiceSpy.captureVitals.calls.mostRecent().args[1].clientRequestId;
       expect(sentId).toEqual(jasmine.any(String));
       // One identifier for the request whose answer was lost and for the copy kept: one set.
-      expect(queue.enqueue).toHaveBeenCalledOnceWith(sentId as string, {
-        patientId: 'p1',
-        patientName: 'Awa',
-        hospitalId: 'h1',
-        request: { heartRateBpm: 118, onOxygen: false },
-      });
+      expect(queue.enqueue).toHaveBeenCalledOnceWith(
+        sentId as string,
+        {
+          patientId: 'p1',
+          patientName: 'Awa',
+          hospitalId: 'h1',
+          request: { heartRateBpm: 118, onOxygen: false },
+        },
+        jasmine.any(Number),
+      );
       expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
       expect(toastSpy.error).not.toHaveBeenCalled();
       expect(component.vitalsCaptureFor()).toBeNull();
       expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('dates the set by the moment of the save, not by the end of the wait for an answer (review round 2)', async () => {
+      const failure = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(failure.asObservable());
+      const clock = spyOn(Date, 'now').and.returnValue(1_000_000);
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // Twenty seconds pass before the request gives up; the hospital on screen changes meanwhile.
+      clock.and.returnValue(1_020_000);
+      authSpy.getHospitalId.and.returnValue('h2');
+      failure.error(new HttpErrorResponse({ status: 0 }));
+      await fixture.whenStable();
+
+      const [, content, capturedAt] = (queue.enqueue as jasmine.Spy).calls.mostRecent().args;
+      expect(capturedAt).toBe(1_000_000);
+      // And it belongs to the hospital it was entered at.
+      expect(content.hospitalId).toBe('h1');
     });
 
     it('keeps the set at once, without a request, when the connection is already known to be down', async () => {
