@@ -20,6 +20,7 @@ import type {
   NurseVitalCaptureResponse,
 } from '../services/nurse-task.service';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
+import { ClockWatch, OFFLINE_DEVICE_CLOCKS } from './offline-clock';
 import { CaptureSession, OfflineCaptureKeyService } from './offline-capture-key.service';
 import {
   OFFLINE_CAPTURE_DURABLE,
@@ -119,11 +120,6 @@ export function isUnreachable(error: unknown): boolean {
 
 /** How long after a pass that left sets waiting the next one is tried. */
 export const SYNC_RETRY_MS = 30_000;
-/**
- * A set is dated by its age, which the device's clock gives. The clock is believed unless it is
- * seen to go back by more than this: then the age is no longer trusted.
- */
-export const CLOCK_TOLERANCE_MS = 120_000;
 /** How often, at most, a waiting row is stamped with the time it was last seen. */
 const SEEN_EVERY_MS = 20_000;
 const SYNC_LOCK = 'hms-offline-vitals-sync';
@@ -166,11 +162,12 @@ export class OfflineVitalsQueueService {
   /** Each set the server stored, as it happens (the shell says so, with the server's warnings). */
   readonly sent$ = new Subject<SentVitals>();
 
+  /** The pass under way, of the session that started it: another session never joins it. */
   private inFlight: Promise<SyncResult> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private channel: BroadcastChannel | null = null;
-  /** When each set kept in this page was saved, on a clock that only goes forward. */
-  private readonly elapsedSince = new Map<string, { mark: number; capturedAt: number }>();
+  /** The device's wall clock, watched against real time since this page opened. */
+  private readonly clock = new ClockWatch(inject(OFFLINE_DEVICE_CLOCKS));
   /** The sets being sent or deleted in this tab, where the browser has no locks. */
   private readonly busy = new Map<string, Promise<unknown>>();
   /** Raised at the end of a session: a pass still running stops writing. */
@@ -231,6 +228,11 @@ export class OfflineVitalsQueueService {
     while (this.storing.size > 0) await Promise.allSettled([...this.storing]);
   }
 
+  /** The time a set is captured at: the offline capture's own reading of the clock. */
+  now(): number {
+    return this.clock.now();
+  }
+
   /** An identifier for a set about to be sent or kept. */
   newId(): string {
     return crypto.randomUUID();
@@ -244,7 +246,7 @@ export class OfflineVitalsQueueService {
   async enqueue(
     id: string,
     content: Omit<CaptureContent, 'rejection'>,
-    capturedAt = Date.now(),
+    capturedAt = this.clock.now(),
     author?: string | null,
   ): Promise<QueuedVitals> {
     const session = this.keys.current();
@@ -259,9 +261,6 @@ export class OfflineVitalsQueueService {
     // were never asked about. The caller keeps the form open.
     if (this.closing) throw new Error('offline capture: signing out');
     const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
-    // The time that has really passed since the save, whatever the clock is set to meanwhile
-    // (for as long as this page stays open).
-    this.elapsedSince.set(id, { mark: performance.now(), capturedAt });
     const stored = this.write(session, item);
     this.storing.add(stored);
     try {
@@ -282,13 +281,42 @@ export class OfflineVitalsQueueService {
    * later: that tab's pass may have started before a set of this one was saved.
    */
   sync(): Promise<SyncResult> {
-    this.inFlight ??= this.locked().finally(() => (this.inFlight = null));
+    return this.startPass(false);
+  }
+
+  /** `afterOwnPass`: the lock is being released by this tab's ended pass, so it is waited for. */
+  private startPass(afterOwnPass: boolean): Promise<SyncResult> {
+    if (!this.inFlight) {
+      const generation = this.generation;
+      // Each pass clears only its own reference: one that ends after the session changed must not
+      // clear the pass of whoever signed in since.
+      const pass: Promise<SyncResult> = this.locked(afterOwnPass).finally(() => {
+        if (this.inFlight === pass) this.inFlight = null;
+        // The session changed while this pass ran: it sent nothing of the new account, and it may
+        // have held the browser's lock when the new account's own pass asked for it.
+        if (generation !== this.generation) void this.passAfterEndedSession();
+      });
+      this.inFlight = pass;
+    }
     return this.inFlight;
   }
 
-  private async locked(): Promise<SyncResult> {
+  /**
+   * A pass of a session that has ended is over. The account signed in since may have asked for
+   * its own pass while this one still held the browser's lock, and been told to wait: once that
+   * one has answered, what still waits is sent now, not at the next retry.
+   */
+  private async passAfterEndedSession(): Promise<void> {
+    await this.inFlight?.catch(() => undefined);
+    if (this.keys.current() && this.pendingCount() > 0) void this.startPass(true);
+  }
+
+  private async locked(wait: boolean): Promise<SyncResult> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks) return this.pass();
+    // The browser frees a lock a moment after its holder ends: asked for at once, it may still
+    // read as taken. A pass that follows this tab's own takes its turn instead.
+    if (wait) return locks.request(SYNC_LOCK, () => this.pass());
     const result = await locks.request(SYNC_LOCK, { ifAvailable: true }, (lock) =>
       lock ? this.pass() : null,
     );
@@ -320,7 +348,7 @@ export class OfflineVitalsQueueService {
         if (outcome === 'stop') break;
         if (outcome === 'sent') result.sent++;
         else if (outcome === 'rejected') result.rejected++;
-        else if (outcome === 'unanswered') {
+        else if (outcome === 'unanswered' || outcome === 'held') {
           result.waiting++;
           unanswered = true;
         }
@@ -344,21 +372,26 @@ export class OfflineVitalsQueueService {
     session: CaptureSession,
     item: QueuedVitals,
     generation: number,
-  ): Promise<'sent' | 'rejected' | 'unanswered' | 'gone' | 'stop'> {
+  ): Promise<'sent' | 'rejected' | 'unanswered' | 'held' | 'gone' | 'stop'> {
+    // The clock is looked at first: a change seen now marks every waiting set, this one included.
+    await this.observeClock().catch(() => undefined);
     const row = (await this.store.list()).find((candidate) => candidate.id === item.id);
     if (!row || row.owner !== session.owner || row.status !== 'pending') return 'gone';
     if (generation !== this.generation) return 'stop';
-    const timing = this.timingOf(row);
-    if (timing.uncertain && !row.timeUncertain) {
+    const vouching = this.clock.vouching(row);
+    // Last seen just before this page opened: a page still open may vouch for its age. It keeps
+    // its place for now; past the wait it is sent as of an uncertain time.
+    if (vouching === 'handover') return 'held';
+    const uncertain = vouching === 'uncertain';
+    if (uncertain && !row.timeUncertain) {
       // Remembered on the device: a later attempt, after the clock has caught up, says it too.
       await this.store.markClock(row.id, { timeUncertain: true });
     }
-    item = { ...item, timeUncertain: timing.uncertain };
+    item = { ...item, timeUncertain: uncertain };
     try {
-      const response = await this.send(item, timing.ageSeconds, timing.uncertain);
+      const response = await this.send(item, this.clock.ageSeconds(row), uncertain);
       // Stored by the server: only now does it leave the device.
       await this.store.delete(item.id);
-      this.elapsedSince.delete(item.id);
       if (generation === this.generation) this.sent$.next({ item, response });
       return 'sent';
     } catch (error) {
@@ -380,38 +413,28 @@ export class OfflineVitalsQueueService {
   }
 
   /**
-   * How old a waiting set is, and whether that can be trusted. The age is the largest the device
-   * can vouch for (a set is never made to look more recent than it is); it is uncertain when the
-   * clock was seen to go back since the save: the row was marked, the clock now reads earlier than
-   * a time the row was seen at, or more time has really passed in this page than the clock says.
-   */
-  private timingOf(row: StoredCapture): { ageSeconds: number; uncertain: boolean } {
-    const now = Date.now();
-    const byClock = now - row.capturedAt;
-    const started = this.elapsedSince.get(row.id);
-    const really =
-      started && started.capturedAt === row.capturedAt ? performance.now() - started.mark : null;
-    const uncertain =
-      row.timeUncertain === true ||
-      clockWentBack(row, now) ||
-      (really !== null && really - byClock > CLOCK_TOLERANCE_MS);
-    return {
-      ageSeconds: Math.max(0, Math.round(Math.max(byClock, really ?? 0) / 1000)),
-      uncertain,
-    };
-  }
-
-  /**
    * Looks at the clock against every waiting row of this device (whoever owns it: only the row's
-   * own times are read). A row the clock has gone back on is marked for good; the others are
-   * stamped with the time they were seen, so a later change of the clock shows.
+   * own times are read). When the clock is seen to have moved, in either direction, every row is
+   * marked for good and the watch starts again from now. Otherwise a row nothing vouches for is
+   * marked, and a row this page vouches for is stamped with the time it was seen, so the next
+   * look, here or in another tab, starts from there.
    */
   private async observeClock(): Promise<void> {
-    const now = Date.now();
-    for (const row of await this.store.list()) {
-      if (clockWentBack(row, now)) {
+    const rows = await this.store.list();
+    if (this.clock.moved()) {
+      for (const row of rows) {
         if (!row.timeUncertain) await this.store.markClock(row.id, { timeUncertain: true });
-      } else if (now - (row.seenAt ?? row.capturedAt) > SEEN_EVERY_MS) {
+      }
+      // Only once every row is marked: a storage that refused leaves the clock « moved ».
+      this.clock.reanchor();
+      return;
+    }
+    const now = this.clock.now();
+    for (const row of rows) {
+      const vouching = this.clock.vouching(row);
+      if (vouching === 'uncertain') {
+        if (!row.timeUncertain) await this.store.markClock(row.id, { timeUncertain: true });
+      } else if (vouching === 'vouched' && now - (row.seenAt ?? row.capturedAt) > SEEN_EVERY_MS) {
         await this.store.markClock(row.id, { seenAt: now });
       }
     }
@@ -546,7 +569,7 @@ export class OfflineVitalsQueueService {
       capturedAt,
       status,
       attempts,
-      seenAt: Math.max(capturedAt, Date.now()),
+      seenAt: Math.max(capturedAt, this.clock.now()),
       ...(timeUncertain ? { timeUncertain: true } : {}),
       ...sealed,
     });
@@ -571,6 +594,8 @@ export class OfflineVitalsQueueService {
   /** The end of the session: nothing readable stays in memory; the device keeps what it has. */
   private forget(): void {
     this.generation++;
+    // The pass under way is the ended session's: whoever signs in next starts their own.
+    this.inFlight = null;
     this.closing = false;
     this.clearRetry();
     this.items.set([]);
@@ -603,11 +628,6 @@ export class OfflineVitalsQueueService {
       /* The channel is closed. */
     }
   }
-}
-
-/** The clock reads earlier than a time this row was captured or seen at: it was set back since. */
-function clockWentBack(row: StoredCapture, now: number): boolean {
-  return now < Math.max(row.capturedAt, row.seenAt ?? 0) - CLOCK_TOLERANCE_MS;
 }
 
 function bound(id: string, owner: string): string {

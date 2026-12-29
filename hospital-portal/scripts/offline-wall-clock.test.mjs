@@ -1,0 +1,71 @@
+// Offline phase 1: a waiting set of vital signs is dated by its age, and the age is
+// only as good as the device's clock. Every reading of that clock by the offline
+// capture goes through src/app/offline/offline-clock.ts, which watches the wall clock
+// against real time and refuses to vouch for an age when the two part (the clock was
+// moved forward or back, the page was reloaded, the device slept).
+//
+// This test fails for a new place that reads the clock on its own: an age or an
+// elapsed time computed there would be believed without that watch.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const OFFLINE = 'src/app/offline';
+const CLOCK_MODULE = 'offline-clock.ts';
+/** A reading of the device's clocks. */
+const CLOCK_READS = [
+  /\bDate\.now\s*\(/,
+  /\bnew Date\s*\(\s*\)/,
+  /\bperformance\.(now|timeOrigin)\b/,
+];
+
+/** The source with its comments removed: a sentence about the clock is not a reading of it. */
+function code(path) {
+  return readFileSync(path, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+function offlineSources() {
+  return readdirSync(OFFLINE)
+    .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    .sort();
+}
+
+test('the offline capture reads the clock in one module only', () => {
+  const sources = offlineSources();
+  assert.ok(sources.includes(CLOCK_MODULE), 'the clock module is where it is expected');
+  assert.ok(sources.length > 3, 'the offline sources were found');
+  for (const name of sources.filter((source) => source !== CLOCK_MODULE)) {
+    const text = code(join(OFFLINE, name));
+    for (const read of CLOCK_READS) {
+      assert.doesNotMatch(text, read, `${name} reads the device clock itself (${read})`);
+    }
+  }
+});
+
+test('the clock module judges the wall clock against real time, in both directions', () => {
+  const text = code(join(OFFLINE, CLOCK_MODULE));
+  assert.match(text, /\bDate\.now\s*\(/);
+  assert.match(text, /\bperformance\.now\s*\(/);
+  // A one-sided comparison is how a clock moved forward went unseen.
+  assert.match(text, /Math\.abs\(\s*byWall\s*-\s*really\s*\)\s*>\s*CLOCK_TOLERANCE_MS/);
+});
+
+test('the nurse station takes the time of a capture from the offline capture', () => {
+  const text = code('src/app/nurse-station/nurse-station.ts');
+  assert.match(text, /const capturedAt = this\.offlineQueue\.now\(\);/);
+  assert.doesNotMatch(text, /capturedAt\s*[:=]\s*Date\.now/);
+});
+
+test('the guard sees a reading of the clock, and not a comment about one', () => {
+  const sample =
+    'const a = 1; // Date.now() in a comment\n/* performance.now() */\nconst b = Date.now();';
+  const stripped = sample.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  assert.equal(CLOCK_READS.filter((read) => read.test(stripped)).length, 1);
+  assert.equal(
+    CLOCK_READS.some((read) => read.test(stripped.replace('Date.now()', '0'))),
+    false,
+  );
+});

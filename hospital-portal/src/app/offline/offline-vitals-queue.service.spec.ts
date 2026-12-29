@@ -10,8 +10,10 @@ import {
   InMemoryCaptureStore,
   OFFLINE_CAPTURE_DURABLE,
   OFFLINE_CAPTURE_STORE,
+  StoredCapture,
 } from './offline-capture-store';
-import { captureOwner } from './offline-crypto';
+import { DeviceClocks, HANDOVER_WAIT_MS, OFFLINE_DEVICE_CLOCKS } from './offline-clock';
+import { captureOwner, seal } from './offline-crypto';
 import {
   OFFLINE_VITALS_SENDER,
   OfflineVitalsQueueService,
@@ -60,6 +62,29 @@ async function until(condition: () => boolean): Promise<void> {
   expect(condition()).withContext('waited for the condition').toBeTrue();
 }
 
+const HOUR = 3_600_000;
+
+/** The device's two clocks, in the spec's hands. */
+class FakeClocks implements DeviceClocks {
+  private wallAt = 1_800_000_000_000;
+  private steadyAt = 5_000;
+  wall(): number {
+    return this.wallAt;
+  }
+  steady(): number {
+    return this.steadyAt;
+  }
+  /** Real time passes: both clocks move. */
+  pass(ms: number): void {
+    this.wallAt += ms;
+    this.steadyAt += ms;
+  }
+  /** The time of day is changed (or the device slept): only the wall clock moves. */
+  set(ms: number): void {
+    this.wallAt += ms;
+  }
+}
+
 const refused = (status: number, body: unknown = null): HttpErrorResponse =>
   new HttpErrorResponse({ status, error: body });
 
@@ -72,6 +97,7 @@ describe('OfflineVitalsQueueService', () => {
   let queue: OfflineVitalsQueueService;
   let connectivity: ConnectivityService;
   let nurse: CaptureSession;
+  let clock: FakeClocks;
 
   const content = (patientName: string, hospitalId = 'h1') => ({
     patientId: `id-${patientName}`,
@@ -83,6 +109,7 @@ describe('OfflineVitalsQueueService', () => {
   /** The device is offline unless a test says otherwise, so nothing is sent behind its back. */
   beforeEach(async () => {
     store = new InMemoryCaptureStore();
+    clock = new FakeClocks();
     keys = new FakeKeys();
     hospital = signal<string | null>('h1');
     sent = [];
@@ -91,6 +118,7 @@ describe('OfflineVitalsQueueService', () => {
       providers: [
         { provide: OFFLINE_CAPTURE_STORE, useValue: store },
         { provide: OFFLINE_CAPTURE_DURABLE, useValue: true },
+        { provide: OFFLINE_DEVICE_CLOCKS, useValue: clock },
         { provide: OfflineCaptureKeyService, useValue: keys },
         { provide: RoleContextService, useValue: { effectiveHospitalIdForRequest: hospital } },
         {
@@ -107,6 +135,8 @@ describe('OfflineVitalsQueueService', () => {
     nurse = await sessionFor('nurse-1');
     keys.signIn(nurse);
     queue = TestBed.inject(OfflineVitalsQueueService);
+    // The page has been open for an hour: a set « saved two minutes ago » was saved in it.
+    clock.pass(HOUR);
     await queue.refresh();
   });
 
@@ -127,12 +157,12 @@ describe('OfflineVitalsQueueService', () => {
   it('keeps a set only for the account that entered it', async () => {
     // The save began under another account (a sign-out and a sign-in while its request waited).
     await expectAsync(
-      queue.enqueue('c1', content('Awa'), Date.now(), 'someone-else'),
+      queue.enqueue('c1', content('Awa'), clock.wall(), 'someone-else'),
     ).toBeRejected();
-    await expectAsync(queue.enqueue('c1', content('Awa'), Date.now(), null)).toBeRejected();
+    await expectAsync(queue.enqueue('c1', content('Awa'), clock.wall(), null)).toBeRejected();
     expect(await store.list()).toEqual([]);
 
-    await queue.enqueue('c1', content('Awa'), Date.now(), queue.author());
+    await queue.enqueue('c1', content('Awa'), clock.wall(), queue.author());
     expect((await store.list()).length).toBe(1);
   });
 
@@ -145,8 +175,8 @@ describe('OfflineVitalsQueueService', () => {
   });
 
   it('sends each waiting set once, oldest first, and removes it only when stored', async () => {
-    await queue.enqueue('c1', content('Awa'), Date.now() - 120_000);
-    await queue.enqueue('c2', content('Binta'), Date.now() - 60_000);
+    await queue.enqueue('c1', content('Awa'), clock.wall() - 120_000);
+    await queue.enqueue('c2', content('Binta'), clock.wall() - 60_000);
     const told: string[] = [];
     queue.sent$.subscribe((s) => told.push(s.item.id));
 
@@ -386,21 +416,45 @@ describe('OfflineVitalsQueueService', () => {
     expect(queue.items()).toEqual([]);
   });
 
-  describe('a device clock that changes while a set waits (review round 3)', () => {
-    const HOUR = 3_600_000;
+  describe('a device clock that changes while a set waits', () => {
+    /** A set saved, and last seen, by a page that is no longer open. */
+    const rowFromAnEarlierPage = async (at: number): Promise<StoredCapture> => ({
+      id: 'c1',
+      owner: nurse.owner,
+      capturedAt: at,
+      seenAt: at,
+      status: 'pending',
+      attempts: 0,
+      ...(await seal(nurse.key, content('Awa'), `c1|${nurse.owner}`)),
+    });
 
-    it('sends a set as of a certain time when the clock only went forward', async () => {
-      await queue.enqueue('c1', content('Awa'), Date.now() - 5 * 60_000);
+    it('sends a set as of a certain time when the clock kept step with real time', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      clock.pass(5 * 60_000);
 
       await queue.sync();
 
       expect(sent[0].uncertain).toBeFalse();
-      expect(sent[0].age).toBeGreaterThanOrEqual(299);
+      expect(sent[0].age).toBe(300);
     });
 
-    it('marks a set whose save is in the clock’s future: the clock was set back since', async () => {
-      // Saved when the clock read two hours ahead of what it reads now.
-      await queue.enqueue('c1', content('Awa'), Date.now() + 2 * HOUR);
+    it('marks a set when the clock was moved FORWARD while it waited: its age is inflated, never certain', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      clock.pass(60_000);
+      // Somebody sets the clock five hours ahead; one more minute really passes.
+      clock.set(5 * HOUR);
+      clock.pass(60_000);
+
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeTrue();
+      expect((await store.list()).length).toBe(0);
+    });
+
+    it('marks a set when the clock was moved BACK while it waited', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      clock.pass(10 * 60_000);
+      clock.set(-9 * 60_000);
       await queue.refresh();
 
       expect(queue.items()[0].timeUncertain).toBeTrue();
@@ -409,37 +463,93 @@ describe('OfflineVitalsQueueService', () => {
       await queue.sync();
 
       expect(sent[0].uncertain).toBeTrue();
-      // Never a set of the future, and never made to look newer than the device can vouch for.
+      // Never a set of the future.
       expect(sent[0].age).toBeGreaterThanOrEqual(0);
     });
 
-    it('marks a set that was seen waiting at a time later than the clock now reads', async () => {
-      await queue.enqueue('c1', content('Awa'), Date.now() - 10 * 60_000);
-      const row = (await store.list())[0];
-      // The row was last seen when the clock read three hours ahead: it was set back since.
-      await store.put({ ...row, seenAt: Date.now() + 3 * HOUR });
+    it('marks every waiting set at once, and vouches again for a set saved after the change', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      clock.set(3 * HOUR);
+      await queue.refresh();
+      await queue.enqueue('c2', content('Binta'));
+      clock.pass(60_000);
+
+      await queue.sync();
+
+      expect(sent.map((s) => [s.item.id, s.uncertain])).toEqual([
+        ['c1', true],
+        ['c2', false],
+      ]);
+      expect(sent[1].age).toBe(60);
+    });
+
+    it('does not vouch across a device sleep its steady clock did not count', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      // The lid closed for two hours: the time of day moved on, the page's own clock stood still.
+      clock.set(2 * HOUR);
 
       await queue.sync();
 
       expect(sent[0].uncertain).toBeTrue();
     });
 
-    it('trusts the time that really passed in this page over a clock that says less', async () => {
+    it('tolerates a small correction of the clock', async () => {
       await queue.enqueue('c1', content('Awa'));
-      // Ten minutes really pass; the clock is set back by nine of them meanwhile.
-      const real = performance.now();
-      spyOn(performance, 'now').and.returnValue(real + 10 * 60_000);
-      const wall = Date.now();
-      spyOn(Date, 'now').and.returnValue(wall + 60_000);
+      clock.pass(10 * 60_000);
+      clock.set(30_000);
 
       await queue.sync();
 
+      expect(sent[0].uncertain).toBeFalse();
+    });
+
+    it('does not vouch for a set that waited through a reload: nothing spans the gap', async () => {
+      // Saved and last seen by a page that is gone, ten minutes before this one opened.
+      const row = await rowFromAnEarlierPage(clock.wall() - HOUR - 10 * 60_000);
+      await store.put(row);
+      await queue.refresh();
+
+      expect((await store.list())[0].timeUncertain).toBeTrue();
+      await queue.sync();
       expect(sent[0].uncertain).toBeTrue();
-      expect(sent[0].age).toBeGreaterThanOrEqual(599);
+    });
+
+    it('leaves a set seen a moment before this page opened to the page that watches it, then sends it uncertain', async () => {
+      // Another tab stamped it twenty seconds before this page opened.
+      const row = await rowFromAnEarlierPage(clock.wall() - HOUR - 20_000);
+      await store.put(row);
+      // Back to the moment this page opened (the spec's page has been open for an hour).
+      clock.pass(-HOUR);
+
+      const first = await queue.sync();
+      expect(first).toEqual({ sent: 0, rejected: 0, waiting: 1 });
+      expect(sent).toEqual([]);
+      expect((await store.list())[0].timeUncertain).toBeUndefined();
+
+      // The other tab is still there: it stamps the set, and this page can vouch from there.
+      clock.pass(30_000);
+      await store.markClock('c1', { seenAt: clock.wall() });
+      await queue.sync();
+      expect(sent[0].uncertain).toBeFalse();
+    });
+
+    it('sends a set nobody stamped again as of an uncertain time, once the wait is over', async () => {
+      const row = await rowFromAnEarlierPage(clock.wall() - HOUR - 20_000);
+      await store.put(row);
+      // Back to the moment this page opened (the spec's page has been open for an hour).
+      clock.pass(-HOUR);
+      await queue.sync();
+      expect(sent).toEqual([]);
+
+      clock.pass(HANDOVER_WAIT_MS);
+      await queue.sync();
+
+      expect(sent[0].uncertain).toBeTrue();
     });
 
     it('keeps the mark through a failed attempt and a later one, and for another account’s rows', async () => {
-      await queue.enqueue('c1', content('Awa'), Date.now() + 2 * HOUR);
+      await queue.enqueue('c1', content('Awa'));
+      clock.set(-2 * HOUR);
       answer = () => Promise.reject(refused(0));
       await queue.sync();
 
@@ -449,6 +559,7 @@ describe('OfflineVitalsQueueService', () => {
 
       // Another account's row is marked too (only its times are read), and stays unreadable.
       await store.put({ ...row, id: 'other', owner: 'someone-else', timeUncertain: undefined });
+      clock.set(3 * HOUR);
       await queue.refresh();
       expect((await store.list()).find((r) => r.id === 'other')?.timeUncertain).toBeTrue();
       expect(queue.items().map((i) => i.id)).toEqual(['c1']);
@@ -457,6 +568,33 @@ describe('OfflineVitalsQueueService', () => {
       await queue.sync();
       expect(sent[sent.length - 1].uncertain).toBeTrue();
     });
+  });
+
+  it('lets the next account send its own sets when the session changed during a pass', async () => {
+    await queue.enqueue('c1', content('Awa'));
+    let release!: () => void;
+    answer = () => new Promise((resolve) => (release = () => resolve({ vitalSignId: 'v1' })));
+    const old = queue.sync();
+    await until(() => sent.length === 1);
+
+    // Another nurse signs in while the first one's request is still out.
+    keys.signOut();
+    TestBed.inject(SessionEndService).end();
+    keys.signIn(await sessionFor('nurse-2'));
+    await queue.refresh();
+    await queue.enqueue('c2', content('Binta'));
+    answer = () => Promise.resolve({ vitalSignId: 'v2' });
+    connectivity.state.set('online');
+    // The new account's pass is its own, not the old one's promise.
+    const own = queue.sync();
+    expect(own).not.toBe(old);
+
+    release();
+    await old;
+    await own;
+    // Whether its own pass found the lock taken or not, the set is sent without waiting for a retry.
+    await until(() => sent.some((s) => s.item.id === 'c2'));
+    expect(sent.filter((s) => s.item.id === 'c2').length).toBe(1);
   });
 
   it('clears the screen at a sign-out even when the device refuses the deletion', async () => {

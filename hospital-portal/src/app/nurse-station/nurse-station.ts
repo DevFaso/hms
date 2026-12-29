@@ -1655,7 +1655,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const captureId = offlineCryptoAvailable() ? this.offlineQueue.newId() : null;
     // The time of the measure is the time of this save: read before any request, so a save that
     // waits for an answer that never comes is not dated by the end of that wait.
-    const capturedAt = Date.now();
+    const capturedAt = this.offlineQueue.now();
     // And it belongs to the hospital on screen at that moment, whatever is on screen when the wait ends.
     const capturedHospitalId = this.roleContext.effectiveHospitalIdForRequest();
     // And to the person signed in at that moment: an answer (or the lack of one) that comes after
