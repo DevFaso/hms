@@ -8,6 +8,7 @@ import { ConnectivityService } from '../core/connectivity.service';
 import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
 import { offlineCryptoAvailable } from '../offline/offline-crypto';
 import { OfflineListsNoteComponent } from '../offline/offline-lists-note.component';
+import { SessionEndService } from '../core/session-end.service';
 import {
   Component,
   DestroyRef,
@@ -251,6 +252,11 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly trackerWs = inject(PatientTrackerWsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  /** Counts the sessions this page has seen end: a request begun under one is not finished under the next. */
+  private sessionEpoch = 0;
+  private readonly sessionEnded = inject(SessionEndService)
+    .identityEnded$.pipe(takeUntilDestroyed())
+    .subscribe(() => this.sessionEpoch++);
   private readonly roleContext = inject(RoleContextService);
   private readonly connectivity = inject(ConnectivityService);
   private readonly offlineQueue = inject(OfflineVitalsQueueService);
@@ -1639,9 +1645,14 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const capturedAt = Date.now();
     // And it belongs to the hospital on screen at that moment, whatever is on screen when the wait ends.
     const capturedHospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    // And to the person signed in at that moment: an answer (or the lack of one) that comes after
+    // the session ended does nothing here, and above all keeps nothing under another account.
+    const author = this.offlineQueue.author();
+    const session = this.sessionEpoch;
+    const kept = { captureId: captureId ?? '', capturedAt, hospitalId: capturedHospitalId, author };
     if (captureId && this.unreachableNow() && this.offlineQueue.available()) {
       // Already known to be down: kept at once, without waiting for a request to time out.
-      this.keepVitalsOnDevice(captureId, target, form, capturedAt, capturedHospitalId);
+      this.keepVitalsOnDevice(target, form, kept);
       return;
     }
     const sent: NurseVitalCaptureRequest = captureId
@@ -1649,6 +1660,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       : form;
     this.nurseService.captureVitals(target.patientId, sent).subscribe({
       next: (response) => {
+        if (session !== this.sessionEpoch) return;
         this.toast.success(
           this.translate.instant('NURSE.TOAST.VITALS_RECORDED', { patient: target.patientName }),
         );
@@ -1689,9 +1701,11 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.loadAll();
       },
       error: (err: { error?: { fieldErrors?: Record<string, string> } }) => {
+        // The session that entered the set has ended: nothing of it is shown or kept.
+        if (session !== this.sessionEpoch) return;
         if (captureId && isUnreachable(err)) {
           // No answer from the server: the set is kept on this device and sent later.
-          this.keepVitalsOnDevice(captureId, target, form, capturedAt, capturedHospitalId);
+          this.keepVitalsOnDevice(target, form, kept);
           return;
         }
         // A 400 from the plausibility bounds carries the server's translated
@@ -1717,34 +1731,46 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * When it cannot be kept the dialog stays open with what was typed, and says so.
    */
   private keepVitalsOnDevice(
-    captureId: string,
     target: { patientId: string; patientName: string },
     form: NurseVitalCaptureRequest,
-    capturedAt: number,
-    hospitalId: string | null,
+    kept: {
+      captureId: string;
+      capturedAt: number;
+      hospitalId: string | null;
+      author: string | null;
+    },
   ): void {
+    const session = this.sessionEpoch;
     const cannotKeep = (): void => {
+      if (session !== this.sessionEpoch) return;
       this.toast.error(this.translate.instant('OFFLINE.TOAST.CANNOT_KEEP'));
       this.vitalsCapturing.set(false);
     };
-    if (!hospitalId || !this.offlineQueue.available()) {
+    // Kept only for the account that entered it (the queue refuses any other), at its hospital.
+    if (!kept.hospitalId || !kept.author || !this.offlineQueue.available()) {
       cannotKeep();
       return;
     }
     this.offlineQueue
       .enqueue(
-        captureId,
+        kept.captureId,
         {
           patientId: target.patientId,
           patientName: target.patientName,
-          hospitalId,
+          hospitalId: kept.hospitalId,
           request: form,
         },
-        capturedAt,
+        kept.capturedAt,
+        kept.author,
       )
       .then(() => {
+        if (session !== this.sessionEpoch) return;
+        // The patient is named only while the hospital the set was entered at is on screen.
+        const here = kept.hospitalId === this.roleContext.effectiveHospitalIdForRequest();
         this.toast.warning(
-          this.translate.instant('OFFLINE.TOAST.KEPT', { patient: target.patientName }),
+          here
+            ? this.translate.instant('OFFLINE.TOAST.KEPT', { patient: target.patientName })
+            : this.translate.instant('OFFLINE.TOAST.KEPT_ELSEWHERE'),
         );
         this.vitalsCapturing.set(false);
         this.closeVitalsDialog();

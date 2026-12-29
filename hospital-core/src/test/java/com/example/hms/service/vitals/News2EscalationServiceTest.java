@@ -143,6 +143,18 @@ class News2EscalationServiceTest {
         assertThat(News2EscalationService.lateMeasureTime(keptButFresh)).isNull();
         assertThat(News2EscalationService.lateMeasureTime(backdated)).isNull();
         assertThat(News2EscalationService.lateMeasureTime(null)).isNull();
+        // Rex: the nurse station sends the age of a set with or without a device identifier, so its
+        // lateness is read from the time of the measure alone.
+        PatientVitalSign stationNoIdentifier = qaSet(patient);
+        stationNoIdentifier.setSource(News2EscalationService.NURSE_STATION_SOURCE);
+        stationNoIdentifier.setRecordedAt(LocalDateTime.now().minusHours(3));
+        assertThat(News2EscalationService.lateMeasureTime(stationNoIdentifier)).isNotNull().doesNotStartWith("≈ ");
+        org.mockito.Mockito.clearInvocations(notificationService);
+        service.escalateIfNeeded(stationNoIdentifier, patient.getId(), hospitalId, "nurse_a");
+        verify(notificationService).createNotification(eq("news2.escalation.high.late"), any(Object[].class),
+            eq("nurse_a"), eq(News2EscalationService.NOTIFICATION_TYPE));
+        stationNoIdentifier.setRecordedAt(LocalDateTime.now().minusMinutes(2));
+        assertThat(News2EscalationService.lateMeasureTime(stationNoIdentifier)).isNull();
         // A set whose device could not vouch for its time never reads as current, however recent it says it is.
         keptButFresh.setTimeUncertain(true);
         assertThat(News2EscalationService.lateMeasureTime(keptButFresh)).startsWith("≈ ");

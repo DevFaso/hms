@@ -124,6 +124,18 @@ describe('OfflineVitalsQueueService', () => {
     expect(new TextDecoder().decode(row.data)).not.toContain('Awa');
   });
 
+  it('keeps a set only for the account that entered it', async () => {
+    // The save began under another account (a sign-out and a sign-in while its request waited).
+    await expectAsync(
+      queue.enqueue('c1', content('Awa'), Date.now(), 'someone-else'),
+    ).toBeRejected();
+    await expectAsync(queue.enqueue('c1', content('Awa'), Date.now(), null)).toBeRejected();
+    expect(await store.list()).toEqual([]);
+
+    await queue.enqueue('c1', content('Awa'), Date.now(), queue.author());
+    expect((await store.list()).length).toBe(1);
+  });
+
   it('refuses to keep a set when the key is not in memory', async () => {
     keys.signOut();
 

@@ -248,43 +248,7 @@ public class VitalSignJudgement {
         MaternalEarlyWarningService.PageStatus maternalPage = escalateEarlyWarning(saved, judgement, patientId,
             hospitalId, recorderUsername, visitPhysicianUsername, cover == null ? MaternityCover.NONE : cover);
         notifyUrgentNewbornFindings(saved, judgement, patientId, hospitalId, recorderUsername, visitPhysicianUsername);
-        notifyReceivedLate(saved, judgement, patientId, hospitalId, recorderUsername, visitPhysicianUsername);
         return maternalPage;
-    }
-
-    static final String RECEIVED_LATE_NOTICE_KEY = "vitals.alert.receivedLate";
-
-    /**
-     * Offline capture: a newborn's urgent notice carries the time of the measure, but not that the
-     * device could not vouch for it. For such a set its readers get one more notice saying so. The
-     * NEWS2 page, the maternal page and the severe-pressure notice say it themselves
-     * ({@code UrgentAlertReading.receivedLate}). Never stops anything: the vital set is the record.
-     */
-    private void notifyReceivedLate(PatientVitalSign saved, Judgement judgement, UUID patientId, UUID hospitalId,
-                                    String recorderUsername, String visitPhysicianUsername) {
-        if (saved == null || judgement == null || patientId == null || hospitalId == null) {
-            return;
-        }
-        boolean raised = judgement.newborn() && saved.isTimeUncertain() && judgement.newbornFindings().stream()
-            .anyMatch(f -> f.severity() == NewbornAlertSeverity.URGENT);
-        if (!raised) {
-            return;
-        }
-        String measuredOn = News2EscalationService.lateMeasureTime(saved);
-        if (measuredOn == null) {
-            return;
-        }
-        String fullName = saved.getPatient() != null ? Objects.toString(saved.getPatient().getFullName(), "") : "";
-        Object patientArg = fullName.isBlank() ? NotificationLocalizer.key("patient.fallback.generic") : fullName;
-        Object[] args = {patientArg, measuredOn};
-        for (String recipient : news2EscalationService.recipients(patientId, hospitalId, recorderUsername,
-            visitPhysicianUsername)) {
-            try {
-                notificationService.createNotification(RECEIVED_LATE_NOTICE_KEY, args, recipient, NOTIFICATION_TYPE);
-            } catch (RuntimeException ex) {
-                log.warn("Late vital-set notice not created: {}", ex.getClass().getSimpleName());
-            }
-        }
     }
 
     /** QA D1564: each URGENT newborn finding reaches the recorder and the physicians, in their language. */
@@ -308,6 +272,8 @@ public class VitalSignJudgement {
             // QA D4105: with what was measured and when.
             com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence =
                 newbornReading(saved, finding).wrap(ALERT_MSG_PREFIX + finding.code(), null);
+            // Offline capture: the notice of a set received late (or of uncertain time) says so itself.
+            sentence = sentence.receivedLate(News2EscalationService.lateMeasureTime(saved));
             // QA D665: each reader gets the notice in her own language.
             Object[] args = {NotificationLocalizer.key(TYPE_PREFIX + finding.type().name()), patientArg,
                 ObstetricAlertEscalationWorker.alertMessageArg(sentence.key(), sentence.args(), "")};
@@ -361,6 +327,14 @@ public class VitalSignJudgement {
             com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence = reading.wrap(messageKey, null);
             String message = reading.text(messageSource, staff,
                 messageSource.getMessage(messageKey, null, finding.code(), staff));
+            // Offline capture: the alert of a set received late (or of uncertain time) says so itself.
+            String measuredOn = News2EscalationService.lateMeasureTime(saved);
+            if (measuredOn != null) {
+                sentence = sentence.receivedLate(measuredOn);
+                message = messageSource.getMessage(
+                    com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY,
+                    new Object[]{message, measuredOn}, staff);
+            }
             String title = messageSource.getMessage(NOTICE_KEY, new Object[]{typeLabel, patientName, message}, staff);
             com.example.hms.model.Staff recorder = saved.getRecordedByStaff();
             UUID recorderUserId = recorder == null || recorder.getUser() == null ? null : recorder.getUser().getId();
@@ -374,11 +348,23 @@ public class VitalSignJudgement {
         }
     }
 
+    /**
+     * The time of a set as an alert states it. Offline capture: a time the device could not vouch for is
+     * never written as an exact one: it carries the estimate mark wherever it is read.
+     */
+    static String readingTime(PatientVitalSign saved) {
+        if (saved == null) {
+            return "";
+        }
+        String time = com.example.hms.service.escalation.UrgentAlertReading.timeOf(saved.getRecordedAt(),
+            saved.getHospital());
+        return saved.isTimeUncertain() && !time.isEmpty() ? News2EscalationService.UNCERTAIN_TIME_MARK + time : time;
+    }
+
     /** QA D4105: the value a newborn finding of a vital set is about, and the time of the set. */
     private static com.example.hms.service.escalation.UrgentAlertReading newbornReading(PatientVitalSign saved,
                                                                                    NewbornAlertRules.Finding finding) {
-        String time = saved == null ? "" : com.example.hms.service.escalation.UrgentAlertReading.timeOf(
-            saved.getRecordedAt(), saved.getHospital());
+        String time = readingTime(saved);
         if (saved == null) {
             return com.example.hms.service.escalation.UrgentAlertReading.none(time);
         }
@@ -502,8 +488,7 @@ public class VitalSignJudgement {
         java.util.Locale staff = com.example.hms.service.i18n.NotificationLocales.STAFF;
         com.example.hms.service.escalation.UrgentAlertReading reading =
             com.example.hms.service.escalation.UrgentAlertReading.bloodPressure(saved.getSystolicBpMmHg(),
-                saved.getDiastolicBpMmHg(), com.example.hms.service.escalation.UrgentAlertReading.timeOf(
-                    saved.getRecordedAt(), saved.getHospital()));
+                saved.getDiastolicBpMmHg(), readingTime(saved));
         String measuredOn = News2EscalationService.lateMeasureTime(saved);
         com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence =
             reading.wrap(bloodPressure.messageKey(), null).receivedLate(measuredOn);

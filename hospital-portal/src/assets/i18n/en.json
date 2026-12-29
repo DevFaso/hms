@@ -17873,8 +17873,8 @@
       "CAPTURED_AT": "Entered on {{when}}",
       "STATUS_PENDING": "Waiting to be sent",
       "STATUS_REJECTED": "Refused by the server",
-      "STATUS_HELD": "Waiting: entered at another hospital",
-      "HELD_HINT": "This set was entered at another hospital. It will be sent when you work at that hospital again.",
+      "ELSEWHERE_ONE": "One set of vital signs you entered at another hospital is also on this device. Its details are shown, and it is sent, when you work at that hospital again.",
+      "ELSEWHERE_OTHER": "{{count}} sets of vital signs you entered at another hospital are also on this device. Their details are shown, and they are sent, when you work at that hospital again.",
       "ATTEMPTS": "Attempts to send it that got no answer: {{count}}",
       "REJECTED_NO_REASON": "The server refused this set without giving a reason.",
       "REJECTED_HINT": "It has not been recorded. Check the patient’s record, then send it again or enter it again; delete it here once it is no longer needed.",
@@ -17903,6 +17903,8 @@
     "TOAST": {
       "KEPT": "No connection: the vital signs of {{patient}} are kept on this device and will be sent when the connection returns. Warnings are only worked out then.",
       "CANNOT_KEEP": "No connection, and these vital signs cannot be kept on this device. Write them down on paper and enter them when the connection returns.",
+      "KEPT_ELSEWHERE": "No connection: the vital signs are kept on this device and will be sent when you work again at the hospital they were entered at.",
+      "SENT_ELSEWHERE": "A set of vital signs entered at another hospital without a connection has been recorded.",
       "SENT": "The vital signs of {{patient}} entered without a connection have been recorded.",
       "STILL_WAITING": "Still no answer from the server. The vital signs stay on this device and will be sent later.",
       "SENT_TIME_UNCERTAIN": "The vital signs of {{patient}} were recorded with an uncertain time of measure, because the device’s clock changed. Check them in the record, and take the vital signs again now if the patient is waiting."

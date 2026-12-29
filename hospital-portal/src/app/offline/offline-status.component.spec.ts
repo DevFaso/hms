@@ -195,13 +195,46 @@ describe('offline indicator and list (offline phase 1)', () => {
     expect(queue.discard).toHaveBeenCalledOnceWith('c1');
   });
 
-  it('says a set entered at another hospital waits for that hospital', () => {
-    items.set([item({ hospitalId: 'h2' })]);
+  it('counts the sets entered at another hospital and shows nothing of them', () => {
+    items.set([
+      item(),
+      item({ id: 'c2', hospitalId: 'h2', patientName: 'Binta Sow' }),
+      item({ id: 'c3', hospitalId: 'h2', patientName: 'Fatou Diop', status: 'rejected' }),
+    ]);
     open();
 
-    expect(byId('offline-queue-item')!.textContent).toContain(
-      'En attente : saisie dans un autre hôpital',
-    );
+    // Only the set of the hospital on screen is detailed.
+    const shown = fixture.nativeElement.querySelectorAll('[data-testid="offline-queue-item"]');
+    expect(shown.length).toBe(1);
+    expect(byId('offline-elsewhere')!.textContent).toContain('2 séries');
+    const text = (byId('offline-queue') as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('Binta');
+    expect(text).not.toContain('Fatou');
+  });
+
+  it('shows one line and no list when every set was entered at another hospital', () => {
+    items.set([item({ hospitalId: 'h2', patientName: 'Binta Sow' })]);
+    open();
+
+    expect(byId('offline-queue-item')).toBeNull();
+    expect(byId('offline-queue-empty')).toBeNull();
+    expect(byId('offline-elsewhere')!.textContent).toContain('Une série');
+    expect((byId('offline-queue') as HTMLElement).textContent).not.toContain('Binta');
+  });
+
+  it('does not name the patient of a set sent after the hospital on screen changed', () => {
+    sent$.next({
+      item: item({ hospitalId: 'h2', patientName: 'Binta Sow' }),
+      response: {
+        vitalSignId: 'v1',
+        hypertensionAlerts: [{ message: 'Tension sévère : recontrôler.' } as never],
+      },
+    });
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success.calls.mostRecent().args[0]).not.toContain('Binta');
+    expect(toast.push).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('sends on request, and says so when the server still does not answer', async () => {

@@ -17873,8 +17873,8 @@
       "CAPTURED_AT": "Saisie le {{when}}",
       "STATUS_PENDING": "En attente d’envoi",
       "STATUS_REJECTED": "Refusée par le serveur",
-      "STATUS_HELD": "En attente : saisie dans un autre hôpital",
-      "HELD_HINT": "Cette série a été saisie dans un autre hôpital. Elle sera envoyée quand vous travaillerez de nouveau dans cet hôpital.",
+      "ELSEWHERE_ONE": "Une série de signes vitaux que vous avez saisie dans un autre hôpital se trouve aussi sur cet appareil. Son détail sera affiché, et elle sera envoyée, quand vous travaillerez de nouveau dans cet hôpital.",
+      "ELSEWHERE_OTHER": "{{count}} séries de signes vitaux que vous avez saisies dans un autre hôpital se trouvent aussi sur cet appareil. Leur détail sera affiché, et elles seront envoyées, quand vous travaillerez de nouveau dans cet hôpital.",
       "ATTEMPTS": "Tentatives d’envoi restées sans réponse : {{count}}",
       "REJECTED_NO_REASON": "Le serveur a refusé cette série sans donner de motif.",
       "REJECTED_HINT": "Elle n’a pas été enregistrée. Vérifiez le dossier du patient, puis renvoyez-la ou saisissez-la de nouveau ; supprimez-la ici quand elle n’est plus utile.",
@@ -17903,6 +17903,8 @@
     "TOAST": {
       "KEPT": "Pas de connexion : les signes vitaux de {{patient}} sont gardés sur cet appareil et seront envoyés au retour de la connexion. Les alertes ne seront calculées qu’à ce moment-là.",
       "CANNOT_KEEP": "Pas de connexion, et ces signes vitaux ne peuvent pas être gardés sur cet appareil. Notez-les sur papier et saisissez-les au retour de la connexion.",
+      "KEPT_ELSEWHERE": "Pas de connexion : les signes vitaux sont gardés sur cet appareil et seront envoyés quand vous travaillerez de nouveau dans l’hôpital où ils ont été saisis.",
+      "SENT_ELSEWHERE": "Une série de signes vitaux saisie sans connexion dans un autre hôpital a été enregistrée.",
       "SENT": "Les signes vitaux de {{patient}} saisis sans connexion ont été enregistrés.",
       "STILL_WAITING": "Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard.",
       "SENT_TIME_UNCERTAIN": "Les signes vitaux de {{patient}} ont été enregistrés avec une heure de mesure incertaine, car l’horloge de l’appareil a changé. Vérifiez-les dans le dossier et reprenez les signes vitaux maintenant si le patient attend."

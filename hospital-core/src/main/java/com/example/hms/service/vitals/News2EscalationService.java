@@ -165,6 +165,8 @@ public class News2EscalationService {
     static final Duration LATE_AFTER = Duration.ofMinutes(10);
     /** Before the time of a set whose device could not vouch for it: about, in every language. */
     static final String UNCERTAIN_TIME_MARK = "≈ ";
+    /** The source of a set saved at the nurse station (the only save that takes the age of a set). */
+    public static final String NURSE_STATION_SOURCE = "NURSE_STATION";
 
     /**
      * When a set a device kept (it carries the device's identifier) was measured, in the hospital's
@@ -181,7 +183,9 @@ public class News2EscalationService {
             // estimate, whether or not the set carries a device identifier.
             return UNCERTAIN_TIME_MARK + time;
         }
-        if (vital.getClientRequestId() == null) {
+        // Lateness is read from the time of the measure, not from the device's identifier: a set of the
+        // nurse station dated earlier than now was sent with its age, with or without an identifier.
+        if (vital.getClientRequestId() == null && !NURSE_STATION_SOURCE.equals(vital.getSource())) {
             return null;
         }
         return vital.getRecordedAt().isBefore(java.time.LocalDateTime.now().minus(LATE_AFTER)) ? time : null;

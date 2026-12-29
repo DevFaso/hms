@@ -209,6 +209,11 @@ export class OfflineVitalsQueueService {
   }
 
   /** An identifier for a set about to be sent or kept. */
+  /** The account sets are kept for right now (its opaque name on this device); null with no key. */
+  author(): string | null {
+    return this.keys.current()?.owner ?? null;
+  }
+
   newId(): string {
     return crypto.randomUUID();
   }
@@ -222,9 +227,16 @@ export class OfflineVitalsQueueService {
     id: string,
     content: Omit<CaptureContent, 'rejection'>,
     capturedAt = Date.now(),
+    author?: string | null,
   ): Promise<QueuedVitals> {
     const session = this.keys.current();
     if (!session || !this.available()) throw new Error('offline capture unavailable');
+    // A set is kept only for the account that entered it. A save that began under one account
+    // and ends under another (a sign-out and a sign-in while a request waited) is not kept: it
+    // would be readable by, and sent in the name of, somebody who did not enter it.
+    if (author !== undefined && author !== session.owner) {
+      throw new Error('offline capture: the account changed');
+    }
     const item: QueuedVitals = { ...content, id, capturedAt, status: 'pending', attempts: 0 };
     // The time that has really passed since the save, whatever the clock is set to meanwhile
     // (for as long as this page stays open).

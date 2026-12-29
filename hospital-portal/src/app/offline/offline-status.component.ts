@@ -99,13 +99,18 @@ export type OfflineIndicatorState = 'online' | 'offline' | 'pending' | 'rejected
               </p>
             }
 
+            @if (elsewhere() > 0) {
+              <!-- A set entered at another hospital: its patient and readings are shown there only. -->
+              <p class="offline-note" data-testid="offline-elsewhere">{{ elsewhereNote() }}</p>
+            }
+
             @if (queue.items().length === 0) {
               <p class="offline-empty" data-testid="offline-queue-empty">
                 {{ 'OFFLINE.QUEUE.EMPTY' | translate }}
               </p>
-            } @else {
+            } @else if (here().length > 0) {
               <ul class="offline-list">
-                @for (item of queue.items(); track item.id) {
+                @for (item of here(); track item.id) {
                   <li
                     class="offline-item"
                     data-testid="offline-queue-item"
@@ -139,8 +144,6 @@ export type OfflineIndicatorState = 'online' | 'offline' | 'pending' | 'rejected
                       <p class="offline-item-hint">
                         {{ 'OFFLINE.QUEUE.REJECTED_HINT' | translate }}
                       </p>
-                    } @else if (statusOf(item) === 'held') {
-                      <p class="offline-item-hint">{{ 'OFFLINE.QUEUE.HELD_HINT' | translate }}</p>
                     } @else if (item.attempts > 0) {
                       <p class="offline-item-hint">
                         {{ 'OFFLINE.QUEUE.ATTEMPTS' | translate: { count: item.attempts } }}
@@ -295,23 +298,36 @@ export class OfflineStatusComponent {
     if (confirmed) await this.queue.discard(item.id);
   }
 
-  /** `held`: captured at a hospital that is not the one on screen, so it is not sent from here. */
-  protected statusOf(item: QueuedVitals): 'pending' | 'rejected' | 'held' {
-    if (item.status === 'rejected') return 'rejected';
-    return item.hospitalId === this.roleContext.effectiveHospitalIdForRequest()
-      ? 'pending'
-      : 'held';
+  /**
+   * The reader's sets entered at the hospital on screen: the only ones whose patient and readings
+   * are shown. A set entered at another hospital is clinical data of that hospital: here it is
+   * counted, never detailed, and it is neither sent nor deleted from here.
+   */
+  protected here(): QueuedVitals[] {
+    const active = this.roleContext.effectiveHospitalIdForRequest();
+    return this.queue.items().filter((item) => item.hospitalId === active);
+  }
+
+  /** How many of the reader's sets were entered at another hospital. */
+  protected elsewhere(): number {
+    return this.queue.items().length - this.here().length;
+  }
+
+  protected elsewhereNote(): string {
+    const count = this.elsewhere();
+    return this.translate.instant(pluralKey('OFFLINE.QUEUE.ELSEWHERE', count), { count });
+  }
+
+  protected statusOf(item: QueuedVitals): 'pending' | 'rejected' {
+    return item.status === 'rejected' ? 'rejected' : 'pending';
   }
 
   protected statusLabel(item: QueuedVitals): string {
-    switch (this.statusOf(item)) {
-      case 'rejected':
-        return this.translate.instant('OFFLINE.QUEUE.STATUS_REJECTED');
-      case 'held':
-        return this.translate.instant('OFFLINE.QUEUE.STATUS_HELD');
-      default:
-        return this.translate.instant('OFFLINE.QUEUE.STATUS_PENDING');
-    }
+    return this.translate.instant(
+      this.statusOf(item) === 'rejected'
+        ? 'OFFLINE.QUEUE.STATUS_REJECTED'
+        : 'OFFLINE.QUEUE.STATUS_PENDING',
+    );
   }
 
   /** The readings of a set, each with its unit, in the dialog's order. */
@@ -350,6 +366,12 @@ export class OfflineStatusComponent {
 
   /** The server stored a set: say so, with the warnings it raised on it. */
   private announceSent({ item, response }: SentVitals): void {
+    if (item.hospitalId !== this.roleContext.effectiveHospitalIdForRequest()) {
+      // The hospital on screen changed while the set was being sent: it is said, with no patient
+      // and no warning of another hospital's record.
+      this.toast.success(this.translate.instant('OFFLINE.TOAST.SENT_ELSEWHERE'));
+      return;
+    }
     if (response?.timeUncertain) {
       // Stored, but not as a set of a known time: the nurse checks it, and triages with a new set.
       this.toast.warning(

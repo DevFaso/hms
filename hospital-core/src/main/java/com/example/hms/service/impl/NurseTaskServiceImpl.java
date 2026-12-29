@@ -2734,7 +2734,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .recordedAt(measuredAt)
             .clientRequestId(request.getClientRequestId())
             .timeUncertain(timeUncertain)
-            .source("NURSE_STATION")
+            .source(com.example.hms.service.vitals.News2EscalationService.NURSE_STATION_SOURCE)
             .temperatureCelsius(request.getTemperatureCelsius())
             .heartRateBpm(request.getHeartRateBpm())
             .respiratoryRateBpm(request.getRespiratoryRateBpm())

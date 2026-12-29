@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ConnectivityService } from '../core/connectivity.service';
+import { SessionEndService } from '../core/session-end.service';
 import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 import { displayDate } from '../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../core/role-context.service';
@@ -1766,6 +1767,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       connectivity = TestBed.inject(ConnectivityService);
       connectivity.state.set('online');
       spyOn(queue, 'available').and.returnValue(true);
+      spyOn(queue, 'author').and.returnValue('owner-a');
       spyOn(queue, 'enqueue').and.callFake((id, content, capturedAt) =>
         Promise.resolve({
           ...content,
@@ -1798,11 +1800,61 @@ describe('NurseStationComponent — two-tier polling', () => {
           request: { heartRateBpm: 118, onOxygen: false },
         },
         jasmine.any(Number),
+        // Bound to the account that entered it: the queue keeps it for nobody else.
+        'owner-a',
       );
       expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
       expect(toastSpy.error).not.toHaveBeenCalled();
       expect(component.vitalsCaptureFor()).toBeNull();
       expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('keeps nothing when the session ended while the request waited: the next account never gets the set', async () => {
+      const failure = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(failure.asObservable());
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // The nurse signs out and somebody else signs in while the request is still out.
+      TestBed.inject(SessionEndService).end();
+      (queue.author as jasmine.Spy).and.returnValue('owner-b');
+      toastSpy.warning.calls.reset();
+      failure.error(new HttpErrorResponse({ status: 0 }));
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.warning).not.toHaveBeenCalled();
+      expect(toastSpy.error).not.toHaveBeenCalled();
+    });
+
+    it('says nothing of the patient when the answer comes after the session ended', async () => {
+      const answer = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(answer.asObservable());
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      TestBed.inject(SessionEndService).end();
+      toastSpy.success.calls.reset();
+      answer.next({ vitalSignId: 'v1' } as never);
+      await fixture.whenStable();
+
+      expect(toastSpy.success).not.toHaveBeenCalled();
+    });
+
+    it('does not keep a set when no account could keep it at the moment of the save', async () => {
+      (queue.author as jasmine.Spy).and.returnValue(null);
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+      // A key arrives afterwards (another account's, or late): still not kept.
+      (queue.author as jasmine.Spy).and.returnValue('owner-b');
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('OFFLINE.TOAST.CANNOT_KEEP');
     });
 
     it('dates the set by the moment of the save, not by the end of the wait for an answer (review round 2)', async () => {

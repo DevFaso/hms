@@ -17873,8 +17873,8 @@
       "CAPTURED_AT": "Introducida el {{when}}",
       "STATUS_PENDING": "En espera de envío",
       "STATUS_REJECTED": "Rechazada por el servidor",
-      "STATUS_HELD": "En espera: introducida en otro hospital",
-      "HELD_HINT": "Esta serie se introdujo en otro hospital. Se enviará cuando vuelva a trabajar en ese hospital.",
+      "ELSEWHERE_ONE": "Una serie de signos vitales que introdujo en otro hospital también está en este dispositivo. Su detalle se mostrará, y se enviará, cuando vuelva a trabajar en ese hospital.",
+      "ELSEWHERE_OTHER": "{{count}} series de signos vitales que introdujo en otro hospital también están en este dispositivo. Su detalle se mostrará, y se enviarán, cuando vuelva a trabajar en ese hospital.",
       "ATTEMPTS": "Intentos de envío sin respuesta: {{count}}",
       "REJECTED_NO_REASON": "El servidor rechazó esta serie sin indicar el motivo.",
       "REJECTED_HINT": "No se ha registrado. Revise la historia del paciente y luego envíela otra vez o introdúzcala de nuevo; elimínela aquí cuando ya no sea necesaria.",
@@ -17903,6 +17903,8 @@
     "TOAST": {
       "KEPT": "Sin conexión: los signos vitales de {{patient}} se guardan en este dispositivo y se enviarán cuando vuelva la conexión. Las alertas solo se calcularán entonces.",
       "CANNOT_KEEP": "Sin conexión, y estos signos vitales no se pueden guardar en este dispositivo. Anótelos en papel e introdúzcalos cuando vuelva la conexión.",
+      "KEPT_ELSEWHERE": "Sin conexión: los signos vitales se guardan en este dispositivo y se enviarán cuando vuelva a trabajar en el hospital donde se introdujeron.",
+      "SENT_ELSEWHERE": "Se ha registrado una serie de signos vitales introducida sin conexión en otro hospital.",
       "SENT": "Los signos vitales de {{patient}} introducidos sin conexión se han registrado.",
       "STILL_WAITING": "El servidor sigue sin responder. Los signos vitales permanecen en este dispositivo y se enviarán más tarde.",
       "SENT_TIME_UNCERTAIN": "Los signos vitales de {{patient}} se registraron con una hora de medición incierta, porque el reloj del dispositivo cambió. Compruébelos en la historia y tómelos de nuevo ahora si el paciente espera."
