@@ -1376,7 +1376,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   signedQuantity(tx: StockTransactionResponse): string {
-    return signedStockQuantity(tx.transactionType,Number(tx.quantity));
+    return signedStockQuantity(tx.transactionType, Number(tx.quantity));
   }
 
   getTypeClass(type: string): string {

@@ -393,7 +393,7 @@ export class AuditDescriptionService {
     if (pattern.key.startsWith('AUDIT.DESC.STOCK_TRANSACTION') && values['quantity']) {
       const quantity = Number(values['quantity']);
       if (Number.isFinite(quantity)) {
-        const signed = signedStockQuantity(match[1],quantity);
+        const signed = signedStockQuantity(match[1], quantity);
         values['quantity'] =
           signed +
           ' ' +
