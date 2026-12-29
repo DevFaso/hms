@@ -85,6 +85,24 @@ class Dhis2ExportControllerTest {
     }
 
     @Test
+    void triggerForAHospitalOutsideTheCallersScopeIsRefusedAndNothingIsExported() throws Exception {
+        // Tenant isolation: the scope resolver answers the caller's own hospital, not the one named.
+        UUID otherHospital = UUID.randomUUID();
+        when(authUtils.resolveHospitalScope(any(), eq(otherHospital), any(Boolean.class)))
+            .thenReturn(hospitalId);
+        Dhis2TriggerRequestDTO body = new Dhis2TriggerRequestDTO(
+            otherHospital, "DS00000DEFK", Dhis2PeriodType.MONTHLY, "202604");
+
+        mockMvc.perform(post("/admin/integrations/dhis2/exports/trigger")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().is4xxClientError());
+
+        org.mockito.Mockito.verify(exportService, org.mockito.Mockito.never())
+            .triggerExport(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void triggerReturns400OnInvalidPeriodToken() throws Exception {
         // periodIso "2026-04" is the dashed form — backend pattern requires YYYYMM.
         String body = "{\"hospitalId\":\"" + hospitalId
