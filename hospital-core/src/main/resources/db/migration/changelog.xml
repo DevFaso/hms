@@ -4865,6 +4865,12 @@
         <sqlFile path="V810__patient_national_health_code.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V813: one DHIS2 organisation unit per hospital (partial unique index). Skipped with a notice, changing
+         nothing, if two hospitals already share one. splitStatements=false: the file is one DO block. -->
+    <changeSet id="V813-hospital-dhis2-org-unit-unique" author="hms-team" runOnChange="false">
+        <sqlFile path="V813__hospital_dhis2_org_unit_unique.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
     <!-- V819: offline capture of vital signs. The device's own identifier for a set, unique when present, so a set sent twice is stored once. Additive. -->
     <changeSet id="V819-vital-sign-client-request-id" author="hms-team" runOnChange="false">
         <sqlFile path="V819__vital_sign_client_request_id.sql" relativeToChangelogFile="true"

@@ -1870,6 +1870,28 @@ class MortalityServiceImplTest {
     }
 
     @Test
+    void thePeriodTotalsAreTheChartsFiguresAndNeedNoRequestScope() {
+        // The DHIS2 export reads the same code as a bar of the chart, for a hospital it names itself
+        // (it may run from the scheduler, with no request to resolve one from).
+        java.time.YearMonth current = java.time.YearMonth.now();
+        LocalDateTime start = current.atDay(1).atStartOfDay();
+        LocalDateTime end = current.plusMonths(1).atDay(1).atStartOfDay();
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+        when(deathRecordRepository.findRegister(hospitalId, start, end)).thenReturn(List.of(
+            death(null, null),
+            death(null, PerinatalDeathType.EARLY_NEONATAL),
+            death(null, PerinatalDeathType.STILLBIRTH)));
+        org.mockito.Mockito.clearInvocations(roleValidator);
+
+        var totals = service.deathTotalsAt(hospitalId, start, end);
+        verify(roleValidator, never()).requireActiveHospitalId();
+        var bar = service.getMonthlyDeaths(1).months().get(0);
+
+        assertThat(totals.deathsAfterLiveBirth()).isEqualTo(2).isEqualTo(bar.deathsAfterLiveBirth());
+        assertThat(totals.stillbirths()).isEqualTo(1).isEqualTo(bar.stillbirths());
+    }
+
+    @Test
     void theMonthlyChartIsHeldToTwelveMonthsAndAtLeastOne() {
         when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
 

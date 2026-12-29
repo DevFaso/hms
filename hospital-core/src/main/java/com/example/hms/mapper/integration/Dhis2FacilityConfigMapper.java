@@ -27,6 +27,7 @@ public class Dhis2FacilityConfigMapper {
             isEnvVarConfigured(entity.getAuthSecretEnvVar()),
             entity.getDefaultPeriodType(),
             entity.getDefaultDatasetUid(),
+            entity.getHospital() != null ? entity.getHospital().getDhis2OrgUnitUid() : null,
             entity.getLastExportAt(),
             entity.isActive(),
             entity.getCreatedAt(),

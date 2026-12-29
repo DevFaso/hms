@@ -52,7 +52,7 @@ public class Dhis2ExportController {
             throw new BusinessException("request.hospitalContext.denied");
         }
         final UUID staffId = authUtils.resolveUserId(auth).orElse(null);
-        final Dhis2ExportRun run = exportService.triggerImmunizationsExport(
+        final Dhis2ExportRun run = exportService.triggerExport(
             body.hospitalId(),
             body.datasetUid(),
             body.periodType(),
