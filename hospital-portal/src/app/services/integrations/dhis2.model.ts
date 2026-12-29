@@ -35,8 +35,10 @@ export interface Dhis2FacilityConfigRequest {
   authSecretEnvVar: string;
   defaultPeriodType: Dhis2PeriodType;
   defaultDatasetUid?: string | null;
-  /** Saved with the form; `null` leaves the hospital without an organisation unit. */
+  /** Saved with the form. Absent or `null`, the hospital keeps the one it has. */
   dhis2OrgUnitUid?: string | null;
+  /** `true` removes the hospital's organisation unit: the only way to remove it. */
+  clearDhis2OrgUnit?: boolean;
   active?: boolean;
 }
 

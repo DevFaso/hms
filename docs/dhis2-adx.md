@@ -69,6 +69,16 @@ Rules that follow from this:
 - **Mappings that share a dataElement (and categoryOptionCombo) are
   summed into one value**: several ICD-10 codes can feed one DHIS2
   "diagnosis group" element.
+- **A diagnosis code must be an ICD-10 code and is stored in one
+  spelling** (upper case, dot after the third character): `e119` is
+  saved as `E11.9`. Anything that is not shaped like an ICD-10 code is
+  refused when saved.
+- **A figure is mapped once per dataset.** A second mapping of the same
+  figure in the same dataset is refused, whatever its spelling, so
+  `E11.9` and `E119` cannot both feed an export. Should two equivalent
+  rows exist anyway (written before this rule), the export counts the
+  figure once per dataElement and counts the extra row in
+  `skipped_count`.
 - A mapping that names nothing e-Keneya counts (an unknown indicator or
   disease name) is refused when saved; one that exists anyway is left
   out of the export and counted in `skipped_count`.
@@ -118,6 +128,19 @@ secret into the database.
    stored on `hospital.hospitals.dhis2_org_unit_uid` and saved with the
    form; nothing else in the portal sets it. Without it an export is
    refused with that reason, and the Exports tab says so beforehand.
+   - Saving the form with the field empty **keeps** the hospital's
+     organisation unit (also when a client leaves `dhis2OrgUnitUid` out
+     of the request). Removing it is an explicit action: the portal asks
+     for confirmation when a shown UID is emptied, and the request then
+     carries `clearDhis2OrgUnit: true`. That flag together with a UID is
+     refused.
+   - One organisation unit belongs to one hospital: a UID another
+     hospital already holds is refused on the field. Migration V813 adds
+     the matching unique index (non-null values only). If two hospitals
+     already share a UID when it runs, it does not fail the deploy: it
+     leaves the index out and logs a notice; fix the duplicate, then
+     create `uq_hospitals_dhis2_org_unit_uid` by hand. The save-time
+     check applies either way.
 4. Author dataElement mappings on the **Mappings** tab: choose what is
    sent (vaccinations, consultations, deaths, stillbirths, deliveries, a
    disease under surveillance, a diagnosis) and the DHIS2 dataElement

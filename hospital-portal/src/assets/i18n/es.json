@@ -1523,7 +1523,9 @@
       "LOAD_FAILED": "No se pudo cargar la configuración de DHIS2. No se ha modificado nada.",
       "LOADING": "Cargando la configuración de DHIS2…",
       "ORG_UNIT_UID": "Identificador de la unidad organizativa DHIS2",
-      "ORG_UNIT_HINT": "El identificador de este establecimiento en DHIS2 (11 caracteres). Cada valor exportado se dirige a él: sin él, no se puede iniciar ninguna exportación."
+      "ORG_UNIT_HINT": "El identificador de este establecimiento en DHIS2 (11 caracteres). Cada valor exportado se dirige a él: sin él, no se puede iniciar ninguna exportación. No puede ser el que ya utiliza otro establecimiento.",
+      "ORG_UNIT_REMOVE_CONFIRM": "¿Quitar la unidad organizativa DHIS2 de este establecimiento? No se podrá iniciar ninguna exportación hasta que se vuelva a introducir.",
+      "ORG_UNIT_REMOVE": "Quitar la unidad organizativa"
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "¿Eliminar esta asignación DHIS2?",

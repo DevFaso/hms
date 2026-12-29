@@ -49,6 +49,19 @@ public final class Dhis2Indicators {
         }
     }
 
+    /**
+     * The one spelling an ICD-10 code is stored and compared under: trimmed, upper case, with its dot
+     * after the category ("e119" and "E11.9" both give "E11.9"; "J18" stays "J18"). Anything else is
+     * returned trimmed and upper-cased, for the validator to refuse.
+     */
+    public static String canonicalIcd10(String code) {
+        if (code == null) {
+            return "";
+        }
+        final String bare = code.strip().toUpperCase(java.util.Locale.ROOT).replace(".", "");
+        return bare.length() > 3 ? bare.substring(0, 3) + "." + bare.substring(3) : bare;
+    }
+
     private Dhis2Indicators() {
     }
 }

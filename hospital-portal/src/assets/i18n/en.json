@@ -1523,7 +1523,9 @@
       "LOAD_FAILED": "Could not load the DHIS2 configuration. Nothing was changed.",
       "LOADING": "Loading the DHIS2 configuration…",
       "ORG_UNIT_UID": "DHIS2 organisation unit UID",
-      "ORG_UNIT_HINT": "The identifier of this hospital in DHIS2 (11 characters). Every exported value is addressed to it: without it, no export can run."
+      "ORG_UNIT_HINT": "The identifier of this hospital in DHIS2 (11 characters). Every exported value is addressed to it: without it, no export can run. It cannot be one another facility already uses.",
+      "ORG_UNIT_REMOVE_CONFIRM": "Remove this hospital’s DHIS2 organisation unit? No export can run until one is entered again.",
+      "ORG_UNIT_REMOVE": "Remove the organisation unit"
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "Delete this DHIS2 mapping?",

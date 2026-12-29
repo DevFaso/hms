@@ -101,7 +101,7 @@ class Dhis2AdminControllerTest {
 
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -117,7 +117,7 @@ class Dhis2AdminControllerTest {
         when(configService.upsertFacilityConfig(eq(hospitalId), any())).thenReturn(facilityResponse());
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -131,7 +131,7 @@ class Dhis2AdminControllerTest {
     void putFacilityRefusesAMalformedOrganisationUnitOnTheField() throws Exception {
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "not-a-uid", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "not-a-uid", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -147,7 +147,7 @@ class Dhis2AdminControllerTest {
         // QA D898: the export sends the DHIS2 token, so http:// is refused at the DTO.
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "http://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -165,7 +165,7 @@ class Dhis2AdminControllerTest {
             new FieldBusinessException("baseUrl", "dhis2FacilityConfig.baseUrl.publicHostRequired"));
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://169.254.169.254/latest", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())

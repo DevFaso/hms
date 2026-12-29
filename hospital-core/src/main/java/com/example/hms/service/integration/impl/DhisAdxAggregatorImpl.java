@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,8 +142,18 @@ public class DhisAdxAggregatorImpl implements DhisAdxAggregator {
         final IndicatorSource source = new IndicatorSource(hospitalId, from, to);
 
         final List<AggregatedDataValue> values = new ArrayList<>();
+        // One figure reaches one DHIS2 element once. Rows saved before codes were stored under one
+        // spelling ("E119" beside "E11.9") name the same cases: summed, they would double the count.
+        final Set<String> sent = new HashSet<>();
         int skipped = 0;
         for (Dhis2DataElementMapping mapping : mappings) {
+            if (!sent.add(sourceKey(mapping) + '>' + mapping.getDhis2DataElementUid() + '|'
+                + (mapping.getDhis2CategoryOptionComboUid() == null ? "" : mapping.getDhis2CategoryOptionComboUid()))) {
+                log.info("DHIS2 ADX aggregator: mapping {} repeats a figure already sent to its element (hospital={} dataset={})",
+                    mapping.getId(), hospitalId, datasetUid);
+                skipped++;
+                continue;
+            }
             final OptionalLong count = source.countFor(mapping);
             if (count.isEmpty()) {
                 log.info("DHIS2 ADX aggregator: mapping {} names nothing e-Keneya counts (hospital={} dataset={})",
@@ -157,6 +168,14 @@ public class DhisAdxAggregatorImpl implements DhisAdxAggregator {
                 Long.toString(count.getAsLong())));
         }
         return new AggregationResult(values, skipped, orgUnitUid);
+    }
+
+    /** What a mapping counts, whatever spelling its code was stored with. */
+    private static String sourceKey(Dhis2DataElementMapping mapping) {
+        final String system = mapping.getHmsConceptSystem();
+        final String code = mapping.getHmsConceptCode() == null ? "" : mapping.getHmsConceptCode().strip();
+        return system + '#' + (Dhis2Indicators.SYSTEM_DIAGNOSIS.equals(system)
+            ? SurveillanceDiseases.normalise(code) : code);
     }
 
     private static final Set<String> INDICATOR_SYSTEMS = Set.of(

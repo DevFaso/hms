@@ -11,6 +11,7 @@ import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import { Dhis2ExportRun, Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
+import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
 import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('Dhis2AdminPageComponent', () => {
@@ -116,7 +117,7 @@ describe('Dhis2AdminPageComponent', () => {
     const form = () =>
       fixture.componentInstance as unknown as {
         configForm: { baseUrl: string; authSecretEnvVar: string; dhis2OrgUnitUid: string | null };
-        onSaveConfig: () => void;
+        onSaveConfig: () => void | Promise<void>;
       };
     const fill = (orgUnit: string | null) => {
       form().configForm.baseUrl = 'https://dhis2.example.org';
@@ -143,11 +144,53 @@ describe('Dhis2AdminPageComponent', () => {
       );
     });
 
-    it('left empty, it is saved as none', () => {
+    it('left empty with none shown, the save removes nothing (the server keeps the hospital’s)', () => {
+      const ask = spyOn(TestBed.inject(ConfirmService), 'ask');
       fill('   ');
       form().onSaveConfig();
 
-      expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[1].dhis2OrgUnitUid).toBeNull();
+      const body = dhis2.upsertFacilityConfig.calls.mostRecent().args[1];
+      expect(body.dhis2OrgUnitUid).toBeNull();
+      expect(body.clearDhis2OrgUnit).toBeUndefined();
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('a unit the server kept although the form was empty is shown after the save', () => {
+      dhis2.upsertFacilityConfig.and.returnValue(
+        of({ ...savedConfig, dhis2OrgUnitUid: 'OU0000KEPT1' } as Dhis2FacilityConfig),
+      );
+      fill(null);
+      form().onSaveConfig();
+
+      expect(form().configForm.dhis2OrgUnitUid).toBe('OU0000KEPT1');
+    });
+
+    describe('emptying a unit that was shown', () => {
+      beforeEach(() => {
+        dhis2.getFacilityConfig.and.returnValue(
+          of({ ...savedConfig, dhis2OrgUnitUid: 'OU000000001' } as Dhis2FacilityConfig),
+        );
+        fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+        fixture.detectChanges();
+        fill('');
+      });
+
+      it('asks first, and a yes sends the explicit removal', async () => {
+        const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+        await form().onSaveConfig();
+
+        expect(ask).toHaveBeenCalledTimes(1);
+        const body = dhis2.upsertFacilityConfig.calls.mostRecent().args[1];
+        expect(body.clearDhis2OrgUnit).toBeTrue();
+        expect(body.dhis2OrgUnitUid).toBeNull();
+      });
+
+      it('a no sends nothing at all', async () => {
+        spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
+        await form().onSaveConfig();
+
+        expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+      });
     });
 
     it('anything that is not a DHIS2 identifier is not sent', () => {

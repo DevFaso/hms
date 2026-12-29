@@ -31,6 +31,7 @@ import { refusalReason } from '../../../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directive';
 import { PageHeaderComponent } from '../../../shared/page-header/page-header.component';
+import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
 
 type Tab = 'config' | 'mappings' | 'exports';
 
@@ -417,6 +418,7 @@ export class Dhis2AdminPageComponent implements OnDestroy {
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly confirm = inject(ConfirmService);
   private loadSub?: Subscription;
 
   /**
@@ -494,14 +496,26 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     return (this.configForm.dhis2OrgUnitUid ?? '').trim();
   }
 
-  protected onSaveConfig(): void {
+  protected async onSaveConfig(): Promise<void> {
     const hospitalId = this.configHospitalId();
     if (!hospitalId || !this.canSaveConfig() || this.saving()) return;
+    // An empty field never removes the organisation unit by itself: the server
+    // keeps the hospital's (one this form may never have been shown). Emptying a
+    // unit that WAS shown is a removal, and it is confirmed before it is sent.
+    const removesOrgUnit = !this.orgUnit() && !!this.loadedConfig()?.dhis2OrgUnitUid;
+    if (removesOrgUnit) {
+      const confirmed = await this.confirm.ask({
+        titleKey: 'DHIS2.CONFIG.ORG_UNIT_REMOVE_CONFIRM',
+        confirmKey: 'DHIS2.CONFIG.ORG_UNIT_REMOVE',
+      });
+      if (!confirmed || this.configHospitalId() !== hospitalId || this.saving()) return;
+    }
     this.saving.set(true);
     this.saveError.set(null);
     const body: Dhis2FacilityConfigRequest = {
       ...this.configForm,
       dhis2OrgUnitUid: this.orgUnit() || null,
+      ...(removesOrgUnit ? { clearDhis2OrgUnit: true } : {}),
     };
     this.dhis2.upsertFacilityConfig(hospitalId, body).subscribe({
       next: (cfg) => {
@@ -510,6 +524,9 @@ export class Dhis2AdminPageComponent implements OnDestroy {
         // hospital: it is not shown as this one's settings.
         if (this.configHospitalId() !== hospitalId) return;
         this.loadedConfig.set(cfg);
+        // The unit the hospital now has, as the server holds it: one kept
+        // although the form was empty is shown, not left looking absent.
+        this.configForm.dhis2OrgUnitUid = cfg?.dhis2OrgUnitUid ?? null;
         this.toast.success(this.translate.instant('DHIS2.CONFIG.SAVED'));
       },
       error: (err) => {

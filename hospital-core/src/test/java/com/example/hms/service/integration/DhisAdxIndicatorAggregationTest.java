@@ -239,6 +239,25 @@ class DhisAdxIndicatorAggregationTest {
     }
 
     @Test
+    @DisplayName("Rex P1: two spellings of one code on one element are the same cases, counted once")
+    void equivalentSpellingsAreCountedOnce() {
+        // Rows that predate the canonical spelling: E11.9 and E119 name the same diagnoses.
+        mapped(mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "E11.9", "DEdiabete01"),
+            mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "E119", "DEdiabete01"),
+            mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "e11.9", "DEdiabete01"),
+            // The same code on ANOTHER element is a second destination, not a duplicate.
+            mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "E119", "DEchronic01"));
+        when(morbidity.diagnosisTotalsAt(hospitalId, FROM, TO)).thenReturn(List.of(code("E11.9", 20)));
+
+        var result = run();
+
+        assertThat(valueOf(result, "DEdiabete01")).isEqualTo("20");
+        assertThat(valueOf(result, "DEchronic01")).isEqualTo("20");
+        assertThat(result.values()).hasSize(2);
+        assertThat(result.skippedCount()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("tenant isolation: every read names the export's hospital, never another")
     void everyReadIsForTheExportsHospital() {
         mapped(indicator(Dhis2Indicators.Fixed.CONSULTATIONS, "DEconsult01"),
