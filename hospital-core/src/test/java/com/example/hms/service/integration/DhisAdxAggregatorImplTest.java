@@ -129,6 +129,21 @@ class DhisAdxAggregatorImplTest {
     }
 
     @Test
+    @DisplayName("Rex P1: vaccination export for an organisation unit two hospitals hold is refused")
+    void sharedOrgUnitUidIsRefused() {
+        Hospital shared = new Hospital();
+        shared.setId(hospitalId);
+        shared.setDhis2OrgUnitUid("OU000000001");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(shared));
+        when(hospitalRepository.existsByDhis2OrgUnitUidAndIdNot("OU000000001", hospitalId)).thenReturn(true);
+
+        assertThatThrownBy(() -> aggregator.aggregateImmunizations(
+            hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, periodStart, periodEnd))
+            .isInstanceOfSatisfying(com.example.hms.exception.BusinessException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("dhis2.orgUnit.shared"));
+    }
+
+    @Test
     @DisplayName("missing hospital throws ResourceNotFoundException")
     void hospitalNotFound() {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.empty());

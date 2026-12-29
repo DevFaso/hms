@@ -212,6 +212,33 @@ class DhisAdxIndicatorAggregationTest {
     }
 
     @Test
+    @DisplayName("Rex P2: a stored diagnosis code that is not ICD-10 is skipped, never sent as zero")
+    void invalidLegacyDiagnosisCodeIsSkipped() {
+        mapped(mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "J1S.9", "DElegacy001"),
+            mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "pneumonia", "DElegacy002"),
+            // A valid code stored without its dot is still counted.
+            mapping(Dhis2Indicators.SYSTEM_DIAGNOSIS, "J189", "DEpneumon01"));
+        when(morbidity.diagnosisTotalsAt(hospitalId, FROM, TO)).thenReturn(List.of(code("J18.9", 6)));
+
+        var result = run();
+
+        assertThat(result.values()).hasSize(1);
+        assertThat(valueOf(result, "DEpneumon01")).isEqualTo("6");
+        assertThat(result.skippedCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Rex P1: an organisation unit a second hospital also holds is refused, nothing is counted")
+    void sharedOrganisationUnitIsRefused() {
+        when(hospitalRepository.existsByDhis2OrgUnitUidAndIdNot("OU000000001", hospitalId)).thenReturn(true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(this::run)
+            .isInstanceOfSatisfying(com.example.hms.exception.BusinessException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("dhis2.orgUnit.shared"));
+        verifyNoInteractions(visitVolume, mortality, morbidity, deliveryRecordRepository);
+    }
+
+    @Test
     @DisplayName("a mapping of another period type is not used")
     void otherPeriodTypeIsNotUsed() {
         Dhis2DataElementMapping weekly = indicator(Dhis2Indicators.Fixed.CONSULTATIONS, "DEconsult01");

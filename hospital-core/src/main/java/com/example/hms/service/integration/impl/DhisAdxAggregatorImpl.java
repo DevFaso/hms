@@ -90,6 +90,13 @@ public class DhisAdxAggregatorImpl implements DhisAdxAggregator {
             // Said to the administrator, who can now enter it in the configuration tab.
             throw new BusinessException("dhis2.orgUnit.missing");
         }
+        // DHIS2 keeps one value per element, unit and period: sent for a unit a second hospital
+        // also holds, these totals would replace that hospital's. The form refuses a new duplicate
+        // and V813 indexes the column, but two hospitals bound by hand before either existed stay
+        // bound, so every export (manual or scheduled: both come through here) checks again.
+        if (hospitalRepository.existsByDhis2OrgUnitUidAndIdNot(orgUnitUid, hospitalId)) {
+            throw new BusinessException("dhis2.orgUnit.shared");
+        }
         return orgUnitUid;
     }
 
@@ -219,7 +226,10 @@ public class DhisAdxAggregatorImpl implements DhisAdxAggregator {
             // An ICD-10 code. One that belongs to a listed disease has no row of its own on the
             // surveillance page (it is counted under the disease), so it has no figure to send.
             final String wanted = SurveillanceDiseases.normalise(code);
-            if (wanted.isEmpty() || SurveillanceDiseases.of(code).isPresent()) {
+            // A row saved before codes were checked ("J1S.9", "pneumonia") matches no diagnosis: it
+            // would send 0 for ever and look reported. Same check as on save; left out, skipped.
+            if (wanted.isEmpty() || !TerminologyCodes.isValidIcd10(Dhis2Indicators.canonicalIcd10(code))
+                || SurveillanceDiseases.of(code).isPresent()) {
                 return OptionalLong.empty();
             }
             return OptionalLong.of(diagnoses().stream()

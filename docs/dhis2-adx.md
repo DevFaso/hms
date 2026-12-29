@@ -78,7 +78,9 @@ Rules that follow from this:
   `E11.9` and `E119` cannot both feed an export. Should two equivalent
   rows exist anyway (written before this rule), the export counts the
   figure once per dataElement and counts the extra row in
-  `skipped_count`.
+  `skipped_count`. A stored diagnosis row whose code is not ICD-10
+  (saved before the check) is likewise left out and counted as skipped,
+  never sent as `0`.
 - A mapping that names nothing e-Keneya counts (an unknown indicator or
   disease name) is refused when saved; one that exists anyway is left
   out of the export and counted in `skipped_count`.
@@ -141,6 +143,9 @@ secret into the database.
      leaves the index out and logs a notice; fix the duplicate, then
      create `uq_hospitals_dhis2_org_unit_uid` by hand. The save-time
      check applies either way.
+   - While two hospitals hold the same UID, **every export of either is
+     refused** (manual: the reason is shown; scheduled: logged, no run
+     sent), because each would replace the other's totals in DHIS2.
 4. Author dataElement mappings on the **Mappings** tab: choose what is
    sent (vaccinations, consultations, deaths, stillbirths, deliveries, a
    disease under surveillance, a diagnosis) and the DHIS2 dataElement
