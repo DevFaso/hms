@@ -72,6 +72,12 @@ describe('AuditDescriptionService (QA D894)', () => {
     return service.describe({ eventDescription, entityType });
   };
 
+  it('uses the ledger direction for outgoing and incoming movements',()=>{
+    expect(describeIn('en','TRANSFER: 5 units — transfer')).toContain('-5 units');
+    expect(describeIn('es','DISPENSE: 1 units')).toContain('-1 unidad');
+    expect(describeIn('fr','RECEIPT: 5 units')).toContain('+5 unités');
+  });
+
   it('shows signed adjustment quantities and ledger reasons', () => {
     expect(describeIn('fr', 'ADJUSTMENT: 1.00 units — CYCLE_COUNT_VARIANCE')).toContain(
       '+1 unité (Écart d’inventaire)',

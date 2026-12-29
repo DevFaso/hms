@@ -1,3 +1,4 @@
+import { signedStockQuantity } from '../shared/stock-quantity';
 import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../core/enum-label.service';
@@ -392,7 +393,7 @@ export class AuditDescriptionService {
     if (pattern.key.startsWith('AUDIT.DESC.STOCK_TRANSACTION') && values['quantity']) {
       const quantity = Number(values['quantity']);
       if (Number.isFinite(quantity)) {
-        const signed = quantity > 0 ? '+' + quantity : String(quantity);
+        const signed = signedStockQuantity(match[1],quantity);
         values['quantity'] =
           signed +
           ' ' +
