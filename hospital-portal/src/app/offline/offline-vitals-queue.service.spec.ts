@@ -613,6 +613,53 @@ describe('OfflineVitalsQueueService', () => {
       expect(sent[sent.length - 1].uncertain).toBeTrue();
     });
 
+    it('keeps vouching for a set whose writing is still under way when the device is read (Rex)', async () => {
+      // The device is slow to store the set; another tab changes the line meanwhile, and this
+      // page reads the device again before the set is there.
+      const put = store.put.bind(store);
+      let finish!: () => void;
+      const delayed = new Promise<void>((resolve) => (finish = resolve));
+      spyOn(store, 'put').and.callFake(async (row) => {
+        await delayed;
+        await put(row);
+      });
+      const keeping = queue.enqueue('c1', content('Awa'));
+      await until(() => (store.put as jasmine.Spy).calls.count() === 1);
+
+      await queue.refresh();
+      await queue.refresh();
+      finish();
+      await keeping;
+      clock.pass(5 * 60_000);
+      await queue.sync();
+
+      // An uninterrupted reading: certain, with its real age.
+      expect(sent.map((s) => [s.item.id, s.age, s.uncertain])).toEqual([['c1', 300, false]]);
+    });
+
+    it('does not keep that protection past the session: a capture cut short by its end is not vouched for', async () => {
+      const put = store.put.bind(store);
+      let finish!: () => void;
+      const delayed = new Promise<void>((resolve) => (finish = resolve));
+      spyOn(store, 'put').and.callFake(async (row) => {
+        await delayed;
+        await put(row);
+      });
+      const keeping = queue.enqueue('c1', content('Awa'));
+      await until(() => (store.put as jasmine.Spy).calls.count() === 1);
+
+      keys.signOut();
+      TestBed.inject(SessionEndService).end();
+      finish();
+      await keeping.catch(() => undefined);
+      keys.signIn(nurse);
+      await queue.refresh();
+      await queue.sync();
+
+      // The write was already on its way to the device: the set is there, and never trusted.
+      expect(sent.map((s) => s.uncertain)).toEqual([true]);
+    });
+
     it('stops vouching when the session ends: its locks are let go, and the sets are uncertain', async () => {
       await queue.enqueue('c1', content('Awa'));
       const witnessed = async (): Promise<boolean> =>

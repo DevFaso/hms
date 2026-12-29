@@ -190,6 +190,11 @@ export class OfflineVitalsQueueService {
   private closing = false;
   /** The sets being stored right now. */
   private readonly storing = new Set<Promise<unknown>>();
+  /**
+   * The captures being stored right now: witnessed, and not on the device yet. A reading of the
+   * device that does not find them has not found a set that left: their witness is kept.
+   */
+  private readonly capturing = new Set<string>();
 
   constructor() {
     inject(SessionEndService).identityEnded$.subscribe(() => this.forget());
@@ -285,6 +290,7 @@ export class OfflineVitalsQueueService {
     };
     // This page saw the capture: it vouches for its age for as long as it stays open and its
     // steady clock runs. Said to the other tabs before the set is on the device.
+    this.capturing.add(id);
     const stored = this.witness(id, captured).then(() => this.write(session, item));
     this.storing.add(stored);
     try {
@@ -294,6 +300,7 @@ export class OfflineVitalsQueueService {
       throw error;
     } finally {
       this.storing.delete(stored);
+      this.capturing.delete(id);
     }
     await this.refresh();
     this.announce();
@@ -465,9 +472,12 @@ export class OfflineVitalsQueueService {
       this.dropWitnesses(this.clock.witnessedIds());
       this.clock.restart();
     }
-    // A set that left the device (sent, deleted, here or in another tab) needs no witness.
+    // A set that left the device (sent, deleted, here or in another tab) needs no witness. One
+    // that is still being stored has not left: it is not there yet.
     const waiting = new Set(rows.map((row) => row.id));
-    this.dropWitnesses(this.clock.witnessedIds().filter((id) => !waiting.has(id)));
+    this.dropWitnesses(
+      this.clock.witnessedIds().filter((id) => !waiting.has(id) && !this.capturing.has(id)),
+    );
     const elsewhere = await this.witnessedElsewhere();
     for (const row of rows) {
       if (row.timeUncertain) {
@@ -704,6 +714,8 @@ export class OfflineVitalsQueueService {
    */
   private forget(): void {
     this.generation++;
+    // Every witness goes with the session, a capture still being stored included (it is not kept).
+    this.capturing.clear();
     this.dropWitnesses(this.clock.witnessedIds());
     // The pass under way is the ended session's: whoever signs in next starts their own.
     this.inFlight = null;
