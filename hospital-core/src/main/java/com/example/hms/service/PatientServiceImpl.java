@@ -282,6 +282,25 @@ public class PatientServiceImpl implements PatientService {
     private void completeNationalUniqueId(Patient patient, PatientNationalUniqueIdService.Change change, UUID hospitalId) {
         if (change.changed()) nationalUniqueIds.getObject().complete(patient, change, hospitalId);
     }
+
+    /** V810: the national health code (optional). Set by the container; a write that carries a code needs it. */
+    private PatientNationalHealthCodeService nationalHealthCodes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNationalHealthCodes(PatientNationalHealthCodeService nationalHealthCodes) {
+        this.nationalHealthCodes = nationalHealthCodes;
+    }
+
+    private PatientNationalHealthCodeService.Change prepareNationalHealthCode(Patient patient, String input,
+                                                                           boolean allowDuplicate, String reason) {
+        if (input == null) return PatientNationalHealthCodeService.Change.unchanged();
+        if (nationalHealthCodes == null) throw new IllegalStateException("National health code service is not available");
+        return nationalHealthCodes.prepare(patient, input, allowDuplicate, reason);
+    }
+
+    private void completeNationalHealthCode(Patient patient, PatientNationalHealthCodeService.Change change, UUID hospitalId) {
+        if (change.changed()) nationalHealthCodes.complete(patient, change, hospitalId);
+    }
     private final com.example.hms.repository.PatientAddressHistoryRepository addressHistoryRepository;
     private final PatientAddressHistoryRecorder addressHistoryRecorder;
     private final PhoneVerificationService phoneVerificationService;
@@ -433,6 +452,8 @@ public class PatientServiceImpl implements PatientService {
         normalizePhones(mapped, hospital);
         var identityChange = prepareNationalUniqueId(mapped, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(mapped, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
         Patient patient = patientRepository.save(mapped);
 
         // The record's active flag is its administrative soft-delete, not the
@@ -443,6 +464,7 @@ public class PatientServiceImpl implements PatientService {
         ensurePatientRegistration(patient, hospital);
 
         completeNationalUniqueId(patient, identityChange, hospital.getId());
+        completeNationalHealthCode(patient, healthCodeChange, hospital.getId());
 
         // E9 #56 — the registration form's free-text allergies become structured
         // rows at the registering hospital; the column is a derived summary now.
@@ -519,6 +541,8 @@ public class PatientServiceImpl implements PatientService {
 
         var identityChange = prepareNationalUniqueId(patient, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(patient, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
 
         if (dto.getHospitalId() != null) {
             ensurePatientRegistered(id, dto.getHospitalId());
@@ -570,6 +594,7 @@ public class PatientServiceImpl implements PatientService {
         addressHistoryRecorder.recordIfMoved(patient, before);
         Patient updatedPatient = patientRepository.save(patient);
         completeNationalUniqueId(updatedPatient, identityChange, phoneHospitalId);
+        completeNationalHealthCode(updatedPatient, healthCodeChange, phoneHospitalId);
         // QA D926: the full replace is audited like the PATCH (the controller
         // opts out of the generic write audit on the strength of this row).
         auditPatientUpdate(updatedPatient, phoneHospitalId, "Patient demographics replaced");
@@ -605,6 +630,8 @@ public class PatientServiceImpl implements PatientService {
 
         var identityChange = prepareNationalUniqueId(patient, request.getNationalUniqueId(),
             request.isAllowNationalUniqueIdDuplicate(), request.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(patient, request.getNationalHealthCode(),
+            request.isAllowNationalHealthCodeDuplicate(), request.getNationalHealthCodeDuplicateReason());
 
         patchIdentity(patient, request);
         PatientPrimaryPhoneService.AccountSync accountSync = patchContacts(patient, request, country);
@@ -619,9 +646,10 @@ public class PatientServiceImpl implements PatientService {
         List<String> changedFields = stored.keySet().stream()
             .filter(field -> !Objects.equals(stored.get(field), now.get(field)))
             .toList();
-        if (!changedFields.isEmpty() || identityChange.changed()) {
+        if (!changedFields.isEmpty() || identityChange.changed() || healthCodeChange.changed()) {
             patientRepository.save(patient);
             completeNationalUniqueId(patient, identityChange, hospitalId != null ? hospitalId : patient.getHospitalId());
+            completeNationalHealthCode(patient, healthCodeChange, hospitalId != null ? hospitalId : patient.getHospitalId());
         }
         if (!changedFields.isEmpty()) {
             auditPatientUpdate(patient, hospitalId != null ? hospitalId : patient.getHospitalId(),
@@ -1036,6 +1064,12 @@ public class PatientServiceImpl implements PatientService {
             // found nobody. The exact IU match comes first, in the same scope and filters.
             prependNationalUniqueIdMatches(found, typedPhone, hospitalId, activeFilter, size);
         }
+        if (page == 0 && mrn == null) {
+            // V810: what is typed into the one search box may be the patient's national health code (stored
+            // encrypted, found by its keyed lookup entry). The exact match comes first, in the same scope
+            // and filters; whoever is found is confirmed on the other identity details shown, never linked.
+            prependNationalHealthCodeMatches(found, singleTypedTerm(criteria), hospitalId, activeFilter, size);
+        }
         boolean nameOnly = mrn == null && dob == null && phonePattern == null && emailPattern == null;
         if (nameOnly && page == 0 && found.size() < size && isEmailFragmentCandidate(typedName)) {
             // QA D1274: the start of an address with no @ yet ("awa.kabore")
@@ -1053,6 +1087,26 @@ public class PatientServiceImpl implements PatientService {
         return buildPatientDtos(found, hospitalId);
     }
 
+    /**
+     * The one term of a search made from one box, whichever filter the client sent it as (a code of
+     * digits is sent as a phone number or a birth date); null when several filters were given.
+     */
+    private static String singleTypedTerm(PatientSearchCriteria criteria) {
+        List<String> given = java.util.stream.Stream.of(criteria.getName(), criteria.getPhone(),
+                criteria.getDateOfBirth(), criteria.getEmail())
+            .map(PatientServiceImpl::trimToNull).filter(Objects::nonNull).toList();
+        return given.size() == 1 ? given.get(0) : null;
+    }
+
+    /** V810: the patients whose national health code is {@code term}, first, within the search's hospital and status filters. */
+    private void prependNationalHealthCodeMatches(List<Patient> found, String term, UUID hospitalId,
+                                                  Boolean activeFilter, int size) {
+        if (term == null || nationalHealthCodes == null) {
+            return;
+        }
+        prependIdentifierMatches(found, nationalHealthCodes.matchesForSearch(term), hospitalId, activeFilter, size);
+    }
+
     /** QA D2521: the patients whose IU is {@code term}, first, within the search's hospital and status filters. */
     private void prependNationalUniqueIdMatches(List<Patient> found, String term, UUID hospitalId,
                                                 Boolean activeFilter, int size) {
@@ -1063,7 +1117,13 @@ public class PatientServiceImpl implements PatientService {
         if (identities == null) {
             return;
         }
-        List<Patient> matches = identities.matchesForSearch(term).stream()
+        prependIdentifierMatches(found, identities.matchesForSearch(term), hospitalId, activeFilter, size);
+    }
+
+    /** Exact identifier matches go first, under the hospital and status filters of the search that found them. */
+    private static void prependIdentifierMatches(List<Patient> found, List<Patient> exact, UUID hospitalId,
+                                                 Boolean activeFilter, int size) {
+        List<Patient> matches = exact.stream()
             .filter(p -> activeFilter == null || activeFilter.equals(p.isActive()))
             .filter(p -> hospitalId == null || p.getHospitalRegistrations().stream()
                 .anyMatch(r -> r.isActive() && r.getHospital() != null && hospitalId.equals(r.getHospital().getId())))
@@ -1232,6 +1292,8 @@ public class PatientServiceImpl implements PatientService {
         normalizePhones(mapped, hospital);
         var identityChange = prepareNationalUniqueId(mapped, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(mapped, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
         Patient patient = patientRepository.save(mapped);
         duplicateReview.record(duplicateDecision, patient);
 
@@ -1254,6 +1316,7 @@ public class PatientServiceImpl implements PatientService {
         ensurePatientRegistration(patient, hospital);
 
         completeNationalUniqueId(patient, identityChange, hospital.getId());
+        completeNationalHealthCode(patient, healthCodeChange, hospital.getId());
 
         // E9 #56 — see createPatient: free-text allergies become structured rows.
         if (dto.getAllergies() != null && !dto.getAllergies().isBlank()) {

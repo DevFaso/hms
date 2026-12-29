@@ -60,6 +60,7 @@ public final class ForeignPatientWrite {
         "emergencyContactName", "emergencyContactPhone", "emergencyContactRelationship",
         // account, identifiers, home and standing
         "userId", "nationalUniqueId", "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason",
+        "nationalHealthCode", "allowNationalHealthCodeDuplicate", "nationalHealthCodeDuplicateReason",
         "organizationId", "departmentId", "isActive", "preferredPharmacy",
         // creation only: a duplicate decision, a verified phone, a first insurance
         "duplicateReviewReason", "phoneVerificationId", "insurance");
@@ -78,7 +79,8 @@ public final class ForeignPatientWrite {
      */
     public static final Set<String> NOT_READ = Set.of("address", "addressLine1", "addressLine2", "zipCode",
         "postalCode", "emergencyContactName", "emergencyContactPhone", "emergencyContactRelationship", "userId",
-        "nationalUniqueId", "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason", "organizationId");
+        "nationalUniqueId", "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason",
+        "nationalHealthCode", "allowNationalHealthCodeDuplicate", "nationalHealthCodeDuplicateReason", "organizationId");
 
     private static final UUID NIL = new UUID(0L, 0L);
 
@@ -130,6 +132,8 @@ public final class ForeignPatientWrite {
             "organizationId", HOME_ONLY);
         nationalId(refused, sent.getNationalUniqueId(), sent.isAllowNationalUniqueIdDuplicate(),
             sent.getNationalUniqueIdDuplicateReason());
+        healthCode(refused, sent.getNationalHealthCode(), sent.isAllowNationalHealthCodeDuplicate(),
+            sent.getNationalHealthCodeDuplicateReason());
         // duplicateReviewReason, phoneVerificationId and insurance: read at creation only, by no update.
         refused.orThrow();
     }
@@ -163,6 +167,8 @@ public final class ForeignPatientWrite {
         notRead(refused, "emergencyContactRelationship", sent.getEmergencyContactRelationship());
         nationalId(refused, sent.getNationalUniqueId(), sent.isAllowNationalUniqueIdDuplicate(),
             sent.getNationalUniqueIdDuplicateReason());
+        healthCode(refused, sent.getNationalHealthCode(), sent.isAllowNationalHealthCodeDuplicate(),
+            sent.getNationalHealthCodeDuplicateReason());
         refused.orThrow();
     }
 
@@ -201,6 +207,13 @@ public final class ForeignPatientWrite {
         notRead(refused, "nationalUniqueId", sent);
         refused.require(!allowDuplicate, "allowNationalUniqueIdDuplicate", HOME_ONLY);
         notRead(refused, "nationalUniqueIdDuplicateReason", reason);
+    }
+
+    /** The national health code and its duplicate decision: written by the home organisation, never read back. */
+    private static void healthCode(RequiredFields refused, String sent, boolean allowDuplicate, String reason) {
+        notRead(refused, "nationalHealthCode", sent);
+        refused.require(!allowDuplicate, "allowNationalHealthCodeDuplicate", HOME_ONLY);
+        notRead(refused, "nationalHealthCodeDuplicateReason", reason);
     }
 
     private static boolean sameGender(String sent, String stored) {
@@ -246,6 +259,9 @@ public final class ForeignPatientWrite {
         kept.setNationalUniqueId(null);
         kept.setAllowNationalUniqueIdDuplicate(false);
         kept.setNationalUniqueIdDuplicateReason(null);
+        kept.setNationalHealthCode(null);
+        kept.setAllowNationalHealthCodeDuplicate(false);
+        kept.setNationalHealthCodeDuplicateReason(null);
         kept.setOrganizationId(stored.getOrganizationId());
         kept.setDepartmentId(stored.getDepartmentId());
         kept.setActive(stored.isActive());
@@ -286,6 +302,9 @@ public final class ForeignPatientWrite {
         sent.setNationalUniqueId(null);
         sent.setAllowNationalUniqueIdDuplicate(false);
         sent.setNationalUniqueIdDuplicateReason(null);
+        sent.setNationalHealthCode(null);
+        sent.setAllowNationalHealthCodeDuplicate(false);
+        sent.setNationalHealthCodeDuplicateReason(null);
         sent.setPreferredPharmacy(null);
     }
 }

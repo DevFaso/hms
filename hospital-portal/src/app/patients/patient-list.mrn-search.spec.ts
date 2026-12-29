@@ -24,6 +24,8 @@ describe('PatientListComponent: an MRN search (QA D1218)', () => {
     (bare as unknown as Record<string, unknown>)['selectedHospital'] = signal('');
     // QA D2521: no IU match (that search is its own spec).
     (bare as unknown as Record<string, unknown>)['iuMatchIds'] = signal(new Set<string>());
+    // No national health code match either (that search is its own spec).
+    (bare as unknown as Record<string, unknown>)['healthCodeMatchIds'] = signal(new Set<string>());
     const page = Object.assign(bare, {
       patients: signal(rows),
       currentPage: signal(0),

@@ -54,6 +54,8 @@ import { bornLabelKey, genderedKey } from '../shared/i18n/born-label';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { NationalUniqueIdEditorComponent } from './national-unique-id-editor.component';
 import { NationalUniqueIdChange } from './national-unique-id';
+import { NationalHealthCodeEditorComponent } from './national-health-code-editor.component';
+import { NationalHealthCodeChange } from './national-health-code';
 import { ExistingAccountLinkComponent } from './existing-account-link/existing-account-link.component';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
@@ -96,6 +98,7 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
     DateFieldDirective,
     DateTimePipe,
     NationalUniqueIdEditorComponent,
+    NationalHealthCodeEditorComponent,
     ExistingAccountLinkComponent,
     DashPipe,
     PhoneFieldDirective,
@@ -148,6 +151,15 @@ export class PatientFormComponent implements OnInit {
   /** QA D4806 (r82): the « link an existing account » step, when the desk switched it on. */
   private readonly existingAccount = viewChild(ExistingAccountLinkComponent);
   existingAccountMode = false;
+  nationalHealthCodeChange: NationalHealthCodeChange = {};
+  nationalHealthCodeReady = true;
+  private readonly healthCodeEditor = viewChild(NationalHealthCodeEditorComponent);
+
+  onNationalHealthCodeUpdated(change: NationalHealthCodeChange): void {
+    this.nationalHealthCodeChange = change;
+    delete this.serverFieldErrors['nationalHealthCode'];
+  }
+
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     delete this.serverFieldErrors['nationalUniqueId'];
@@ -703,6 +715,16 @@ export class PatientFormComponent implements OnInit {
       this.toast.error(this.translate.instant(refusal.key));
       return;
     }
+    // The national health code the same way: another patient holds it and nothing was decided yet.
+    if (!this.nationalHealthCodeReady) {
+      const refusal = this.healthCodeEditor()?.refuseSubmit() ?? {
+        key: 'NATIONAL_HEALTH_CODE.WAIT_CHECK',
+        fieldId: 'nationalHealthCode',
+      };
+      focusFirstInvalid(this.host.nativeElement, [refusal.fieldId]);
+      this.toast.error(this.translate.instant(refusal.key));
+      return;
+    }
     this.saving = true;
     this.serverFieldErrors = {};
 
@@ -719,6 +741,7 @@ export class PatientFormComponent implements OnInit {
       ...this.form,
       duplicateReviewReason: this.duplicateReviewReason.trim() || undefined,
       ...this.nationalUniqueIdChange,
+      ...this.nationalHealthCodeChange,
       phoneNumberPrimary: this.effectivePhone,
       email,
       phoneVerificationId:

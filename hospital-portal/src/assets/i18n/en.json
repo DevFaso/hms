@@ -2838,6 +2838,7 @@
       "IMAGING_IMAGE_VIEWED": "Image {{image}} of imaging order {{order}} viewed",
       "IMAGING_IMAGE_REMOVED": "Image {{image}} removed from imaging order {{order}}",
       "NATIONAL_IU_ACTION": "Patient unique identifier: {{operation}}",
+      "NATIONAL_HEALTH_CODE_ACTION": "Patient national health code: {{operation}}",
       "PRICE_LIST_IMPORTED": "Price list import {{import}} applied: {{items}} new items, {{prices}} new prices, {{unchanged}} unchanged",
       "REFUND_EVENT": "{{what}}: refund {{refund}} on invoice {{invoice}}",
       "SUPPORT_SESSION_MONEY_REFUSED": "Support session refused: {{what}} (money)",
@@ -17525,6 +17526,24 @@
     "RECORD_BY_PHYSICIAN": "The review is recorded by a doctor or surgeon of this hospital.",
     "RECORDED": "Review recorded",
     "RECORD_FAILED": "The review could not be recorded."
+  },
+  "NATIONAL_HEALTH_CODE": {
+    "LABEL": "National health code",
+    "HINT": "Optional. Copy the code as written on the patient’s card or referral (4 to 64 characters).",
+    "SHOW_FULL": "Show the full code (audited access)",
+    "HIDE": "Hide the code",
+    "CLEAR": "Remove the code",
+    "CHECKING": "Looking for an existing record…",
+    "INVALID": "Enter a code of 4 to 64 characters, or leave this field empty.",
+    "UNAVAILABLE": "The code cannot be checked or shown right now. Try again.",
+    "EXISTS_HERE": "This code is already on another patient record:",
+    "COMPARE": "Compare the name, date of birth and record number with the patient in front of you. If it is the same person, open that record instead of saving the code here.",
+    "SAVE_ANYWAY": "This is a different person: save anyway",
+    "REASON": "Reason for saving a code another patient already has",
+    "CONFIRM_DUPLICATE": "Another patient already has this code. Tick “This is a different person: save anyway” and enter a reason, or correct the code.",
+    "REASON_REQUIRED": "Enter the reason for saving a code another patient already has.",
+    "WAIT_CHECK": "The code is still being checked. Try again in a moment.",
+    "SEARCH_FAILED": "The search by national health code did not answer. The list below is searched by name, record number, phone and date of birth only. Try again."
   },
   "NATIONAL_IU": {
     "LABEL": "Unique identifier (UI)",

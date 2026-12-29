@@ -294,6 +294,20 @@ describe('AuditDescriptionService (QA D894)', () => {
   });
   for (const [lang, labels] of Object.entries(nationalIuOperations)) {
     for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
+      it(`reads the national health code ${operation} audit in ${lang} without the stored operation code`, () => {
+        const prefixes: Record<string, string> = {
+          en: 'Patient national health code: ',
+          fr: 'Code santé du patient : ',
+          es: 'Código de salud del paciente: ',
+        };
+        expect(describeIn(lang, `Patient national health code: ${operation}`)).toBe(
+          prefixes[lang] + labels[index],
+        );
+      });
+    }
+  }
+  for (const [lang, labels] of Object.entries(nationalIuOperations)) {
+    for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
       it(`reads the national IU ${operation} audit in ${lang} without the stored operation code`, () => {
         const prefixes: Record<string, string> = {
           en: 'Patient unique identifier: ',

@@ -28,6 +28,38 @@ class PatientFhirMapperTest {
     }
 
     @Test
+    void nationalHealthCodeIsASecondaryIdentifierUnderANeutralSystemAndItsLookupEntryNeverLeaves() {
+        Patient patient = Patient.builder().firstName("Test").lastName("Identity")
+            .nationalHealthCode("AB-12345/X").nationalHealthCodeBidx("legacy." + "b".repeat(43)).build();
+        patient.setId(UUID.randomUUID());
+        org.hl7.fhir.r4.model.Patient out = mapper.toFhir(patient, UUID.randomUUID());
+        assertThat(out.getIdentifier())
+            .filteredOn(identifier -> PatientFhirMapper.IDENTIFIER_SYSTEM_NATIONAL_HEALTH_CODE.equals(identifier.getSystem()))
+            .singleElement().satisfies(identifier -> {
+                assertThat(identifier.getValue()).isEqualTo("AB-12345/X");
+                assertThat(identifier.getUse()).isEqualTo(org.hl7.fhir.r4.model.Identifier.IdentifierUse.SECONDARY);
+            });
+        String json = ca.uhn.fhir.context.FhirContext.forR4().newJsonParser().encodeResourceToString(out);
+        assertThat(json).doesNotContain("b".repeat(43), "nationalHealthCodeBidx");
+
+        Patient without = Patient.builder().firstName("Test").lastName("Identity").nationalHealthCode(" ").build();
+        without.setId(UUID.randomUUID());
+        assertThat(mapper.toFhir(without).getIdentifier())
+            .noneMatch(identifier -> PatientFhirMapper.IDENTIFIER_SYSTEM_NATIONAL_HEALTH_CODE.equals(identifier.getSystem()));
+    }
+
+    @Test
+    void anInboundResourceNeverSetsTheNationalHealthCode() {
+        Patient existing = Patient.builder().firstName("Test").lastName("Identity").nationalHealthCode("AB-12345/X").build();
+        existing.setId(UUID.randomUUID());
+        org.hl7.fhir.r4.model.Patient inbound = mapper.toFhir(existing);
+        inbound.getIdentifier().stream()
+            .filter(identifier -> PatientFhirMapper.IDENTIFIER_SYSTEM_NATIONAL_HEALTH_CODE.equals(identifier.getSystem()))
+            .forEach(identifier -> identifier.setValue("ZZ-9999"));
+        assertThat(mapper.applyFhirUpdates(existing, inbound).getNationalHealthCode()).isEqualTo("AB-12345/X");
+    }
+
+    @Test
     void mapsCoreDemographicsAndContacts() {
         UUID id = UUID.randomUUID();
         Patient src = Patient.builder()

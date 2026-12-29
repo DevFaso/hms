@@ -143,7 +143,8 @@ class PatientNationalUniqueIdGuardTest {
             }
         }
         assertThat(producers).containsExactlyInAnyOrder("mapper/PatientMapper.java",
-            "service/PatientNationalUniqueIdService.java", "service/impl/NurseDashboardServiceImpl.java");
+            "service/PatientNationalUniqueIdService.java", "service/PatientNationalHealthCodeService.java",
+            "service/impl/NurseDashboardServiceImpl.java");
         // The nurse projection is deliberately a name-only selector, not a patient-status response.
         String names = methodBody(sourceAt(MAIN.resolve("service/impl/NurseDashboardServiceImpl.java")),
             "private static PatientResponseDTO nameOnly(");
@@ -163,6 +164,16 @@ class PatientNationalUniqueIdGuardTest {
             "private static PatientResponseDTO identityMatch(");
         assertThat(lookup).contains("PatientMapper.withIdentityStatus(PatientResponseDTO.builder(), patient)")
             .doesNotContain("getMedicalHistorySummary(", "getCareTeamNotes(", "getAllergies(", "getChartRestrictionReason(");
+    }
+
+    /** V810: the search by national health code answers identity and status only, built like the IU's. */
+    @Test
+    void theNationalHealthCodeSearchAnswerIsIdentityAndSafetyStatusOnly() throws Exception {
+        String lookup = methodBody(sourceAt(MAIN.resolve("service/PatientNationalHealthCodeService.java")),
+            "private static PatientResponseDTO identityMatch(");
+        assertThat(lookup).contains("PatientMapper.withIdentityStatus(PatientResponseDTO.builder(), patient)")
+            .doesNotContain("getMedicalHistorySummary(", "getCareTeamNotes(", "getAllergies(", "getChartRestrictionReason(",
+                "getPhoneNumber", "getEmail(", "getAddress");
     }
 
     private static String sourceAt(Path path) throws Exception {
