@@ -187,8 +187,9 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         var json = new tools.jackson.databind.ObjectMapper();
         try {
             var root = json.readTree(condition);
-            if (root instanceof tools.jackson.databind.node.ObjectNode object && object.has("thresholdOperator")) {
-                String op = object.get("thresholdOperator").asString("").trim().toUpperCase(java.util.Locale.ROOT);
+            if (root instanceof tools.jackson.databind.node.ObjectNode object
+                && (object.has("thresholdOperator") || object.has("thresholdValue"))) {
+                String op = object.path("thresholdOperator").asString("").trim().toUpperCase(java.util.Locale.ROOT);
                 String canonical = switch (op) {
                     case ">", "GT" -> "GT";
                     case ">=", "GTE" -> "GTE";

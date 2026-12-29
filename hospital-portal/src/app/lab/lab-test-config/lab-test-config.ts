@@ -865,7 +865,7 @@ export class LabTestConfigComponent implements OnInit {
     try {
       const cond = JSON.parse(rule.condition ?? '{}');
       return (
-        'thresholdOperator' in cond &&
+        ('thresholdOperator' in cond || 'thresholdValue' in cond) &&
         (!['GT', 'GTE', 'LT', 'LTE'].includes(String(cond.thresholdOperator).toUpperCase()) ||
           !Number.isFinite(cond.thresholdValue))
       );

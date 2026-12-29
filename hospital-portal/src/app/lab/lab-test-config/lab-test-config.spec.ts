@@ -793,6 +793,14 @@ describe('LabTestConfigComponent', () => {
     expect(component.deletingDef()).toBeNull();
   });
 
+  it('flags stored thresholds missing either the operator or the value', () => {
+    for (const condition of [{ thresholdValue: 11 }, { thresholdOperator: 'GT' }]) {
+      expect(
+        component.needsThresholdReview({ condition: JSON.stringify(condition) } as never),
+      ).toBeTrue();
+    }
+  });
+
   it('shows a numeric threshold without inferring a unit from the trigger', () => {
     component.definitions.set([{ id: 'trigger', unit: 'mmol/L' } as never]);
     const instant = spyOn(TestBed.inject(TranslateService), 'instant').and.callThrough();
