@@ -306,6 +306,8 @@ export class LabResultsComponent implements OnInit {
   activeTab = signal<'all' | 'released' | 'pending' | 'corrections' | 'critical'>('all');
 
   stats = signal({ total: 0, released: 0, pending: 0 });
+  /** QA OFF-04: the list could not be read and nothing of it is on screen: its counts are unknown, not zero. */
+  readonly statsUnread = computed(() => this.loadFailed() && this.results().length === 0);
 
   /* ── Critical queue ── */
   criticalList = signal<LabResultResponse[]>([]);

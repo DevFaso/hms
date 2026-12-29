@@ -202,7 +202,8 @@
     "MESSAGE": "Le délai de la requête est dépassé. Réessayez l’action lorsque la connexion est disponible, ou rechargez la page pour charger ses données.",
     "WRITE_UNKNOWN": "L’action a peut-être été enregistrée. Vérifiez son état avant de la soumettre à nouveau.",
     "KEEP_INPUT": "Votre saisie reste sur cette page. Avant de recharger, copiez tout texte non enregistré ; le rechargement l’efface. Le rechargement ne soumet pas de nouveau un formulaire.",
-    "RELOAD": "Recharger la page et réessayer"
+    "RELOAD": "Recharger la page et réessayer",
+    "NO_RELOAD": "Ne rechargez pas cette page : la connexion est coupée ou des signes vitaux attendent sur cet appareil, et un rechargement ferait perdre ce que cette page conserve. Réessayez l’action quand la connexion sera revenue."
   },
   "BLOCKED_PDF": {
     "DOCUMENT": "Document : {{ name }}",
@@ -4325,6 +4326,8 @@
     "CONSULTANT_FOR": "un consultant pour"
   },
   "DASHBOARD": {
+    "DATA_UNREAD": "Certaines données de ce tableau de bord n’ont pas pu être lues : un chiffre affiché « — » n’est pas connu, et les listes peuvent être incomplètes.",
+    "VALUE_UNREAD": "Non lu",
     "ABNORMAL": "Anormal",
     "ACK": "Acquitter",
     "ACKNOWLEDGE": "Accuser réception",
@@ -6362,6 +6365,7 @@
     "ERROR_SESSION_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
     "ERROR_SESSION_MISMATCH": "Cette session appartient à un autre utilisateur. Veuillez vous reconnecter.",
     "ERROR_VERIFY_FAILED": "Impossible de vérifier votre mot de passe. Veuillez réessayer.",
+    "ERROR_NO_CONNECTION": "Pas de connexion au serveur. La session reste verrouillée ; réessayez quand la connexion sera revenue.",
     "ERROR_WRONG_PASSWORD": "Mot de passe incorrect. Veuillez réessayer.",
     "NOT_USER": "Pas {{name}} ?",
     "PASSWORD_PLACEHOLDER": "Mot de passe",
@@ -17942,7 +17946,7 @@
       "DELETE_MESSAGE": "Les signes vitaux de {{patient}} n’ont pas été enregistrés dans le dossier du patient. Une fois supprimés ici, ils ne peuvent pas être récupérés.",
       "SEND_NOW": "Envoyer maintenant",
       "SENDING": "Envoi en cours…",
-      "TIME_UNCERTAIN": "Heure de mesure incertaine : l’horloge de cet appareil a changé depuis la saisie. La série sera enregistrée avec cette mention et ne fera avancer aucune consultation."
+      "TIME_UNCERTAIN": "Heure de mesure incertaine : cet appareil n’a pas pu la garantir (page rechargée ou rouverte, changement de session ou horloge de l’appareil modifiée). La série sera enregistrée avec cette mention et ne fera avancer aucune consultation."
     },
     "READING": {
       "TEMPERATURE": "Température {{value}} °C",
@@ -17964,7 +17968,7 @@
       "SENT_ELSEWHERE": "Une série de signes vitaux saisie sans connexion dans un autre hôpital a été enregistrée.",
       "SENT": "Les signes vitaux de {{patient}} saisis sans connexion ont été enregistrés.",
       "STILL_WAITING": "Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard.",
-      "SENT_TIME_UNCERTAIN": "Les signes vitaux de {{patient}} ont été enregistrés avec une heure de mesure incertaine, car l’horloge de l’appareil a changé. Vérifiez-les dans le dossier et reprenez les signes vitaux maintenant si le patient attend."
+      "SENT_TIME_UNCERTAIN": "Les signes vitaux de {{patient}} ont été enregistrés avec une heure de mesure incertaine : l’appareil n’a pas pu la garantir (page rechargée ou rouverte, nouvelle connexion ou horloge modifiée). Vérifiez-les dans le dossier et reprenez les signes vitaux maintenant si le patient attend."
     },
     "NURSE": {
       "LISTS_TITLE": "Pas de connexion.",
@@ -17982,7 +17986,8 @@
     },
     "DEVICE": {
       "WAITING_ONE": "1 série de signes vitaux attend sur cet appareil. Elle sera envoyée quand la personne qui l’a saisie se connectera ici avec une connexion.",
-      "WAITING_OTHER": "{{count}} séries de signes vitaux attendent sur cet appareil. Elles seront envoyées quand les personnes qui les ont saisies se connecteront ici avec une connexion."
+      "WAITING_OTHER": "{{count}} séries de signes vitaux attendent sur cet appareil. Elles seront envoyées quand les personnes qui les ont saisies se connecteront ici avec une connexion.",
+      "KEEP_PAGE": "Votre session a pris fin alors que des signes vitaux attendaient. Reconnectez-vous sur cette page, sans la recharger ni la fermer, dans les 10 minutes : ils seront envoyés avec leur heure de mesure. Après un rechargement, ils sont envoyés avec une heure incertaine."
     }
   },
   "PORTAL_RX_DOC": {
@@ -19545,6 +19550,7 @@
     "EXPORT": "Télécharger la copie approuvée (PDF)"
   },
   "URGENT_ALERTS": {
+    "UNREAD": "Les alertes urgentes n’ont pas pu être lues. Vérifiez-les dès que la connexion revient.",
     "REGION": "Alertes urgentes à acquitter",
     "TO_ACK_ONE": "{{count}} alerte urgente à acquitter",
     "TO_ACK_MANY": "{{count}} alertes urgentes à acquitter",

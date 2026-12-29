@@ -27,6 +27,8 @@ import {
 
 /** Root services that hold patient data: each must subscribe to sessionEnded$. */
 const PATIENT_DATA = {
+  'src/app/nurse-station/nurse-station-lists-memory.service.ts#NurseStationListsMemory':
+    'the vitals-due list and the patient board as last answered (patient names), for a return with no connection',
   'src/app/shared/blocked-pdf/blocked-pdf.service.ts#BlockedPdfService':
     'the PDF (a prescription, a wristband, an image) the reader may save',
   'src/app/shared/confirm-dialog/confirm.service.ts#ConfirmService':

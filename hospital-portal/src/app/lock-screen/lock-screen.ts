@@ -14,6 +14,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, of, takeUntil, tap } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
+import { ConnectivityService } from '../core/connectivity.service';
 import { IdleService } from '../core/idle.service';
 import { SessionEndService } from '../core/session-end.service';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -36,6 +37,7 @@ export class LockScreenComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly idle = inject(IdleService);
+  private readonly connectivity = inject(ConnectivityService);
   private readonly sessionEnd = inject(SessionEndService);
   private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
@@ -207,14 +209,20 @@ export class LockScreenComponent implements OnInit {
     // refused it (expired, revoked, or a server-side idle timeout). The
     // session is over — say so rather than blaming the password. The error
     // interceptor has already cleared auth state and routed to /login.
-    return err?.status === 401 ? 'LOCK.ERROR_SESSION_EXPIRED' : 'LOCK.ERROR_VERIFY_FAILED';
+    if (err?.status === 401) return 'LOCK.ERROR_SESSION_EXPIRED';
+    return this.noConnection() ? 'LOCK.ERROR_NO_CONNECTION' : 'LOCK.ERROR_VERIFY_FAILED';
+  }
+
+  /** QA OFF-08: the request never reached the server; the password was not judged. */
+  private noConnection(): boolean {
+    return this.connectivity.state() !== 'online';
   }
 
   private verifyErrorKey(err: HttpErrorResponse): string {
     if (err?.status === 401) return 'LOCK.ERROR_WRONG_PASSWORD';
     // The endpoint 403s when the posted username is not the token's subject.
     if (err?.status === 403) return 'LOCK.ERROR_SESSION_MISMATCH';
-    return 'LOCK.ERROR_VERIFY_FAILED';
+    return this.noConnection() ? 'LOCK.ERROR_NO_CONNECTION' : 'LOCK.ERROR_VERIFY_FAILED';
   }
 
   private failWith(messageKey: string): void {

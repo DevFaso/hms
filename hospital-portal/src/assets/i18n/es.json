@@ -202,7 +202,8 @@
     "MESSAGE": "Se agotó el tiempo de espera. Vuelva a intentar la acción cuando haya conexión, o recargue la página para cargar sus datos.",
     "WRITE_UNKNOWN": "Es posible que la acción se haya guardado. Compruebe su estado antes de enviarla de nuevo.",
     "KEEP_INPUT": "Lo escrito permanece en esta página. Antes de recargar, copie el texto sin guardar; la recarga lo borra. Recargar no vuelve a enviar un formulario.",
-    "RELOAD": "Recargar la página y reintentar"
+    "RELOAD": "Recargar la página y reintentar",
+    "NO_RELOAD": "No recargue esta página: no hay conexión o hay signos vitales en espera en este dispositivo, y una recarga haría perder lo que esta página conserva. Vuelva a intentar la acción cuando vuelva la conexión."
   },
   "BLOCKED_PDF": {
     "DOCUMENT": "Documento: {{ name }}",
@@ -4325,6 +4326,8 @@
     "CONSULTANT_FOR": "un consultor para"
   },
   "DASHBOARD": {
+    "DATA_UNREAD": "Algunos datos de este panel no se pudieron leer: una cifra mostrada como «—» no se conoce, y las listas pueden estar incompletas.",
+    "VALUE_UNREAD": "No leído",
     "ABNORMAL": "Anormal",
     "ACK": "Confirmar",
     "ACKNOWLEDGE": "Confirmar lectura",
@@ -6362,6 +6365,7 @@
     "ERROR_SESSION_EXPIRED": "Su sesión ha expirado. Vuelva a iniciar sesión.",
     "ERROR_SESSION_MISMATCH": "Esta sesión pertenece a otro usuario. Vuelva a iniciar sesión.",
     "ERROR_VERIFY_FAILED": "No se pudo verificar su contraseña. Inténtelo de nuevo.",
+    "ERROR_NO_CONNECTION": "Sin conexión con el servidor. La sesión sigue bloqueada; inténtelo de nuevo cuando vuelva la conexión.",
     "ERROR_WRONG_PASSWORD": "Contraseña incorrecta. Inténtelo de nuevo.",
     "NOT_USER": "¿No es {{name}}?",
     "PASSWORD_PLACEHOLDER": "Contraseña",
@@ -17942,7 +17946,7 @@
       "DELETE_MESSAGE": "Los signos vitales de {{patient}} no se han registrado en la historia del paciente. Una vez eliminados aquí no se pueden recuperar.",
       "SEND_NOW": "Enviar ahora",
       "SENDING": "Enviando…",
-      "TIME_UNCERTAIN": "Hora de medición incierta: el reloj de este dispositivo cambió después del registro. La serie se guardará con esa mención y no hará avanzar ninguna visita."
+      "TIME_UNCERTAIN": "Hora de medición incierta: este dispositivo no pudo garantizarla (página recargada o reabierta, cambio de sesión o reloj del dispositivo modificado). La serie se guardará con esa mención y no hará avanzar ninguna visita."
     },
     "READING": {
       "TEMPERATURE": "Temperatura {{value}} °C",
@@ -17964,7 +17968,7 @@
       "SENT_ELSEWHERE": "Se ha registrado una serie de signos vitales introducida sin conexión en otro hospital.",
       "SENT": "Los signos vitales de {{patient}} introducidos sin conexión se han registrado.",
       "STILL_WAITING": "El servidor sigue sin responder. Los signos vitales permanecen en este dispositivo y se enviarán más tarde.",
-      "SENT_TIME_UNCERTAIN": "Los signos vitales de {{patient}} se registraron con una hora de medición incierta, porque el reloj del dispositivo cambió. Compruébelos en la historia y tómelos de nuevo ahora si el paciente espera."
+      "SENT_TIME_UNCERTAIN": "Los signos vitales de {{patient}} se registraron con una hora de medición incierta: el dispositivo no pudo garantizarla (página recargada o reabierta, nuevo inicio de sesión o reloj modificado). Compruébelos en la historia y tómelos de nuevo ahora si el paciente espera."
     },
     "NURSE": {
       "LISTS_TITLE": "Sin conexión.",
@@ -17982,7 +17986,8 @@
     },
     "DEVICE": {
       "WAITING_ONE": "1 serie de signos vitales espera en este dispositivo. Se enviará cuando la persona que la introdujo inicie sesión aquí con conexión.",
-      "WAITING_OTHER": "{{count}} series de signos vitales esperan en este dispositivo. Se enviarán cuando las personas que las introdujeron inicien sesión aquí con conexión."
+      "WAITING_OTHER": "{{count}} series de signos vitales esperan en este dispositivo. Se enviarán cuando las personas que las introdujeron inicien sesión aquí con conexión.",
+      "KEEP_PAGE": "Su sesión terminó mientras había signos vitales en espera. Inicie sesión de nuevo en esta página, sin recargarla ni cerrarla, en los próximos 10 minutos: se enviarán con su hora de medición. Después de una recarga se envían con una hora incierta."
     }
   },
   "PORTAL_RX_DOC": {
@@ -19545,6 +19550,7 @@
     "EXPORT": "Descargar copia aprobada (PDF)"
   },
   "URGENT_ALERTS": {
+    "UNREAD": "No se pudieron leer las alertas urgentes. Compruébelas en cuanto vuelva la conexión.",
     "REGION": "Alertas urgentes por confirmar",
     "TO_ACK_ONE": "{{count}} alerta urgente por confirmar",
     "TO_ACK_MANY": "{{count}} alertas urgentes por confirmar",

@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, of, catchError } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 export type RefillStatus =
   'REQUESTED' | 'PAUSED' | 'APPROVED' | 'DENIED' | 'DISPENSED' | 'CANCELLED';
@@ -104,8 +104,8 @@ export class RefillApprovalService {
 
   pendingCount(): Observable<number> {
     return this.http.get<ApiWrapper<{ pendingCount: number }>>(`${this.base}/pending-count`).pipe(
+      // No catchError (Rex F5 on #1940): a count that could not be read is not zero.
       map((r) => r.data?.pendingCount ?? 0),
-      catchError(() => of(0)),
     );
   }
 

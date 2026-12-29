@@ -95,7 +95,7 @@ const FIXED_SIZE_OBJECT = /(?<![-\w$])(size|limit)\s*:\s*(\d+)(?![\w.%])/g;
 const FIXED_SIZE_PARAM = /\.(?:set|append)\(\s*['"](size|limit)['"]\s*,\s*['"]?(\d+)['"]?\s*\)/g;
 const FIXED_SIZE_POSITIONAL =
   /\.((?:list|search|get|find)[\w$]*)\(([^()]*?,\s*)?0\s*,\s*(\d+)\s*[,)]/g;
-const FIXED_LIMIT_POSITIONAL = /\.((?:list|search|get|find)[\w$]*)\(\s*(\d+)\s*\)/g;
+const FIXED_LIMIT_POSITIONAL = /\.((?:list|search|get|find|read)[\w$]*)\(\s*(\d+)\s*\)/g;
 /** A method signature (parameters on one or more lines) up to its `: Observable<…> {`. */
 const METHOD_SIGNATURE =
   /\n {2}(?:(?:private|public|protected|readonly|static|async|override)\s+)*([\w$]+)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*:\s*Observable<([^{;]*?)>\s*\{/g;

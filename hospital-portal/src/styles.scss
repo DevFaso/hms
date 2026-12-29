@@ -1591,3 +1591,39 @@ textarea {
     hyphens: manual !important;
   }
 }
+
+// QA OFF-04: a figure whose read failed is unknown, never zero (UnreadZeroDirective).
+// Global, not in a component sheet: the dashboard sheet is carried by others at the style budget.
+[data-unread] {
+  position: relative;
+  visibility: hidden;
+
+  &::before {
+    content: '—';
+    position: absolute;
+    inset-inline-start: 0;
+    visibility: visible;
+  }
+}
+
+.dashboard-unread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning-text, #92400e);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+
+  p {
+    flex: 1 1 240px;
+    margin: 0;
+  }
+
+  button {
+    min-height: 44px;
+  }
+}

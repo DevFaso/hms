@@ -15,6 +15,7 @@ import {
 import { DeviceClocks, OFFLINE_DEVICE_CLOCKS } from './offline-clock';
 import { captureOwner, seal } from './offline-crypto';
 import {
+  OFFLINE_SIGNED_OUT_WITNESS_MS,
   OFFLINE_VITALS_SENDER,
   OfflineVitalsQueueService,
   QueuedVitals,
@@ -686,31 +687,148 @@ describe('OfflineVitalsQueueService', () => {
       expect(sent.map((s) => s.uncertain)).toEqual([true]);
     });
 
-    it('stops vouching when the session ends: its locks are let go, and the sets are uncertain', async () => {
-      await queue.enqueue('c1', content('Awa'));
+    describe('a session that ends while sets wait (a long cut: the server ends it for inactivity)', () => {
       const witnessed = async (): Promise<boolean> =>
         ((await navigator.locks.query()).held ?? []).some(
           (lock) => lock.name === 'hms-offline-vitals-witness:c1',
         );
-      expect(await witnessed()).toBeTrue();
+      const letGo = async (): Promise<void> => {
+        for (let i = 0; i < 100 && (await witnessed()); i++) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(await witnessed()).toBeFalse();
+      };
 
-      keys.signOut();
+      it('still vouches for the sets when the same account signs in again on this page', async () => {
+        await queue.enqueue('c1', content('Awa'));
+        clock.pass(14 * 60_000);
+        await queue.enqueue('c2', content('Binta'));
+        clock.pass(2 * 60_000);
+
+        keys.signOut();
+        TestBed.inject(SessionEndService).end();
+        await until(() => queue.othersWaiting() === 2);
+
+        // Nobody is signed in: nothing is readable or sent, and the page says it still vouches.
+        expect(queue.items()).toEqual([]);
+        expect(queue.vouchedSignedOut()).toBe(2);
+        expect(await witnessed()).toBeTrue();
+        expect((await store.list()).some((row) => row.timeUncertain)).toBeFalse();
+        connectivity.state.set('online');
+        await queue.sync();
+        expect(sent).toEqual([]);
+
+        // The nurse signs in again, a minute later, without reloading the page.
+        clock.pass(60_000);
+        keys.signIn(nurse);
+        await queue.refresh();
+        await queue.sync();
+
+        expect(sent.map((s) => [s.item.id, s.age, s.uncertain])).toEqual([
+          ['c1', 17 * 60, false],
+          ['c2', 3 * 60, false],
+        ]);
+        expect(queue.vouchedSignedOut()).toBe(0);
+      });
+
+      it('lets the sets go as soon as another account signs in on this page', async () => {
+        await queue.enqueue('c1', content('Awa'));
+        keys.signOut();
+        TestBed.inject(SessionEndService).end();
+        await until(() => queue.othersWaiting() === 1);
+
+        keys.signIn(await sessionFor('nurse-2'));
+        await queue.refresh();
+
+        // Another tab is not kept waiting for this page, and the set is an estimate for good.
+        await letGo();
+        await queue.refresh();
+        expect((await store.list())[0].timeUncertain).toBeTrue();
+
+        // Its author comes back later: sent, as of an uncertain time.
+        keys.signOut();
+        TestBed.inject(SessionEndService).end();
+        keys.signIn(nurse);
+        await queue.refresh();
+        connectivity.state.set('online');
+        await queue.sync();
+        expect(sent.map((s) => s.uncertain)).toEqual([true]);
+      });
+
+      it('does not vouch after a sleep of the device while nobody was signed in', async () => {
+        await queue.enqueue('c1', content('Awa'));
+        keys.signOut();
+        TestBed.inject(SessionEndService).end();
+        await until(() => queue.othersWaiting() === 1);
+
+        clock.set(3 * HOUR);
+        keys.signIn(nurse);
+        await queue.refresh();
+        connectivity.state.set('online');
+        await queue.sync();
+
+        expect(sent.map((s) => s.uncertain)).toEqual([true]);
+      });
+
+      it('drops the witness of a capture that was still being stored when the session ended', async () => {
+        const put = store.put.bind(store);
+        let release: () => void = () => undefined;
+        spyOn(store, 'put').and.callFake(async (row: StoredCapture) => {
+          await new Promise<void>((resolve) => (release = resolve));
+          return put(row);
+        });
+        const kept = queue.enqueue('c1', content('Awa'));
+        kept.catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        keys.signOut();
+        TestBed.inject(SessionEndService).end();
+        release();
+        await kept.catch(() => undefined);
+
+        await letGo();
+      });
+    });
+  });
+
+  describe('nobody signs in again after a session ended with sets waiting', () => {
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+    });
+
+    it('lets the sets go after the time limit: another tab is not kept waiting', async () => {
+      const localStore = new InMemoryCaptureStore();
+      const localKeys = new FakeKeys();
+      const localClock = new FakeClocks();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: OFFLINE_CAPTURE_STORE, useValue: localStore },
+          { provide: OFFLINE_CAPTURE_DURABLE, useValue: true },
+          { provide: OFFLINE_DEVICE_CLOCKS, useValue: localClock },
+          { provide: OFFLINE_SIGNED_OUT_WITNESS_MS, useValue: 150 },
+          { provide: OfflineCaptureKeyService, useValue: localKeys },
+          {
+            provide: RoleContextService,
+            useValue: { effectiveHospitalIdForRequest: () => 'h1' },
+          },
+          { provide: OFFLINE_VITALS_SENDER, useValue: () => Promise.resolve({}) },
+        ],
+      });
+      TestBed.inject(ConnectivityService).state.set('offline');
+      localKeys.signIn(await sessionFor('nurse-9'));
+      const local = TestBed.inject(OfflineVitalsQueueService);
+      await local.refresh();
+      await local.enqueue('late-1', content('Awa'));
+
+      localKeys.signOut();
       TestBed.inject(SessionEndService).end();
+      await until(() => local.othersWaiting() === 1);
+      expect(local.vouchedSignedOut()).toBe(1);
 
-      // Another tab is not kept waiting for a page nobody is signed in to.
-      for (let i = 0; i < 100 && (await witnessed()); i++) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-      expect(await witnessed()).toBeFalse();
-      await until(() => queue.othersWaiting() === 1);
-      expect((await store.list())[0].timeUncertain).toBeTrue();
-
-      // Its author signs in again, here or elsewhere: sent, as of an uncertain time.
-      clock.pass(5 * 60_000);
-      keys.signIn(nurse);
-      await queue.refresh();
-      await queue.sync();
-      expect(sent.map((s) => s.uncertain)).toEqual([true]);
+      await until(() => local.vouchedSignedOut() === 0);
+      const held = ((await navigator.locks.query()).held ?? []).map((lock) => lock.name);
+      expect(held).not.toContain('hms-offline-vitals-witness:late-1');
+      expect((await localStore.list())[0].timeUncertain).toBeTrue();
     });
   });
 

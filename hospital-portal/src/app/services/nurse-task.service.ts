@@ -1,6 +1,7 @@
 import { OrganDamageSymptom } from '../shared/organ-damage-symptoms';
 import { MaternalConcern } from '../shared/maternal-concerns';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { API_TIMEOUT_OUTCOME_HANDLED } from '../core/api-request-timeout';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -643,6 +644,11 @@ export class NurseTaskService {
     return this.http.post<NurseVitalCaptureResponse>(
       `${this.baseUrl}/patients/${patientId}/vitals`,
       data,
+      // A set sent under its own identifier is kept on the device when no answer comes, and stored
+      // once by the server: its timeout is not an action that « may have been saved ».
+      data.clientRequestId
+        ? { context: new HttpContext().set(API_TIMEOUT_OUTCOME_HANDLED, true) }
+        : {},
     );
   }
 

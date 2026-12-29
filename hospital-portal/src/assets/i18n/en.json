@@ -202,7 +202,8 @@
     "MESSAGE": "The request timed out. Retry the action when the connection is available, or reload the page to load its data again.",
     "WRITE_UNKNOWN": "The action may have been saved. Check its status before submitting it again.",
     "KEEP_INPUT": "Your input stays on this page. Before reloading, copy any unsaved text; reloading clears it. Reloading does not resubmit a form.",
-    "RELOAD": "Reload page and retry loading"
+    "RELOAD": "Reload page and retry loading",
+    "NO_RELOAD": "Do not reload this page: the connection is down or vital signs are waiting on this device, and a reload would lose what this page holds. Try the action again when the connection is back."
   },
   "BLOCKED_PDF": {
     "DOCUMENT": "Document: {{ name }}",
@@ -4325,6 +4326,8 @@
     "CONSULTANT_FOR": "consultant for"
   },
   "DASHBOARD": {
+    "DATA_UNREAD": "Some of this dashboard’s data could not be read: a figure shown as “—” is not known, and the lists may be incomplete.",
+    "VALUE_UNREAD": "Not read",
     "ABNORMAL": "Abnormal",
     "ACK": "Ack",
     "ACKNOWLEDGE": "Acknowledge",
@@ -6362,6 +6365,7 @@
     "ERROR_SESSION_EXPIRED": "Your session has expired. Please sign in again.",
     "ERROR_SESSION_MISMATCH": "This session belongs to a different user. Please sign in again.",
     "ERROR_VERIFY_FAILED": "Could not verify your password. Please try again.",
+    "ERROR_NO_CONNECTION": "No connection to the server. The session stays locked; try again when the connection is back.",
     "ERROR_WRONG_PASSWORD": "Incorrect password. Please try again.",
     "NOT_USER": "Not {{name}}?",
     "PASSWORD_PLACEHOLDER": "Password",
@@ -17942,7 +17946,7 @@
       "DELETE_MESSAGE": "The vital signs of {{patient}} have not been recorded in the patient’s record. Once deleted here they cannot be recovered.",
       "SEND_NOW": "Send now",
       "SENDING": "Sending…",
-      "TIME_UNCERTAIN": "Time of measure uncertain: this device’s clock changed after the save. The set will be recorded with that mark and will not move any visit forward."
+      "TIME_UNCERTAIN": "Time of measure uncertain: this device could not vouch for it (the page was reloaded or reopened, the session changed, or the device’s clock changed). The set will be recorded with that mark and will not move any visit forward."
     },
     "READING": {
       "TEMPERATURE": "Temperature {{value}} °C",
@@ -17964,7 +17968,7 @@
       "SENT_ELSEWHERE": "A set of vital signs entered at another hospital without a connection has been recorded.",
       "SENT": "The vital signs of {{patient}} entered without a connection have been recorded.",
       "STILL_WAITING": "Still no answer from the server. The vital signs stay on this device and will be sent later.",
-      "SENT_TIME_UNCERTAIN": "The vital signs of {{patient}} were recorded with an uncertain time of measure, because the device’s clock changed. Check them in the record, and take the vital signs again now if the patient is waiting."
+      "SENT_TIME_UNCERTAIN": "The vital signs of {{patient}} were recorded with an uncertain time of measure: the device could not vouch for it (page reloaded or reopened, new sign-in, or clock changed). Check them in the record, and take the vital signs again now if the patient is waiting."
     },
     "NURSE": {
       "LISTS_TITLE": "No connection.",
@@ -17982,7 +17986,8 @@
     },
     "DEVICE": {
       "WAITING_ONE": "1 set of vital signs is waiting on this device. It will be sent when the person who entered it signs in here with a connection.",
-      "WAITING_OTHER": "{{count}} sets of vital signs are waiting on this device. They will be sent when the people who entered them sign in here with a connection."
+      "WAITING_OTHER": "{{count}} sets of vital signs are waiting on this device. They will be sent when the people who entered them sign in here with a connection.",
+      "KEEP_PAGE": "Your session ended while vital signs were waiting. Sign in again on this page, without reloading or closing it, within 10 minutes: they will be sent with their time of measure. After a reload they are sent with an uncertain time."
     }
   },
   "PORTAL_RX_DOC": {
@@ -19545,6 +19550,7 @@
     "EXPORT": "Download approved copy (PDF)"
   },
   "URGENT_ALERTS": {
+    "UNREAD": "The urgent alerts could not be read. Check them as soon as the connection is back.",
     "REGION": "Urgent alerts to acknowledge",
     "TO_ACK_ONE": "{{count}} urgent alert to acknowledge",
     "TO_ACK_MANY": "{{count}} urgent alerts to acknowledge",

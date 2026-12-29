@@ -699,6 +699,10 @@ export class DashboardService {
 
   /* ── Clinical Dashboard (doctor / physician / surgeon) ── */
 
+  // Rex F5 on #1940: none of the reads below catches its error. A failure answered `[]` or `{}`
+  // reached the page as a successful empty answer: a doctor saw a worklist of zero patients
+  // during an outage. The error propagates; the page that asked says the read failed.
+
   getClinicalDashboard(): Observable<ClinicalDashboard> {
     return this.http
       .get<ApiWrapper<ClinicalDashboard>>('/me/clinical-dashboard')
@@ -707,10 +711,9 @@ export class DashboardService {
 
   getCriticalAlerts(hours = 24): Observable<ClinicalAlert[]> {
     const params = new HttpParams().set('hours', hours);
-    return this.http.get<ApiWrapper<ClinicalAlert[]>>('/me/critical-alerts', { params }).pipe(
-      map((res) => res.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.http
+      .get<ApiWrapper<ClinicalAlert[]>>('/me/critical-alerts', { params })
+      .pipe(map((res) => res.data ?? []));
   }
 
   acknowledgeAlert(alertId: string): Observable<void> {
@@ -722,10 +725,9 @@ export class DashboardService {
   }
 
   getRoomedPatients(): Observable<RoomedPatient[]> {
-    return this.http.get<ApiWrapper<RoomedPatient[]>>('/me/roomed-patients').pipe(
-      map((res) => res.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.http
+      .get<ApiWrapper<RoomedPatient[]>>('/me/roomed-patients')
+      .pipe(map((res) => res.data ?? []));
   }
 
   getRecentPatients(): Observable<import('../services/patient.service').PatientResponse[]> {
@@ -733,10 +735,7 @@ export class DashboardService {
       .get<ApiWrapper<import('../services/patient.service').PatientResponse[]>>(
         '/me/recent-patients',
       )
-      .pipe(
-        map((res) => res.data ?? []),
-        catchError(() => of([])),
-      );
+      .pipe(map((res) => res.data ?? []));
   }
 
   getOnCallStatus(): Observable<OnCallStatus> {
@@ -758,24 +757,21 @@ export class DashboardService {
     if (status) params = params.set('status', status);
     if (urgency) params = params.set('urgency', urgency);
     if (date) params = params.set('date', date);
-    return this.http.get<ApiWrapper<DoctorWorklistItem[]>>('/me/worklist', { params }).pipe(
-      map((res) => res.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.http
+      .get<ApiWrapper<DoctorWorklistItem[]>>('/me/worklist', { params })
+      .pipe(map((res) => res.data ?? []));
   }
 
   getPatientFlow(): Observable<Record<string, PatientFlowItem[]>> {
-    return this.http.get<ApiWrapper<Record<string, PatientFlowItem[]>>>('/me/patient-flow').pipe(
-      map((res) => res.data ?? {}),
-      catchError(() => of({})),
-    );
+    return this.http
+      .get<ApiWrapper<Record<string, PatientFlowItem[]>>>('/me/patient-flow')
+      .pipe(map((res) => res.data ?? {}));
   }
 
   getInbox(): Observable<ClinicalInboxItem[]> {
-    return this.http.get<ApiWrapper<ClinicalInboxItem[]>>('/me/inbox').pipe(
-      map((res) => res.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.http
+      .get<ApiWrapper<ClinicalInboxItem[]>>('/me/inbox')
+      .pipe(map((res) => res.data ?? []));
   }
 
   /**
@@ -837,17 +833,13 @@ export class DashboardService {
   getHospitalAdminSummary(date?: string, auditLimit = 10): Observable<HospitalAdminSummary> {
     let params = new HttpParams().set('auditLimit', auditLimit);
     if (date) params = params.set('date', date);
-    return this.http
-      .get<HospitalAdminSummary>('/dashboard/hospital-admin/summary', { params })
-      .pipe(catchError(() => of({} as HospitalAdminSummary)));
+    return this.http.get<HospitalAdminSummary>('/dashboard/hospital-admin/summary', { params });
   }
 
   /* ── Lab Director Summary ── */
 
   getLabDirectorSummary(): Observable<LabDirectorDashboard> {
-    return this.http
-      .get<LabDirectorDashboard>('/dashboard/lab-director/summary')
-      .pipe(catchError(() => of({} as LabDirectorDashboard)));
+    return this.http.get<LabDirectorDashboard>('/dashboard/lab-director/summary');
   }
 
   /* ── Lab Ops Summary ── */
@@ -859,8 +851,6 @@ export class DashboardService {
   /* ── Quality Manager Summary ── */
 
   getQualityManagerSummary(): Observable<QualityManagerDashboard> {
-    return this.http
-      .get<QualityManagerDashboard>('/dashboard/quality-manager/summary')
-      .pipe(catchError(() => of({} as QualityManagerDashboard)));
+    return this.http.get<QualityManagerDashboard>('/dashboard/quality-manager/summary');
   }
 }

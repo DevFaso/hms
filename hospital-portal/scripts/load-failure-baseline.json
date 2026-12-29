@@ -94,10 +94,6 @@
       "count": 2,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
-    "src/app/dashboard/dashboard.ts::load-failure-not-empty::billingRecentInvoices": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/dashboard/dashboard.ts::load-failure-not-empty::myAppointments": {
       "count": 2,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"

@@ -146,7 +146,10 @@ export class ConnectivityBannerComponent {
   /** The last retry found the connection still down. */
   readonly stillDown = signal(false);
   readonly shown = computed(
-    () => this.connectivity.state() !== 'online' && !this.chunkRecovery.failedUrl(),
+    () =>
+      this.connectivity.state() !== 'online' &&
+      !this.chunkRecovery.failedUrl() &&
+      !this.connectivity.saidElsewhere(),
   );
 
   constructor() {
