@@ -1471,10 +1471,17 @@ export class PatientPortalService {
   }
 
   getMyMedications(): Observable<MedicationSummary[]> {
-    return this.http.get<ApiWrapper<MedicationSummary[]>>(`${this.base}/medications`).pipe(
-      map((r) => r.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.readMyMedications().pipe(catchError(() => of([])));
+  }
+
+  /**
+   * Rex F5 on #1940: my medications, with the error. The home page says the read failed; it never
+   * shows « no medicines » for a list it could not read.
+   */
+  readMyMedications(): Observable<MedicationSummary[]> {
+    return this.http
+      .get<ApiWrapper<MedicationSummary[]>>(`${this.base}/medications`)
+      .pipe(map((r) => r.data ?? []));
   }
 
   /**
@@ -1528,12 +1535,14 @@ export class PatientPortalService {
   }
 
   getMyLabResults(limit: number): Observable<LabResultSummary[]> {
+    return this.readMyLabResults(limit).pipe(catchError(() => of([])));
+  }
+
+  /** Rex F5 on #1940: my latest lab results, with the error (a failed read is not « no results »). */
+  readMyLabResults(limit: number): Observable<LabResultSummary[]> {
     return this.http
       .get<ApiWrapper<LabResultApiResponse[]>>(`${this.base}/lab-results`, { params: { limit } })
-      .pipe(
-        map((r) => (r.data ?? []).map(mapLabResult)),
-        catchError(() => of([])),
-      );
+      .pipe(map((r) => (r.data ?? []).map(mapLabResult)));
   }
 
   /**
@@ -1643,9 +1652,13 @@ export class PatientPortalService {
 
   /** Every invoice of mine (QA D1347: was the server's first page). */
   getMyInvoices(): Observable<PortalInvoice[]> {
+    return this.readMyInvoices().pipe(catchError(() => of([])));
+  }
+
+  /** Rex F5 on #1940: every invoice of mine, with the error (a failed read is not « nothing due »). */
+  readMyInvoices(): Observable<PortalInvoice[]> {
     return this.allPortalRows<InvoiceApiResponse>(`${this.base}/billing/invoices`).pipe(
       map((rows) => rows.map(mapPortalInvoice)),
-      catchError(() => of([])),
     );
   }
 

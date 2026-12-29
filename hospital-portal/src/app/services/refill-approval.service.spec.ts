@@ -91,10 +91,13 @@ describe('RefillApprovalService', () => {
     req.flush({ data: { ...sampleRefill, status: 'PAUSED', providerNotes: 'Need an A1c first' } });
   });
 
-  it('returns 0 from pendingCount on HTTP error', (done) => {
-    service.pendingCount().subscribe((count) => {
-      expect(count).toBe(0);
-      done();
+  it('a pending count that could not be read is an error, never a zero (Rex F5 on #1940)', (done) => {
+    service.pendingCount().subscribe({
+      next: () => fail('a failed read answered a count'),
+      error: (err) => {
+        expect(err.status).toBe(500);
+        done();
+      },
     });
 
     const req = httpMock.expectOne('/refills/pending-count');

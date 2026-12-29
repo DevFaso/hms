@@ -132,6 +132,17 @@
     <!-- QA D769: the triage queue is everyone's job, so it shows on every tab and
        under every filter ("Mes patients" included): a patient just checked in
        has no nurse yet, so no per-nurse list could ever hold them. -->
+    @if (!loading() && canTriage() && readFailed('awaitingTriage')) {
+      <!-- Rex F5 on #1940: the triage queue could not be read: said, not left out as if nobody waited. -->
+      <section class="awaiting-triage" data-testid="awaiting-triage-unread">
+        <h3>{{ 'NURSE.AWAITING_TRIAGE' | translate }}</h3>
+        <app-list-load-failed
+          [compact]="true"
+          [stale]="awaitingTriage().length > 0"
+          (retry)="refresh()"
+        />
+      </section>
+    }
     @if (!loading() && canTriage() && awaitingTriage().length > 0) {
       <section class="awaiting-triage" data-testid="awaiting-triage">
         <h3>{{ 'NURSE.AWAITING_TRIAGE' | translate }} ({{ awaitingTriage().length }})</h3>
@@ -811,7 +822,20 @@
               <span class="material-symbols-outlined empty-icon spin">progress_activity</span>
             </div>
           } @else {
-            @if ((handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length === 0) {
+            @if (readFailed(handoffView() === 'PENDING' ? 'handoffs' : 'completedHandoffs')) {
+              <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+              <app-list-load-failed
+                data-testid="nurse-handoffs-unread"
+                [stale]="
+                  (handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length > 0
+                "
+                (retry)="refresh()"
+              />
+            }
+            @if (
+              (handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length === 0 &&
+              !readFailed(handoffView() === 'PENDING' ? 'handoffs' : 'completedHandoffs')
+            ) {
               <div class="empty-state">
                 <span class="material-symbols-outlined empty-icon">swap_horiz</span>
                 <h3>
@@ -971,7 +995,17 @@
           </p>
           <p class="board-help">{{ 'NURSE.OVERSIGHT.ACUITY_HELP' | translate }}</p>
 
-          @if (visibleWorkboard().length === 0) {
+          @if (readFailed('workboard')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-workboard-unread"
+              [stale]="workboard().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (
+            visibleWorkboard().length === 0 && !(readFailed('workboard') && !workboard().length)
+          ) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">grid_view</span>
               <h3>
@@ -1357,7 +1391,15 @@
 
         <!-- ═══════════ ADMISSIONS TAB ═══════════ -->
         @if (!loading() && activeSection() === 'admissions') {
-          @if (pendingAdmissions().length === 0) {
+          @if (readFailed('pendingAdmissions')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-admissions-unread"
+              [stale]="pendingAdmissions().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (pendingAdmissions().length === 0 && !readFailed('pendingAdmissions')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">transfer_within_a_station</span>
               <h3>{{ 'NURSE.NO_PENDING_ADMISSIONS' | translate }}</h3>
@@ -1441,7 +1483,15 @@
               </button>
             }
           </div>
-          @if (nursingTasks().length === 0) {
+          @if (readFailed('nursingTasks')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-tasks-unread"
+              [stale]="nursingTasks().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (nursingTasks().length === 0 && !readFailed('nursingTasks')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">task_alt</span>
               <h3>{{ 'NURSE.NO_TASKS' | translate }}</h3>
@@ -1538,7 +1588,15 @@
               </button>
             }
           </div>
-          @if (inboxItems().length === 0) {
+          @if (readFailed('inbox')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-inbox-unread"
+              [stale]="inboxItems().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (inboxItems().length === 0 && !readFailed('inbox')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">inbox</span>
               <h3>{{ 'NURSE.NO_MESSAGES' | translate }}</h3>

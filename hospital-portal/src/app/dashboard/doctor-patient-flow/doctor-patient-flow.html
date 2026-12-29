@@ -3,9 +3,19 @@
     <div class="card-title-group">
       <span class="material-symbols-outlined card-title-icon">view_kanban</span>
       <h2 class="card-title">{{ 'DASHBOARD.PATIENT_FLOW' | translate }}</h2>
-      <span class="count-badge">{{ totalPatients() }}</span>
+      @if (!unavailable() || totalPatients() > 0) {
+        <span class="count-badge">{{ totalPatients() }}</span>
+      }
     </div>
   </div>
+  @if (unavailable()) {
+    <app-list-load-failed
+      data-testid="patient-flow-unread"
+      [compact]="true"
+      [stale]="totalPatients() > 0"
+      (retry)="readAgain.emit()"
+    />
+  }
 
   <div class="flow-columns">
     @for (col of columns(); track col.key) {

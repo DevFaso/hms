@@ -576,6 +576,95 @@ describe('NurseStationComponent — two-tier polling', () => {
 
   /* ── QA D408: triage entry for outpatients on the workboard ─── */
 
+  describe('a list that could not be read is not an empty list (Rex F5 on #1940)', () => {
+    const down = () => throwError(() => new HttpErrorResponse({ status: 503 }));
+    const shown = (testId: string): Element | null =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
+    const open = (section: Parameters<NurseStationComponent['setSection']>[0]): string => {
+      component.setSection(section);
+      component['pendingLoads'].set(0);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('tasks, messages, handoffs, admissions and the patient board each say their own failed read', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getNursingTasks.and.callFake(down);
+      nurseServiceSpy.getNurseInbox.and.callFake(down);
+      nurseServiceSpy.getHandoffs.and.callFake(down);
+      nurseServiceSpy.getPendingAdmissions.and.callFake(down);
+      nurseServiceSpy.getWorkboard.and.callFake(down);
+      component.loadFast$().subscribe();
+      component.loadSlow$().subscribe();
+
+      expect(open('tasks')).not.toContain('NURSE.NO_TASKS');
+      expect(shown('nurse-tasks-unread')).not.toBeNull();
+      expect(open('inbox')).not.toContain('NURSE.NO_MESSAGES');
+      expect(shown('nurse-inbox-unread')).not.toBeNull();
+      expect(open('handoffs')).not.toContain('NURSE.NO_HANDOFFS');
+      expect(shown('nurse-handoffs-unread')).not.toBeNull();
+      expect(open('admissions')).not.toContain('NURSE.NO_PENDING_ADMISSIONS');
+      expect(shown('nurse-admissions-unread')).not.toBeNull();
+      expect(open('workboard')).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+      expect(shown('nurse-workboard-unread')).not.toBeNull();
+    });
+
+    it('a read that answers empty says « none », and a later answer clears an earlier failure', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getNursingTasks.and.callFake(down);
+      component.loadFast$().subscribe();
+      expect(component.readFailed('nursingTasks')).toBeTrue();
+      // The messages were read: empty is empty.
+      expect(component.readFailed('inbox')).toBeFalse();
+      expect(open('inbox')).toContain('NURSE.NO_MESSAGES');
+      expect(shown('nurse-inbox-unread')).toBeNull();
+
+      nurseServiceSpy.getNursingTasks.and.returnValue(of([]));
+      component.loadFast$().subscribe();
+      expect(component.readFailed('nursingTasks')).toBeFalse();
+      expect(open('tasks')).toContain('NURSE.NO_TASKS');
+      expect(shown('nurse-tasks-unread')).toBeNull();
+    });
+
+    it('a live event whose reads fail says so on the board and the admissions', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getWorkboard.and.callFake(down);
+      nurseServiceSpy.getPendingAdmissions.and.callFake(down);
+      component.loadFlow$().subscribe();
+      expect(component.readFailed('workboard')).toBeTrue();
+      expect(component.readFailed('pendingAdmissions')).toBeTrue();
+      expect(open('workboard')).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+    });
+
+    it('the completed handoffs that could not be read are not « no completed handoffs »', () => {
+      fixture.detectChanges();
+      component.loadSlow$().subscribe();
+      open('handoffs');
+      nurseServiceSpy.getHandoffs.and.callFake(down);
+      component.setHandoffView('COMPLETED');
+      fixture.detectChanges();
+      expect(component.readFailed('completedHandoffs')).toBeTrue();
+      expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_COMPLETED_HANDOFFS');
+      expect(shown('nurse-handoffs-unread')).not.toBeNull();
+    });
+
+    it('a triage queue that could not be read is said; nobody waiting is not assumed', () => {
+      authSpy.hasAnyRole.and.callFake((r: string[]) => r.includes('ROLE_NURSE'));
+      fixture.detectChanges();
+      encounterSpy.list.and.callFake(down as never);
+      component.loadFlow$().subscribe();
+      expect(component.readFailed('awaitingTriage')).toBeTrue();
+      open('workboard');
+      expect(shown('awaiting-triage-unread')).not.toBeNull();
+
+      encounterSpy.list.and.returnValue(of([]) as never);
+      component.loadSlow$().subscribe();
+      expect(component.readFailed('awaitingTriage')).toBeFalse();
+      fixture.detectChanges();
+      expect(shown('awaiting-triage-unread')).toBeNull();
+    });
+  });
+
   describe('awaiting triage (D408)', () => {
     const arrived = {
       id: 'e1',

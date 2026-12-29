@@ -71,11 +71,20 @@
       </button>
     }
   </div>
+  @if (unavailable()) {
+    <app-list-load-failed
+      data-testid="worklist-unread"
+      [stale]="filteredItems().length > 0"
+      (retry)="readAgain.emit()"
+    />
+  }
   @if (filteredItems().length === 0) {
-    <div class="wl-empty">
-      <span class="material-symbols-outlined">checklist</span>
-      <p>{{ 'DASHBOARD.NO_PATIENTS_IN_VIEW' | translate }}</p>
-    </div>
+    @if (!unavailable()) {
+      <div class="wl-empty">
+        <span class="material-symbols-outlined">checklist</span>
+        <p>{{ 'DASHBOARD.NO_PATIENTS_IN_VIEW' | translate }}</p>
+      </div>
+    }
   } @else {
     <div class="wl-table">
       @for (item of filteredItems(); track item.encounterId || item.patientId) {

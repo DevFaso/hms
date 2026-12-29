@@ -8,6 +8,7 @@ import { ConnectivityService } from '../core/connectivity.service';
 import type { CaptureMark } from '../offline/offline-clock';
 import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
 import { offlineCryptoAvailable } from '../offline/offline-crypto';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 import { OfflineListsNoteComponent } from '../offline/offline-lists-note.component';
 import { SessionEndService } from '../core/session-end.service';
 import { NurseStationListsMemory } from './nurse-station-lists-memory.service';
@@ -194,10 +195,21 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const RECORD_RETURN_PATTERN =
   /^\/patients\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?tab=[a-z-]+)?$/i;
 
+/** A list of the nurse station that is read on its own and can fail on its own. */
+export type NurseRead =
+  | 'handoffs'
+  | 'completedHandoffs'
+  | 'workboard'
+  | 'pendingAdmissions'
+  | 'nursingTasks'
+  | 'inbox'
+  | 'awaitingTriage';
+
 @Component({
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     OfflineListsNoteComponent,
     NumberEntryDirective,
     DateTimeFieldComponent,
@@ -287,6 +299,25 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   readonly boardAsOfLastAnswer = signal(false);
   /** QA OFF-04: the flow board could not be read at the last attempt. */
   readonly flowBoardFailed = signal(false);
+  /**
+   * Rex F5 on #1940: the lists whose last read failed. Each is said on its own tab; a list that
+   * could not be read is never shown as « no handoffs », « no tasks », « no admissions ».
+   */
+  private readonly failedReads = signal<ReadonlySet<NurseRead>>(new Set());
+  readFailed(read: NurseRead): boolean {
+    return this.failedReads().has(read);
+  }
+  /** The reads just `asked` answered, except those in `failed`. */
+  private noteReads(asked: readonly NurseRead[], failed: ReadonlySet<NurseRead>): void {
+    this.failedReads.update((before) => {
+      const now = new Set(before);
+      for (const read of asked) {
+        if (failed.has(read)) now.add(read);
+        else now.delete(read);
+      }
+      return now;
+    });
+  }
   /** The server cannot be reached now (the device is offline, or a request got no answer). */
   private unreachableNow(): boolean {
     return this.connectivity.state() !== 'online';
@@ -692,6 +723,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     let vitalsKept = false;
     let vitalsFailed = false;
     let medicationsFailed = false;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -728,12 +760,18 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         summary: this.nurseService
           .getDashboardSummary(params)
           .pipe(catchError(() => of(null as NurseDashboardSummary | null))),
-        nursingTasks: this.nurseService
-          .getNursingTasks()
-          .pipe(catchError(() => of([] as NurseTaskItem[]))),
-        inboxItems: this.nurseService
-          .getNurseInbox({ limit: 20 })
-          .pipe(catchError(() => of([] as NurseInboxItem[]))),
+        nursingTasks: this.nurseService.getNursingTasks().pipe(
+          catchError(() => {
+            failed.add('nursingTasks');
+            return of([] as NurseTaskItem[]);
+          }),
+        ),
+        inboxItems: this.nurseService.getNurseInbox({ limit: 20 }).pipe(
+          catchError(() => {
+            failed.add('inbox');
+            return of([] as NurseInboxItem[]);
+          }),
+        ),
       }).pipe(
         tap((results) => {
           // Superseded, or read for a filter that is no longer the one on screen.
@@ -750,6 +788,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
             this.vitalsFailed.set(vitalsFailed);
             this.listsAsOfLastAnswer.set(vitalsKept);
             this.medicationsFailed.set(medicationsFailed);
+            this.noteReads(['nursingTasks', 'inbox'], failed);
             this.vitals.set(results.vitals ?? []);
             this.medications.set(results.medications ?? []);
             this.summary.set(results.summary);
@@ -772,6 +811,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     let ordersFailed = false;
     let boardKept = false;
     let boardAnswered = true;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -788,6 +828,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         ),
         handoffs: this.nurseService.getHandoffs(params).pipe(
           catchError(() => {
+            failed.add('handoffs');
             if (!this.unreachableNow())
               this.toast.error(this.translate.instant('NURSE.TOAST.HANDOFFS_LOAD_FAILED'));
             return of([] as NurseHandoff[]);
@@ -806,6 +847,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
               // Kept only when it was read for this filter: a board of another filter is not.
               boardKept = this.listsOf.slow === mode && this.unreachableNow();
               if (!boardKept && this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
+              if (!boardKept) failed.add('workboard');
               return of(boardKept ? this.workboard() : []);
             }),
           ),
@@ -815,15 +857,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
             return of(null as NurseFlowBoard | null);
           }),
         ),
-        pendingAdmissions: this.nurseService
-          .getPendingAdmissions()
-          .pipe(catchError(() => of([] as NurseAdmissionSummary[]))),
-        awaitingTriage: this.loadAwaitingTriage$(),
+        pendingAdmissions: this.nurseService.getPendingAdmissions().pipe(
+          catchError(() => {
+            failed.add('pendingAdmissions');
+            return of([] as NurseAdmissionSummary[]);
+          }),
+        ),
+        awaitingTriage: this.loadAwaitingTriage$(() => failed.add('awaitingTriage')),
       }).pipe(
         tap((results) => {
           if (request !== this.slowRequest || mode !== this.filterMode()) return;
           {
             this.ordersFailed.set(ordersFailed);
+            this.noteReads(['handoffs'], failed);
             this.orders.set(results.orders ?? []);
             this.handoffs.set(results.handoffs ?? []);
             this.announcements.set(
@@ -834,6 +880,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
             if (!boardKept) this.listsOf.slow = mode;
             this.boardAsOfLastAnswer.set(boardKept);
             if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
+            this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);
             this.awaitingTriage.set(results.awaitingTriage);
             this.workboard.set(results.workboard ?? []);
             this.flowBoardFailed.set(flowFailed);
@@ -857,6 +904,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     let flowFailed = false;
     let flowBoardKept = false;
     let boardAnswered = true;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -872,6 +920,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           catchError(() => {
             boardAnswered = false;
             flowBoardKept = this.listsOf.slow === mode && this.unreachableNow();
+            if (!flowBoardKept) failed.add('workboard');
             return of(flowBoardKept ? this.workboard() : []);
           }),
         ),
@@ -881,10 +930,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           return of(null as NurseFlowBoard | null);
         }),
       ),
-      pendingAdmissions: this.nurseService
-        .getPendingAdmissions()
-        .pipe(catchError(() => of([] as NurseAdmissionSummary[]))),
-      awaitingTriage: this.loadAwaitingTriage$(),
+      pendingAdmissions: this.nurseService.getPendingAdmissions().pipe(
+        catchError(() => {
+          failed.add('pendingAdmissions');
+          return of([] as NurseAdmissionSummary[]);
+        }),
+      ),
+      awaitingTriage: this.loadAwaitingTriage$(() => failed.add('awaitingTriage')),
     }).pipe(
       tap((results) => {
         // The filter changed while this read was out: its answers are another filter's. And a
@@ -893,6 +945,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         if (!flowBoardKept) this.listsOf.slow = mode;
         this.boardAsOfLastAnswer.set(flowBoardKept);
         if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
+        this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);
         this.awaitingTriage.set(results.awaitingTriage);
         if (results.summary) this.summary.set(results.summary);
         this.workboard.set(results.workboard ?? []);
@@ -2072,8 +2125,10 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       next: (rows) => {
         this.completedHandoffs.set(rows);
         this.completedHandoffsLoading.set(false);
+        this.noteReads(['completedHandoffs'], new Set());
       },
       error: () => {
+        this.noteReads(['completedHandoffs'], new Set<NurseRead>(['completedHandoffs']));
         this.toast.error(this.translate.instant('NURSE.TOAST.HANDOFFS_LOAD_FAILED'));
         this.completedHandoffsLoading.set(false);
       },
@@ -2324,7 +2379,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
 
   /** Outpatient visits waiting to be triaged in the active hospital (D408). */
-  loadAwaitingTriage$(): Observable<EncounterResponse[]> {
+  loadAwaitingTriage$(onFailed?: () => void): Observable<EncounterResponse[]> {
     if (!this.canTriage()) return of([]);
     // Today's visits only (stale ARRIVED rows from earlier days are not a
     // queue), and one page large enough that a busy clinic hides no one.
@@ -2336,7 +2391,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const byStatus = (status: 'ARRIVED' | 'TRIAGE') =>
       this.encounterService
         .list({ status, fromDate })
-        .pipe(catchError(() => of([] as EncounterResponse[])));
+        // Rex F5 on #1940: the caller is told; a queue that could not be read is not an empty queue.
+        .pipe(
+          catchError(() => {
+            onFailed?.();
+            return of([] as EncounterResponse[]);
+          }),
+        );
     return forkJoin([byStatus('ARRIVED'), byStatus('TRIAGE')]).pipe(
       map(([arrived, triage]) => [...arrived, ...triage].filter((e) => !isInpatientStay(e))),
     );

@@ -426,7 +426,14 @@
               >{{ 'COMMON.VIEW_ALL' | translate }}</a
             >
           </div>
-          @if (scheduleSlots().length === 0) {
+          @if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
+          } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_APPOINTMENTS_TODAY' | translate }}</p>
@@ -1388,6 +1395,8 @@
         <app-doctor-worklist
           [items]="worklistItems()"
           [shownDay]="worklistDay"
+          [unavailable]="unreadOf('worklist')"
+          (readAgain)="reloadDashboard()"
           (patientSelected)="openPatientSnapshot($event)"
           (encounterStarted)="onStartEncounter($event)"
           (dateChanged)="reloadWorklistForDate($event)"
@@ -1396,6 +1405,8 @@
         <!-- ── Patient Flow Board ── -->
         <app-doctor-patient-flow
           [flowData]="patientFlowData()"
+          [unavailable]="unreadOf('patientFlow')"
+          (readAgain)="reloadDashboard()"
           (patientSelected)="openPatientSnapshot($event)"
         />
 
@@ -1429,6 +1440,13 @@
                 </div>
               }
             </div>
+          } @else if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
           } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
@@ -1489,6 +1507,15 @@
         <!-- QA D6002 (r94): shown only with items. Empty, it said « Boîte de réception vide » beside the
              in-basket panel below counting 9 unread: the in-basket is the inbox of record and carries the
              all-clear itself. -->
+        @if (unreadOf('inbox')) {
+          <!-- Rex F5 on #1940: the inbox could not be read: said here, rather than left out as if empty. -->
+          <app-list-load-failed
+            data-testid="clinical-inbox-unread"
+            [compact]="true"
+            [stale]="inboxItems().length > 0"
+            (retry)="reloadDashboard()"
+          />
+        }
         @if (inboxItems().length > 0) {
           <section class="card inbox-card">
             <div class="card-head">
@@ -2232,7 +2259,14 @@
               >{{ 'DASHBOARD.MANAGE' | translate }}</a
             >
           </div>
-          @if (scheduleSlots().length === 0) {
+          @if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
+          } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_APPOINTMENTS_TODAY' | translate }}</p>
@@ -2370,7 +2404,10 @@
               >{{ 'DASHBOARD.OPEN_LAB_MODULE' | translate }}</a
             >
           </div>
-          @if ((labDirectorDashboard()?.pendingDirectorApproval ?? 0) === 0) {
+          @if (unreadOf('labDirector')) {
+            <!-- Rex F5 on #1940: approvals that could not be read are not « all approvals current ». -->
+            <app-list-load-failed data-testid="lab-director-unread" (retry)="reloadDashboard()" />
+          } @else if ((labDirectorDashboard()?.pendingDirectorApproval ?? 0) === 0) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon-lg">check_circle</span>
               <h3>{{ 'DASHBOARD.ALL_APPROVALS_CURRENT' | translate }}</h3>
@@ -2653,7 +2690,9 @@
               >{{ 'DASHBOARD.OPEN_LAB_MODULE' | translate }}</a
             >
           </div>
-          @if ((qualityManagerDashboard()?.pendingQaReview ?? 0) === 0) {
+          @if (unreadOf('quality')) {
+            <app-list-load-failed data-testid="quality-unread" (retry)="reloadDashboard()" />
+          } @else if ((qualityManagerDashboard()?.pendingQaReview ?? 0) === 0) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon-lg">check_circle</span>
               <h3>{{ 'DASHBOARD.ALL_QA_CURRENT' | translate }}</h3>
@@ -3361,7 +3400,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (upcomingAppointments().length === 0) {
+          @if (unreadOf('portalAppointments')) {
+            <app-list-load-failed
+              data-testid="my-appointments-unread"
+              [compact]="true"
+              [stale]="upcomingAppointments().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (upcomingAppointments().length === 0 && !unreadOf('portalAppointments')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_UPCOMING_APPOINTMENTS' | translate }}</p>
@@ -3422,7 +3469,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myMedications().length === 0) {
+          @if (unreadOf('portalMedications')) {
+            <app-list-load-failed
+              data-testid="my-medications-unread"
+              [compact]="true"
+              [stale]="myMedications().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myMedications().length === 0 && !unreadOf('portalMedications')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">medication</span>
               <p>{{ 'DASHBOARD.NO_ACTIVE_MEDICATIONS' | translate }}</p>
@@ -3476,7 +3531,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myLabResults().length === 0) {
+          @if (unreadOf('portalLabResults')) {
+            <app-list-load-failed
+              data-testid="my-lab-results-unread"
+              [compact]="true"
+              [stale]="myLabResults().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myLabResults().length === 0 && !unreadOf('portalLabResults')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">biotech</span>
               <p>{{ 'DASHBOARD.NO_TEST_RESULTS' | translate }}</p>
@@ -3563,7 +3626,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myInvoices().length === 0) {
+          @if (unreadOf('portalInvoices')) {
+            <app-list-load-failed
+              data-testid="my-invoices-unread"
+              [compact]="true"
+              [stale]="myInvoices().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myInvoices().length === 0 && !unreadOf('portalInvoices')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">payments</span>
               <p>{{ 'DASHBOARD.NO_OUTSTANDING_BILLS' | translate }}</p>
@@ -4044,6 +4115,7 @@
         </section>
       }
       @if (
+        !dataUnread() &&
         todayAppointments().length === 0 &&
         recentPatients().length === 0 &&
         quickActions().length === 0 &&

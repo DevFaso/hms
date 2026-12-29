@@ -53,6 +53,33 @@ describe('DoctorWorklistComponent', () => {
     }
   });
 
+  it('a worklist that could not be read says so and asks again; it is never « no patients » (Rex F5 on #1940)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    let asked = 0;
+    component.readAgain.subscribe(() => asked++);
+    fixture.detectChanges();
+    expect(el.querySelector('.wl-empty')).not.toBeNull();
+    expect(el.querySelector('[data-testid="worklist-unread"]')).toBeNull();
+
+    componentRef.setInput('unavailable', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.wl-empty')).toBeNull();
+    const notice = el.querySelector('[data-testid="worklist-unread"]');
+    expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    notice?.querySelector('button')?.click();
+    expect(asked).toBe(1);
+
+    // Over the rows of the last answer: they stay, under the word that they may be out of date.
+    componentRef.setInput('items', [
+      { encounterId: 'e1', patientId: 'p1', patientName: 'Awa', encounterStatus: 'ARRIVED' },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.wl-row').length).toBe(1);
+    expect(el.querySelector('[data-testid="worklist-unread"]')?.textContent).toContain(
+      'COMMON.LIST_STALE',
+    );
+  });
+
   it('review of #1687: re-created by a dashboard refresh, it opens on the day the page reads, not today', async () => {
     const asked: string[] = [];
     component.dateChanged.subscribe((date) => asked.push(date));

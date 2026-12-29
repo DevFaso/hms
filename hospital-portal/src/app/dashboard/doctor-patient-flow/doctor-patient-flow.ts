@@ -15,6 +15,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ElapsedPipe } from '../../shared/pipes/elapsed.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 import { PatientFlowItem } from '../../services/dashboard.service';
 
 interface FlowColumn {
@@ -27,7 +28,7 @@ interface FlowColumn {
 @Component({
   selector: 'app-doctor-patient-flow',
   standalone: true,
-  imports: [TranslatePipe, ElapsedPipe, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, ElapsedPipe, DateTimePipe, ServerTimePipe, ListLoadFailedComponent],
   templateUrl: './doctor-patient-flow.html',
   styleUrl: './doctor-patient-flow.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,6 +41,9 @@ export class DoctorPatientFlowComponent implements OnInit, OnDestroy {
   private langSub?: Subscription;
 
   flowData = input<Record<string, PatientFlowItem[]>>({});
+  /** Rex F5 on #1940: the page could not read the board; an unread board is not an empty one. */
+  unavailable = input(false);
+  readAgain = output<void>();
   patientSelected = output<string>();
 
   readonly columns = computed<FlowColumn[]>(() => {

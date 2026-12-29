@@ -140,3 +140,30 @@ describe('flow card recorded starts', () => {
     expect(dates[0]).not.toEqual(dates[1]);
   });
 });
+
+describe('DoctorPatientFlowComponent: a board that could not be read (Rex F5 on #1940)', () => {
+  it('says so and shows no count of zero; a board that was read shows its count', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    let asked = 0;
+    fixture.componentInstance.readAgain.subscribe(() => asked++);
+    fixture.componentRef.setInput('flowData', {});
+    fixture.detectChanges();
+    expect(el.querySelector('.count-badge')?.textContent?.trim()).toBe('0');
+    expect(el.querySelector('[data-testid="patient-flow-unread"]')).toBeNull();
+
+    fixture.componentRef.setInput('unavailable', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.count-badge')).toBeNull();
+    const notice = el.querySelector('[data-testid="patient-flow-unread"]');
+    expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    // One line inside the card (the build types the input: a bare attribute is not `true`).
+    expect(notice?.querySelector('.notice.compact')).not.toBeNull();
+    notice?.querySelector('button')?.click();
+    expect(asked).toBe(1);
+  });
+});

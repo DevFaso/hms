@@ -87,6 +87,7 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 import { UnreadZeroDirective } from '../shared/unread/unread-zero.directive';
 import {
   EncounterService,
@@ -201,7 +202,11 @@ export type DashboardSource =
   | 'recentPatients'
   | 'billing'
   | 'tills'
-  | 'portal';
+  | 'portal'
+  | 'portalAppointments'
+  | 'portalMedications'
+  | 'portalLabResults'
+  | 'portalInvoices';
 
 /**
  * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
@@ -229,6 +234,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     PatientRegimenPipe,
     UnreadZeroDirective,
     DateTimePipe,
@@ -696,6 +702,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const status = err instanceof HttpErrorResponse ? err.status : 0;
     if (status >= 400 && status < 500) return;
     this.unreadSources.update((unread) => new Set(unread).add(source));
+  }
+
+  /** A read outside the page load answered: its figures and rows are current again. */
+  private noteRead(source: DashboardSource): void {
+    if (!this.unreadSources().has(source)) return;
+    this.unreadSources.update((unread) => {
+      const left = new Set(unread);
+      left.delete(source);
+      return left;
+    });
   }
 
   /** Reads the dashboard again (the « could not be read » notice's retry). */
@@ -2741,8 +2757,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /**
    * Background refetch of the encounter-driven panels, triggered by tracker
-   * STOMP events (task 24). Errors stay silent — this augments, and never
-   * replaces, the initial load and the manual refresh button.
+   * STOMP events (task 24). No toast on an error (this augments, and never
+   * replaces, the initial load and the manual refresh button), but the panel
+   * it could not read says so (Rex F5 on #1940), and one it read is current again.
    */
   private refreshFlowPanels(): void {
     if (!this.isClinician()) return;
@@ -2754,20 +2771,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.inboxCounts.set(d.inboxCounts ?? null);
         this.onCallStatus.set(d.onCallStatus ?? null);
         this.roomedPatients.set(d.roomedPatients ?? []);
+        this.noteRead('clinical');
       },
-      error: () => undefined,
+      error: (err: unknown) => this.noteUnread(err, 'clinical'),
     });
     if (this.isDoctor()) {
-      const read = ++this.worklistRead;
-      this.dashboardService.getWorklist(undefined, undefined, this.worklistDay).subscribe({
-        next: (items) => {
-          if (read === this.worklistRead) this.worklistItems.set(items);
-        },
-        error: () => undefined,
-      });
+      this.readWorklist(this.worklistDay);
       this.dashboardService.getPatientFlow().subscribe({
-        next: (data) => this.patientFlowData.set(data),
-        error: () => undefined,
+        next: (data) => {
+          this.patientFlowData.set(data);
+          this.noteRead('patientFlow');
+        },
+        error: (err: unknown) => this.noteUnread(err, 'patientFlow'),
       });
     }
   }
@@ -3059,7 +3074,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
           if (read === this.worklistRead) this.worklistItems.set(items);
           done();
         },
-        error: (err: unknown) => unread(err, 'worklist'),
+        // A newer read (another day picked, a live event) speaks for the list, not this one.
+        error: (err: unknown) => (read === this.worklistRead ? unread(err, 'worklist') : done()),
       });
 
       pending++;
@@ -3218,46 +3234,46 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
       pending++;
       const appointmentSeq = ++this.appointmentReadSeq;
-      this.portalService.getMyAppointments().subscribe({
+      this.portalService.readMyAppointments().subscribe({
         next: (appts) => {
           // A newer read (the new-day refresh) already shown: its classifications stand.
           this.showAppointmentRead(appointmentSeq, appts);
           this.scheduleLoading.set(false);
           done();
         },
-        error: () => {
+        error: (err: unknown) => {
           this.scheduleLoading.set(false);
-          done();
+          unread(err, 'portalAppointments');
         },
       });
 
       pending++;
-      this.portalService.getMyMedications().subscribe({
+      this.portalService.readMyMedications().subscribe({
         next: (meds) => {
           // QA D316: the card is "current" medications; a completed or
           // discontinued course stays on the medications page, not here.
           this.myMedications.set(currentMedications(meds));
           done();
         },
-        error: (err: unknown) => unread(err, 'portal'),
+        error: (err: unknown) => unread(err, 'portalMedications'),
       });
 
       pending++;
-      this.portalService.getMyLabResults(5).subscribe({
+      this.portalService.readMyLabResults(5).subscribe({
         next: (results) => {
           this.myLabResults.set(results);
           done();
         },
-        error: (err: unknown) => unread(err, 'portal'),
+        error: (err: unknown) => unread(err, 'portalLabResults'),
       });
 
       pending++;
-      this.portalService.getMyInvoices().subscribe({
+      this.portalService.readMyInvoices().subscribe({
         next: (invoices) => {
           this.myInvoices.set(invoices);
           done();
         },
-        error: (err: unknown) => unread(err, 'portal'),
+        error: (err: unknown) => unread(err, 'portalInvoices'),
       });
 
       pending++;
@@ -3431,10 +3447,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // its read is in flight: the list empties at once.
     if (date !== this.worklistDay) this.worklistItems.set([]);
     this.worklistDay = date;
+    this.readWorklist(date);
+  }
+
+  /**
+   * Reads the worklist of `day` outside the page load (a live event, another day picked). Rex F5
+   * on #1940: the latest read decides whether the list is current, and a failed one is said on the
+   * list (the rows of the last answer stay under the notice, never an empty « no patients »).
+   */
+  private readWorklist(day: string | undefined): void {
     const read = ++this.worklistRead;
-    this.dashboardService.getWorklist(undefined, undefined, date).subscribe({
+    this.dashboardService.getWorklist(undefined, undefined, day).subscribe({
       next: (items) => {
-        if (read === this.worklistRead) this.worklistItems.set(items);
+        if (read !== this.worklistRead) return;
+        this.worklistItems.set(items);
+        this.noteRead('worklist');
+      },
+      error: (err: unknown) => {
+        if (read === this.worklistRead) this.noteUnread(err, 'worklist');
       },
     });
   }

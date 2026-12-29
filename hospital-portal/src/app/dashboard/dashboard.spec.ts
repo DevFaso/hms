@@ -178,6 +178,142 @@ describe('Dashboard navigation & RBAC', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * Answers every request still open, through the real services: `down` gets a 503 (no answer
+   * worth the name), every other read a 404, which is an answer (nothing is unknown).
+   */
+  function answerOpenRequests(down: (url: string) => boolean): void {
+    const http = TestBed.inject(HttpTestingController);
+    for (let round = 0; round < 10; round++) {
+      const open = http.match(() => true).filter((request) => !request.cancelled);
+      if (open.length === 0) return;
+      for (const request of open) {
+        const status = down(request.request.url) ? 503 : 404;
+        request.flush('no', { status, statusText: 'No' });
+      }
+    }
+  }
+
+  it('a worklist and a flow board the server could not answer are said on the lists, never « no patients » (Rex F5 on #1940)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url === '/me/worklist' || url === '/me/patient-flow');
+    // One part of the load (the review queue, out of scope here) settles in a microtask.
+    await Promise.resolve();
+    currentFixture.detectChanges();
+    expect(component.loading()).toBeFalse();
+
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.unreadOf('inbox')).toBeFalse();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="patient-flow-unread"]')).not.toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_PATIENTS_IN_VIEW');
+
+    // Another day is picked and the server answers: an empty day that was read says so.
+    component.reloadWorklistForDate('2026-12-30');
+    http.expectOne((r) => r.url === '/me/worklist').flush({ data: [] });
+    currentFixture.detectChanges();
+    expect(component.unreadOf('worklist')).toBeFalse();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).not.toBeNull();
+
+    // The read of yet another day fails: that day is not shown as empty.
+    component.reloadWorklistForDate('2026-12-31');
+    http
+      .expectOne((r) => r.url === '/me/worklist')
+      .flush('no', { status: 503, statusText: 'Service Unavailable' });
+    currentFixture.detectChanges();
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).not.toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).toBeNull();
+  });
+
+  it('a live refresh that fails says so on its panel, and one that answers makes it current again (Rex F5 on #1940)', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url === '/me/patient-flow');
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.unreadOf('worklist')).toBeFalse();
+
+    component['refreshFlowPanels']();
+    http.expectOne((r) => r.url === '/me/patient-flow').flush({ data: { ARRIVED: [] } });
+    http.expectOne((r) => r.url === '/me/worklist').error(new ProgressEvent('error'));
+    http
+      .expectOne((r) => r.url === '/me/clinical-dashboard')
+      .flush('no', { status: 500, statusText: 'Server Error' });
+
+    expect(component.unreadOf('patientFlow')).toBeFalse();
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(component.unreadOf('clinical')).toBeTrue();
+  });
+
+  it('a patient list the server could not answer is not « none »; one it answered empty is (Rex F5 on #1940)', () => {
+    const component = createComponent(['ROLE_PATIENT'], []);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .match((r) => r.url.endsWith('/lab-results'))
+      .forEach((request) => request.flush({ data: [] }));
+    answerOpenRequests((url) => url.endsWith('/medications') || url.endsWith('/billing/invoices'));
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('portalMedications')).toBeTrue();
+    expect(component.unreadOf('portalInvoices')).toBeTrue();
+    expect(component.unreadOf('portalLabResults')).toBeFalse();
+    expect(page.querySelector('[data-testid="my-medications-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="my-invoices-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="my-lab-results-unread"]')).toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_ACTIVE_MEDICATIONS');
+    expect(page.textContent).not.toContain('DASHBOARD.NO_OUTSTANDING_BILLS');
+    expect(page.textContent).toContain('DASHBOARD.NO_TEST_RESULTS');
+  });
+
+  for (const [role, url, notice, allClear] of [
+    [
+      'ROLE_LAB_DIRECTOR',
+      '/dashboard/lab-director/summary',
+      'lab-director-unread',
+      'DASHBOARD.ALL_APPROVALS_CURRENT',
+    ],
+    [
+      'ROLE_QUALITY_MANAGER',
+      '/dashboard/quality-manager/summary',
+      'quality-unread',
+      'DASHBOARD.ALL_QA_CURRENT',
+    ],
+  ]) {
+    it(`${role}: a summary the server could not answer is not an all-clear (Rex F5 on #1940)`, async () => {
+      createComponent([role], []);
+      const page = currentFixture.nativeElement as HTMLElement;
+      currentFixture.detectChanges();
+      answerOpenRequests((asked) => asked === url);
+      await Promise.resolve();
+      currentFixture.detectChanges();
+
+      expect(page.querySelector(`[data-testid="${notice}"]`)).not.toBeNull();
+      expect(page.textContent).not.toContain(allClear);
+    });
+  }
+
+  it('a schedule the server could not answer is not « no appointments today » (Rex F5 on #1940)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], ['*']);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url.endsWith('/appointments'));
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('appointments')).toBeTrue();
+    expect(page.querySelector('[data-testid="schedule-unread"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_APPOINTMENTS_TODAY');
+  });
+
   it('binds each figure to its own reads: a zero that was read is not masked by another read that failed (Rex)', () => {
     const component = createComponent(['ROLE_NURSE'], []);
     expect(component.dataUnread()).toBeFalse();
@@ -308,20 +444,20 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(
+      // The page load and the new-day refresh are the same read (Rex F5 on #1940: with its error).
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
         of([appt('here', true), appt('ny', true)]),
       );
-      const fetch = spyOn(service, 'readMyAppointments');
       TestBed.tick();
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['here', 'ny']);
-      expect(fetch).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledTimes(1);
 
       // Dec 17 in Ouagadougou, still Dec 16 in New York: the server answers per hospital.
       fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
     } finally {
       displayTimeZone.set(original);
@@ -344,16 +480,14 @@ describe('Dashboard navigation & RBAC', () => {
         upcoming: true,
       } as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([booked]));
-      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
-        throwError(() => new Error('offline')),
-      );
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([booked]));
       TestBed.tick();
+      fetch.and.returnValue(throwError(() => new Error('offline')));
 
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['kept']);
     } finally {
       displayTimeZone.set(original);
@@ -371,16 +505,14 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       // The Refresh button's load, slow to answer, then the hospital's new day.
       const slow = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(slow);
+      fetch.and.returnValue(slow);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(
-        of([appt('here', false), appt('ny', true)]),
-      );
+      fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
@@ -403,13 +535,13 @@ describe('Dashboard navigation & RBAC', () => {
       displayTimeZone.set('Africa/Ouagadougou');
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       const pending = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(pending);
+      fetch.and.returnValue(pending);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(throwError(() => new Error('offline')));
+      fetch.and.returnValue(throwError(() => new Error('offline')));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
