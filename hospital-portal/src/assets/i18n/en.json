@@ -1507,7 +1507,7 @@
       "TAB_MAPPINGS": "Mappings",
       "TAB_EXPORTS": "Exports",
       "NO_HOSPITAL": "Choose a hospital to see and manage its DHIS2 export.",
-      "INTRO": "Send this hospital’s vaccination totals to a DHIS2 server. You enter the server address and the mappings here, then start an export by hand from the Exports tab. Only totals are sent: no patient name or identifier."
+      "INTRO": "Send this hospital’s totals to a DHIS2 server: vaccinations, consultations, deaths, stillbirths, deliveries and diagnoses. You enter the server address and the mappings here, then start an export by hand from the Exports tab. Only what you map is sent, and only totals: no patient name or identifier."
     },
     "CONFIG": {
       "ACTIVE": "Active",
@@ -1521,7 +1521,9 @@
       "SAVE_FAILED": "Could not save DHIS2 facility config",
       "SECRET_CONFIGURED": "Env-var set",
       "LOAD_FAILED": "Could not load the DHIS2 configuration. Nothing was changed.",
-      "LOADING": "Loading the DHIS2 configuration…"
+      "LOADING": "Loading the DHIS2 configuration…",
+      "ORG_UNIT_UID": "DHIS2 organisation unit UID",
+      "ORG_UNIT_HINT": "The identifier of this hospital in DHIS2 (11 characters). Every exported value is addressed to it: without it, no export can run."
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "Delete this DHIS2 mapping?",
@@ -1530,17 +1532,21 @@
       "ADD_FAILED": "Could not add mapping",
       "COL_ACTIVE": "Active",
       "COL_COC": "Cat. option combo",
-      "COL_CODE": "e-Keneya code",
+      "COL_CODE": "Code",
       "COL_DATAELEMENT": "DHIS2 dataElement",
       "COL_PERIOD": "Period",
-      "COL_SYSTEM": "e-Keneya system",
       "DELETED": "Mapping deleted",
       "DELETE_FAILED": "Could not delete mapping",
       "EMPTY": "No mappings yet for this dataset.",
       "ERROR": "Could not load mappings.",
       "FILTER_DATASET": "Filter by dataset UID",
       "HEADING": "DataElement mappings",
-      "LOADING": "Loading mappings…"
+      "LOADING": "Loading mappings…",
+      "INTRO": "Each mapping chooses one figure and the DHIS2 data element that receives it. An export sends only the figures mapped in its dataset, for its period type. Several mappings may share one data element: their totals are then added together.",
+      "COL_WHAT": "What is sent",
+      "CODE_VACCINE": "Vaccine code (CVX)",
+      "CODE_DIAGNOSIS": "ICD-10 code",
+      "CODE_DISEASE": "Disease"
     },
     "PANEL": {
       "COL_DATASET": "Dataset",
@@ -1559,9 +1565,16 @@
       "TRIGGER": "Trigger export",
       "TRIGGERED": "DHIS2 export triggered",
       "TRIGGER_FAILED": "Could not trigger DHIS2 export",
-      "INTRO": "Sends the vaccination totals for the chosen period to the DHIS2 server entered in the configuration tab. Each export is listed below with its result.",
+      "INTRO": "Sends the totals mapped for the chosen dataset and period to the DHIS2 server entered in the configuration tab. Each export is listed below with its result.",
       "NEEDS_CONFIG": "This hospital has no active DHIS2 configuration. Complete and activate the configuration tab before starting an export.",
-      "COL_OUTCOME": "Result"
+      "COL_OUTCOME": "Result",
+      "NEEDS_ORG_UNIT": "This hospital has no DHIS2 organisation unit. Enter it in the configuration tab before starting an export.",
+      "CONTENT_LOADING": "Reading what this dataset sends…",
+      "CONTENT_UNKNOWN": "The mappings of this dataset could not be read, so what an export would send is not known.",
+      "WILL_SEND": "This export sends",
+      "NOT_SENT": "Not sent, because this dataset has no mapping for them",
+      "NOTHING_MAPPED": "This dataset has no active mapping for this period type: an export would send nothing. Add mappings in the Mappings tab.",
+      "CODES_NOTE": "Vaccinations and diagnoses are sent only for the codes listed. A mapped figure with nothing recorded is sent as 0."
     },
     "PERIOD": {
       "MONTHLY": "Monthly",
@@ -1587,6 +1600,25 @@
       "ACCESS_REFUSED": "The DHIS2 server refused the access credentials (code {{status}})",
       "NOT_ACCEPTED": "The DHIS2 server did not accept the export (code {{status}}). Check in DHIS2 whether some values were recorded.",
       "SERVER_ERROR": "The DHIS2 server reported an error (code {{status}}). Check in DHIS2 whether some values were recorded."
+    },
+    "INDICATOR": {
+      "VACCINE": "Vaccinations",
+      "CONSULTATIONS": "Consultations",
+      "DEATHS": "Deaths",
+      "STILLBIRTHS": "Stillbirths",
+      "DELIVERIES": "Deliveries",
+      "DISEASE": "Disease under surveillance",
+      "DIAGNOSIS": "Diagnosis (ICD-10 code)",
+      "DIAGNOSES": "Diagnoses"
+    },
+    "INDICATOR_HELP": {
+      "VACCINE": "Doses given in the period for this vaccine code.",
+      "CONSULTATIONS": "Visits received in the period: the figure of the “Visits per hospital” chart. Planned visits, cancelled visits and patients who left without being seen are not counted.",
+      "DEATHS": "Deaths after a live birth, by date of death: the “Deaths” figure of the mortality register. A record entered in error is not counted.",
+      "STILLBIRTHS": "Stillbirths of the period, each counted once: the “Stillbirths recorded” figure of the mortality register.",
+      "DELIVERIES": "Deliveries recorded in the period, by time of birth. A delivery of twins counts once.",
+      "DISEASE": "Cases of this disease recorded in the period, all its ICD-10 codes together: the row of the surveillance page.",
+      "DIAGNOSIS": "Diagnoses recorded in the period with exactly this code: the row of the surveillance page. A code that belongs to a disease under surveillance is counted with that disease: choose the disease instead."
     }
   },
   "BREAK_GLASS": {
@@ -10398,7 +10430,6 @@
       "SIGN_RECORDED": "Dose review recorded",
       "SIGN_RECORDED_AT": "Review recorded on",
       "SIGN_ORIGINAL_WARNING": "Original clinical warning:",
-
       "DUE": "Dose review by a pharmacist or physician required",
       "ACTION": "Record the dose review",
       "TITLE": "Record the paediatric dose review",

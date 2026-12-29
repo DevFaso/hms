@@ -5,7 +5,11 @@ import { of, Subject, throwError } from 'rxjs';
 
 import { Dhis2ExportPanelComponent } from './dhis2-export-panel.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
-import { Dhis2ExportRun, Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
+import {
+  Dhis2DataElementMapping,
+  Dhis2ExportRun,
+  Dhis2FacilityConfig,
+} from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { TranslateTestingModule } from '../../../testing/translate-testing.module';
@@ -35,7 +39,10 @@ describe('Dhis2ExportPanelComponent', () => {
   };
 
   beforeEach(() => {
-    dhis2 = jasmine.createSpyObj('Dhis2Service', ['listRuns', 'triggerExport']);
+    dhis2 = jasmine.createSpyObj('Dhis2Service', ['listRuns', 'triggerExport', 'listMappings']);
+    dhis2.listMappings.and.returnValue(
+      of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 200 }),
+    );
     roleContext = jasmine.createSpyObj('RoleContextService', [], {
       effectiveHospitalIdForRequest: () => 'h1',
     });
@@ -254,6 +261,133 @@ describe('Dhis2ExportPanelComponent', () => {
       fixture.detectChanges();
 
       expect(notice()).toBeNull();
+    });
+
+    const orgUnitNotice = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dhis2-export-needs-org-unit"]',
+      );
+
+    it('says the organisation unit is missing before an export is attempted', () => {
+      fixture.componentRef.setInput('config', { ...config, dhis2OrgUnitUid: null });
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+
+      expect(orgUnitNotice()?.textContent?.trim()).toBe('DHIS2.PANEL.NEEDS_ORG_UNIT');
+    });
+
+    it('says nothing of it once the hospital has one', () => {
+      fixture.componentRef.setInput('config', { ...config, dhis2OrgUnitUid: 'OU000000001' });
+      fixture.componentRef.setInput('configKnown', true);
+      fixture.detectChanges();
+
+      expect(orgUnitNotice()).toBeNull();
+    });
+  });
+
+  describe('what an export sends', () => {
+    const mapping = (
+      hmsConceptSystem: string,
+      hmsConceptCode: string,
+      over: Partial<Dhis2DataElementMapping> = {},
+    ): Dhis2DataElementMapping => ({
+      id: `${hmsConceptSystem}|${hmsConceptCode}`,
+      hospitalId: 'h1',
+      hmsConceptSystem,
+      hmsConceptCode,
+      dhis2DataElementUid: 'DE000000049',
+      dhis2CategoryOptionComboUid: null,
+      periodType: 'MONTHLY',
+      datasetUid: 'DS00000DEFK',
+      active: true,
+      createdAt: '2026-05-01T10:00:00',
+      updatedAt: '2026-05-01T10:00:00',
+      ...over,
+    });
+    const INDICATOR = 'urn:e-keneya:dhis2:indicator';
+    const text = (id: string) =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector(`[data-testid="${id}"]`)
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? null;
+    const choose = (rows: Dhis2DataElementMapping[]) => {
+      dhis2.listMappings.and.returnValue(
+        of({ content: rows, totalElements: rows.length, totalPages: 1, number: 0, size: 200 }),
+      );
+      fixture.detectChanges();
+      (component as any).datasetUid = 'DS00000DEFK';
+      (component as any).loadMappings();
+      fixture.detectChanges();
+    };
+
+    it('says nothing until a dataset is chosen', () => {
+      fixture.detectChanges();
+
+      expect(text('dhis2-export-content')).toBeNull();
+      expect(dhis2.listMappings).not.toHaveBeenCalled();
+    });
+
+    it('names what the dataset maps, and what is not sent for want of a mapping', () => {
+      choose([
+        mapping(INDICATOR, 'CONSULTATIONS'),
+        mapping(INDICATOR, 'DEATHS'),
+        mapping('http://hl7.org/fhir/sid/cvx', '49'),
+        mapping('urn:e-keneya:dhis2:surveillance-disease', 'MALARIA'),
+        mapping('http://hl7.org/fhir/sid/icd-10', 'J18.9'),
+      ]);
+
+      expect(dhis2.listMappings).toHaveBeenCalledWith('h1', 'DS00000DEFK', 0, 200);
+      expect(text('dhis2-export-will-send')).toBe(
+        'DHIS2.PANEL.WILL_SENDCOMMON.COLON DHIS2.INDICATOR.VACCINE (49), ' +
+          'DHIS2.INDICATOR.CONSULTATIONS, DHIS2.INDICATOR.DEATHS, ' +
+          'DHIS2.INDICATOR.DIAGNOSES (MALARIA, J18.9)',
+      );
+      expect(text('dhis2-export-not-sent')).toBe(
+        'DHIS2.PANEL.NOT_SENTCOMMON.COLON DHIS2.INDICATOR.STILLBIRTHS, DHIS2.INDICATOR.DELIVERIES',
+      );
+    });
+
+    it('a mapping that is switched off, or of another period type, is not announced as sent', () => {
+      choose([
+        mapping(INDICATOR, 'CONSULTATIONS', { active: false }),
+        mapping(INDICATOR, 'DEATHS', { periodType: 'WEEKLY' }),
+      ]);
+
+      expect(text('dhis2-export-will-send')).toBeNull();
+      expect(text('dhis2-export-nothing-mapped')).toBe('DHIS2.PANEL.NOTHING_MAPPED');
+      expect(text('dhis2-export-not-sent')).toContain('DHIS2.INDICATOR.CONSULTATIONS');
+      expect(text('dhis2-export-not-sent')).toContain('DHIS2.INDICATOR.DEATHS');
+
+      // The weekly mapping counts once the export itself is weekly.
+      (component as any).periodTypeChosen.set('WEEKLY');
+      fixture.detectChanges();
+      expect(text('dhis2-export-will-send')).toContain('DHIS2.INDICATOR.DEATHS');
+    });
+
+    it('when the mappings cannot be read, it says the content is unknown, not that nothing is mapped', () => {
+      dhis2.listMappings.and.returnValue(throwError(() => new Error('network')));
+      fixture.detectChanges();
+      (component as any).datasetUid = 'DS00000DEFK';
+      (component as any).loadMappings();
+      fixture.detectChanges();
+
+      expect(text('dhis2-export-content-unknown')).toBe('DHIS2.PANEL.CONTENT_UNKNOWN');
+      expect(text('dhis2-export-nothing-mapped')).toBeNull();
+      expect(text('dhis2-export-will-send')).toBeNull();
+    });
+
+    it('reads the mappings of the configured default dataset on arrival', () => {
+      fixture.componentRef.setInput('config', {
+        id: 'cfg-1',
+        hospitalId: 'h1',
+        defaultPeriodType: 'MONTHLY',
+        defaultDatasetUid: 'DS00000DEFK',
+        dhis2OrgUnitUid: 'OU000000001',
+        active: true,
+      } as Dhis2FacilityConfig);
+      fixture.detectChanges();
+
+      expect(dhis2.listMappings).toHaveBeenCalledWith('h1', 'DS00000DEFK', 0, 200);
     });
   });
 });

@@ -21,6 +21,8 @@ export interface Dhis2FacilityConfig {
   authSecretConfigured: boolean;
   defaultPeriodType: Dhis2PeriodType;
   defaultDatasetUid: string | null;
+  /** The hospital's organisation unit in DHIS2; `null` when none is entered (an export needs one). */
+  dhis2OrgUnitUid: string | null;
   lastExportAt: string | null;
   active: boolean;
   createdAt: string;
@@ -33,6 +35,8 @@ export interface Dhis2FacilityConfigRequest {
   authSecretEnvVar: string;
   defaultPeriodType: Dhis2PeriodType;
   defaultDatasetUid?: string | null;
+  /** Saved with the form; `null` leaves the hospital without an organisation unit. */
+  dhis2OrgUnitUid?: string | null;
   active?: boolean;
 }
 
@@ -99,3 +103,68 @@ export const DHIS2_PERIOD_REGEX = /^(\d{4}(\d{2})?|\d{4}W\d{1,2})$/;
 
 /** Upper-snake-case env-var name (matches the backend pattern). */
 export const ENV_VAR_REGEX = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * What a mapping sends, as the server names it: a (system, code) pair. Mirrors
+ * `Dhis2Indicators` on the backend.
+ */
+export const DHIS2_SYSTEM_VACCINE = 'http://hl7.org/fhir/sid/cvx';
+export const DHIS2_SYSTEM_INDICATOR = 'urn:e-keneya:dhis2:indicator';
+export const DHIS2_SYSTEM_DISEASE = 'urn:e-keneya:dhis2:surveillance-disease';
+export const DHIS2_SYSTEM_DIAGNOSIS = 'http://hl7.org/fhir/sid/icd-10';
+
+/** The figures counted once per hospital and period (the mapping's code is the name itself). */
+export const DHIS2_FIXED_INDICATORS = [
+  'CONSULTATIONS',
+  'DEATHS',
+  'STILLBIRTHS',
+  'DELIVERIES',
+] as const;
+export type Dhis2FixedIndicator = (typeof DHIS2_FIXED_INDICATORS)[number];
+
+/** The listed diseases of the surveillance page (their names are `MORBIDITY.DISEASE.<key>`). */
+export const DHIS2_DISEASES = [
+  'MALARIA',
+  'CHOLERA',
+  'MENINGOCOCCAL_MENINGITIS',
+  'MEASLES',
+  'YELLOW_FEVER',
+  'VIRAL_HAEMORRHAGIC_FEVER',
+  'DENGUE',
+  'PLAGUE',
+  'POLIOMYELITIS',
+  'ANTHRAX',
+  'RABIES',
+  'SMALLPOX',
+  'SARS',
+  'NOVEL_INFLUENZA',
+] as const;
+
+/** What the administrator chooses in "what to send". `OTHER` is a row of a system this screen does not offer. */
+export type Dhis2MappingKind = 'VACCINE' | Dhis2FixedIndicator | 'DISEASE' | 'DIAGNOSIS' | 'OTHER';
+
+/** The kinds offered when adding a mapping, in the order of the list. */
+export const DHIS2_MAPPING_KINDS: Exclude<Dhis2MappingKind, 'OTHER'>[] = [
+  'VACCINE',
+  ...DHIS2_FIXED_INDICATORS,
+  'DISEASE',
+  'DIAGNOSIS',
+];
+
+/** Which kind a stored (system, code) pair is. */
+export function dhis2MappingKind(system: string, code: string): Dhis2MappingKind {
+  switch (system) {
+    case DHIS2_SYSTEM_VACCINE:
+      return 'VACCINE';
+    case DHIS2_SYSTEM_DISEASE:
+      return 'DISEASE';
+    case DHIS2_SYSTEM_DIAGNOSIS:
+      return 'DIAGNOSIS';
+    case DHIS2_SYSTEM_INDICATOR:
+      return (DHIS2_FIXED_INDICATORS as readonly string[]).includes(code)
+        ? (code as Dhis2FixedIndicator)
+        : 'OTHER';
+    default:
+      return 'OTHER';
+  }
+}

@@ -101,6 +101,19 @@ class VisitVolumeAnalyticsServiceImplTest {
     }
 
     @Test
+    @DisplayName("the count shared with the DHIS2 export is the chart's, for the hospital it is given and no other")
+    void sharedCountIsTheChartsDefinition() {
+        when(encounterRepository.countReceivedVisitsAtHospital(hospitalA, FROM, TO,
+            VisitVolumeAnalyticsServiceImpl.NOT_A_VISIT)).thenReturn(88L);
+
+        assertThat(service.receivedVisitsAt(hospitalA, FROM, TO)).isEqualTo(88);
+
+        verify(encounterRepository, never()).countReceivedVisitsByHospital(any(), any(), any());
+        verify(encounterRepository, never()).countReceivedVisitsAtHospital(
+            org.mockito.ArgumentMatchers.eq(hospitalB), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("hospital A's admin naming hospital B is answered as unknown, and nothing is counted")
     void scopedCallerNamingAnotherHospitalIsNotFound() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalA);

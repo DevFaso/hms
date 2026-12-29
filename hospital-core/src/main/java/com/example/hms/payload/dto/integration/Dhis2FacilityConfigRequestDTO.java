@@ -34,5 +34,15 @@ public record Dhis2FacilityConfigRequestDTO(
         message = "{dhis2FacilityConfig.defaultDatasetUid.pattern}")
     String defaultDatasetUid,
 
+    /**
+     * The hospital's organisation unit in DHIS2 ({@code hospital.hospitals.dhis2_org_unit_uid}):
+     * every exported value is addressed to it, so an export needs it. Saved with the rest of the
+     * form; left empty, the hospital has none and an export is refused with that reason.
+     */
+    @Size(max = 11)
+    @Pattern(regexp = "^[A-Za-z][A-Za-z0-9]{10}$",
+        message = "{dhis2FacilityConfig.dhis2OrgUnitUid.pattern}")
+    String dhis2OrgUnitUid,
+
     Boolean active
 ) { }

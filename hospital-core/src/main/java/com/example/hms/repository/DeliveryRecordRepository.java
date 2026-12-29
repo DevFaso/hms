@@ -33,6 +33,13 @@ public interface DeliveryRecordRepository extends JpaRepository<DeliveryRecord, 
 
     Optional<DeliveryRecord> findByEpisode_Id(UUID episodeId);
 
+    /**
+     * The deliveries of a hospital whose birth time is in the window, {@code from} included, {@code to}
+     * excluded: one per birth episode, whatever the number of babies. A total (the DHIS2 export).
+     */
+    long countByHospital_IdAndBirthDateTimeGreaterThanEqualAndBirthDateTimeLessThan(
+        UUID hospitalId, java.time.LocalDateTime from, java.time.LocalDateTime to);
+
     boolean existsByEpisode_Id(UUID episodeId);
 
     /** QA D959 (round 18): the deliveries on the chronology, at the acting hospital. */

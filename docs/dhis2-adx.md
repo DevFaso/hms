@@ -1,21 +1,80 @@
 # DHIS2 ADX export (P1 #11)
 
-HMS can push aggregate clinical metrics — v0 scope = **immunization
-counts** — to a DHIS2 instance using the IHE / HL7 ADX 1.0 XML payload
-posted at `/api/dataValueSets`. Per-hospital configuration; no global
-mapping.
+HMS can push aggregate figures to a DHIS2 instance using the IHE / HL7
+ADX 1.0 XML payload posted at `/api/dataValueSets`: **vaccination
+counts, consultations, deaths, stillbirths, deliveries and diagnoses**.
+Per-hospital configuration; no global mapping. Totals only, never a
+patient row.
 
-## v0 scope
+## Scope
 
-- Domain: immunizations only (CVX-coded counts from
-  `clinical.patient_immunization` where `status='COMPLETED'` and
-  `active=true`).
+- What one export sends is **what its dataset maps**, nothing else: each
+  active dataElement mapping of the dataset, for the export's period
+  type, selects one figure. A figure without a mapping is not computed
+  and not sent, and the Exports tab names it as not sent before the
+  export is started.
+- Vaccinations: CVX-coded counts from `clinical.patient_immunization`
+  where `status='COMPLETED'` and `active=true`.
+- Indicators: see [Indicators](#indicators) below.
 - Trigger: manual via `/admin/integrations/dhis2`. The cron scheduler
   (`DhisAdxScheduler`) is **off by default**. Set
   `dhis2.export.scheduler.enabled=true` and a cron expression to
   enable the monthly auto-push.
 - Authoritative wire format: lower-case DHIS2 period tokens (e.g.
   `202604` for monthly, `2026W17` for weekly, `2026` for yearly).
+
+## Indicators
+
+A mapping names what it sends with a (system, code) pair. The Mappings
+tab offers them as a list ("What is sent"); the pairs stored are:
+
+| What is sent | `hms_concept_system` | `hms_concept_code` |
+|---|---|---|
+| Vaccinations | `http://hl7.org/fhir/sid/cvx` | the CVX code |
+| Consultations | `urn:e-keneya:dhis2:indicator` | `CONSULTATIONS` |
+| Deaths | `urn:e-keneya:dhis2:indicator` | `DEATHS` |
+| Stillbirths | `urn:e-keneya:dhis2:indicator` | `STILLBIRTHS` |
+| Deliveries | `urn:e-keneya:dhis2:indicator` | `DELIVERIES` |
+| Disease under surveillance | `urn:e-keneya:dhis2:surveillance-disease` | the disease key (`MALARIA`, `CHOLERA`, ...) |
+| Diagnosis | `http://hl7.org/fhir/sid/icd-10` | the ICD-10 code |
+
+### What each figure counts
+
+No figure is counted by the export itself: each is read from the code
+behind the screen that shows it, so an exported total equals the one on
+screen for the same hospital and period. The period is the DHIS2 period
+of the export (month, ISO week or year), from its first instant to the
+first instant after it.
+
+| Figure | Counts | Same figure as |
+|---|---|---|
+| Consultations | Encounters dated (`encounterDate`) in the period, except a prescription's anchor encounter, `SCHEDULED` (not arrived), `CANCELLED` and `LEFT_WITHOUT_BEING_SEEN`. A visit still open counts. | "Visits per hospital" chart (surveillance page) — `VisitVolumeAnalyticsService.receivedVisitsAt` |
+| Deaths | Death records of the period, by date of death, that are not stillbirths. A record entered in error is not counted; a disputed death stays counted until its outcome. | "Deaths" card of the mortality register and the monthly deaths chart — `MortalityService.deathTotalsAt` |
+| Stillbirths | Fetal-death events of the period plus stillbirth death records no live event holds, each counted once, whatever the gestation. | "Stillbirths recorded" card of the mortality register and the monthly chart — same call |
+| Deliveries | Delivery records whose time of birth is in the period: one per birth episode, so twins count once; a stillbirth delivery and a birth before arrival recorded by the hospital are included. | (no screen figure yet; defined here) — `DeliveryRecordRepository` |
+| Disease under surveillance | Diagnoses recorded (`createdAt`) in the period with any ICD-10 code of the listed disease, entered-in-error rows left out. | The disease's row on the surveillance page — `MorbidityAnalyticsService.diagnosisTotalsAt` |
+| Diagnosis | Diagnoses recorded in the period with exactly that ICD-10 code (case and the dot are ignored: `J18.9` = `j189`). Not a category: `J18` does not count `J18.9`. | The code's row on the surveillance page — same call |
+
+Rules that follow from this:
+
+- **A code of a listed disease cannot be mapped on its own.** `B50.9` is
+  counted under `MALARIA` on the surveillance page and has no row of its
+  own, so the mapping is refused with that reason; map the disease.
+- **A free-text diagnosis (no code) is never sent**: nothing can name it.
+- **A mapped figure with nothing recorded is sent as `0`**, so a figure
+  corrected down to nothing is corrected in DHIS2 too. A DHIS2 data
+  element that does not store zeros may report the value as ignored
+  (the run is then `PARTIAL`). Vaccination codes keep their earlier
+  behaviour: a code with no dose in the period is not sent.
+- **Mappings that share a dataElement (and categoryOptionCombo) are
+  summed into one value**: several ICD-10 codes can feed one DHIS2
+  "diagnosis group" element.
+- A mapping that names nothing e-Keneya counts (an unknown indicator or
+  disease name) is refused when saved; one that exists anyway is left
+  out of the export and counted in `skipped_count`.
+- Unmapped indicators do **not** count in `skipped_count`: they are
+  opted into one mapping at a time. `skipped_count` still counts
+  vaccine codes that had doses but no mapping.
 
 ## Data model
 
@@ -54,14 +113,22 @@ secret into the database.
 2. On Railway, set the env var named in `authSecretEnvVar` on
    `hms-backend-<env>`. Trigger a redeploy so the secret is in the
    process environment.
-3. Bind the hospital to its DHIS2 organisation-unit UID:
-   `hospital.hospitals.dhis2_org_unit_uid` (set via the existing hospital
-   admin UI; the column is nullable for non-exporting facilities).
-4. Author dataElement mappings on the **Mappings** tab. Repeat per
-   dataset.
-5. Verify with a manual trigger (**Exports** tab → Trigger). The status
-   pill shows `SUCCESS`, `PARTIAL`, or `FAILED`. Failures land in the
-   row's `errorMessage` and in the per-value `dhis2_export_outbox.last_error`.
+3. Bind the hospital to its DHIS2 organisation-unit UID, on the same
+   **Facility config** form (field "DHIS2 organisation unit UID"). It is
+   stored on `hospital.hospitals.dhis2_org_unit_uid` and saved with the
+   form; nothing else in the portal sets it. Without it an export is
+   refused with that reason, and the Exports tab says so beforehand.
+4. Author dataElement mappings on the **Mappings** tab: choose what is
+   sent (vaccinations, consultations, deaths, stillbirths, deliveries, a
+   disease under surveillance, a diagnosis) and the DHIS2 dataElement
+   that receives it. Repeat per dataset.
+5. Verify with a manual trigger (**Exports** tab → Trigger). Before the
+   trigger, the tab lists what the chosen dataset sends and what it does
+   not send for want of a mapping. The status pill shows `SUCCESS`,
+   `PARTIAL`, or `FAILED`; the result column says in words what is
+   known (a run with no reply from DHIS2 is "delivery not confirmed",
+   never "not sent"). Failures land in the row's `errorMessage` and in
+   the per-value `dhis2_export_outbox.last_error`.
 6. (Optional) flip the scheduler on:
    ```
    dhis2.export.scheduler.enabled=true
@@ -78,10 +145,19 @@ ADX export is **aggregate-only**. Hard rules:
   no MRN, no name.
 - A regression test (`DhisAdxXmlWriterTest#noPatientIdentifierLeaksThroughXmlWriter`)
   asserts the rendered XML contains no UUID-shaped substring.
-- Sensitive `DataDomain`s (mental health, HIV status, substance use,
-  genetics) are out of scope for v0. Re-identification risk in tiny
-  facilities means k-anonymity thresholds need to be designed before
-  any such bucket can be added.
+- The indicators are counts per hospital and period with no
+  disaggregation (no age band, no sex): a value is a DHIS2 identifier
+  triple and a number. `DhisAdxIndicatorAggregationTest` checks it.
+- A diagnosis total is sent only for a code the hospital's administrator
+  chose to map. No small-number suppression is applied: a mapped code
+  with one case is sent as `1`, as it is shown on the surveillance page
+  to the same administrator. Before mapping a sensitive diagnosis
+  (mental health, HIV status, substance use, genetics) for a small
+  facility, weigh the re-identification risk: k-anonymity thresholds
+  are not designed yet.
+- Hospital scope and roles are unchanged: `ROLE_HOSPITAL_ADMIN` and
+  `ROLE_SUPER_ADMIN`, each call checked against the hospital it names;
+  every figure is read for the export's hospital only.
 
 ## Idempotency
 
@@ -102,9 +178,10 @@ counts on subsequent calls (the orchestrator persists this on
 
 - `dhis2_export_run.http_status` and `error_message` capture the last
   outcome.
-- `dhis2_export_run.skipped_count` reflects HMS concept codes that
-  had no mapping in the dataset; surface this in operator dashboards
-  to drive mapping-table maintenance.
+- `dhis2_export_run.skipped_count` reflects vaccine codes that had
+  doses but no mapping in the dataset, plus mappings that name nothing
+  e-Keneya counts; surface this in operator dashboards to drive
+  mapping-table maintenance.
 - All push attempts log at INFO with the hospital id, period, and run
   id; per-attempt outcomes log at INFO; non-retryable rejections log
   at WARN.
@@ -125,3 +202,23 @@ VALUES
 
 (Use real DHIS2 UIDs from the destination instance — these are
 illustrative.)
+
+## Mapping seed example (indicators)
+
+```sql
+INSERT INTO integration.dhis2_dataelement_mapping
+  (id, hospital_id, hms_concept_system, hms_concept_code,
+   dhis2_dataelement_uid, period_type, dataset_uid, is_active,
+   created_at, updated_at)
+VALUES
+  (gen_random_uuid(), :hid, 'urn:e-keneya:dhis2:indicator', 'CONSULTATIONS',
+   'CONS0000001', 'MONTHLY', 'SNIS00DSDEF', TRUE, NOW(), NOW()),
+  (gen_random_uuid(), :hid, 'urn:e-keneya:dhis2:indicator', 'DEATHS',
+   'DTHS0000001', 'MONTHLY', 'SNIS00DSDEF', TRUE, NOW(), NOW()),
+  (gen_random_uuid(), :hid, 'urn:e-keneya:dhis2:surveillance-disease', 'MALARIA',
+   'PALU0000001', 'MONTHLY', 'SNIS00DSDEF', TRUE, NOW(), NOW()),
+  (gen_random_uuid(), :hid, 'http://hl7.org/fhir/sid/icd-10', 'J18.9',
+   'PNEU0000001', 'MONTHLY', 'SNIS00DSDEF', TRUE, NOW(), NOW());
+```
+
+(Illustrative UIDs again. The Mappings tab does the same without SQL.)

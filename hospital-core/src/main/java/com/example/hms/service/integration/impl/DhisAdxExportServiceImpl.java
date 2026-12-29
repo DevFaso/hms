@@ -57,7 +57,7 @@ public class DhisAdxExportServiceImpl implements DhisAdxExportService {
     }
 
     @Override
-    public Dhis2ExportRun triggerImmunizationsExport(UUID hospitalId,
+    public Dhis2ExportRun triggerExport(UUID hospitalId,
                                                      String datasetUid,
                                                      Dhis2PeriodType periodType,
                                                      String periodIso,
@@ -74,7 +74,7 @@ public class DhisAdxExportServiceImpl implements DhisAdxExportService {
         final PeriodResolver.Range range = PeriodResolver.resolve(periodType, periodIso);
 
         final DhisAdxAggregator.AggregationResult aggregated =
-            aggregator.aggregateImmunizations(hospitalId, datasetUid, periodType,
+            aggregator.aggregate(hospitalId, datasetUid, periodType,
                 range.start(), range.endInclusive());
 
         final Dhis2ExportRun run = persistence.persistPending(hospitalId, datasetUid, periodIso,

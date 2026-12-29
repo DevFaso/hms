@@ -112,6 +112,62 @@ describe('Dhis2AdminPageComponent', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
+  describe('the organisation unit of the hospital', () => {
+    const form = () =>
+      fixture.componentInstance as unknown as {
+        configForm: { baseUrl: string; authSecretEnvVar: string; dhis2OrgUnitUid: string | null };
+        onSaveConfig: () => void;
+      };
+    const fill = (orgUnit: string | null) => {
+      form().configForm.baseUrl = 'https://dhis2.example.org';
+      form().configForm.authSecretEnvVar = 'DHIS2_PAT';
+      form().configForm.dhis2OrgUnitUid = orgUnit;
+    };
+
+    beforeEach(() => dhis2.upsertFacilityConfig.and.returnValue(of(savedConfig)));
+
+    it('can be entered on the configuration form', () => {
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(
+          '[data-testid="dhis2-config-org-unit"]',
+        ),
+      ).not.toBeNull();
+    });
+
+    it('is saved with the rest of the form', () => {
+      fill(' OU000000001 ');
+      form().onSaveConfig();
+
+      expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[1].dhis2OrgUnitUid).toBe(
+        'OU000000001',
+      );
+    });
+
+    it('left empty, it is saved as none', () => {
+      fill('   ');
+      form().onSaveConfig();
+
+      expect(dhis2.upsertFacilityConfig.calls.mostRecent().args[1].dhis2OrgUnitUid).toBeNull();
+    });
+
+    it('anything that is not a DHIS2 identifier is not sent', () => {
+      fill('not-a-uid');
+      form().onSaveConfig();
+
+      expect(dhis2.upsertFacilityConfig).not.toHaveBeenCalled();
+    });
+
+    it('the stored one is shown when the settings are read', () => {
+      dhis2.getFacilityConfig.and.returnValue(
+        of({ ...savedConfig, dhis2OrgUnitUid: 'OU000000001' } as Dhis2FacilityConfig),
+      );
+      fixture = TestBed.createComponent(Dhis2AdminPageComponent);
+      fixture.detectChanges();
+
+      expect(form().configForm.dhis2OrgUnitUid).toBe('OU000000001');
+    });
+  });
+
   const el = () => fixture.nativeElement as HTMLElement;
   const find = (id: string) => el().querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const exposed = () => fixture.componentInstance as unknown as Exposed;

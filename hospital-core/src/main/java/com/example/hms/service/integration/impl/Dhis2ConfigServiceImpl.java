@@ -1,6 +1,7 @@
 package com.example.hms.service.integration.impl;
 
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.integration.Dhis2DataElementMappingMapper;
 import com.example.hms.mapper.integration.Dhis2FacilityConfigMapper;
@@ -14,7 +15,9 @@ import com.example.hms.payload.dto.integration.Dhis2FacilityConfigResponseDTO;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.integration.Dhis2DataElementMappingRepository;
 import com.example.hms.repository.integration.Dhis2FacilityConfigRepository;
+import com.example.hms.service.analytics.SurveillanceDiseases;
 import com.example.hms.service.integration.Dhis2ConfigService;
+import com.example.hms.service.integration.Dhis2Indicators;
 import com.example.hms.service.support.OutboundUrlGuard;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class Dhis2ConfigServiceImpl implements Dhis2ConfigService {
     private static final String HOSPITAL_NOT_FOUND_KEY = "hospital.notFound";
+    private static final String CODE_FIELD = "hmsConceptCode";
 
     private final Dhis2FacilityConfigRepository facilityConfigRepository;
     private final Dhis2DataElementMappingRepository mappingRepository;
@@ -73,6 +77,12 @@ public class Dhis2ConfigServiceImpl implements Dhis2ConfigService {
         final Hospital hospital = hospitalRepository.findClinicalById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, hospitalId));
         requireCallableBaseUrl(request.baseUrl());
+        // The organisation unit lives on the hospital, not on the config row: it is the hospital's
+        // identity in DHIS2. Saved from this form because nothing else in the portal sets it, and
+        // an export cannot run without it. Empty = the hospital has none.
+        final String orgUnit = request.dhis2OrgUnitUid() == null ? "" : request.dhis2OrgUnitUid().trim();
+        hospital.setDhis2OrgUnitUid(orgUnit.isEmpty() ? null : orgUnit);
+        hospitalRepository.save(hospital);
 
         final Dhis2FacilityConfig saved = facilityConfigRepository.findByHospital_Id(hospitalId)
             .map(existing -> {
@@ -99,6 +109,7 @@ public class Dhis2ConfigServiceImpl implements Dhis2ConfigService {
                                                             Dhis2DataElementMappingRequestDTO request) {
         final Hospital hospital = hospitalRepository.findClinicalById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, hospitalId));
+        requireCountable(request);
         final Dhis2DataElementMapping saved = mappingRepository.save(
             mappingMapper.toEntity(request, hospital));
         return mappingMapper.toResponseDTO(saved);
@@ -115,8 +126,30 @@ public class Dhis2ConfigServiceImpl implements Dhis2ConfigService {
         if (!existing.getHospital().getId().equals(hospitalId)) {
             throw new BusinessException("dhis.mapping.otherOwner");
         }
+        requireCountable(request);
         mappingMapper.applyToEntity(request, hospital, existing);
         return mappingMapper.toResponseDTO(mappingRepository.save(existing));
+    }
+
+    /**
+     * A mapping that names an indicator must name one e-Keneya counts: saved otherwise, it would sit
+     * in the list looking selected while every export left it out. Vaccine and other systems are
+     * accepted as before.
+     */
+    private static void requireCountable(Dhis2DataElementMappingRequestDTO request) {
+        final String system = request.hmsConceptSystem() == null ? "" : request.hmsConceptSystem().trim();
+        final String code = request.hmsConceptCode() == null ? "" : request.hmsConceptCode().trim();
+        if (Dhis2Indicators.SYSTEM_INDICATOR.equals(system) && Dhis2Indicators.Fixed.of(code).isEmpty()) {
+            throw new FieldBusinessException(CODE_FIELD, "dhis2.mapping.indicator.unknown");
+        }
+        if (Dhis2Indicators.SYSTEM_DISEASE.equals(system)
+            && SurveillanceDiseases.ALL.stream().noneMatch(d -> d.key().equals(code))) {
+            throw new FieldBusinessException(CODE_FIELD, "dhis2.mapping.disease.unknown");
+        }
+        if (Dhis2Indicators.SYSTEM_DIAGNOSIS.equals(system) && SurveillanceDiseases.of(code).isPresent()) {
+            // Its cases are counted under the disease on the surveillance page, never on their own.
+            throw new FieldBusinessException(CODE_FIELD, "dhis2.mapping.diagnosis.listedDisease");
+        }
     }
 
     @Override

@@ -45,10 +45,10 @@ class DhisAdxSchedulerTest {
 
         scheduler.runSweep();
 
-        verify(exportService, times(1)).triggerImmunizationsExport(
+        verify(exportService, times(1)).triggerExport(
             eq(a.getHospital().getId()), eq("DSAAAAAAAA1"),
             eq(Dhis2PeriodType.MONTHLY), any(), eq(null));
-        verify(exportService, times(1)).triggerImmunizationsExport(
+        verify(exportService, times(1)).triggerExport(
             eq(b.getHospital().getId()), eq("DSBBBBBBBB1"),
             eq(Dhis2PeriodType.MONTHLY), any(), eq(null));
     }
@@ -61,7 +61,7 @@ class DhisAdxSchedulerTest {
 
         scheduler.runSweep();
 
-        verify(exportService, never()).triggerImmunizationsExport(
+        verify(exportService, never()).triggerExport(
             any(), any(), any(), any(), any());
     }
 
@@ -74,7 +74,7 @@ class DhisAdxSchedulerTest {
         scheduler.runSweep();
 
         ArgumentCaptor<String> period = ArgumentCaptor.forClass(String.class);
-        verify(exportService).triggerImmunizationsExport(
+        verify(exportService).triggerExport(
             any(), any(), any(), period.capture(), any());
         assertThat(period.getValue()).matches("\\d{6}");
     }
@@ -88,7 +88,7 @@ class DhisAdxSchedulerTest {
         scheduler.runSweep();
 
         ArgumentCaptor<String> period = ArgumentCaptor.forClass(String.class);
-        verify(exportService).triggerImmunizationsExport(
+        verify(exportService).triggerExport(
             any(), any(), any(), period.capture(), any());
         assertThat(period.getValue()).matches("\\d{4}");
     }
@@ -99,13 +99,13 @@ class DhisAdxSchedulerTest {
         Dhis2FacilityConfig good = activeConfig("DSGOODGOOD1", Dhis2PeriodType.MONTHLY);
         Dhis2FacilityConfig bad = activeConfig("DSBADBADBA1", Dhis2PeriodType.MONTHLY);
         when(facilityConfigRepository.findByActiveTrue()).thenReturn(List.of(bad, good));
-        when(exportService.triggerImmunizationsExport(
+        when(exportService.triggerExport(
             eq(bad.getHospital().getId()), any(), any(), any(), any()))
             .thenThrow(new RuntimeException("boom"));
 
         scheduler.runSweep();
 
-        verify(exportService, times(1)).triggerImmunizationsExport(
+        verify(exportService, times(1)).triggerExport(
             eq(good.getHospital().getId()), any(), any(), any(), any());
     }
 

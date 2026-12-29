@@ -1507,7 +1507,7 @@
       "TAB_MAPPINGS": "Correspondances",
       "TAB_EXPORTS": "Exports",
       "NO_HOSPITAL": "Choisissez un hôpital pour consulter et gérer son export DHIS2.",
-      "INTRO": "Envoyez les totaux de vaccination de cet établissement vers un serveur DHIS2. Vous saisissez ici l’adresse du serveur et les correspondances, puis vous lancez un export à la main depuis l’onglet des exports. Seuls des totaux sont envoyés : aucun nom ni identifiant de patient."
+      "INTRO": "Envoyez les totaux de cet établissement vers un serveur DHIS2 : vaccinations, consultations, décès, mortinaissances, accouchements et diagnostics. Vous saisissez ici l’adresse du serveur et les correspondances, puis vous lancez un export à la main depuis l’onglet des exports. Seul ce que vous faites correspondre est envoyé, et seulement des totaux : aucun nom ni identifiant de patient."
     },
     "CONFIG": {
       "ACTIVE": "Actif",
@@ -1521,7 +1521,9 @@
       "SAVE_FAILED": "Impossible d’enregistrer la configuration de l’établissement DHIS2",
       "SECRET_CONFIGURED": "Variable définie",
       "LOAD_FAILED": "Impossible de charger la configuration DHIS2. Rien n’a été modifié.",
-      "LOADING": "Chargement de la configuration DHIS2…"
+      "LOADING": "Chargement de la configuration DHIS2…",
+      "ORG_UNIT_UID": "Identifiant de l’unité d’organisation DHIS2",
+      "ORG_UNIT_HINT": "L’identifiant de cet établissement dans DHIS2 (11 caractères). Chaque valeur exportée lui est adressée : sans lui, aucun export ne peut être lancé."
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "Supprimer ce mappage DHIS2 ?",
@@ -1530,17 +1532,21 @@
       "ADD_FAILED": "Impossible d’ajouter la correspondance",
       "COL_ACTIVE": "Actif",
       "COL_COC": "Combinaison de catégories",
-      "COL_CODE": "Code e-Keneya",
+      "COL_CODE": "Code",
       "COL_DATAELEMENT": "Élément de données DHIS2",
       "COL_PERIOD": "Période",
-      "COL_SYSTEM": "Système e-Keneya",
       "DELETED": "Correspondance supprimée",
       "DELETE_FAILED": "Impossible de supprimer la correspondance",
       "EMPTY": "Aucune correspondance pour ce jeu de données.",
       "ERROR": "Impossible de charger les correspondances.",
       "FILTER_DATASET": "Filtrer par identifiant du jeu de données",
       "HEADING": "Correspondances des éléments de données",
-      "LOADING": "Chargement…"
+      "LOADING": "Chargement…",
+      "INTRO": "Chaque correspondance choisit un chiffre et l’élément de données DHIS2 qui le reçoit. Un export n’envoie que les chiffres mis en correspondance dans son jeu de données, pour son type de période. Plusieurs correspondances peuvent viser le même élément de données : leurs totaux sont alors additionnés.",
+      "COL_WHAT": "Ce qui est envoyé",
+      "CODE_VACCINE": "Code du vaccin (CVX)",
+      "CODE_DIAGNOSIS": "Code CIM-10",
+      "CODE_DISEASE": "Maladie"
     },
     "PANEL": {
       "COL_DATASET": "Jeu de données",
@@ -1559,9 +1565,16 @@
       "TRIGGER": "Déclencher",
       "TRIGGERED": "Export DHIS2 déclenché",
       "TRIGGER_FAILED": "Impossible de déclencher l’export DHIS2",
-      "INTRO": "Envoie les totaux de vaccination de la période choisie au serveur DHIS2 saisi dans l’onglet de configuration. Chaque export figure ci-dessous avec son résultat.",
+      "INTRO": "Envoie les totaux mis en correspondance pour le jeu de données et la période choisis au serveur DHIS2 saisi dans l’onglet de configuration. Chaque export figure ci-dessous avec son résultat.",
       "NEEDS_CONFIG": "Cet établissement n’a pas de configuration DHIS2 active. Complétez et activez l’onglet de configuration avant de lancer un export.",
-      "COL_OUTCOME": "Résultat"
+      "COL_OUTCOME": "Résultat",
+      "NEEDS_ORG_UNIT": "Cet établissement n’a pas d’unité d’organisation DHIS2. Saisissez-la dans l’onglet de configuration avant de lancer un export.",
+      "CONTENT_LOADING": "Lecture de ce que ce jeu de données envoie…",
+      "CONTENT_UNKNOWN": "Les correspondances de ce jeu de données n’ont pas pu être lues : ce qu’un export enverrait n’est pas connu.",
+      "WILL_SEND": "Cet export envoie",
+      "NOT_SENT": "Non envoyé, faute de correspondance dans ce jeu de données",
+      "NOTHING_MAPPED": "Ce jeu de données n’a aucune correspondance active pour ce type de période : un export n’enverrait rien. Ajoutez des correspondances dans l’onglet des correspondances.",
+      "CODES_NOTE": "Les vaccinations et les diagnostics ne sont envoyés que pour les codes indiqués. Un chiffre mis en correspondance sans rien d’enregistré est envoyé avec la valeur 0."
     },
     "PERIOD": {
       "MONTHLY": "Mensuel",
@@ -1587,6 +1600,25 @@
       "ACCESS_REFUSED": "Le serveur DHIS2 a refusé les identifiants d’accès (code {{status}})",
       "NOT_ACCEPTED": "Le serveur DHIS2 n’a pas accepté l’export (code {{status}}). Vérifiez dans DHIS2 si des valeurs ont été enregistrées.",
       "SERVER_ERROR": "Le serveur DHIS2 a signalé une erreur (code {{status}}). Vérifiez dans DHIS2 si des valeurs ont été enregistrées."
+    },
+    "INDICATOR": {
+      "VACCINE": "Vaccinations",
+      "CONSULTATIONS": "Consultations",
+      "DEATHS": "Décès",
+      "STILLBIRTHS": "Mortinaissances",
+      "DELIVERIES": "Accouchements",
+      "DISEASE": "Maladie sous surveillance",
+      "DIAGNOSIS": "Diagnostic (code CIM-10)",
+      "DIAGNOSES": "Diagnostics"
+    },
+    "INDICATOR_HELP": {
+      "VACCINE": "Doses administrées pendant la période pour ce code de vaccin.",
+      "CONSULTATIONS": "Visites reçues pendant la période : le chiffre du graphique « Visites par établissement ». Les visites prévues, les visites annulées et les patients partis sans avoir été vus ne sont pas comptés.",
+      "DEATHS": "Décès après une naissance vivante, selon la date du décès : le chiffre « Décès » du registre de mortalité. Un enregistrement saisi par erreur n’est pas compté.",
+      "STILLBIRTHS": "Mortinaissances de la période, chacune comptée une seule fois : le chiffre « Mortinaissances enregistrées » du registre de mortalité.",
+      "DELIVERIES": "Accouchements enregistrés pendant la période, selon l’heure de la naissance. Un accouchement de jumeaux compte une fois.",
+      "DISEASE": "Cas de cette maladie enregistrés pendant la période, tous ses codes CIM-10 réunis : la ligne de la page de surveillance.",
+      "DIAGNOSIS": "Diagnostics enregistrés pendant la période avec exactement ce code : la ligne de la page de surveillance. Un code qui relève d’une maladie sous surveillance est compté avec cette maladie : choisissez plutôt la maladie."
     }
   },
   "BREAK_GLASS": {
@@ -1980,9 +2012,9 @@
       "LEFT": "Partie en travail à {{hospital}}, sans transmission",
       "TO_CLOSE": "séjour toujours ouvert ici : un médecin doit prononcer la sortie"
     },
-    "CREATED_BED_UNCONFIRMED": "Admission enregistr\u00e9e. L\u2019attribution du lit n\u2019a pas pu \u00eatre confirm\u00e9e ; v\u00e9rifiez l\u2019admission avant de r\u00e9essayer.",
+    "CREATED_BED_UNCONFIRMED": "Admission enregistrée. L’attribution du lit n’a pas pu être confirmée ; vérifiez l’admission avant de réessayer.",
     "BED_OPTIONAL": "Aucun lit choisi (facultatif)",
-    "CREATED_WITHOUT_BED": "Admission enregistr\u00e9e sans lit. Attribuez un lit depuis la liste des admissions.",
+    "CREATED_WITHOUT_BED": "Admission enregistrée sans lit. Attribuez un lit depuis la liste des admissions.",
     "INVALID_HOSPITAL_TIME": "Cette date et cette heure sont invalides dans le fuseau horaire de l’hôpital. Choisissez une autre heure.",
     "ROOM_BED_HELD_HINT": "La chambre suit le lit occupé par ce séjour. Pour déplacer le patient, attribuez un autre lit ou demandez un transfert.",
     "SET_AT_ADMISSION_HINT": "Le patient, l’établissement, le clinicien admettant, le type et l’heure d’admission constituent l’enregistrement de l’admission : ils ne se modifient plus une fois le patient admis.",
@@ -5478,13 +5510,13 @@
     "EXISTING_SPECIMENS_OTHER": "Cette demande possède déjà {{count}} prélèvements. Vérifiez la liste avant d’en recueillir un autre.",
     "EXISTING_SPECIMENS_ONE": "Cette demande possède déjà {{count}} prélèvement. Vérifiez la liste avant d’en recueillir un autre.",
     "MULTI": {
-      "DISMISS_OUTCOME": "Masquer l\u2019avertissement",
-      "ADDITIONAL": "Examens suppl\u00e9mentaires",
-      "EXPLAIN": "Chaque examen cr\u00e9e une demande distincte. Les doublons sont v\u00e9rifi\u00e9s pour chaque examen.",
-      "CREATED": "Demandes cr\u00e9\u00e9es : {{count}}.",
+      "DISMISS_OUTCOME": "Masquer l’avertissement",
+      "ADDITIONAL": "Examens supplémentaires",
+      "EXPLAIN": "Chaque examen crée une demande distincte. Les doublons sont vérifiés pour chaque examen.",
+      "CREATED": "Demandes créées : {{count}}.",
       "SKIP_TEST": "Ignorer cet examen",
       "CHECK_ORDERS": "Des demandes ont peut-être été créées. Vérifiez la liste avant de réessayer.",
-      "PARTIAL_OR_UNKNOWN": "Demandes confirm\u00e9es : {{count}}. Une autre demande peut avoir \u00e9t\u00e9 cr\u00e9\u00e9e ; v\u00e9rifiez la liste avant de r\u00e9essayer."
+      "PARTIAL_OR_UNKNOWN": "Demandes confirmées : {{count}}. Une autre demande peut avoir été créée ; vérifiez la liste avant de réessayer."
     },
     "SPECIMEN_SCROLL_HINT": "Faites défiler horizontalement pour voir le statut du prélèvement et toutes les actions.",
     "DUPLICATE": {
@@ -5730,8 +5762,8 @@
     "OP_GT": "supérieure à",
     "RULE_OFF": "Règle réflexe désactivée",
     "RULE_ON": "Règle réflexe activée",
-    "QUALITATIVE_CHOICES": "Choix du r\u00e9sultat qualitatif",
-    "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examin\u00e9es avec la d\u00e9finition du test.",
+    "QUALITATIVE_CHOICES": "Choix du résultat qualitatif",
+    "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examinées avec la définition du test.",
     "PLATFORM_DEFINITION": "Commune à tous les établissements",
     "APPROVAL_NEXT_STEP": "Continuer dans la file d’approbation labo",
     "COMPONENT_RANGES": "{{components}} composants · {{ranges}} plages",
@@ -5878,7 +5910,7 @@
     "RANGE_COUNT_OTHER": "{{count}} plages"
   },
   "LAB_RESULTS": {
-    "SELECT_QUALITATIVE_RESULT": "Choisir un r\u00e9sultat",
+    "SELECT_QUALITATIVE_RESULT": "Choisir un résultat",
     "SAVE_CORRECTION": "Enregistrer la correction",
     "QUOTED_READ_BACK_VALUE": "« {{value}} »",
     "ALL_AGES": "Tous âges",
@@ -10121,7 +10153,7 @@
     "CANCELLED_OK": "Prescription annulée",
     "STOPPED_OK": "Prescription interrompue",
     "ALLERGY_STOPPED": "Arrêté après revue d’allergie",
-    "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistr\u00e9es.",
+    "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistrées.",
     "QUEUE_DIFFERENCE": "Le total inclut les brouillons et les ordonnances clôturées. La file de dispensation exclut certaines ordonnances de séjours terminés.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motif non renseigné",
     "FREQUENCY_UNREADABLE": "Cette formulation ne peut pas être planifiée : les infirmiers devront donner un motif à chaque dose après la première. Mieux vaut choisir un horaire dans la liste ou cocher « Si besoin (PRN) ». Sinon, confirmez-la.",
@@ -10231,11 +10263,11 @@
     "LOADING": "Chargement des ordonnances...",
     "MEDICATION": "Médicament",
     "CATALOG_SEARCHING": "Recherche dans le catalogue...",
-    "CATALOG_SEARCH_ERROR": "Recherche du catalogue impossible. R\u00e9essayez.",
-    "CATALOG_SEARCH_RESULTS": "Choisissez un r\u00e9sultat du catalogue ci-dessous.",
-    "CATALOG_SEARCH_EMPTY": "Aucun r\u00e9sultat dans le catalogue.",
-    "CATALOG_CHOICES": "M\u00e9dicaments du catalogue",
-    "CATALOG_CONTROLLED": "M\u00e9dicament contr\u00f4l\u00e9",
+    "CATALOG_SEARCH_ERROR": "Recherche du catalogue impossible. Réessayez.",
+    "CATALOG_SEARCH_RESULTS": "Choisissez un résultat du catalogue ci-dessous.",
+    "CATALOG_SEARCH_EMPTY": "Aucun résultat dans le catalogue.",
+    "CATALOG_CHOICES": "Médicaments du catalogue",
+    "CATALOG_CONTROLLED": "Médicament contrôlé",
     "MEDICATION_NAME": "Nom du médicament",
     "MEDICATION_PLACEHOLDER": "Saisir le médicament...",
     "MRN": "N° de dossier",
@@ -10395,10 +10427,9 @@
       "FAILED": "Votre identité n’a pas pu être confirmée. L’ordonnance n’est pas signée."
     },
     "DOSE_REVIEW": {
-      "SIGN_RECORDED": "Revue de dose enregistr\u00e9e",
-      "SIGN_RECORDED_AT": "Revue enregistr\u00e9e le",
+      "SIGN_RECORDED": "Revue de dose enregistrée",
+      "SIGN_RECORDED_AT": "Revue enregistrée le",
       "SIGN_ORIGINAL_WARNING": "Avertissement clinique initial :",
-
       "DUE": "Revue de dose par un pharmacien ou un médecin requise",
       "ACTION": "Enregistrer la revue de dose",
       "TITLE": "Enregistrer la revue de dose pédiatrique",

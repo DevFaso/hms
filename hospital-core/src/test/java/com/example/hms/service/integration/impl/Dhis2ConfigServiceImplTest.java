@@ -24,6 +24,7 @@ import com.example.hms.payload.dto.integration.Dhis2FacilityConfigRequestDTO;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.integration.Dhis2DataElementMappingRepository;
 import com.example.hms.repository.integration.Dhis2FacilityConfigRepository;
+import com.example.hms.service.integration.Dhis2Indicators;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,6 +107,99 @@ class Dhis2ConfigServiceImplTest {
 
         assertThat(dto.baseUrl()).isEqualTo(PUBLIC_URL);
         verify(facilityConfigRepository, times(1)).save(existing);
+    }
+
+    @Test
+    @DisplayName("the organisation unit is saved on the hospital and read back with the config")
+    void upsertFacilitySavesTheOrganisationUnitOnTheHospital() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, " OU0000000AB "));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        assertThat(dto.dhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository).save(hospital);
+    }
+
+    @Test
+    @DisplayName("an empty organisation unit leaves the hospital with none")
+    void upsertFacilityClearsTheOrganisationUnit() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, null));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isNull();
+        assertThat(dto.dhis2OrgUnitUid()).isNull();
+    }
+
+    @Test
+    @DisplayName("a refused base URL leaves the hospital's organisation unit as it was")
+    void refusedBaseUrlDoesNotTouchTheOrganisationUnit() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        assertThatThrownBy(() -> service.upsertFacilityConfig(hospitalId,
+            request("https://10.0.0.5/dhis", "OU0000000ZZ")))
+            .isInstanceOf(FieldBusinessException.class);
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a mapping names an indicator e-Keneya counts, or it is refused on the code and not saved")
+    void mappingMustNameSomethingCounted() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        String[][] refused = {
+            {Dhis2Indicators.SYSTEM_INDICATOR, "ADMISSIONS", "dhis2.mapping.indicator.unknown"},
+            {Dhis2Indicators.SYSTEM_INDICATOR, "consultations", "dhis2.mapping.indicator.unknown"},
+            {Dhis2Indicators.SYSTEM_DISEASE, "FLU", "dhis2.mapping.disease.unknown"},
+            // Malaria's codes are counted under MALARIA on the surveillance page, never alone.
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "B50.9", "dhis2.mapping.diagnosis.listedDisease"},
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "b54", "dhis2.mapping.diagnosis.listedDisease"},
+        };
+        for (String[] row : refused) {
+            assertThatThrownBy(() -> service.createMapping(hospitalId, mappingRequest(row[0], row[1])))
+                .as(row[0] + " " + row[1])
+                .isInstanceOfSatisfying(FieldBusinessException.class, e -> {
+                    assertThat(e.getField()).isEqualTo("hmsConceptCode");
+                    assertThat(e.getMessageKey()).isEqualTo(row[2]);
+                });
+        }
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("every indicator, a listed disease and a plain ICD-10 code are accepted")
+    void countedMappingsAreSaved() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        for (Dhis2Indicators.Fixed fixed : Dhis2Indicators.Fixed.values()) {
+            assertThatCode(() -> service.createMapping(hospitalId,
+                mappingRequest(Dhis2Indicators.SYSTEM_INDICATOR, fixed.name()))).doesNotThrowAnyException();
+        }
+        assertThatCode(() -> service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DISEASE, "MALARIA"))).doesNotThrowAnyException();
+        assertThatCode(() -> service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, "J18.9"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("an update is held to the same rule as a creation")
+    void updateMappingMustNameSomethingCounted() {
+        UUID mappingId = UUID.randomUUID();
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.findById(mappingId)).thenReturn(Optional.of(mappingRow(hospitalId)));
+
+        assertThatThrownBy(() -> service.updateMapping(mappingId, hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_INDICATOR, "ADMISSIONS")))
+            .isInstanceOf(FieldBusinessException.class);
+        verify(mappingRepository, never()).save(any());
     }
 
     @Test
@@ -218,9 +312,18 @@ class Dhis2ConfigServiceImplTest {
     }
 
     private Dhis2FacilityConfigRequestDTO request(String baseUrl) {
+        return request(baseUrl, "OU000000001");
+    }
+
+    private Dhis2FacilityConfigRequestDTO request(String baseUrl, String orgUnit) {
         return new Dhis2FacilityConfigRequestDTO(
             baseUrl, Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", orgUnit, true);
+    }
+
+    private static Dhis2DataElementMappingRequestDTO mappingRequest(String system, String code) {
+        return new Dhis2DataElementMappingRequestDTO(
+            system, code, "DE000000049", null, Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
     }
 
     private Dhis2DataElementMappingRequestDTO mappingRequest() {

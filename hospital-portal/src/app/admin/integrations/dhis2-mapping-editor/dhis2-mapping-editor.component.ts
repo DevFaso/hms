@@ -8,10 +8,18 @@ import { Subscription } from 'rxjs';
 
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import {
+  DHIS2_DISEASES,
+  DHIS2_MAPPING_KINDS,
+  DHIS2_SYSTEM_DIAGNOSIS,
+  DHIS2_SYSTEM_DISEASE,
+  DHIS2_SYSTEM_INDICATOR,
+  DHIS2_SYSTEM_VACCINE,
   DHIS2_UID_REGEX,
   Dhis2DataElementMapping,
   Dhis2DataElementMappingRequest,
+  Dhis2MappingKind,
   Dhis2PeriodType,
+  dhis2MappingKind,
 } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { refusalReason } from '../../../shared/refusal-reason';
@@ -34,6 +42,9 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
     <section class="dhis2-mappings" data-testid="dhis2-mapping-editor">
       <header class="dhis2-mappings__header">
         <h2>{{ 'DHIS2.MAPPINGS.HEADING' | translate }}</h2>
+        <p class="dhis2-mappings__intro" data-testid="dhis2-mapping-intro">
+          {{ 'DHIS2.MAPPINGS.INTRO' | translate }}
+        </p>
       </header>
 
       <div class="dhis2-mappings__filter">
@@ -67,7 +78,7 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
         <table class="data-table" data-testid="dhis2-mapping-table">
           <thead>
             <tr>
-              <th>{{ 'DHIS2.MAPPINGS.COL_SYSTEM' | translate }}</th>
+              <th>{{ 'DHIS2.MAPPINGS.COL_WHAT' | translate }}</th>
               <th>{{ 'DHIS2.MAPPINGS.COL_CODE' | translate }}</th>
               <th>{{ 'DHIS2.MAPPINGS.COL_DATAELEMENT' | translate }}</th>
               <th>{{ 'DHIS2.MAPPINGS.COL_COC' | translate }}</th>
@@ -79,8 +90,8 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
           <tbody>
             @for (m of rows(); track trackById($index, m)) {
               <tr [attr.data-mapping-id]="m.id">
-                <td>{{ m.hmsConceptSystem }}</td>
-                <td>{{ m.hmsConceptCode }}</td>
+                <td data-testid="dhis2-mapping-what">{{ whatLabel(m) }}</td>
+                <td>{{ codeLabel(m) }}</td>
                 <td>{{ m.dhis2DataElementUid }}</td>
                 <td>{{ m.dhis2CategoryOptionComboUid || '—' }}</td>
                 <td>{{ 'DHIS2.PERIOD.' + m.periodType | translate }}</td>
@@ -114,27 +125,58 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
       >
         <h3>{{ 'DHIS2.MAPPINGS.ADD' | translate }}</h3>
         <label>
-          {{ 'DHIS2.MAPPINGS.COL_SYSTEM' | translate }} *
-          <input
+          {{ 'DHIS2.MAPPINGS.COL_WHAT' | translate }} *
+          <select
             appFormControl
-            type="text"
-            data-testid="dhis2-mapping-add-system"
-            [(ngModel)]="newRow.hmsConceptSystem"
-            name="hmsConceptSystem"
-            required
-          />
+            data-testid="dhis2-mapping-add-kind"
+            [(ngModel)]="kind"
+            (ngModelChange)="onKindChange()"
+            name="kind"
+            aria-describedby="dhis2-mapping-kind-help"
+          >
+            @for (k of kinds; track k) {
+              <option [value]="k">{{ 'DHIS2.INDICATOR.' + k | translate }}</option>
+            }
+          </select>
         </label>
-        <label>
-          {{ 'DHIS2.MAPPINGS.COL_CODE' | translate }} *
-          <input
-            appFormControl
-            type="text"
-            data-testid="dhis2-mapping-add-code"
-            [(ngModel)]="newRow.hmsConceptCode"
-            name="hmsConceptCode"
-            required
-          />
-        </label>
+        @if (kind === 'VACCINE' || kind === 'DIAGNOSIS') {
+          <label>
+            {{ 'DHIS2.MAPPINGS.CODE_' + kind | translate }} *
+            <input
+              appFormControl
+              type="text"
+              data-testid="dhis2-mapping-add-code"
+              [(ngModel)]="newRow.hmsConceptCode"
+              name="hmsConceptCode"
+              maxlength="64"
+              required
+            />
+          </label>
+        }
+        @if (kind === 'DISEASE') {
+          <label>
+            {{ 'DHIS2.MAPPINGS.CODE_DISEASE' | translate }} *
+            <select
+              appFormControl
+              data-testid="dhis2-mapping-add-disease"
+              [(ngModel)]="newRow.hmsConceptCode"
+              name="hmsConceptDisease"
+              required
+            >
+              @for (d of diseases; track d) {
+                <option [value]="d">{{ 'MORBIDITY.DISEASE.' + d | translate }}</option>
+              }
+            </select>
+          </label>
+        }
+        <!-- What the chosen figure counts, said before it is mapped. -->
+        <p
+          class="dhis2-mappings__help"
+          id="dhis2-mapping-kind-help"
+          data-testid="dhis2-mapping-kind-help"
+        >
+          {{ 'DHIS2.INDICATOR_HELP.' + kind | translate }}
+        </p>
         <label>
           {{ 'DHIS2.MAPPINGS.COL_DATAELEMENT' | translate }} *
           <input
@@ -202,6 +244,17 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
       .dhis2-mappings {
         padding: 1.5rem;
       }
+      .dhis2-mappings__intro {
+        margin: 0.25rem 0 1rem;
+        max-width: 60rem;
+        color: var(--text-secondary, #5f6368);
+      }
+      .dhis2-mappings__help {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--text-secondary, #5f6368);
+      }
       .dhis2-mappings__error {
         color: var(--danger, #b00020);
       }
@@ -227,7 +280,12 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
   protected readonly saving = signal(false);
 
   protected filterDatasetUid = '';
+  /** What the new mapping sends; it decides the (system, code) pair the server stores. */
+  protected kind: Exclude<Dhis2MappingKind, 'OTHER'> = 'VACCINE';
   protected newRow: Dhis2DataElementMappingRequest = this.emptyRow();
+
+  protected readonly kinds = DHIS2_MAPPING_KINDS;
+  protected readonly diseases = DHIS2_DISEASES;
 
   protected readonly uidPattern = DHIS2_UID_REGEX.source;
 
@@ -255,6 +313,46 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
     }
   }
 
+  /** The chosen kind fixes the system, and the code too when the figure has none of its own. */
+  protected onKindChange(): void {
+    switch (this.kind) {
+      case 'VACCINE':
+        this.newRow.hmsConceptSystem = DHIS2_SYSTEM_VACCINE;
+        this.newRow.hmsConceptCode = '';
+        break;
+      case 'DIAGNOSIS':
+        this.newRow.hmsConceptSystem = DHIS2_SYSTEM_DIAGNOSIS;
+        this.newRow.hmsConceptCode = '';
+        break;
+      case 'DISEASE':
+        this.newRow.hmsConceptSystem = DHIS2_SYSTEM_DISEASE;
+        this.newRow.hmsConceptCode = DHIS2_DISEASES[0];
+        break;
+      default:
+        this.newRow.hmsConceptSystem = DHIS2_SYSTEM_INDICATOR;
+        this.newRow.hmsConceptCode = this.kind;
+    }
+  }
+
+  /** What a stored mapping sends, in words; a system this screen does not offer is shown as stored. */
+  protected whatLabel(m: Dhis2DataElementMapping): string {
+    const kind = dhis2MappingKind(m.hmsConceptSystem, m.hmsConceptCode);
+    return kind === 'OTHER'
+      ? m.hmsConceptSystem
+      : this.translate.instant('DHIS2.INDICATOR.' + kind);
+  }
+
+  /** The code beside it: a disease by its name, a figure without a code by a dash. */
+  protected codeLabel(m: Dhis2DataElementMapping): string {
+    const kind = dhis2MappingKind(m.hmsConceptSystem, m.hmsConceptCode);
+    if (kind === 'DISEASE') {
+      const key = 'MORBIDITY.DISEASE.' + m.hmsConceptCode;
+      const name = this.translate.instant(key);
+      return name === key ? m.hmsConceptCode : name;
+    }
+    return kind === 'VACCINE' || kind === 'DIAGNOSIS' || kind === 'OTHER' ? m.hmsConceptCode : '—';
+  }
+
   protected canAdd(): boolean {
     return (
       DHIS2_UID_REGEX.test(this.newRow.dhis2DataElementUid) &&
@@ -274,6 +372,8 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
         this.saving.set(false);
         this.toast.success(this.translate.instant('DHIS2.MAPPINGS.ADDED'));
         this.newRow = this.emptyRow();
+        // The kind stays chosen: its system and code are put back on the fresh row.
+        this.onKindChange();
         this.refresh();
       },
       error: (err) => {
@@ -336,7 +436,7 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
 
   private emptyRow(): Dhis2DataElementMappingRequest {
     return {
-      hmsConceptSystem: 'http://hl7.org/fhir/sid/cvx',
+      hmsConceptSystem: DHIS2_SYSTEM_VACCINE,
       hmsConceptCode: '',
       dhis2DataElementUid: '',
       dhis2CategoryOptionComboUid: null,

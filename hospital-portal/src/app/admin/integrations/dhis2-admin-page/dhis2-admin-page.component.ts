@@ -41,6 +41,7 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
     authSecretEnvVar: '',
     defaultPeriodType: 'MONTHLY',
     defaultDatasetUid: null,
+    dhis2OrgUnitUid: null,
     active: true,
   };
 }
@@ -217,6 +218,26 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
                 [pattern]="uidPattern"
               />
             </label>
+            <label>
+              {{ 'DHIS2.CONFIG.ORG_UNIT_UID' | translate }}
+              <input
+                appFormControl
+                type="text"
+                data-testid="dhis2-config-org-unit"
+                [(ngModel)]="configForm.dhis2OrgUnitUid"
+                name="dhis2OrgUnitUid"
+                maxlength="11"
+                [pattern]="uidPattern"
+                aria-describedby="dhis2-config-org-unit-hint"
+              />
+            </label>
+            <p
+              class="dhis2-admin__hint"
+              id="dhis2-config-org-unit-hint"
+              data-testid="dhis2-config-org-unit-hint"
+            >
+              {{ 'DHIS2.CONFIG.ORG_UNIT_HINT' | translate }}
+            </p>
             <label class="dhis2-admin__inline-toggle">
               <input
                 type="checkbox"
@@ -359,6 +380,12 @@ function blankConfigForm(): Dhis2FacilityConfigRequest {
         margin: 0;
         color: var(--danger, #b00020);
       }
+      .dhis2-admin__hint {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--text-secondary, #5f6368);
+      }
       .dhis2-admin__last-export {
         flex-basis: 100%;
         font-size: 0.875rem;
@@ -437,6 +464,7 @@ export class Dhis2AdminPageComponent implements OnDestroy {
             authSecretEnvVar: cfg.authSecretEnvVar,
             defaultPeriodType: cfg.defaultPeriodType,
             defaultDatasetUid: cfg.defaultDatasetUid,
+            dhis2OrgUnitUid: cfg.dhis2OrgUnitUid,
             active: cfg.active,
           };
         }
@@ -456,8 +484,14 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     return (
       !!this.configForm.baseUrl &&
       ENV_VAR_REGEX.test(this.configForm.authSecretEnvVar) &&
+      // Empty is allowed (the hospital then has none); anything typed must be a DHIS2 identifier.
+      (!this.orgUnit() || DHIS2_UID_REGEX.test(this.orgUnit())) &&
       this.configReady()
     );
+  }
+
+  private orgUnit(): string {
+    return (this.configForm.dhis2OrgUnitUid ?? '').trim();
   }
 
   protected onSaveConfig(): void {
@@ -465,7 +499,11 @@ export class Dhis2AdminPageComponent implements OnDestroy {
     if (!hospitalId || !this.canSaveConfig() || this.saving()) return;
     this.saving.set(true);
     this.saveError.set(null);
-    this.dhis2.upsertFacilityConfig(hospitalId, this.configForm).subscribe({
+    const body: Dhis2FacilityConfigRequest = {
+      ...this.configForm,
+      dhis2OrgUnitUid: this.orgUnit() || null,
+    };
+    this.dhis2.upsertFacilityConfig(hospitalId, body).subscribe({
       next: (cfg) => {
         this.saving.set(false);
         // An answer that lands after a hospital switch belongs to the other

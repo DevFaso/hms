@@ -65,7 +65,7 @@ class Dhis2ExportControllerTest {
     @Test
     void triggerReturns200WithRunDto() throws Exception {
         Dhis2ExportRun run = sampleRun();
-        when(exportService.triggerImmunizationsExport(
+        when(exportService.triggerExport(
             eq(hospitalId), any(), any(), any(), any())).thenReturn(run);
         when(runMapper.toResponseDTO(run)).thenReturn(
             new com.example.hms.payload.dto.integration.Dhis2ExportRunResponseDTO(
