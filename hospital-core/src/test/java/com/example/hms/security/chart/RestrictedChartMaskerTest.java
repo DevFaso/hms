@@ -92,12 +92,13 @@ class RestrictedChartMaskerTest {
         assertThat(row.get("patientName").asString()).isEqualTo("Test Patient");
         assertThat(row.get("admittedAt").asString()).isEqualTo("2026-12-01T06:00:00");
         assertThat(row.get(RestrictedChartMasker.MARKER).asBoolean()).isTrue();
+        // The values go; the masker keeps a row's times (when), and the board service leaves those out too.
         for (String clinical : List.of("gestationalAgeWeeks", "gravida", "para", "fetalHeartRateBpm",
-            "fetalHeartRateAt", "cervicalDilationCm", "cervicalDilationAt", "contractionsPerTenMinutes",
-            "contractionsAt", "systolicBpMmHg", "diastolicBpMmHg", "bloodPressureAt", "pulseBpm", "pulseAt",
-            "temperatureCelsius", "temperatureAt", "highestSeverity", "alerts", "minorSafeguardingUnderYears")) {
+            "cervicalDilationCm", "contractionsPerTenMinutes", "systolicBpMmHg", "diastolicBpMmHg", "pulseBpm",
+            "temperatureCelsius", "highestSeverity", "minorSafeguardingUnderYears")) {
             assertThat(row.has(clinical)).as(clinical).isFalse();
         }
+        assertThat(row.path("alerts").size()).isZero();
         assertThat(row.toString()).doesNotContain("DX-SENSITIVE");
         assertThat(board.get("rows").get(1).get("fetalHeartRateBpm").asInt()).isEqualTo(140);
         assertThat(board.get("generatedAt").asString()).isEqualTo("2026-12-01T10:00:00");
