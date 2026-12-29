@@ -219,6 +219,7 @@
     "src/app/patients/patient-list.html::<option>bt",
     "src/app/patients/storyboard-banner/storyboard-banner.component.html::a.reaction",
     "src/app/pharmacy/controlled-register.html::e.reason",
+    "src/app/pharmacy/dispensing.html::check.prescriberReason",
     "src/app/pharmacy/dispensing.html::d.verificationOverrideReason",
     "src/app/pharmacy/dispensing.html::selectedPrescription?.frequency",
     "src/app/pharmacy/pharmacy-claims.html::c.rejectionReason",
@@ -332,6 +333,7 @@
     "src/app/admissions/admissions.html::order.monitoringType"
   ],
   "reasons": {
+    "src/app/pharmacy/dispensing.html::check.prescriberReason": "DispenseService.Review carries the prescriber’s own free-text override reason from Prescription.overrideReason.",
     "src/app/refills/refill-approval-list.component.html::order.route": "QA r117 RT-K: RenewalOrderContextDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
     "src/app/refills/refill-approval-list.component.html::order.frequency": "QA r117 RT-K: RenewalOrderContextDTO.frequency copies Prescription.frequency, the free text the prescriber typed on the order, as rx.frequency on the prescriptions page; not an enum.",
     "src/app/maternity/labor-tab.html::episode.incomingTransferReason": "R107-10: LaborMapper reads the linked episode’s transferReason, the free text entered by the clinician at transfer or arrival.",

@@ -1311,7 +1311,7 @@ public class DispenseServiceImpl implements DispenseService {
             // serious interaction stopped the dispense for good.
             throw new com.example.hms.cdshooks.CdsCriticalBlockException(
                     MessageUtil.resolveOrRaw("pharmacy.dispense.cdsOverrideRequired",
-                            String.join(" | ", cdsResult.alerts())),
+                            String.join(" | ", cdsResult.alerts()).replaceFirst("[.]$", "")),
                     DispenseAlertCards.of(cdsResult));
         }
         if (cdsResult.requiresOverride()
@@ -2507,6 +2507,20 @@ public class DispenseServiceImpl implements DispenseService {
                 StockTransactionServiceImpl.RETURNED_TYPES);
         return (issued == null ? BigDecimal.ZERO : issued)
                 .subtract(back == null ? BigDecimal.ZERO : back).max(BigDecimal.ZERO);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DispenseService.Review reviewForDispense(UUID prescriptionId) {
+        UUID site = roleValidator.requireActiveHospitalId();
+        if (site == null) throw new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND);
+        var rx = prescriptionRepository.findById(prescriptionId)
+            .filter(row -> row.getHospital() != null && site.equals(row.getHospital().getId()))
+            .filter(row -> row.getPatient() != null && WORK_QUEUE_STATUSES.contains(row.getStatus()))
+            .filter(row -> !com.example.hms.service.InpatientOrderEnd.endedWithItsStay(row))
+            .orElseThrow(() -> new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND));
+        var result = cdsCheckService.checkAtDispense(rx, rx.getPatient().getId());
+        return new DispenseService.Review(result.alerts(), rx.getOverrideReason());
     }
 
     @Override

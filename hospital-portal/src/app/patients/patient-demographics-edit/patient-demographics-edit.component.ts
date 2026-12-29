@@ -35,6 +35,8 @@ import {
 import { joinReasons, missingRequiredMessage } from '../../shared/required-fields';
 import { NationalUniqueIdEditorComponent } from '../national-unique-id-editor.component';
 import { NationalUniqueIdChange } from '../national-unique-id';
+import { NationalHealthCodeEditorComponent } from '../national-health-code-editor.component';
+import { NationalHealthCodeChange } from '../national-health-code';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
@@ -81,6 +83,7 @@ const DEMOGRAPHICS_LABEL_KEYS: Readonly<Record<string, string>> = {
     TranslatePipe,
     DialogFocusDirective,
     NationalUniqueIdEditorComponent,
+    NationalHealthCodeEditorComponent,
   ],
   templateUrl: './patient-demographics-edit.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -116,6 +119,14 @@ export class PatientDemographicsEditComponent implements OnInit {
   nationalUniqueIdReady = true;
   private readonly iuEditor = viewChild(NationalUniqueIdEditorComponent);
   nationalUniqueIdError: string | null = null;
+  nationalHealthCodeChange: NationalHealthCodeChange = {};
+  nationalHealthCodeReady = true;
+  private readonly healthCodeEditor = viewChild(NationalHealthCodeEditorComponent);
+  nationalHealthCodeError: string | null = null;
+  onNationalHealthCodeUpdated(change: NationalHealthCodeChange): void {
+    this.nationalHealthCodeChange = change;
+    this.nationalHealthCodeError = null;
+  }
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     this.nationalUniqueIdError = null;
@@ -290,6 +301,16 @@ export class PatientDemographicsEditComponent implements OnInit {
       this.error.set(this.translate.instant(refusal.key));
       return;
     }
+    // The national health code the same way: another patient holds it and nothing was decided yet.
+    if (!this.nationalHealthCodeReady) {
+      const refusal = this.healthCodeEditor()?.refuseSubmit() ?? {
+        key: 'NATIONAL_HEALTH_CODE.WAIT_CHECK',
+        fieldId: 'demoNationalHealthCode',
+      };
+      focusFirstInvalid(this.host.nativeElement, [refusal.fieldId]);
+      this.error.set(this.translate.instant(refusal.key));
+      return;
+    }
     // The date of birth is required too (NOT NULL on the record): a cleared
     // one would be sent as "" and kept by the server, while the dialog said
     // "saved" (review round 10).
@@ -327,7 +348,11 @@ export class PatientDemographicsEditComponent implements OnInit {
       );
       return;
     }
-    const body = { ...this.changes(), ...this.nationalUniqueIdChange };
+    const body = {
+      ...this.changes(),
+      ...this.nationalUniqueIdChange,
+      ...this.nationalHealthCodeChange,
+    };
     if (Object.keys(body).length === 0) {
       // QA R109-02: the dialog closed as if it had saved. Nothing was sent, and the reader is told
       // so; on another organisation's record, also why most fields cannot change here.
@@ -370,6 +395,7 @@ export class PatientDemographicsEditComponent implements OnInit {
       error: (err) => {
         this.saving.set(false);
         this.nationalUniqueIdError = err?.error?.fieldErrors?.nationalUniqueId ?? null;
+        this.nationalHealthCodeError = err?.error?.fieldErrors?.nationalHealthCode ?? null;
         // QA D1422: the server's own refusal of a field is marked on it too.
         const refused = refusedFieldReasons(err, {
           ...DEMOGRAPHICS_FIELD_IDS,

@@ -88,7 +88,8 @@ export class HospitalVisitsComponent {
   readonly slices = computed<DiagnosisSlice[]>(() =>
     (this.data()?.hospitals ?? []).map((h) => ({
       code: null,
-      display: h.hospitalName,
+      rowId: h.hospitalId,
+      display: h.hospitalCode ? `${h.hospitalName} (${h.hospitalCode})` : h.hospitalName,
       count: h.visits,
     })),
   );

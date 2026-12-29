@@ -57,7 +57,8 @@ import java.util.UUID;
         @Index(name = "idx_patient_phone_primary_sub8_bidx", columnList = "phone_primary_sub8_bidx"),
         @Index(name = "idx_patient_phone_secondary_e164_bidx", columnList = "phone_secondary_e164_bidx"),
         @Index(name = "idx_patient_phone_secondary_sub8_bidx", columnList = "phone_secondary_sub8_bidx"),
-        @Index(name = "idx_patient_family_key_bidx", columnList = "family_key_bidx")
+        @Index(name = "idx_patient_family_key_bidx", columnList = "family_key_bidx"),
+        @Index(name = "idx_patient_national_health_code_bidx", columnList = "national_health_code_bidx")
     }
 )
 @Getter @Setter
@@ -68,7 +69,7 @@ import java.util.UUID;
 @ToString(exclude = {
     "user", "hospitalRegistrations", "appointments", "encounters",
     "billingInvoices", "patientInsurances", "labOrders", "allergyEntries",
-    "nationalUniqueId", "nationalUniqueIdHash", "verifiedSmsRecipient", "verifiedEmailRecipient",
+    "nationalUniqueId", "nationalUniqueIdHash", "nationalHealthCode", "nationalHealthCodeBidx", "verifiedSmsRecipient", "verifiedEmailRecipient",
     "emailBidx", "phonePrimaryE164Bidx", "phonePrimarySub8Bidx", "phoneSecondaryE164Bidx",
     "phoneSecondarySub8Bidx", "familyKeyBidx", "nameBidx", "searchIndexKeyId"
 })
@@ -82,6 +83,21 @@ public class Patient extends BaseEntity implements TenantScoped {
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "national_unique_id_hash", length = 76)
     private String nationalUniqueIdHash;
+
+    /**
+     * V810: the code a national health system knows the patient by (the one a referring health post
+     * wrote on the referral), as {@code NationalHealthCode} normalises it. Optional, free text, not
+     * unique: two records holding the same code are shown to the desk, never merged or linked.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "national_health_code", columnDefinition = "TEXT")
+    private String nationalHealthCode;
+
+    /** Entry of {@link #nationalHealthCode} ({@code BlindIndex.Label.PATIENT_HEALTH_CODE}); see the blind indexes below. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "national_health_code_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String nationalHealthCodeBidx;
 
     @NotBlank @Size(max = 100)
     @Convert(converter = EncryptedIdentifierConverter.class)

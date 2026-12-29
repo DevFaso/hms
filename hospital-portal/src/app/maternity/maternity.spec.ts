@@ -1,5 +1,5 @@
 import { fakeAsync, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -296,6 +296,21 @@ describe('MaternityComponent — tabs', () => {
     expect(maternity.search).toHaveBeenCalledWith('h-1', { page: 0, size: 20 });
     // Referral data waits for its tab.
     expect(referrals.summary).not.toHaveBeenCalled();
+  });
+
+  it('the labour board link (?tab=labor) lands on the labour tab, for a role that has it only', () => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { tab: 'labor' };
+    create(['ROLE_MIDWIFE']);
+    expect(activeTab()).toBe('Travail');
+    expect(host().querySelector('app-labor-tab')).not.toBeNull();
+  });
+
+  it('?tab=labor gives a receptionist nothing more than her prenatal tab', () => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { tab: 'labor' };
+    create(['ROLE_RECEPTIONIST']);
+    expect(tabs()).toEqual(['Prénatal']);
+    expect(activeTab()).toBe('Prénatal');
+    expect(host().querySelector('app-labor-tab')).toBeNull();
   });
 
   it('gives a midwife the ultrasound tab and renders it on click', () => {

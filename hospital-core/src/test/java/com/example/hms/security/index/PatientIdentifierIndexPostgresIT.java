@@ -137,7 +137,8 @@ class PatientIdentifierIndexPostgresIT {
             SELECT indexname FROM pg_indexes WHERE schemaname = 'clinical'
                AND tablename IN ('patients', 'patient_search_tokens') AND indexname LIKE '%bidx'
             """, String.class);
-        assertThat(indexed).hasSize(6);
+        // The six of V530 and the national health code's (V810).
+        assertThat(indexed).hasSize(7).contains("idx_patient_national_health_code_bidx");
         assertThat(jdbc.queryForObject("""
             SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'clinical' AND tablename = 'patients'
                AND indexname = 'idx_patient_email_bidx' AND indexdef LIKE 'CREATE UNIQUE%'

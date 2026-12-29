@@ -72,6 +72,26 @@ describe('AuditDescriptionService (QA D894)', () => {
     return service.describe({ eventDescription, entityType });
   };
 
+  it('uses the ledger direction for outgoing and incoming movements', () => {
+    expect(describeIn('en', 'TRANSFER: 5 units — transfer')).toContain('-5 units');
+    expect(describeIn('es', 'DISPENSE: 1 units')).toContain('-1 unidad');
+    expect(describeIn('fr', 'RECEIPT: 5 units')).toContain('+5 unités');
+  });
+
+  it('shows signed adjustment quantities and ledger reasons', () => {
+    expect(describeIn('fr', 'ADJUSTMENT: 1.00 units — CYCLE_COUNT_VARIANCE')).toContain(
+      '+1 unité (Écart d’inventaire)',
+    );
+    expect(describeIn('fr', 'ADJUSTMENT: -1 units — EXPIRY_WRITE_OFF')).toContain(
+      '-1 unité (Mise au rebut',
+    );
+    expect(
+      describeIn(
+        'en',
+        'ADJUSTMENT [no second person: no other stock user can confirm at this hospital]: 2 units',
+      ),
+    ).toContain('+2 units');
+  });
   it('review of #1926: only the server’s own statement reads as « recorded by one person »; a typed reason never does', () => {
     const note = '[no second person: nobody else holds a stock role at this hospital]';
     const alone = describeIn('en', `ADJUSTMENT ${note}: -8.00 units — count`);
@@ -292,6 +312,20 @@ describe('AuditDescriptionService (QA D894)', () => {
       expect(describeIn(language, 'Possible duplicate kept as a separate patient')).toBe(text);
     }
   });
+  for (const [lang, labels] of Object.entries(nationalIuOperations)) {
+    for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
+      it(`reads the national health code ${operation} audit in ${lang} without the stored operation code`, () => {
+        const prefixes: Record<string, string> = {
+          en: 'Patient national health code: ',
+          fr: 'Code santé du patient : ',
+          es: 'Código de salud del paciente: ',
+        };
+        expect(describeIn(lang, `Patient national health code: ${operation}`)).toBe(
+          prefixes[lang] + labels[index],
+        );
+      });
+    }
+  }
   for (const [lang, labels] of Object.entries(nationalIuOperations)) {
     for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
       it(`reads the national IU ${operation} audit in ${lang} without the stored operation code`, () => {

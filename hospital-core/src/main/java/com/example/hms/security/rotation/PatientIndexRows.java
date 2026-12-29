@@ -20,7 +20,7 @@ final class PatientIndexRows {
 
     private static final String SELECT =
         "SELECT id, first_name, middle_name, last_name, phone_number_primary, phone_number_secondary, email,"
-            + " email_bidx, phone_primary_e164_bidx, phone_primary_sub8_bidx, phone_secondary_e164_bidx,"
+            + " national_health_code, national_health_code_bidx, email_bidx, phone_primary_e164_bidx, phone_primary_sub8_bidx, phone_secondary_e164_bidx,"
             + " phone_secondary_sub8_bidx, family_key_bidx, name_bidx, search_index_key_id"
             + " FROM clinical.patients";
 
@@ -31,7 +31,8 @@ final class PatientIndexRows {
     record Row(Object id, String firstName, String middleName, String lastName, String phonePrimary,
                String phoneSecondary, String email, String emailBidx, String phonePrimaryE164Bidx,
                String phonePrimarySub8Bidx, String phoneSecondaryE164Bidx, String phoneSecondarySub8Bidx,
-               String familyKeyBidx, String nameBidx, String keyId) {
+               String familyKeyBidx, String nameBidx, String keyId, String nationalHealthCode,
+               String nationalHealthCodeBidx) {
 
         /** Identifiers and entries are never printed. */
         @Override
@@ -42,7 +43,8 @@ final class PatientIndexRows {
         /** Whether the row holds exactly these entries, under their key. */
         boolean holds(PatientSearchIndex.Entries entries) {
             return entries.matches(keyId, emailBidx, phonePrimaryE164Bidx, phonePrimarySub8Bidx,
-                phoneSecondaryE164Bidx, phoneSecondarySub8Bidx, familyKeyBidx, nameBidx);
+                phoneSecondaryE164Bidx, phoneSecondarySub8Bidx, familyKeyBidx, nameBidx,
+                nationalHealthCodeBidx);
         }
     }
 
@@ -69,7 +71,8 @@ final class PatientIndexRows {
             rs.getString("phone_number_secondary"), rs.getString("email"), rs.getString("email_bidx"),
             rs.getString("phone_primary_e164_bidx"), rs.getString("phone_primary_sub8_bidx"),
             rs.getString("phone_secondary_e164_bidx"), rs.getString("phone_secondary_sub8_bidx"),
-            rs.getString("family_key_bidx"), rs.getString("name_bidx"), rs.getString("search_index_key_id"));
+            rs.getString("family_key_bidx"), rs.getString("name_bidx"), rs.getString("search_index_key_id"),
+            rs.getString("national_health_code"), rs.getString("national_health_code_bidx"));
     }
 
     /**
@@ -80,7 +83,8 @@ final class PatientIndexRows {
      */
     PatientSearchIndex.Entries entriesOf(Row row) {
         return PatientSearchIndex.of(plain(row.firstName()), plain(row.middleName()), plain(row.lastName()),
-            plain(row.phonePrimary()), plain(row.phoneSecondary()), plain(row.email()));
+            plain(row.phonePrimary()), plain(row.phoneSecondary()), plain(row.email()),
+            plain(row.nationalHealthCode()));
     }
 
     /** The value as the application reads it: decrypted when it is stored encrypted. */

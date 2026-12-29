@@ -17,7 +17,7 @@ import {
   LaborEpisodeResponse,
   PartographEntryResponse,
 } from '../services/labor.service';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
@@ -117,6 +117,8 @@ describe('LaborTabComponent', () => {
     await TestBed.configureTestingModule({
       imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
+        // The list of women in labour links to the labour board.
+        provideRouter([]),
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
           provide: ActingCapabilitiesService,
@@ -2419,6 +2421,46 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
     expect(cmp.patient()?.id).toBe('pA');
     expect(cmp.openingWardPatientId()).toBeNull();
+  });
+
+  describe('opened from the labour board (?patientId=…)', () => {
+    const WOMAN = '11111111-2222-3333-4444-555555555555';
+
+    function openedWith(patientId: string) {
+      TestBed.overrideProvider(ActivatedRoute, {
+        useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'labor', patientId }) } },
+      });
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      laborSpy.episodes.and.returnValue(of([{ ...episode('eA', 'ACTIVE'), patientId: WOMAN }]));
+      patientSpy.getById.and.returnValue(of({ id: WOMAN } as PatientResponse));
+      const fixture = TestBed.createComponent(LaborTabComponent);
+      fixture.detectChanges();
+      return { cmp: fixture.componentInstance, navigate };
+    }
+
+    it('opens her labour as if she had been picked from the list, and uses the link once', () => {
+      const { cmp, navigate } = openedWith(WOMAN);
+
+      expect(patientSpy.getById).toHaveBeenCalledOnceWith(WOMAN);
+      expect(cmp.patient()?.id).toBe(WOMAN);
+      expect(cmp.episodes().map((e) => e.id)).toEqual(['eA']);
+      // The link leaves the address: coming back to the tab shows the list, not her record again.
+      expect(navigate.calls.mostRecent().args[1]).toEqual(
+        jasmine.objectContaining({
+          queryParams: { tab: null, patientId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+    });
+
+    it('looks nobody up for a value that is not an identifier', () => {
+      const { cmp } = openedWith('../patients');
+
+      expect(patientSpy.getById).not.toHaveBeenCalled();
+      expect(cmp.patient()).toBeNull();
+    });
   });
 
   it('debt of #1802: a partograph that could not be read again is said to be out of date, with a way to read it again', () => {

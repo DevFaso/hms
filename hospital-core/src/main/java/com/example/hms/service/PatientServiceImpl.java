@@ -282,6 +282,25 @@ public class PatientServiceImpl implements PatientService {
     private void completeNationalUniqueId(Patient patient, PatientNationalUniqueIdService.Change change, UUID hospitalId) {
         if (change.changed()) nationalUniqueIds.getObject().complete(patient, change, hospitalId);
     }
+
+    /** V810: the national health code (optional). Set by the container; a write that carries a code needs it. */
+    private PatientNationalHealthCodeService nationalHealthCodes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNationalHealthCodes(PatientNationalHealthCodeService nationalHealthCodes) {
+        this.nationalHealthCodes = nationalHealthCodes;
+    }
+
+    private PatientNationalHealthCodeService.Change prepareNationalHealthCode(Patient patient, String input,
+                                                                           boolean allowDuplicate, String reason) {
+        if (input == null) return PatientNationalHealthCodeService.Change.unchanged();
+        java.util.Objects.requireNonNull(nationalHealthCodes, "nationalHealthCodes");
+        return nationalHealthCodes.prepare(patient, input, allowDuplicate, reason);
+    }
+
+    private void completeNationalHealthCode(Patient patient, PatientNationalHealthCodeService.Change change, UUID hospitalId) {
+        if (change.changed()) nationalHealthCodes.complete(patient, change, hospitalId);
+    }
     private final com.example.hms.repository.PatientAddressHistoryRepository addressHistoryRepository;
     private final PatientAddressHistoryRecorder addressHistoryRecorder;
     private final PhoneVerificationService phoneVerificationService;
@@ -433,6 +452,8 @@ public class PatientServiceImpl implements PatientService {
         normalizePhones(mapped, hospital);
         var identityChange = prepareNationalUniqueId(mapped, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(mapped, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
         Patient patient = patientRepository.save(mapped);
 
         // The record's active flag is its administrative soft-delete, not the
@@ -443,6 +464,7 @@ public class PatientServiceImpl implements PatientService {
         ensurePatientRegistration(patient, hospital);
 
         completeNationalUniqueId(patient, identityChange, hospital.getId());
+        completeNationalHealthCode(patient, healthCodeChange, hospital.getId());
 
         // E9 #56 — the registration form's free-text allergies become structured
         // rows at the registering hospital; the column is a derived summary now.
@@ -519,6 +541,8 @@ public class PatientServiceImpl implements PatientService {
 
         var identityChange = prepareNationalUniqueId(patient, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(patient, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
 
         if (dto.getHospitalId() != null) {
             ensurePatientRegistered(id, dto.getHospitalId());
@@ -570,6 +594,7 @@ public class PatientServiceImpl implements PatientService {
         addressHistoryRecorder.recordIfMoved(patient, before);
         Patient updatedPatient = patientRepository.save(patient);
         completeNationalUniqueId(updatedPatient, identityChange, phoneHospitalId);
+        completeNationalHealthCode(updatedPatient, healthCodeChange, phoneHospitalId);
         // QA D926: the full replace is audited like the PATCH (the controller
         // opts out of the generic write audit on the strength of this row).
         auditPatientUpdate(updatedPatient, phoneHospitalId, "Patient demographics replaced");
@@ -605,6 +630,8 @@ public class PatientServiceImpl implements PatientService {
 
         var identityChange = prepareNationalUniqueId(patient, request.getNationalUniqueId(),
             request.isAllowNationalUniqueIdDuplicate(), request.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(patient, request.getNationalHealthCode(),
+            request.isAllowNationalHealthCodeDuplicate(), request.getNationalHealthCodeDuplicateReason());
 
         patchIdentity(patient, request);
         PatientPrimaryPhoneService.AccountSync accountSync = patchContacts(patient, request, country);
@@ -619,9 +646,10 @@ public class PatientServiceImpl implements PatientService {
         List<String> changedFields = stored.keySet().stream()
             .filter(field -> !Objects.equals(stored.get(field), now.get(field)))
             .toList();
-        if (!changedFields.isEmpty() || identityChange.changed()) {
+        if (!changedFields.isEmpty() || identityChange.changed() || healthCodeChange.changed()) {
             patientRepository.save(patient);
             completeNationalUniqueId(patient, identityChange, hospitalId != null ? hospitalId : patient.getHospitalId());
+            completeNationalHealthCode(patient, healthCodeChange, hospitalId != null ? hospitalId : patient.getHospitalId());
         }
         if (!changedFields.isEmpty()) {
             auditPatientUpdate(patient, hospitalId != null ? hospitalId : patient.getHospitalId(),
@@ -1029,12 +1057,33 @@ public class PatientServiceImpl implements PatientService {
         // Read through the name index, the search says so, and says when it matched more than it read.
         com.example.hms.utility.PatientSearchNotice.record(searched);
         List<Patient> found = new ArrayList<>(searched.getContent());
-        if (page == 0 && mrn == null && typedName == null && dob == null && emailPattern == null
+        // Exact identifier matches come first in the whole result, not on its first page only: they are
+        // merged with the ordinary matches before the page is cut, so no patient is pushed off a page
+        // boundary and every page keeps its place.
+        List<Patient> exact = new ArrayList<>();
+        if (mrn == null && typedName == null && dob == null && emailPattern == null
                 && trimToNull(criteria.getPhone()) == null) {
             // QA D2521 (r65): twelve digits typed into the one search box may be the patient's IU
             // (stored encrypted, found by its keyed fingerprint), read above as a phone number and
             // found nobody. The exact IU match comes first, in the same scope and filters.
-            prependNationalUniqueIdMatches(found, typedPhone, hospitalId, activeFilter, size);
+            exact.addAll(nationalUniqueIdMatches(typedPhone));
+        }
+        if (mrn == null) {
+            // V810: what is typed into the one search box may be the patient's national health code (stored
+            // encrypted, found by its keyed lookup entry). The exact match comes first, in the same scope
+            // and filters; whoever is found is confirmed on the other identity details shown, never linked.
+            exact.addAll(nationalHealthCodeMatches(singleTypedTerm(criteria)));
+        }
+        exact = withinSearchFilters(exact, hospitalId, activeFilter);
+        if (!exact.isEmpty()) {
+            List<Patient> ordinary = found;
+            if (page > 0) {
+                // Every ordinary match up to the end of this page: the page is cut from the merged list.
+                long upTo = Math.min(((long) page + 1) * size, MAX_MERGED_SEARCH_ROWS);
+                ordinary = patientRepository.searchPatientsExtended(mrn, namePattern, dob, phonePattern,
+                    emailPattern, hospitalId, activeFilter, PageRequest.of(0, (int) upTo)).getContent();
+            }
+            found = pageOfMerged(exact, ordinary, page, size);
         }
         boolean nameOnly = mrn == null && dob == null && phonePattern == null && emailPattern == null;
         if (nameOnly && page == 0 && found.size() < size && isEmailFragmentCandidate(typedName)) {
@@ -1053,33 +1102,62 @@ public class PatientServiceImpl implements PatientService {
         return buildPatientDtos(found, hospitalId);
     }
 
-    /** QA D2521: the patients whose IU is {@code term}, first, within the search's hospital and status filters. */
-    private void prependNationalUniqueIdMatches(List<Patient> found, String term, UUID hospitalId,
-                                                Boolean activeFilter, int size) {
+    /**
+     * The one term of a search made from one box, whichever filter the client sent it as (a code of
+     * digits is sent as a phone number or a birth date); null when several filters were given.
+     */
+    private static String singleTypedTerm(PatientSearchCriteria criteria) {
+        List<String> given = java.util.stream.Stream.of(criteria.getName(), criteria.getPhone(),
+                criteria.getDateOfBirth(), criteria.getEmail())
+            .map(PatientServiceImpl::trimToNull).filter(Objects::nonNull).toList();
+        return given.size() == 1 ? given.get(0) : null;
+    }
+
+    /** How far into a search the exact identifier matches are still merged in; past it a page is the ordinary one. */
+    private static final int MAX_MERGED_SEARCH_ROWS = 5000;
+
+    /** V810: the patients whose national health code is {@code term}. */
+    private List<Patient> nationalHealthCodeMatches(String term) {
+        if (term == null || nationalHealthCodes == null) {
+            return List.of();
+        }
+        return nationalHealthCodes.matchesForSearch(term);
+    }
+
+    /** QA D2521: the patients whose IU is {@code term}. */
+    private List<Patient> nationalUniqueIdMatches(String term) {
         if (term == null || nationalUniqueIds == null) {
-            return;
+            return List.of();
         }
         PatientNationalUniqueIdService identities = nationalUniqueIds.getIfAvailable();
-        if (identities == null) {
-            return;
-        }
-        List<Patient> matches = identities.matchesForSearch(term).stream()
+        return identities == null ? List.of() : identities.matchesForSearch(term);
+    }
+
+    /** The exact identifier matches the search itself would keep: its hospital and status filters, each patient once. */
+    private static List<Patient> withinSearchFilters(List<Patient> exact, UUID hospitalId, Boolean activeFilter) {
+        Set<UUID> seen = new HashSet<>();
+        return exact.stream()
             .filter(p -> activeFilter == null || activeFilter.equals(p.isActive()))
             .filter(p -> hospitalId == null || p.getHospitalRegistrations().stream()
                 .anyMatch(r -> r.isActive() && r.getHospital() != null && hospitalId.equals(r.getHospital().getId())))
+            .filter(p -> seen.add(p.getId()))
             .toList();
-        if (matches.isEmpty()) {
-            return;
-        }
+    }
+
+    /**
+     * One page of the merged result: the exact matches, then the ordinary matches that are not among
+     * them. {@code ordinary} holds the ordinary matches from the first up to the end of this page.
+     */
+    private static List<Patient> pageOfMerged(List<Patient> exact, List<Patient> ordinary, int page, int size) {
         Set<UUID> seen = new HashSet<>();
-        matches.forEach(p -> seen.add(p.getId()));
-        List<Patient> rest = found.stream().filter(p -> !seen.contains(p.getId())).toList();
-        found.clear();
-        found.addAll(matches);
-        found.addAll(rest);
-        if (found.size() > size) {
-            found.subList(size, found.size()).clear();
+        exact.forEach(p -> seen.add(p.getId()));
+        List<Patient> merged = new ArrayList<>(exact);
+        ordinary.stream().filter(p -> seen.add(p.getId())).forEach(merged::add);
+        long from = (long) page * size;
+        if (from >= merged.size()) {
+            return new ArrayList<>();
         }
+        return new ArrayList<>(merged.subList((int) from, (int) Math.min(from + size, merged.size())));
     }
 
     /**
@@ -1232,6 +1310,8 @@ public class PatientServiceImpl implements PatientService {
         normalizePhones(mapped, hospital);
         var identityChange = prepareNationalUniqueId(mapped, dto.getNationalUniqueId(),
             dto.isAllowNationalUniqueIdDuplicate(), dto.getNationalUniqueIdDuplicateReason());
+        var healthCodeChange = prepareNationalHealthCode(mapped, dto.getNationalHealthCode(),
+            dto.isAllowNationalHealthCodeDuplicate(), dto.getNationalHealthCodeDuplicateReason());
         Patient patient = patientRepository.save(mapped);
         duplicateReview.record(duplicateDecision, patient);
 
@@ -1254,6 +1334,7 @@ public class PatientServiceImpl implements PatientService {
         ensurePatientRegistration(patient, hospital);
 
         completeNationalUniqueId(patient, identityChange, hospital.getId());
+        completeNationalHealthCode(patient, healthCodeChange, hospital.getId());
 
         // E9 #56 — see createPatient: free-text allergies become structured rows.
         if (dto.getAllergies() != null && !dto.getAllergies().isBlank()) {

@@ -142,6 +142,30 @@ class PatientSearchIndexTest {
     }
 
     @Test
+    @DisplayName("the national health code has an entry of its own label, and a row without it is out of date")
+    void theNationalHealthCodeIsIndexed() {
+        Entries entries = PatientSearchIndex.of("Awa", null, "Kabore", "70001002", null, null, " ab-12345 ");
+        assertThat(entries.nationalHealthCodeBidx()).isEqualTo(BlindIndex.of(Label.PATIENT_HEALTH_CODE, "AB-12345"));
+        assertThat(PatientSearchIndex.of("Awa", null, "Kabore", "70001002", null, null).nationalHealthCodeBidx()).isNull();
+        assertThat(entries.matches(entries.keyId(), entries.emailBidx(), entries.phonePrimaryE164Bidx(),
+            entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(), entries.phoneSecondarySub8Bidx(),
+            entries.familyKeyBidx(), entries.nameBidx(), entries.nationalHealthCodeBidx())).isTrue();
+        assertThat(entries.matches(entries.keyId(), entries.emailBidx(), entries.phonePrimaryE164Bidx(),
+            entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(), entries.phoneSecondarySub8Bidx(),
+            entries.familyKeyBidx(), entries.nameBidx(), null)).isFalse();
+
+        Patient patient = new Patient();
+        patient.setFirstName("Awa");
+        patient.setLastName("Kabore");
+        patient.setNationalHealthCode("AB-12345");
+        PatientSearchIndex.stamp(patient);
+        assertThat(patient.getNationalHealthCodeBidx()).isEqualTo(entries.nationalHealthCodeBidx());
+        patient.setNationalHealthCode(null);
+        PatientSearchIndex.stamp(patient);
+        assertThat(patient.getNationalHealthCodeBidx()).isNull();
+    }
+
+    @Test
     @DisplayName("a row is up to date exactly when it holds the entries its values give, under their key")
     void matchesTellsARowThatIsOutOfDate() {
         Entries entries = PatientSearchIndex.of("Awa", "Mariam", "Kabore", "70001002", "76000000", "awa@example.org");
@@ -217,7 +241,8 @@ class PatientSearchIndexTest {
                 assertThat(field.isAnnotationPresent(JsonIgnore.class)).as(field.getName()).isTrue();
             }
         }
-        assertThat(columns).hasSize(8);
+        // The seven of V530, the national health code's (V810), and the key id.
+        assertThat(columns).hasSize(9);
         assertThat(patient.toString()).doesNotContain(patient.getEmailBidx(), patient.getFamilyKeyBidx(),
             patient.getPhonePrimaryE164Bidx(), "Bidx", "searchIndexKeyId");
     }

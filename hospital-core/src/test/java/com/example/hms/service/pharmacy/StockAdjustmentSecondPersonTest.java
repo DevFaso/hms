@@ -83,6 +83,13 @@ class StockAdjustmentSecondPersonTest {
     }
 
     @Test
+    void aloneWhenTheOnlyOtherHolderCannotConfirm() {
+        holders(performer, colleague);
+        when(confirmation.methodFor(colleague)).thenReturn(ControlledWitnessConfirmation.METHOD_UNAVAILABLE);
+        assertThat(rule.require(null, item, performer).recordedAlone()).isTrue();
+    }
+
+    @Test
     @DisplayName("nobody else holds a stock role: recorded alone, and any name sent is not kept")
     void aloneWhereNobodyElse() {
         holders(performer);

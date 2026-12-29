@@ -138,6 +138,8 @@
 
 .basket-item {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: flex-start;
   border-bottom: 1px solid var(--border-light, #f3f4f6);
 
@@ -163,7 +165,8 @@
 }
 
 .item-button {
-  flex: 1;
+  flex: 1 1 18rem;
+  white-space: normal;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -243,6 +246,16 @@
 }
 
 .item-actions {
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-left: auto;
+  button,
+  a {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
   display: flex;
   flex-wrap: wrap;
   align-items: center;

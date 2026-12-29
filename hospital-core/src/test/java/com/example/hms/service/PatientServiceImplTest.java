@@ -1005,6 +1005,55 @@ class PatientServiceImplTest {
     }
 
     @Test
+    void anExactNationalHealthCodeMatchIsMergedBeforeThePageIsCutSoNoPatientIsLost() {
+        java.util.List<Patient> ordinary = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            Patient p = new Patient();
+            p.setId(new UUID(7, i));
+            p.setActive(true);
+            ordinary.add(p);
+        }
+        Patient exact = new Patient();
+        exact.setId(new UUID(7, 99));
+        exact.setActive(true);
+        when(patientRepository.searchPatientsExtended(any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+            .thenAnswer(call -> {
+                Pageable asked = call.getArgument(7);
+                int from = (int) Math.min(asked.getOffset(), ordinary.size());
+                int to = Math.min(from + asked.getPageSize(), ordinary.size());
+                return new org.springframework.data.domain.PageImpl<>(ordinary.subList(from, to), asked, ordinary.size());
+            });
+        com.example.hms.service.PatientNationalHealthCodeService codes =
+            mock(com.example.hms.service.PatientNationalHealthCodeService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(patientService, "nationalHealthCodes", codes);
+        when(patientMapper.toPatientDTOs(any(), any())).thenAnswer(call -> {
+            List<Patient> listed = call.getArgument(0);
+            return listed.stream().map(p -> PatientResponseDTO.builder().id(p.getId()).build()).toList();
+        });
+        lenient().when(patientVitalSignService.getLatestSnapshot(any(), any())).thenReturn(Optional.empty());
+        PatientSearchCriteria criteria = PatientSearchCriteria.builder().name("AB-12345/X").includeInactive(true).build();
+        java.util.function.IntFunction<List<UUID>> page = number -> patientService
+            .searchPatients(criteria, number, 2, Locale.FRENCH).stream().map(PatientResponseDTO::getId).toList();
+
+        // A match that the ordinary search does not list: first, and everyone else one place further.
+        when(codes.matchesForSearch("AB-12345/X")).thenReturn(List.of(exact));
+        assertThat(page.apply(0)).containsExactly(exact.getId(), ordinary.get(0).getId());
+        assertThat(page.apply(1)).containsExactly(ordinary.get(1).getId(), ordinary.get(2).getId());
+        assertThat(page.apply(2)).containsExactly(ordinary.get(3).getId());
+        assertThat(page.apply(3)).isEmpty();
+
+        // A match that the ordinary search lists further down: first, once, and nobody missing.
+        when(codes.matchesForSearch("AB-12345/X")).thenReturn(List.of(ordinary.get(2)));
+        assertThat(page.apply(0)).containsExactly(ordinary.get(2).getId(), ordinary.get(0).getId());
+        assertThat(page.apply(1)).containsExactly(ordinary.get(1).getId(), ordinary.get(3).getId());
+        assertThat(page.apply(2)).isEmpty();
+
+        // No match: the ordinary pages, untouched.
+        when(codes.matchesForSearch("AB-12345/X")).thenReturn(List.of());
+        assertThat(page.apply(1)).containsExactly(ordinary.get(2).getId(), ordinary.get(3).getId());
+    }
+
+    @Test
     void anExplicitBirthDateIsAcceptedInTheDayFirstFormats() {
         when(patientRepository.searchPatientsExtended(any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
             .thenReturn(Page.empty());

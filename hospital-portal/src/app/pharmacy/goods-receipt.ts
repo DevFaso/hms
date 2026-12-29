@@ -27,7 +27,7 @@ import {
 } from '../services/pharmacy.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { localDateString } from '../shared/date-utils';
+import { localDateString, serverDateOrInstant } from '../shared/date-utils';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { DashPipe } from '../shared/pipes/dash.pipe';
@@ -123,6 +123,13 @@ export class GoodsReceiptComponent implements OnInit {
   /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
   readonly witnessLoadFailed = signal(false);
   readonly witnessLoading = signal(false);
+
+  shortDated(expiry: string | null | undefined, today = new Date()): boolean {
+    if (!expiry || expiry <= localDateString(today)) return false;
+    const limit = serverDateOrInstant(localDateString(today));
+    limit.setDate(limit.getDate() + 30);
+    return expiry <= localDateString(limit);
+  }
 
   ngOnInit(): void {
     this.loadPharmacies();

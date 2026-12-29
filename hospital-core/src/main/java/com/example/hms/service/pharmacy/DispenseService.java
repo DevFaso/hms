@@ -13,6 +13,10 @@ import java.util.UUID;
 
 public interface DispenseService {
 
+    record Review(java.util.List<String> alerts, String prescriberReason) {}
+
+    Review reviewForDispense(java.util.UUID prescriptionId);
+
     DispenseResponseDTO createDispense(DispenseRequestDTO dto);
 
     /**

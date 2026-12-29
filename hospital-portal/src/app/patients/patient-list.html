@@ -288,6 +288,11 @@
         </button>
       </div>
     }
+    @if (healthCodeSearchFailed()) {
+      <p class="field-hint" role="alert" data-testid="health-code-search-failed">
+        {{ 'NATIONAL_HEALTH_CODE.SEARCH_FAILED' | translate }}
+      </p>
+    }
     <!-- Loading -->
     @if (loading()) {
       <div class="loading-state">

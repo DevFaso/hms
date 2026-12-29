@@ -308,6 +308,7 @@ export interface InventoryItemRequest {
 }
 
 export interface InventoryItemResponse {
+  sellableQuantity?: number;
   stockRevision?: number;
   id: string;
   pharmacyId: string;
@@ -572,6 +573,7 @@ export interface ReturnableDispense {
 }
 
 export interface StockTransactionResponse {
+  controlled?: boolean;
   id: string;
   inventoryItemId: string;
   stockLotId?: string;
@@ -1852,6 +1854,12 @@ export class PharmacyService {
   }
 
   /** Prepare a fill (stock set aside) and text the patient that it is ready. */
+  reviewForDispense(prescriptionId: string) {
+    return this.http.get<ApiResponse<{ alerts: string[]; prescriberReason?: string }>>(
+      `/pharmacy/dispense/work-queue/${prescriptionId}/review`,
+    );
+  }
+
   markReady(req: DispenseRequest): Observable<ApiResponse<DispenseResponse>> {
     return this.http.post<ApiResponse<DispenseResponse>>('/pharmacy/dispense/ready', req);
   }
