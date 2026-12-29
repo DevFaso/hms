@@ -203,6 +203,18 @@ describe('Dhis2MappingEditorComponent', () => {
       expect(exposed().addGuard()).toBe(false);
     });
 
+    it('an emptied category option combo is sent as null, not as an empty string', () => {
+      dhis2.createMapping.and.returnValue(of({} as Dhis2DataElementMapping));
+      choose('CONSULTATIONS');
+      exposed().newRow.dhis2DataElementUid = 'DEconsult01';
+      (
+        exposed().newRow as { dhis2CategoryOptionComboUid?: string | null }
+      ).dhis2CategoryOptionComboUid = '';
+      exposed().onAdd();
+
+      expect(dhis2.createMapping.calls.mostRecent().args[1].dhis2CategoryOptionComboUid).toBeNull();
+    });
+
     it('QA DF-08: « Delete » is a styled button, not a bare browser one', () => {
       dhis2.listMappings.and.returnValue(
         of({

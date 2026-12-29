@@ -379,7 +379,12 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId || this.addGuard() || this.saving()) return;
     this.saving.set(true);
-    this.dhis2.createMapping(hospitalId, this.newRow).subscribe({
+    // An emptied optional field is no identifier: sent as null, never as an empty string.
+    const body: Dhis2DataElementMappingRequest = {
+      ...this.newRow,
+      dhis2CategoryOptionComboUid: this.newRow.dhis2CategoryOptionComboUid?.trim() || null,
+    };
+    this.dhis2.createMapping(hospitalId, body).subscribe({
       next: () => {
         this.saving.set(false);
         this.toast.success(this.translate.instant('DHIS2.MAPPINGS.ADDED'));
