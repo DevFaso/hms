@@ -108,8 +108,10 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         }
         if (request.getCondition() != null && !request.getCondition().isBlank()) {
             rule.setCondition(canonicalCondition(request.getCondition()));
-        }
-        if (request.isActive() && request.getCondition() == null && rule.getCondition() != null) {
+        } else if (request.isActive()) {
+            if (rule.getCondition() == null || rule.getCondition().isBlank()) {
+                throw new FieldBusinessException("condition", "lab.reflex.conditionRequired");
+            }
             rule.setCondition(canonicalCondition(rule.getCondition()));
         }
         rule.setActive(request.isActive());

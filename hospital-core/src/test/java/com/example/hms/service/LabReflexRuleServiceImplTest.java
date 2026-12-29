@@ -300,6 +300,18 @@ class LabReflexRuleServiceImplTest {
     }
 
     @Test
+    void activatingWithBlankInputChecksTheStoredThreshold() {
+        var stored = LabReflexRule.builder().triggerTestDefinition(triggerDef).reflexTestDefinition(reflexDef)
+            .condition("""
+                {"thresholdOperator":"?","thresholdValue":2}
+                """).build();
+        when(reflexRuleRepository.findById(ruleId)).thenReturn(Optional.of(stored));
+        var request = LabReflexRuleRequestDTO.builder().active(true).condition("  ").build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.updateRule(ruleId, request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+    }
+
+    @Test
     void updateRule_blankCondition_doesNotOverwriteExistingCondition() {
         LabReflexRule existingRule = LabReflexRule.builder()
             .triggerTestDefinition(triggerDef)
