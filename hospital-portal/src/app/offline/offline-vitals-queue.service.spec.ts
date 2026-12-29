@@ -51,7 +51,7 @@ async function sessionFor(userId: string): Promise<CaptureSession> {
     'encrypt',
     'decrypt',
   ]);
-  return { key, owner: await captureOwner(userId) };
+  return { key, owner: await captureOwner(userId), userId };
 }
 
 /** Waits for something the service does on its own time (a lock, a read of the device). */
@@ -613,17 +613,102 @@ describe('OfflineVitalsQueueService', () => {
       expect(sent[sent.length - 1].uncertain).toBeTrue();
     });
 
-    it('still vouches for a set it saw captured after the session ended and its author signed in again', async () => {
+    it('stops vouching when the session ends: its locks are let go, and the sets are uncertain', async () => {
       await queue.enqueue('c1', content('Awa'));
+      const witnessed = async (): Promise<boolean> =>
+        ((await navigator.locks.query()).held ?? []).some(
+          (lock) => lock.name === 'hms-offline-vitals-witness:c1',
+        );
+      expect(await witnessed()).toBeTrue();
+
       keys.signOut();
       TestBed.inject(SessionEndService).end();
+
+      // Another tab is not kept waiting for a page nobody is signed in to.
+      for (let i = 0; i < 100 && (await witnessed()); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(await witnessed()).toBeFalse();
+      await until(() => queue.othersWaiting() === 1);
+      expect((await store.list())[0].timeUncertain).toBeTrue();
+
+      // Its author signs in again, here or elsewhere: sent, as of an uncertain time.
       clock.pass(5 * 60_000);
       keys.signIn(nurse);
+      await queue.refresh();
+      await queue.sync();
+      expect(sent.map((s) => s.uncertain)).toEqual([true]);
+    });
+  });
+
+  describe('a session that changes while a set is being sent or kept (Rex)', () => {
+    it('sends nothing when the account changed during a wait before the sending', async () => {
+      // A set this page did not see captured: before sending it, the page asks whether another
+      // tab vouches for it, and marks it. Another nurse signs in during that wait.
+      await store.put({
+        id: 'c1',
+        owner: nurse.owner,
+        capturedAt: clock.wall() - 60_000,
+        status: 'pending',
+        attempts: 0,
+        ...(await seal(nurse.key, content('Awa'), `c1|${nurse.owner}`)),
+      });
+      const other = await sessionFor('nurse-2');
+      const tab = { name: 'hms-offline-vitals-witness:c1' } as LockInfo;
+      let asked = 0;
+      spyOn(navigator.locks, 'query').and.callFake(async () => {
+        if (!queue.syncing() || ++asked === 1) return { held: [tab], pending: [] };
+        if (asked === 2) {
+          keys.signOut();
+          TestBed.inject(SessionEndService).end();
+          keys.signIn(other);
+        }
+        return { held: [], pending: [] };
+      });
       await queue.refresh();
 
       await queue.sync();
 
-      expect(sent.map((s) => [s.age, s.uncertain])).toEqual([[300, false]]);
+      // The wait was reached, and nothing went out under the new account's name.
+      expect(asked).toBeGreaterThanOrEqual(2);
+      expect(sent).toEqual([]);
+      const rows = await store.list();
+      expect(rows.map((r) => [r.id, r.owner])).toEqual([['c1', nurse.owner]]);
+    });
+
+    it('names the account that entered the set in what is sent, for the server to hold it to', async () => {
+      await queue.enqueue('c1', content('Awa'));
+
+      await queue.sync();
+
+      expect(sent[0].item.authorUserId).toBe('nurse-1');
+    });
+
+    it('keeps nothing when the session ends while a set is being encrypted', async () => {
+      const keeping = queue.enqueue('c1', content('Awa'));
+      keys.signOut();
+      TestBed.inject(SessionEndService).end();
+
+      await expectAsync(keeping).toBeRejected();
+
+      expect(await store.list()).toEqual([]);
+    });
+
+    it('does not mark a set refused for a session that ended while the answer was awaited', async () => {
+      await queue.enqueue('c1', content('Awa'));
+      let fail!: () => void;
+      answer = () => new Promise((_, reject) => (fail = () => reject(refused(400))));
+      const put = store.putIfPresent.bind(store);
+      const written = spyOn(store, 'putIfPresent').and.callFake(put);
+      const pass = queue.sync();
+      await until(() => sent.length === 1);
+      keys.signOut();
+      TestBed.inject(SessionEndService).end();
+      fail();
+      await pass;
+
+      expect(written).not.toHaveBeenCalled();
+      expect((await store.list())[0].status).toBe('pending');
     });
   });
 
@@ -757,7 +842,7 @@ describe('OfflineVitalsQueueService', () => {
     const [row] = await store.list();
     const other = await captureOwner('nurse-2');
     await store.put({ ...row, owner: other });
-    keys.signIn({ key: nurse.key, owner: other });
+    keys.signIn({ ...nurse, owner: other });
 
     await queue.refresh();
 

@@ -119,6 +119,13 @@ public class NurseVitalCaptureRequestDTO {
      */
     private Boolean timeUncertain;
 
+    /**
+     * Offline capture: the account that entered a set a device kept. Sent with the set so that it
+     * is only ever stored in that account's name: a device whose session changed while the set
+     * waited is refused, and the set stays where it is for the account that entered it.
+     */
+    private java.util.UUID capturedByUserId;
+
     @com.example.hms.validation.ReportedOn("diastolicBpMmHg")
     @AssertTrue(message = "{vitals.bloodPressure.invalid}")
     @JsonIgnore

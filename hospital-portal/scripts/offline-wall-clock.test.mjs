@@ -88,3 +88,25 @@ test('the guard sees a reading of the clock, and not a comment about one', () =>
     false,
   );
 });
+
+// A set is sent, and written, only for the session that asked. Everything in the queue is
+// awaited (the device's storage, the encryption, the browser's locks), and the session can
+// change during any of those waits: the request would then go out under another account's
+// name. So each sending and each writing of a set is the very next statement after a check
+// of the session, with nothing awaited in between. Deletions and the mark of an uncertain
+// time carry nobody's name and are not held to this.
+test('every sending and writing of a set follows a check of the session, with no wait between', () => {
+  const lines = code(join(OFFLINE, 'offline-vitals-queue.service.ts'))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const acts = /\bthis\.send\(|\bthis\.store\.put\(|\bthis\.store\.putIfPresent\(/;
+  const check = /this\.stillOf\(session, generation\)|this\.keys\.current\(\) !== session/;
+  const sites = lines.flatMap((line, index) => (acts.test(line) ? [index] : []));
+  // The sending, the first writing of a set, and its rewriting.
+  assert.equal(sites.length, 3, 'the sending and the two writings were found');
+  for (const index of sites) {
+    assert.match(lines[index - 1], check, `no check of the session right before: ${lines[index]}`);
+    assert.match(lines[index - 1], /^if \(.*\) (return|throw)\b/, 'the check stops the act');
+  }
+});

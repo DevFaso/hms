@@ -43,6 +43,8 @@ interface CaptureContent {
   hospitalId: string;
   request: NurseVitalCaptureRequest;
   rejection?: CaptureRejection | null;
+  /** The account that entered the set: the server stores it in that name, or refuses it. */
+  authorUserId?: string;
 }
 
 /** One waiting set, as its owner sees it. */
@@ -91,6 +93,7 @@ export const OFFLINE_VITALS_SENDER = new InjectionToken<VitalsSender>('OfflineVi
             ...item.request,
             clientRequestId: item.id,
             capturedSecondsAgo,
+            ...(item.authorUserId ? { capturedByUserId: item.authorUserId } : {}),
             ...(timeUncertain ? { timeUncertain: true } : {}),
           },
           {
@@ -257,7 +260,7 @@ export class OfflineVitalsQueueService {
    */
   async enqueue(
     id: string,
-    content: Omit<CaptureContent, 'rejection'>,
+    content: Omit<CaptureContent, 'rejection' | 'authorUserId'>,
     captured: CaptureMark = this.clock.mark(),
     author?: string | null,
   ): Promise<QueuedVitals> {
@@ -274,6 +277,7 @@ export class OfflineVitalsQueueService {
     if (this.closing) throw new Error('offline capture: signing out');
     const item: QueuedVitals = {
       ...content,
+      authorUserId: session.userId,
       id,
       capturedAt: captured.wall,
       status: 'pending',
@@ -416,8 +420,12 @@ export class OfflineVitalsQueueService {
     const trusted = row.timeUncertain ? null : this.clock.trustedAgeSeconds(row.id);
     const uncertain = trusted === null;
     item = { ...item, timeUncertain: uncertain };
+    const age = trusted ?? this.clock.estimatedAgeSeconds(row.capturedAt);
     try {
-      const age = trusted ?? this.clock.estimatedAgeSeconds(row.capturedAt);
+      // The request goes out under whoever is signed in at this instant: checked here, with
+      // nothing awaited between the check and the sending. The session may have changed during
+      // any wait above; the set then stays for its author.
+      if (!this.stillOf(session, generation)) return 'stop';
       const response = await this.send(item, age, uncertain);
       // Stored by the server: only now does it leave the device.
       await this.store.delete(item.id);
@@ -427,16 +435,20 @@ export class OfflineVitalsQueueService {
       if (generation !== this.generation) return 'stop';
       const status = error instanceof HttpErrorResponse ? error.status : -1;
       if (REJECTION_STATUSES.includes(status)) {
-        const kept = await this.rewrite(session, {
-          ...item,
-          status: 'rejected',
-          rejection: { status, message: refusalSentence(error) },
-        });
+        const kept = await this.rewrite(
+          session,
+          { ...item, status: 'rejected', rejection: { status, message: refusalSentence(error) } },
+          generation,
+        );
         return kept ? 'rejected' : 'gone';
       }
       // No answer to act on: it keeps its place, and so does everything behind it. A set deleted
       // while its request was out (a sign-out here or in another tab) is not written back.
-      const kept = await this.rewrite(session, { ...item, attempts: item.attempts + 1 });
+      const kept = await this.rewrite(
+        session,
+        { ...item, attempts: item.attempts + 1 },
+        generation,
+      );
       return kept ? 'unanswered' : 'gone';
     }
   }
@@ -546,10 +558,11 @@ export class OfflineVitalsQueueService {
   /** A refused set goes back in line (its owner corrected what the server refused, or asks again). */
   async retry(id: string): Promise<void> {
     const session = this.keys.current();
+    const generation = this.generation;
     const item = this.items().find((candidate) => candidate.id === id);
     if (!session || !item) return;
     await this.withItem(id, () =>
-      this.rewrite(session, { ...item, status: 'pending', rejection: null }),
+      this.rewrite(session, { ...item, status: 'pending', rejection: null }, generation),
     );
     await this.refresh();
     this.announce();
@@ -557,9 +570,15 @@ export class OfflineVitalsQueueService {
 
   /** Its owner deletes a set from this device; it is never sent. */
   async discard(id: string): Promise<void> {
-    if (!this.items().some((item) => item.id === id)) return;
-    // Waits for a send of this very set to end: sent, it is already gone; unsent, it goes now.
-    await this.withItem(id, () => this.store.delete(id));
+    const session = this.keys.current();
+    const generation = this.generation;
+    if (!session || !this.items().some((item) => item.id === id)) return;
+    // Waits for a send of this very set to end: sent, it is already gone; unsent, it goes now,
+    // unless the session ended during that wait: nothing is deleted for somebody who has left.
+    await this.withItem(id, async () => {
+      if (!this.stillOf(session, generation)) return;
+      await this.store.delete(id);
+    });
     await this.refresh();
     this.announce();
   }
@@ -635,6 +654,8 @@ export class OfflineVitalsQueueService {
   private async write(session: CaptureSession, item: QueuedVitals): Promise<void> {
     const { id, capturedAt, status, attempts, timeUncertain, ...content } = item;
     const sealed = await seal(session.key, content, bound(id, session.owner));
+    // The session ended while the set was being encrypted: nothing is kept after it.
+    if (this.keys.current() !== session) throw new Error('offline capture: the session ended');
     await this.store.put({
       id,
       owner: session.owner,
@@ -647,10 +668,16 @@ export class OfflineVitalsQueueService {
   }
 
   /** Replaces a row that is still on the device; answers false, and writes nothing, when it is gone. */
-  private async rewrite(session: CaptureSession, item: QueuedVitals): Promise<boolean> {
+  private async rewrite(
+    session: CaptureSession,
+    item: QueuedVitals,
+    generation: number,
+  ): Promise<boolean> {
     const { id, capturedAt, status, attempts, timeUncertain, ...content } = item;
     const sealed = await seal(session.key, content, bound(id, session.owner));
-    // The clock marks of the row (the time it was last seen, an uncertain time) are kept by the store.
+    // Written only for the session that asked: one that ended meanwhile changes nothing here.
+    // The mark of an uncertain time, when the row has one, is kept by the store.
+    if (!this.stillOf(session, generation)) return false;
     return this.store.putIfPresent({
       id,
       owner: session.owner,
@@ -662,9 +689,22 @@ export class OfflineVitalsQueueService {
     });
   }
 
-  /** The end of the session: nothing readable stays in memory; the device keeps what it has. */
+  /**
+   * Whether `session` is still the one signed in, with no session ended since `generation` was
+   * read. Asked with nothing awaited before the sending or the writing it allows.
+   */
+  private stillOf(session: CaptureSession, generation: number): boolean {
+    return generation === this.generation && this.keys.current() === session;
+  }
+
+  /**
+   * The end of the session: nothing readable stays in memory; the device keeps what it has. This
+   * page stops vouching for the sets it saw captured (its locks are let go, so another tab is not
+   * kept waiting for a page nobody is signed in to): the reading below marks them uncertain.
+   */
   private forget(): void {
     this.generation++;
+    this.dropWitnesses(this.clock.witnessedIds());
     // The pass under way is the ended session's: whoever signs in next starts their own.
     this.inFlight = null;
     this.closing = false;

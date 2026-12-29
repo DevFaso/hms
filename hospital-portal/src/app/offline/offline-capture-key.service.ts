@@ -32,6 +32,8 @@ function mayPass(error: unknown): boolean {
 export interface CaptureSession {
   /** The account's opaque name on this device. */
   owner: string;
+  /** The account itself: sent with each set, so the server stores it in that name only. */
+  userId: string;
   /** The account's key: in memory only, not extractable. */
   key: CryptoKey;
 }
@@ -115,7 +117,7 @@ export class OfflineCaptureKeyService {
       const [key, owner] = await Promise.all([importCaptureKey(answer.key), captureOwner(userId)]);
       // The person on screen changed while the server answered: the key is not theirs.
       if (generation !== this.generation) return null;
-      this.session = { owner, key };
+      this.session = { owner, key, userId };
       this.ready.set(true);
       this.retries = 0;
       return this.session;

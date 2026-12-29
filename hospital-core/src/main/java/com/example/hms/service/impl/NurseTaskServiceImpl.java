@@ -2690,6 +2690,12 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         if (patientId == null) throw new BusinessException("nurse.patient.idRequired");
         if (hospitalId == null) throw new BusinessException("nurse.hospital.required");
         if (request == null) throw new BusinessException("nurse.vitals.required");
+        // Offline capture: a set a device kept is stored only in the name of the account that entered
+        // it. Before anything is read or answered: not even a set already stored is told to another.
+        if (request.getCapturedByUserId() != null && !request.getCapturedByUserId().equals(nurseUserId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("nurse.vitals.capturedByAnother"));
+        }
 
         Patient patient = patientRepository.findByIdUnscoped(patientId)
             .orElseThrow(() -> new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId));

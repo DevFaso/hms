@@ -2434,6 +2434,42 @@ class NurseTaskServiceImplTest {
         assertThat(answer.getRecordedAt()).isEqualTo(saved.getRecordedAt());
     }
 
+    /** Rex: a set a device kept is stored only in the name of the account that entered it. */
+    @Test
+    void captureVitalsRefusesASetEnteredUnderAnotherAccountAndReadsNothingFirst() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID author = UUID.randomUUID();
+        UUID caller = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(72)
+            .clientRequestId(UUID.randomUUID()).capturedSecondsAgo(60L).capturedByUserId(author).build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.captureVitals(patientId, caller, hospitalId, req))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        // Not even a set already stored is told to another account, and nothing is written.
+        verify(vitalSignRepository, never()).findByClientRequestId(any());
+        verify(vitalSignRepository, never()).save(any());
+        verify(patientRepository, never()).findByIdUnscoped(any());
+    }
+
+    @Test
+    void captureVitalsStoresASetSentByTheAccountThatEnteredIt() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 60L);
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(72).spo2Percent(98)
+            .clientRequestId(clientRequestId).capturedSecondsAgo(60L).capturedByUserId(nurseId).build();
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+    }
+
     /** Review F1: a set measured in an earlier visit must not triage the visit that began since. */
     @Test
     void captureVitalsMeasuredBeforeAVisitBeganLeavesThatVisitAlone() {
