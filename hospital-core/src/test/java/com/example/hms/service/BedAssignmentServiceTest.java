@@ -68,7 +68,7 @@ class BedAssignmentServiceTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"Cama infantil 2-12 años", "lit infantile"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Cama infantil 2-12 años", "lit infantile", "Mascot"})
     void aFiveYearOldCanUseAPaediatricBed(String label) {
         admission.setPatient(patient("FEMALE", 5));
         ward.setWardType(WardType.PEDIATRIC);
@@ -77,6 +77,22 @@ class BedAssignmentServiceTest {
         when(bedRepository.findByIdAndWard_Hospital_Id(bed.getId(), hospitalId)).thenReturn(Optional.of(bed));
         service.assignBed(admission, bed.getId());
         assertThat(admission.getBed()).isSameAs(bed);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Neonatal", "néonatal", "Neonatology", "Cots", "cribs", "bassinets", "berceaux", "cunas", "nourrissons"
+    })
+    void cotLabelsApplyToAgeChecksAndMaternityOrdering(String label) {
+        Bed cot = bed("C1", BedStatus.AVAILABLE);
+        cot.setBedType(label);
+        Bed adult = bed("M1", BedStatus.AVAILABLE);
+        assertThat(BedAssignmentService.infantWardRank(cot)).isLessThan(BedAssignmentService.infantWardRank(adult));
+
+        ward.setWardType(WardType.PEDIATRIC);
+        var child = patient("FEMALE", 5);
+        assertThatThrownBy(() -> BedAssignmentService.requireWardFitsPatient(cot, child, "toBedId"))
+            .hasFieldOrPropertyWithValue("messageKey", "bed.ward.infantOnly");
     }
 
     @Test

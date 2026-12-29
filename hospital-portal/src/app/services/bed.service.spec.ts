@@ -7,10 +7,30 @@ import { TARGET_HOSPITAL_REQUEST } from '../core/request-scope';
 
 describe('newbornBed', () => {
   it('matches cot words without treating paediatric labels as cots', () => {
-    for (const label of ['Cama infantil 2-12 años', 'lit infantile', 'coton', 'infanté']) {
+    for (const label of [
+      'Cama infantil 2-12 años',
+      'lit infantile',
+      'Mascot',
+      'coton',
+      'infanté',
+    ]) {
       expect(newbornBed('PEDIATRIC', label)).withContext(label).toBeFalse();
     }
-    for (const label of ['COT-2', 'Lit (berceau)', 'Cuna 2', 'infant']) {
+    for (const label of [
+      'COT-2',
+      'Lit (berceau)',
+      'Cuna 2',
+      'infant',
+      'Neonatal',
+      'néonatal',
+      'Neonatology',
+      'Cots',
+      'cribs',
+      'bassinets',
+      'berceaux',
+      'cunas',
+      'nourrissons',
+    ]) {
       expect(newbornBed('PEDIATRIC', label)).withContext(label).toBeTrue();
     }
     expect(newbornBed('NICU', null)).toBeTrue();
