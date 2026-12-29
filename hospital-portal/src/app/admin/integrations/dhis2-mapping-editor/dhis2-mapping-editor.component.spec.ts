@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { Dhis2MappingEditorComponent } from './dhis2-mapping-editor.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
@@ -97,6 +97,44 @@ describe('Dhis2MappingEditorComponent', () => {
     fixture.componentRef.setInput('config', { id: 'cfg-1', defaultDatasetUid: 'DS00000DEFK' });
     fixture.detectChanges();
     expect((component as any).filterDatasetUid).toBe('DS00000XYZA');
+  });
+
+  it('an invalid filter cancels the read in flight and clears its error and spinner', () => {
+    const slow = new Subject<{
+      content: Dhis2DataElementMapping[];
+      totalElements: number;
+      totalPages: number;
+      number: number;
+      size: number;
+    }>();
+    dhis2.listMappings.and.returnValue(slow);
+    fixture.detectChanges();
+    (component as any).filterDatasetUid = 'DS00000DEFK';
+    (component as any).onFilterChange();
+    expect((component as any).loading()).toBeTrue();
+
+    (component as any).filterDatasetUid = 'DS0';
+    (component as any).onFilterChange();
+    expect((component as any).loading()).toBeFalse();
+    expect(slow.observed).toBeFalse();
+    // The late answer of the cancelled read does not fill the list.
+    slow.next({
+      content: [{ id: 'm1' } as Dhis2DataElementMapping],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 200,
+    });
+    expect((component as any).rows()).toEqual([]);
+
+    // A failed read, then an invalid filter: the error is not left standing.
+    dhis2.listMappings.and.returnValue(throwError(() => new Error('down')));
+    (component as any).filterDatasetUid = 'DS00000DEFK';
+    (component as any).onFilterChange();
+    expect((component as any).error()).toBeTrue();
+    (component as any).filterDatasetUid = '';
+    (component as any).onFilterChange();
+    expect((component as any).error()).toBeFalse();
   });
 
   it('REGRESSION: onFilterChange syncs newRow.datasetUid (Copilot bug #1)', () => {

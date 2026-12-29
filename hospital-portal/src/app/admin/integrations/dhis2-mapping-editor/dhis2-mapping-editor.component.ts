@@ -350,6 +350,11 @@ export class Dhis2MappingEditorComponent implements OnDestroy {
     if (DHIS2_UID_REGEX.test(this.filterDatasetUid)) {
       this.refresh();
     } else {
+      // No dataset is named any more: the read in flight is for another filter and must not land,
+      // and its error or its spinner says nothing about this one.
+      this.listSub?.unsubscribe();
+      this.loading.set(false);
+      this.error.set(false);
       this.rows.set([]);
     }
   }
