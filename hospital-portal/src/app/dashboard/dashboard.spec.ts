@@ -995,6 +995,29 @@ describe('Dashboard navigation & RBAC', () => {
     'View Notifications',
   ];
 
+  it('overdue invoices that could not be read are not « 0 overdue » beside the latest invoices that loaded (Rex F6 on #1940)', async () => {
+    const c = createComponent(['ROLE_ACCOUNTANT'], ACCOUNTANT_PERMISSIONS);
+    c.isAccountant.set(true);
+    (c as unknown as { canReadOverdue: () => boolean }).canReadOverdue = () => true;
+    const page = currentFixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    http
+      .match((r) => r.url === '/billing-invoices/search')
+      .forEach((request) => request.flush({ content: [], totalElements: 0 }));
+    answerOpenRequests((url) => url === '/billing-invoices/overdue');
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(c.unreadOf('billingOverdue')).toBeTrue();
+    expect(c.unreadOf('billing')).toBeFalse();
+    expect(page.querySelector('[data-testid="billing-overdue-unread"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.BILLING_NO_OVERDUE');
+    // The latest invoices were read: their own empty state stands.
+    expect(page.querySelector('[data-testid="billing-recent-unread"]')).toBeNull();
+    expect(page.textContent).toContain('BILLING.NO_INVOICES');
+  });
+
   it('accountant lands on the fallback view with a billing quick action', () => {
     const c = createComponent(['ROLE_ACCOUNTANT'], ACCOUNTANT_PERMISSIONS);
     c.isAccountant.set(true);

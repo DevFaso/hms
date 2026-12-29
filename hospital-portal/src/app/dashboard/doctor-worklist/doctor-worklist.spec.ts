@@ -63,6 +63,8 @@ describe('DoctorWorklistComponent', () => {
 
     componentRef.setInput('unavailable', true);
     fixture.detectChanges();
+    // No « 0 » beside the title for a list that was not read.
+    expect(el.querySelector('.count-badge')).toBeNull();
     expect(el.querySelector('.wl-empty')).toBeNull();
     const notice = el.querySelector('[data-testid="worklist-unread"]');
     expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');

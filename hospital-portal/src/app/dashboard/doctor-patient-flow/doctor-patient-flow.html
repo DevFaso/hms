@@ -17,6 +17,8 @@
     />
   }
 
+  <!-- Rex on #1940: a board that could not be read and holds no row counts nothing, on screen or aloud. -->
+  @let uncounted = unavailable() && totalPatients() === 0;
   <div class="flow-columns">
     @for (col of columns(); track col.key) {
       <div class="flow-col" [class.flow-col-empty]="getColumnItems(col.key).length === 0">
@@ -24,13 +26,17 @@
           class="flow-col-header"
           [style.--col-color]="col.color"
           [attr.title]="col.label"
-          [attr.aria-label]="col.label + ' (' + getColumnItems(col.key).length + ')'"
+          [attr.aria-label]="
+            uncounted ? col.label : col.label + ' (' + getColumnItems(col.key).length + ')'
+          "
         >
           <span class="material-symbols-outlined" aria-hidden="true">{{ col.icon }}</span>
           <span class="flow-col-label">{{ col.label }}</span>
-          <span class="flow-col-count" aria-hidden="true">{{
-            getColumnItems(col.key).length
-          }}</span>
+          @if (!uncounted) {
+            <span class="flow-col-count" aria-hidden="true">{{
+              getColumnItems(col.key).length
+            }}</span>
+          }
         </div>
         <div class="flow-col-body">
           @if (getColumnItems(col.key).length === 0) {

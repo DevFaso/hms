@@ -201,6 +201,7 @@ export type DashboardSource =
   | 'appointments'
   | 'recentPatients'
   | 'billing'
+  | 'billingOverdue'
   | 'tills'
   | 'portal'
   | 'portalAppointments'
@@ -3204,7 +3205,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
             this.billingSnapshotLoaded.set(true);
             done();
           },
-          error: (err: unknown) => unread(err, 'billing'),
+          // Rex F6 on #1940: its own read: the latest invoices that loaded do not vouch for « 0 overdue ».
+          error: (err: unknown) => unread(err, 'billingOverdue'),
         });
       }
     }

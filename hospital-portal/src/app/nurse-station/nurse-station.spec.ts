@@ -2272,6 +2272,60 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.listsAsOfLastAnswer()).toBeFalse();
     });
 
+    describe('a list whose read failed is never kept as an answer (Rex F7 on #1940)', () => {
+      it('the patient board: a later read with no connection still says it could not be read', () => {
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(503));
+        fixture.detectChanges();
+        expect(component.readFailed('workboard')).toBeTrue();
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(0));
+        component.loadSlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
+
+        // The live-event read, the same.
+        component.loadFlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
+
+        component.setSection('workboard');
+        component['pendingLoads'].set(0);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+      });
+
+      it('after a live event failed, a read with no connection shows the last real answer, dated, not the failed one', () => {
+        const answered = [
+          { patientId: 'p1', patientName: 'Awa' },
+        ] as unknown as NurseWorkboardPatient[];
+        nurseServiceSpy.getWorkboard.and.returnValue(of(answered));
+        fixture.detectChanges();
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(503));
+        component.loadFlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.workboard()).toEqual([]);
+
+        connectivity.state.set('offline');
+        component.loadSlow$().subscribe();
+        // The board answered earlier in this session comes back, as of its answer: never the empty stand-in.
+        expect(component.workboard().length).toBe(1);
+        expect(component.boardAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('the vitals-due list: a later read with no connection still says it could not be read', () => {
+        nurseServiceSpy.getVitalsDue.and.callFake(() => unanswered(503));
+        fixture.detectChanges();
+        expect(component.vitalsFailed()).toBeTrue();
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getVitalsDue.and.callFake(() => unanswered(0));
+        component.loadFast$().subscribe();
+        expect(component.vitalsFailed()).toBeTrue();
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+      });
+    });
+
     describe('leaving the nurse station with no connection and coming back (QA OFF-03)', () => {
       const due = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },

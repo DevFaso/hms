@@ -733,7 +733,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         vitals: this.nurseService.getVitalsDue(params).pipe(
           catchError(() => {
             if (this.unreachableNow()) this.restoreKeptLists();
-            if (this.listsOf.fast === mode && this.unreachableNow() && this.lastRefreshed()) {
+            // Rex F7 on #1940: kept only when the server answered this list (it has its time).
+            if (this.listsOf.fast === mode && this.unreachableNow() && this.vitalsAnsweredAt()) {
               // Offline phase 1: no connection, so the list stays as it was (the banner says so).
               // Only when it was read for this filter: a list of another filter is not kept.
               vitalsKept = true;
@@ -777,7 +778,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           // Superseded, or read for a filter that is no longer the one on screen.
           if (request !== this.fastRequest || mode !== this.filterMode()) return;
           {
-            if (!vitalsKept) this.listsOf.fast = mode;
+            // Rex F7 on #1940: the filter is recorded for an ANSWER only. An empty list standing in
+            // for a failed read is nobody's list: a later read with no connection must not keep it.
+            if (!vitalsKept) this.listsOf.fast = vitalsFailed ? null : mode;
             if (!vitalsKept && !vitalsFailed) {
               this.vitalsAnsweredAt.set(hospitalNow());
               this.listsMemory.remember(this.roleContext.effectiveHospitalIdForRequest(), mode, {
@@ -845,7 +848,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
               boardAnswered = false;
               if (this.unreachableNow()) this.restoreKeptLists();
               // Kept only when it was read for this filter: a board of another filter is not.
-              boardKept = this.listsOf.slow === mode && this.unreachableNow();
+              boardKept =
+                this.listsOf.slow === mode && this.unreachableNow() && !!this.boardAnsweredAt();
               if (!boardKept && this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
               if (!boardKept) failed.add('workboard');
               return of(boardKept ? this.workboard() : []);
@@ -877,7 +881,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
             );
             // A read of the board asked since (a live event) is the one shown.
             if (board !== this.boardRequest) return;
-            if (!boardKept) this.listsOf.slow = mode;
+            // Rex F7 on #1940: recorded for an answer only (see the vitals-due list).
+            if (!boardKept) this.listsOf.slow = boardAnswered ? mode : null;
             this.boardAsOfLastAnswer.set(boardKept);
             if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
             this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);
@@ -919,7 +924,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         .pipe(
           catchError(() => {
             boardAnswered = false;
-            flowBoardKept = this.listsOf.slow === mode && this.unreachableNow();
+            flowBoardKept =
+              this.listsOf.slow === mode && this.unreachableNow() && !!this.boardAnsweredAt();
             if (!flowBoardKept) failed.add('workboard');
             return of(flowBoardKept ? this.workboard() : []);
           }),
@@ -942,7 +948,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // The filter changed while this read was out: its answers are another filter's. And a
         // read of the board asked since (the periodic refresh) is the one shown.
         if (mode !== this.filterMode() || board !== this.boardRequest) return;
-        if (!flowBoardKept) this.listsOf.slow = mode;
+        if (!flowBoardKept) this.listsOf.slow = boardAnswered ? mode : null;
         this.boardAsOfLastAnswer.set(flowBoardKept);
         if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
         this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);

@@ -159,6 +159,11 @@ describe('DoctorPatientFlowComponent: a board that could not be read (Rex F5 on 
     fixture.componentRef.setInput('unavailable', true);
     fixture.detectChanges();
     expect(el.querySelector('.count-badge')).toBeNull();
+    // No stage counts either, on screen or in the accessible names.
+    expect(el.querySelector('.flow-col-count')).toBeNull();
+    for (const header of Array.from(el.querySelectorAll('.flow-col-header'))) {
+      expect(header.getAttribute('aria-label')).not.toMatch(/\(\d+\)/);
+    }
     const notice = el.querySelector('[data-testid="patient-flow-unread"]');
     expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');
     // One line inside the card (the build types the input: a bare attribute is not `true`).

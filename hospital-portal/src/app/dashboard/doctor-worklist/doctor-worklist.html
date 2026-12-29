@@ -3,7 +3,10 @@
     <div class="card-title-group">
       <span class="material-symbols-outlined card-title-icon">assignment_ind</span>
       <h2 class="card-title">{{ 'DASHBOARD.MY_WORKLIST' | translate }}</h2>
-      <span class="count-badge">{{ filteredItems().length }}</span>
+      <!-- Rex on #1940: no « 0 » for a worklist that could not be read and holds no row. -->
+      @if (!unavailable() || items().length > 0) {
+        <span class="count-badge">{{ filteredItems().length }}</span>
+      }
     </div>
     <a routerLink="/encounters" class="card-link">{{ 'COMMON.VIEW_ALL' | translate }}</a>
   </div>
