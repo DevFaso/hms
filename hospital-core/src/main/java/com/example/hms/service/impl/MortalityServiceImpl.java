@@ -727,14 +727,21 @@ public class MortalityServiceImpl implements MortalityService {
             // stillbirth once.
             LocalDateTime start = month.atDay(1).atStartOfDay();
             LocalDateTime end = month.plusMonths(1).atDay(1).atStartOfDay();
-            List<DeathRecord> all = deathRecordRepository.findRegister(hospitalId, start, end);
-            int afterLiveBirth = (int) all.stream()
-                .filter(d -> ofPerinatalType(d) != PerinatalDeathType.STILLBIRTH).count();
-            int stillbirths = stillbirthsOf(hospitalId, start, end, all).rows().size();
+            PeriodDeaths totals = deathTotalsAt(hospitalId, start, end);
             rows.add(new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO.MonthDeaths(
-                month.toString(), afterLiveBirth, stillbirths));
+                month.toString(), totals.deathsAfterLiveBirth(), totals.stillbirths()));
         }
         return new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO(rows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PeriodDeaths deathTotalsAt(UUID hospitalId, LocalDateTime start, LocalDateTime end) {
+        List<DeathRecord> all = deathRecordRepository.findRegister(hospitalId, start, end);
+        int afterLiveBirth = (int) all.stream()
+            .filter(d -> ofPerinatalType(d) != PerinatalDeathType.STILLBIRTH).count();
+        int stillbirths = stillbirthsOf(hospitalId, start, end, all).rows().size();
+        return new PeriodDeaths(afterLiveBirth, stillbirths);
     }
 
     // ── Stillbirths (QA D1714) ──────────────────────────────────────────

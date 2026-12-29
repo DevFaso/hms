@@ -331,5 +331,11 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
         return findAllForFiltersByFacilityTypeAndPattern(facilityType, organizationId, unassignedOnly,
             PatientMatchKeys.textContainsPattern(city), PatientMatchKeys.textContainsPattern(state));
     }
-}
 
+    /**
+     * Whether a hospital other than {@code hospitalId} holds this DHIS2 organisation unit. Platform-wide
+     * on purpose: a unit shared by two hospitals makes each export replace the other's figures. Answers
+     * yes or no only, never which hospital.
+     */
+    boolean existsByDhis2OrgUnitUidAndIdNot(String dhis2OrgUnitUid, UUID hospitalId);
+}

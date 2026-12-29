@@ -140,15 +140,28 @@ public class MorbidityAnalyticsServiceImpl implements MorbidityAnalyticsService 
 
     private MorbidityDashboardDTO hospitalView(UUID hospitalId, SurveillancePeriod period, int limit,
                                                List<HospitalOption> options) {
-        List<DiagnosisSlice> overall = grouped(
-            problemRepository.countDiagnosesRecordedInWindow(hospitalId, period.from(), period.to()).stream()
-                .map(r -> new Row(r.getCode(), r.getDisplay(), r.getTotal())).toList(), limit);
+        List<DiagnosisSlice> overall = hospitalSlices(hospitalId, period.from(), period.to(), limit);
         String hospitalName = hospitalRepository.findById(hospitalId)
             .map(Hospital::getName)
             .orElse(null);
 
         return new MorbidityDashboardDTO(monthLabel(period), period.label(), period.type(), Scope.HOSPITAL,
             hospitalName, overall, List.of(), options);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DiagnosisSlice> diagnosisTotalsAt(UUID hospitalId, java.time.LocalDateTime from,
+                                                  java.time.LocalDateTime to) {
+        return hospitalSlices(hospitalId, from, to, Integer.MAX_VALUE);
+    }
+
+    /** One hospital's rows, grouped and cut to {@code limit}: the page's ranking and the uncut list share it. */
+    private List<DiagnosisSlice> hospitalSlices(UUID hospitalId, java.time.LocalDateTime from,
+                                                java.time.LocalDateTime to, int limit) {
+        return grouped(
+            problemRepository.countDiagnosesRecordedInWindow(hospitalId, from, to).stream()
+                .map(r -> new Row(r.getCode(), r.getDisplay(), r.getTotal())).toList(), limit);
     }
 
     /* ── grouping ───────────────────────────────────────────────────── */

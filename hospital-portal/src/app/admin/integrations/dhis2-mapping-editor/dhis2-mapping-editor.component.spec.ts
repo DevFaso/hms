@@ -5,6 +5,7 @@ import { of, Subject } from 'rxjs';
 
 import { Dhis2MappingEditorComponent } from './dhis2-mapping-editor.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
+import { Dhis2DataElementMapping } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
@@ -127,6 +128,146 @@ describe('Dhis2MappingEditorComponent', () => {
 
     expect(dhis2.createMapping).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('DHIS2.MAPPINGS.ADDED');
+  });
+
+  describe('what a mapping sends', () => {
+    const emptyPage = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
+    const exposed = () =>
+      component as unknown as {
+        kind: string;
+        filterDatasetUid: string;
+        newRow: { hmsConceptSystem: string; hmsConceptCode: string; dhis2DataElementUid: string };
+        onKindChange: () => void;
+        onFilterChange: () => void;
+        onAdd: () => void;
+        canAdd: () => boolean;
+      };
+    const choose = (kind: string) => {
+      exposed().kind = kind;
+      exposed().onKindChange();
+      fixture.detectChanges();
+    };
+    const el = () => fixture.nativeElement as HTMLElement;
+
+    beforeEach(() => {
+      dhis2.listMappings.and.returnValue(of(emptyPage));
+      fixture.detectChanges();
+      exposed().filterDatasetUid = 'DS00000DEFK';
+      exposed().onFilterChange();
+    });
+
+    it('offers vaccinations, the four figures, a disease and a diagnosis', () => {
+      const options = Array.from(
+        el().querySelectorAll<HTMLOptionElement>('[data-testid="dhis2-mapping-add-kind"] option'),
+      ).map((o) => o.value);
+
+      expect(options).toEqual([
+        'VACCINE',
+        'CONSULTATIONS',
+        'DEATHS',
+        'STILLBIRTHS',
+        'DELIVERIES',
+        'DISEASE',
+        'DIAGNOSIS',
+      ]);
+    });
+
+    it('a figure without a code of its own asks for none and is sent under its name', () => {
+      dhis2.createMapping.and.returnValue(of({} as Dhis2DataElementMapping));
+      choose('CONSULTATIONS');
+
+      expect(el().querySelector('[data-testid="dhis2-mapping-add-code"]')).toBeNull();
+      exposed().newRow.dhis2DataElementUid = 'DEconsult01';
+      expect(exposed().canAdd()).toBe(true);
+      exposed().onAdd();
+
+      expect(dhis2.createMapping.calls.mostRecent().args[1]).toEqual(
+        jasmine.objectContaining({
+          hmsConceptSystem: 'urn:e-keneya:dhis2:indicator',
+          hmsConceptCode: 'CONSULTATIONS',
+          dhis2DataElementUid: 'DEconsult01',
+          datasetUid: 'DS00000DEFK',
+        }),
+      );
+    });
+
+    it('a diagnosis asks for its ICD-10 code and cannot be added without one', () => {
+      choose('DIAGNOSIS');
+      exposed().newRow.dhis2DataElementUid = 'DEpneumon01';
+
+      expect(el().querySelector('[data-testid="dhis2-mapping-add-code"]')).not.toBeNull();
+      expect(exposed().newRow.hmsConceptSystem).toBe('http://hl7.org/fhir/sid/icd-10');
+      expect(exposed().canAdd()).toBe(false);
+      exposed().newRow.hmsConceptCode = 'J18.9';
+      expect(exposed().canAdd()).toBe(true);
+    });
+
+    it('a disease is chosen from the surveillance list, not typed', () => {
+      choose('DISEASE');
+
+      const options = el().querySelectorAll('[data-testid="dhis2-mapping-add-disease"] option');
+      expect(options.length).toBe(14);
+      expect(exposed().newRow.hmsConceptSystem).toBe('urn:e-keneya:dhis2:surveillance-disease');
+      expect(exposed().newRow.hmsConceptCode).toBe('MALARIA');
+    });
+
+    it('says what the chosen figure counts', () => {
+      choose('DEATHS');
+
+      expect(
+        el().querySelector('[data-testid="dhis2-mapping-kind-help"]')?.textContent?.trim(),
+      ).toBe('DHIS2.INDICATOR_HELP.DEATHS');
+    });
+
+    it('after an add, the kind stays chosen and the next row is sent under it too', () => {
+      dhis2.createMapping.and.returnValue(of({} as Dhis2DataElementMapping));
+      choose('DELIVERIES');
+      exposed().newRow.dhis2DataElementUid = 'DEdeliver01';
+      exposed().onAdd();
+
+      expect(exposed().newRow.hmsConceptSystem).toBe('urn:e-keneya:dhis2:indicator');
+      expect(exposed().newRow.hmsConceptCode).toBe('DELIVERIES');
+    });
+
+    it('lists a stored mapping in words, and a system it does not offer as stored', () => {
+      const row = (id: string, hmsConceptSystem: string, hmsConceptCode: string) => ({
+        id,
+        hospitalId: 'h1',
+        hmsConceptSystem,
+        hmsConceptCode,
+        dhis2DataElementUid: 'DE000000049',
+        dhis2CategoryOptionComboUid: null,
+        periodType: 'MONTHLY' as const,
+        datasetUid: 'DS00000DEFK',
+        active: true,
+        createdAt: '2026-05-01T10:00:00',
+        updatedAt: '2026-05-01T10:00:00',
+      });
+      dhis2.listMappings.and.returnValue(
+        of({
+          content: [
+            row('m1', 'urn:e-keneya:dhis2:indicator', 'DEATHS'),
+            row('m2', 'http://hl7.org/fhir/sid/cvx', '49'),
+            row('m3', 'http://loinc.org', '1234-5'),
+          ],
+          totalElements: 3,
+          totalPages: 1,
+          number: 0,
+          size: 200,
+        }),
+      );
+      exposed().onFilterChange();
+      fixture.detectChanges();
+
+      const cells = Array.from(el().querySelectorAll('[data-testid="dhis2-mapping-what"]')).map(
+        (c) => c.textContent?.trim(),
+      );
+      expect(cells).toEqual([
+        'DHIS2.INDICATOR.DEATHS',
+        'DHIS2.INDICATOR.VACCINE',
+        'http://loinc.org',
+      ]);
+    });
   });
 
   it('QA CX-010: deleting a mapping asks first; a no sends nothing', async () => {

@@ -71,4 +71,20 @@ public interface MortalityService {
      * Totals only. {@code months} is held to 1..12.
      */
     com.example.hms.payload.dto.mortality.MonthlyDeathsDTO getMonthlyDeaths(int months);
+
+    /**
+     * The register's two figures for one hospital from {@code from} (included) to {@code to}
+     * (excluded), by date of death: the code behind each bar of {@link #getMonthlyDeaths}, for code
+     * that reports the same figures elsewhere (the DHIS2 export). Totals only.
+     *
+     * <p><strong>No scope is checked here.</strong> The caller has already established that the
+     * request may act for {@code hospitalId}; never pass an id taken from a request unchecked.
+     */
+    PeriodDeaths deathTotalsAt(java.util.UUID hospitalId, java.time.LocalDateTime from, java.time.LocalDateTime to);
+
+    /**
+     * @param deathsAfterLiveBirth death records of the period that are not stillbirths
+     * @param stillbirths          stillbirths of the period, whatever their gestation, each counted once
+     */
+    record PeriodDeaths(int deathsAfterLiveBirth, int stillbirths) { }
 }

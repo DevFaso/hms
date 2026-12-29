@@ -1544,7 +1544,7 @@
       "TAB_MAPPINGS": "Correspondances",
       "TAB_EXPORTS": "Exports",
       "NO_HOSPITAL": "Choisissez un hôpital pour consulter et gérer son export DHIS2.",
-      "INTRO": "Envoyez les totaux de vaccination de cet établissement vers un serveur DHIS2. Vous saisissez ici l’adresse du serveur et les correspondances, puis vous lancez un export à la main depuis l’onglet des exports. Seuls des totaux sont envoyés : aucun nom ni identifiant de patient."
+      "INTRO": "Envoyez les totaux de cet établissement vers un serveur DHIS2 : vaccinations, consultations, décès, mortinaissances, accouchements et diagnostics. Vous saisissez ici l’adresse du serveur et les correspondances, puis vous lancez un export à la main depuis l’onglet des exports. Seul ce que vous faites correspondre est envoyé, et seulement des totaux : aucun nom ni identifiant de patient."
     },
     "CONFIG": {
       "ACTIVE": "Actif",
@@ -1558,7 +1558,11 @@
       "SAVE_FAILED": "Impossible d’enregistrer la configuration de l’établissement DHIS2",
       "SECRET_CONFIGURED": "Variable définie",
       "LOAD_FAILED": "Impossible de charger la configuration DHIS2. Rien n’a été modifié.",
-      "LOADING": "Chargement de la configuration DHIS2…"
+      "LOADING": "Chargement de la configuration DHIS2…",
+      "ORG_UNIT_UID": "Identifiant de l’unité d’organisation DHIS2",
+      "ORG_UNIT_HINT": "L’identifiant de cet établissement dans DHIS2 (11 caractères). Chaque valeur exportée lui est adressée : sans lui, aucun export ne peut être lancé. Il ne peut pas être celui qu’un autre établissement utilise déjà.",
+      "ORG_UNIT_REMOVE_CONFIRM": "Retirer l’unité d’organisation DHIS2 de cet établissement ? Aucun export ne pourra être lancé tant qu’elle n’aura pas été saisie de nouveau.",
+      "ORG_UNIT_REMOVE": "Retirer l’unité d’organisation"
     },
     "MAPPINGS": {
       "DELETE_CONFIRM": "Supprimer ce mappage DHIS2 ?",
@@ -1567,17 +1571,21 @@
       "ADD_FAILED": "Impossible d’ajouter la correspondance",
       "COL_ACTIVE": "Actif",
       "COL_COC": "Combinaison de catégories",
-      "COL_CODE": "Code e-Keneya",
+      "COL_CODE": "Code",
       "COL_DATAELEMENT": "Élément de données DHIS2",
       "COL_PERIOD": "Période",
-      "COL_SYSTEM": "Système e-Keneya",
       "DELETED": "Correspondance supprimée",
       "DELETE_FAILED": "Impossible de supprimer la correspondance",
       "EMPTY": "Aucune correspondance pour ce jeu de données.",
       "ERROR": "Impossible de charger les correspondances.",
       "FILTER_DATASET": "Filtrer par identifiant du jeu de données",
       "HEADING": "Correspondances des éléments de données",
-      "LOADING": "Chargement…"
+      "LOADING": "Chargement…",
+      "INTRO": "Chaque correspondance choisit un chiffre et l’élément de données DHIS2 qui le reçoit. Un export n’envoie que les chiffres mis en correspondance dans son jeu de données, pour son type de période. Plusieurs correspondances peuvent viser le même élément de données : leurs totaux sont alors additionnés.",
+      "COL_WHAT": "Ce qui est envoyé",
+      "CODE_VACCINE": "Code du vaccin (CVX)",
+      "CODE_DIAGNOSIS": "Code CIM-10",
+      "CODE_DISEASE": "Maladie"
     },
     "PANEL": {
       "COL_DATASET": "Jeu de données",
@@ -1596,9 +1604,17 @@
       "TRIGGER": "Déclencher",
       "TRIGGERED": "Export DHIS2 déclenché",
       "TRIGGER_FAILED": "Impossible de déclencher l’export DHIS2",
-      "INTRO": "Envoie les totaux de vaccination de la période choisie au serveur DHIS2 saisi dans l’onglet de configuration. Chaque export figure ci-dessous avec son résultat.",
+      "INTRO": "Envoie les totaux mis en correspondance pour le jeu de données et la période choisis au serveur DHIS2 saisi dans l’onglet de configuration. Chaque export figure ci-dessous avec son résultat.",
       "NEEDS_CONFIG": "Cet établissement n’a pas de configuration DHIS2 active. Complétez et activez l’onglet de configuration avant de lancer un export.",
-      "COL_OUTCOME": "Résultat"
+      "COL_OUTCOME": "Résultat",
+      "NEEDS_ORG_UNIT": "Cet établissement n’a pas d’unité d’organisation DHIS2. Saisissez-la dans l’onglet de configuration avant de lancer un export.",
+      "CONTENT_LOADING": "Lecture de ce que ce jeu de données envoie…",
+      "CONTENT_UNKNOWN": "Les correspondances de ce jeu de données n’ont pas pu être lues : ce qu’un export enverrait n’est pas connu.",
+      "WILL_SEND": "Cet export envoie",
+      "NOT_SENT": "Non envoyé, faute de correspondance dans ce jeu de données",
+      "NOTHING_MAPPED": "Ce jeu de données n’a aucune correspondance active pour ce type de période : un export n’enverrait rien. Ajoutez des correspondances dans l’onglet des correspondances.",
+      "CODES_NOTE": "Les vaccinations et les diagnostics ne sont envoyés que pour les codes indiqués. Un chiffre mis en correspondance, autre qu’une vaccination, est envoyé avec la valeur 0 lorsque rien n’est enregistré. Un code de vaccination sans dose sur la période n’est pas envoyé : la valeur déjà présente dans DHIS2 reste inchangée.",
+      "SKIPPED": "Exclues de l’export : ces correspondances ne désignent rien que e-Keneya compte. Corrigez-les ou supprimez-les dans l’onglet des correspondances"
     },
     "PERIOD": {
       "MONTHLY": "Mensuel",
@@ -1624,6 +1640,25 @@
       "ACCESS_REFUSED": "Le serveur DHIS2 a refusé les identifiants d’accès (code {{status}})",
       "NOT_ACCEPTED": "Le serveur DHIS2 n’a pas accepté l’export (code {{status}}). Vérifiez dans DHIS2 si des valeurs ont été enregistrées.",
       "SERVER_ERROR": "Le serveur DHIS2 a signalé une erreur (code {{status}}). Vérifiez dans DHIS2 si des valeurs ont été enregistrées."
+    },
+    "INDICATOR": {
+      "VACCINE": "Vaccinations",
+      "CONSULTATIONS": "Consultations",
+      "DEATHS": "Décès",
+      "STILLBIRTHS": "Mortinaissances",
+      "DELIVERIES": "Accouchements",
+      "DISEASE": "Maladie sous surveillance",
+      "DIAGNOSIS": "Diagnostic (code CIM-10)",
+      "DIAGNOSES": "Diagnostics"
+    },
+    "INDICATOR_HELP": {
+      "VACCINE": "Doses administrées pendant la période pour ce code de vaccin.",
+      "CONSULTATIONS": "Consultations reçues pendant la période : le chiffre du graphique « Consultations par établissement ». Les consultations prévues, les consultations annulées et les patients partis sans avoir été vus ne sont pas comptés.",
+      "DEATHS": "Décès après une naissance vivante, selon la date du décès : le chiffre « Décès » du registre de mortalité. Un enregistrement saisi par erreur n’est pas compté.",
+      "STILLBIRTHS": "Mortinaissances de la période, chacune comptée une seule fois : le chiffre « Mortinaissances enregistrées » du registre de mortalité.",
+      "DELIVERIES": "Accouchements enregistrés pendant la période, selon l’heure de la naissance. Un accouchement de jumeaux compte une fois.",
+      "DISEASE": "Cas de cette maladie enregistrés pendant la période, tous ses codes CIM-10 réunis : la ligne de la page de surveillance.",
+      "DIAGNOSIS": "Diagnostics enregistrés pendant la période avec exactement ce code : la ligne de la page de surveillance. Un code qui relève d’une maladie sous surveillance est compté avec cette maladie : choisissez plutôt la maladie."
     }
   },
   "BREAK_GLASS": {

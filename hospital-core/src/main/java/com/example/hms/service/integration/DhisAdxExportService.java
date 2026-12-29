@@ -8,14 +8,13 @@ import java.util.UUID;
  * High-level entry point for triggering DHIS2 ADX exports. Wraps:
  * aggregate -> persist run+outbox -> ADX XML -> HTTP POST -> reconcile.
  *
- * <p>v0 scope: immunization-only. New domains plug in by adding an
- * {@code aggregateXxx} method on {@link DhisAdxAggregator} and a
- * {@code triggerXxx} branch here.
+ * <p>One export sends everything the dataset maps: vaccination counts and
+ * the indicators of {@link Dhis2Indicators}. Totals only.
  */
 public interface DhisAdxExportService {
 
     /**
-     * Trigger an immunization-aggregate export for one hospital + dataset
+     * Trigger an aggregate export for one hospital + dataset
      * + period.
      *
      * @param hospitalId   tenant the export belongs to
@@ -27,7 +26,7 @@ public interface DhisAdxExportService {
      * @param staffId      optional staff who triggered the run (null for scheduler)
      * @return persisted run with terminal status (SUCCESS / PARTIAL / FAILED)
      */
-    Dhis2ExportRun triggerImmunizationsExport(UUID hospitalId,
+    Dhis2ExportRun triggerExport(UUID hospitalId,
                                               String datasetUid,
                                               Dhis2PeriodType periodType,
                                               String periodIso,

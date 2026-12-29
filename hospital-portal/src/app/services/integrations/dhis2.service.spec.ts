@@ -24,6 +24,7 @@ describe('Dhis2Service', () => {
     authSecretConfigured: true,
     defaultPeriodType: 'MONTHLY',
     defaultDatasetUid: 'DS00000DEFK',
+    dhis2OrgUnitUid: 'OU000000001',
     lastExportAt: null,
     active: true,
     createdAt: '2026-05-01T10:00:00',

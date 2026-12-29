@@ -65,7 +65,7 @@ class Dhis2ExportControllerTest {
     @Test
     void triggerReturns200WithRunDto() throws Exception {
         Dhis2ExportRun run = sampleRun();
-        when(exportService.triggerImmunizationsExport(
+        when(exportService.triggerExport(
             eq(hospitalId), any(), any(), any(), any())).thenReturn(run);
         when(runMapper.toResponseDTO(run)).thenReturn(
             new com.example.hms.payload.dto.integration.Dhis2ExportRunResponseDTO(
@@ -82,6 +82,24 @@ class Dhis2ExportControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SUCCESS"))
             .andExpect(jsonPath("$.datasetUid").value("DS00000DEFK"));
+    }
+
+    @Test
+    void triggerForAHospitalOutsideTheCallersScopeIsRefusedAndNothingIsExported() throws Exception {
+        // Tenant isolation: the scope resolver answers the caller's own hospital, not the one named.
+        UUID otherHospital = UUID.randomUUID();
+        when(authUtils.resolveHospitalScope(any(), eq(otherHospital), any(Boolean.class)))
+            .thenReturn(hospitalId);
+        Dhis2TriggerRequestDTO body = new Dhis2TriggerRequestDTO(
+            otherHospital, "DS00000DEFK", Dhis2PeriodType.MONTHLY, "202604");
+
+        mockMvc.perform(post("/admin/integrations/dhis2/exports/trigger")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().is4xxClientError());
+
+        org.mockito.Mockito.verify(exportService, org.mockito.Mockito.never())
+            .triggerExport(any(), any(), any(), any(), any());
     }
 
     @Test
