@@ -17966,7 +17966,7 @@
     },
     "NURSE": {
       "LISTS_TITLE": "Pas de connexion.",
-      "LISTS_AS_OF": "Les listes des signes vitaux à prendre et des patients sont affichées telles qu’elles étaient à {{time}}.",
+      "LISTS_AS_OF": "Les listes des signes vitaux à prendre et des patients sont affichées telles qu’elles étaient le {{time}}.",
       "LISTS_HELP": "Vous pouvez encore saisir des signes vitaux : ils sont gardés sur cet appareil et envoyés au retour de la connexion. Tout le reste attend la connexion.",
       "FILTER_NEEDS_CONNECTION": "Changer de filtre nécessite la connexion : les listes affichées restent celles du filtre actuel."
     },

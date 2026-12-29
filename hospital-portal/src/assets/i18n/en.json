@@ -17966,7 +17966,7 @@
     },
     "NURSE": {
       "LISTS_TITLE": "No connection.",
-      "LISTS_AS_OF": "The lists of vital signs due and of patients are shown as they were at {{time}}.",
+      "LISTS_AS_OF": "The lists of vital signs due and of patients are shown as they were on {{time}}.",
       "LISTS_HELP": "You can still enter vital signs: they are kept on this device and sent when the connection returns. Everything else waits for the connection.",
       "FILTER_NEEDS_CONNECTION": "Changing the filter needs the connection: the lists on screen stay those of the current filter."
     },
