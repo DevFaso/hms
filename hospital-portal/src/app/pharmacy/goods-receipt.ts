@@ -126,7 +126,7 @@ export class GoodsReceiptComponent implements OnInit {
 
   shortDated(expiry: string | null | undefined, today = new Date()): boolean {
     if (!expiry || expiry <= localDateString(today)) return false;
-    const limit = new Date(today);
+    const limit = new Date(today.getTime());
     limit.setDate(limit.getDate() + 30);
     return expiry <= localDateString(limit);
   }

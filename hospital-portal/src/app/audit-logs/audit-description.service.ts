@@ -405,7 +405,7 @@ export class AuditDescriptionService {
       );
       if (reason)
         values['reason'] =
-          this.translate.instant('PHARMACY.ADJ_REASON_' + reason[1]) +
+          this.translate.instant(`PHARMACY.ADJ_REASON_${reason[1]}`) +
           values['reason'].slice(reason[0].length);
     }
     const text: unknown = this.translate.instant(pattern.key, values);
