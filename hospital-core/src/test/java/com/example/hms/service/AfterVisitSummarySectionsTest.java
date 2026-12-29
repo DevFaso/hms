@@ -267,7 +267,7 @@ class AfterVisitSummarySectionsTest {
     void missingArrivalFallsBackToEncounterDate() {
         encounter.setArrivalTimestamp(null);
         fill();
-        verify(vitals).findWithinRange(eq(patientId), eq(hospitalId), eq(encounter.getEncounterDate()),
+        verify(vitals).findTimeKnownWithinRange(eq(patientId), eq(hospitalId), eq(encounter.getEncounterDate()),
             eq(encounter.getCheckoutTimestamp()), any());
     }
 
@@ -275,7 +275,7 @@ class AfterVisitSummarySectionsTest {
     void isolatedMeasurementIsUsedOnlyWhenNoObservationSetExists() {
         PatientVitalSign glucose = new PatientVitalSign();
         glucose.setBloodGlucoseMgDl(110);
-        when(vitals.findWithinRange(eq(patientId), eq(hospitalId), eq(encounter.getArrivalTimestamp()),
+        when(vitals.findTimeKnownWithinRange(eq(patientId), eq(hospitalId), eq(encounter.getArrivalTimestamp()),
             eq(encounter.getCheckoutTimestamp()), any())).thenReturn(List.of(glucose));
 
         assertThat(fill().getVitalSigns().getBloodGlucoseMgDl()).isEqualTo(110);

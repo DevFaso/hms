@@ -16,6 +16,7 @@ import {
   OFFLINE_VITALS_SENDER,
   OfflineVitalsQueueService,
   QueuedVitals,
+  SYNC_RETRY_MS,
   SentVitals,
   isUnreachable,
 } from './offline-vitals-queue.service';
@@ -166,6 +167,37 @@ describe('OfflineVitalsQueueService', () => {
 
     expect(sent.length).toBe(1);
     expect(await store.list()).toEqual([]);
+  });
+
+  it('asks again by itself when another tab was sending (the sync lock was taken)', async () => {
+    if (!navigator.locks) return pending('this browser has no Web Locks');
+    await queue.enqueue('c1', content('Awa'));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let taken!: () => void;
+    const got = new Promise<void>((resolve) => (taken = resolve));
+    void navigator.locks.request('hms-offline-vitals-sync', () => {
+      taken();
+      return held;
+    });
+    await got;
+    jasmine.clock().install();
+    try {
+      // The other tab's pass may have listed its sets before this one was saved: nothing is sent here.
+      expect(await queue.sync()).toEqual({ sent: 0, rejected: 0, waiting: 1 });
+      expect(sent).toEqual([]);
+
+      release();
+      // The lock is free once this request for it is served.
+      await navigator.locks.request('hms-offline-vitals-sync', () => undefined);
+      jasmine.clock().tick(SYNC_RETRY_MS);
+      await queue.sync();
+
+      expect(sent.map((s) => s.item.id)).toEqual(['c1']);
+      expect(await store.list()).toEqual([]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('sends a set again under the same identifier when the answer was lost', async () => {

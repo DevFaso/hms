@@ -239,7 +239,8 @@ export class OfflineVitalsQueueService {
 
   /**
    * Sends every waiting set of the signed-in account once, oldest first. Calls made while a pass
-   * runs join it; another tab running one makes this a no-op (the browser's lock).
+   * runs join it; another tab running one makes this a no-op (the browser's lock), tried again
+   * later: that tab's pass may have started before a set of this one was saved.
    */
   sync(): Promise<SyncResult> {
     this.inFlight ??= this.locked().finally(() => (this.inFlight = null));
@@ -249,11 +250,14 @@ export class OfflineVitalsQueueService {
   private async locked(): Promise<SyncResult> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks) return this.pass();
-    return (
-      (await locks.request(SYNC_LOCK, { ifAvailable: true }, (lock) =>
-        lock ? this.pass() : null,
-      )) ?? { sent: 0, rejected: 0, waiting: this.pending().length }
+    const result = await locks.request(SYNC_LOCK, { ifAvailable: true }, (lock) =>
+      lock ? this.pass() : null,
     );
+    if (result) return result;
+    const waiting = this.pending().length;
+    // Another tab is sending. Nothing says its pass saw what waits here: this tab asks again.
+    if (waiting > 0) this.retryLater();
+    return { sent: 0, rejected: 0, waiting };
   }
 
   private async pass(): Promise<SyncResult> {

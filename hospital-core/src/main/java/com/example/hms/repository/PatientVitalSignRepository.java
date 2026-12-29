@@ -13,6 +13,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Offline capture (V821): a set whose time of measure is uncertain is part of the record, and is
+ * never read as the patient's current state. Every read here is one of two kinds, and
+ * {@code VitalSetReaderGuardTest} holds the list:
+ * <ul>
+ *   <li>a <b>current value</b> (the latest set, the latest observation set, the latest weight, the
+ *       sets a rule decides on): the query itself leaves the uncertain sets out;</li>
+ *   <li>the <b>record</b> (history lists, exports, a set by its identifier): every set, read only by
+ *       the callers the guard names, each of which shows the mark or handles it itself.</li>
+ * </ul>
+ */
 @Repository
 public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSign, UUID> {
 
@@ -20,9 +31,21 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     java.util.Optional<PatientVitalSign> findByClientRequestId(UUID clientRequestId);
 
 
-    Optional<PatientVitalSign> findFirstByPatient_IdOrderByRecordedAtDesc(UUID patientId);
+    /** The patient's latest set whose time is known: the "latest vital signs" of a screen. */
+    default Optional<PatientVitalSign> findFirstByPatient_IdOrderByRecordedAtDesc(UUID patientId) {
+        return findFirstByPatient_IdAndTimeUncertainFalseOrderByRecordedAtDesc(patientId);
+    }
 
-    Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(UUID patientId, UUID hospitalId);
+    Optional<PatientVitalSign> findFirstByPatient_IdAndTimeUncertainFalseOrderByRecordedAtDesc(UUID patientId);
+
+    /** As above, at one hospital. */
+    default Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(UUID patientId,
+                                                                                            UUID hospitalId) {
+        return findFirstByPatient_IdAndHospital_IdAndTimeUncertainFalseOrderByRecordedAtDesc(patientId, hospitalId);
+    }
+
+    Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdAndTimeUncertainFalseOrderByRecordedAtDesc(
+        UUID patientId, UUID hospitalId);
 
     /**
      * Busy screens: {@link #findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc} for a set of
@@ -32,9 +55,10 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     @Query("""
         SELECT v FROM PatientVitalSign v
         WHERE v.hospital.id = :hospitalId AND v.patient.id IN :patientIds
+          AND v.timeUncertain = false
           AND v.recordedAt = (
             SELECT MAX(o.recordedAt) FROM PatientVitalSign o
-            WHERE o.patient = v.patient AND o.hospital = v.hospital)
+            WHERE o.patient = v.patient AND o.hospital = v.hospital AND o.timeUncertain = false)
         """)
     List<PatientVitalSign> findLatestAtHospital(@Param("hospitalId") UUID hospitalId,
                                                 @Param("patientIds") java.util.Collection<UUID> patientIds);
@@ -96,18 +120,38 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     }
 
     /** Round 18 (QA D935): the latest row that records a weight, for the paediatric dose check. */
-    Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
-        UUID patientId, UUID hospitalId);
+    default Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            UUID patientId, UUID hospitalId) {
+        // A weight whose time is uncertain may be older than a later weighing: never "the latest weight".
+        return findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(
+            patientId, hospitalId);
+    }
+
+    Optional<PatientVitalSign>
+        findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(
+            UUID patientId, UUID hospitalId);
 
     /**
      * QA R116-P5-07: the newest weighings across the readable hospitals, for the safety header and the
      * dispense strip (the vitals tab reads the same set).
      */
-    List<PatientVitalSign> findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
-        UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable);
+    default List<PatientVitalSign> findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable) {
+        return findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(
+            patientId, hospitalIds, pageable);
+    }
+
+    List<PatientVitalSign>
+        findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(
+            UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable);
 
     /** Round 18 (QA D935): as above, without a hospital scope (the CDS hooks' unscoped calls). */
-    Optional<PatientVitalSign> findFirstByPatient_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(UUID patientId);
+    default Optional<PatientVitalSign> findFirstByPatient_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(UUID patientId) {
+        return findFirstByPatient_IdAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(patientId);
+    }
+
+    Optional<PatientVitalSign> findFirstByPatient_IdAndWeightKgIsNotNullAndTimeUncertainFalseOrderByRecordedAtDesc(
+        UUID patientId);
 
     List<PatientVitalSign> findByPatient_IdOrderByRecordedAtDesc(UUID patientId, Pageable pageable);
 
@@ -153,6 +197,22 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
                                            @Param("to") LocalDateTime to,
                                            Pageable pageable);
 
+    /** {@link #findWithinRange} for a reader that decides on the sets: only those whose time is known. */
+    @Query("""
+        SELECT v FROM PatientVitalSign v
+        WHERE v.patient.id = :patientId
+          AND (:hospitalId IS NULL OR v.hospital.id = :hospitalId)
+          AND (CAST(:from AS LocalDateTime) IS NULL OR v.recordedAt >= :from)
+          AND (CAST(:to AS LocalDateTime) IS NULL OR v.recordedAt <= :to)
+          AND v.timeUncertain = false
+        ORDER BY v.recordedAt DESC
+        """)
+    List<PatientVitalSign> findTimeKnownWithinRange(@Param("patientId") UUID patientId,
+                                                    @Param("hospitalId") UUID hospitalId,
+                                                    @Param("from") LocalDateTime from,
+                                                    @Param("to") LocalDateTime to,
+                                                    Pageable pageable);
+
     /** The AVS observation set is selected before pagination, within the visit's own window. */
     @Query("""
         SELECT v FROM PatientVitalSign v
@@ -161,6 +221,7 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
           AND (v.temperatureCelsius IS NOT NULL OR v.heartRateBpm IS NOT NULL
                OR v.respiratoryRateBpm IS NOT NULL OR v.systolicBpMmHg IS NOT NULL
                OR v.diastolicBpMmHg IS NOT NULL OR v.spo2Percent IS NOT NULL)
+          AND v.timeUncertain = false
         ORDER BY v.recordedAt DESC
         """)
     List<PatientVitalSign> findObservationSetsWithinRange(@Param("patientId") UUID patientId,
