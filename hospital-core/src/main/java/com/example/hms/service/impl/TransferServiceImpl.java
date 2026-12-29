@@ -136,7 +136,7 @@ public class TransferServiceImpl implements TransferService {
         // the transfer is ORDERED. It was only checked on completion, so a
         // 6-year-old's transfer reserved a maternity bed and then stuck at 400.
         // QA D1366 class: refused on the destination picker (toBedId), so the form marks it.
-        BedAssignmentService.requireWardFitsPatient(destination, admission.getPatient(),
+        BedAssignmentService.requireBedFitsStay(destination, admission,
             BedAssignmentService.FIELD_TO_BED_ID);
         // QA D2917 (policy rule 2, provisional): a midwife orders a move between maternity beds
         // (and to a neonatal cot for a newborn) only, exactly as she assigns a bed. Checked when

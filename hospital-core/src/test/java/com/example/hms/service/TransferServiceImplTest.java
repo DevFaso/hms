@@ -180,6 +180,16 @@ class TransferServiceImplTest {
 
     // ── Ordering ────────────────────────────────────────────────────────
 
+    @Test
+    void destinationCotNeedsANewbornStayBeforeReservation() {
+        destinationBed.setBedType("Berceau");
+        assertThatThrownBy(() -> service.requestTransfer(base().build()))
+            .hasFieldOrPropertyWithValue("field", "toBedId")
+            .hasFieldOrPropertyWithValue("messageKey", "bed.ward.newbornOnly");
+        verify(bedAssignmentService, never()).reserveBed(any(), any());
+        verify(transferOrderRepository, never()).save(any());
+    }
+
     /** QA D609: NURSE_A transfers a 6-year-old girl to maternity bed MATA/M1 — refused at order time. */
     @Test
     void d609_requestTransfer_toAMaternityBedForAChild_isRefusedAndReservesNothing() {
