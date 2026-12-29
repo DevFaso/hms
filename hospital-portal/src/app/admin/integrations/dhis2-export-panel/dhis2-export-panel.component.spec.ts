@@ -347,6 +347,32 @@ describe('Dhis2ExportPanelComponent', () => {
       );
     });
 
+    it('a stored mapping the server skips is not announced as sent: it is named as left out', () => {
+      choose([
+        mapping(INDICATOR, 'DEATHS'),
+        mapping(INDICATOR, 'ADMISSIONS'),
+        mapping('urn:e-keneya:dhis2:surveillance-disease', 'FLU'),
+        mapping('http://hl7.org/fhir/sid/icd-10', 'J1S.9'),
+        mapping('http://hl7.org/fhir/sid/icd-10', 'pneumonia'),
+        mapping('http://hl7.org/fhir/sid/icd-10', 'e119'),
+      ]);
+
+      expect(text('dhis2-export-will-send')).toBe(
+        'DHIS2.PANEL.WILL_SENDCOMMON.COLON DHIS2.INDICATOR.DEATHS, DHIS2.INDICATOR.DIAGNOSES (e119)',
+      );
+      expect(text('dhis2-export-skipped')).toBe(
+        'DHIS2.PANEL.SKIPPEDCOMMON.COLON ADMISSIONS, FLU, J1S.9, pneumonia',
+      );
+    });
+
+    it('with only skipped diagnosis rows, diagnoses are not announced as sent', () => {
+      choose([mapping('http://hl7.org/fhir/sid/icd-10', 'J1S.9')]);
+
+      expect(text('dhis2-export-will-send')).toBeNull();
+      expect(text('dhis2-export-not-sent')).toContain('DHIS2.INDICATOR.DIAGNOSES');
+      expect(text('dhis2-export-skipped')).toContain('J1S.9');
+    });
+
     it('a mapping that is switched off, or of another period type, is not announced as sent', () => {
       choose([
         mapping(INDICATOR, 'CONSULTATIONS', { active: false }),

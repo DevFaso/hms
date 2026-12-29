@@ -153,6 +153,29 @@ export const DHIS2_MAPPING_KINDS: Exclude<Dhis2MappingKind, 'OTHER'>[] = [
   'DIAGNOSIS',
 ];
 
+/** An ICD-10 code as the server reads it: case and the dot are ignored. */
+const DHIS2_ICD10 = /^[A-Z]\d{2}[0-9A-Z]{0,4}$/;
+
+/**
+ * Whether the export can count a stored mapping. The server leaves out, and
+ * counts as skipped, a row that names no fixed indicator, no listed disease or
+ * no ICD-10 code (rows saved before these were checked). Vaccine and other
+ * systems are not judged here.
+ */
+export function dhis2MappingCountable(system: string, code: string): boolean {
+  const value = (code ?? '').trim();
+  switch (system) {
+    case DHIS2_SYSTEM_INDICATOR:
+      return (DHIS2_FIXED_INDICATORS as readonly string[]).includes(value);
+    case DHIS2_SYSTEM_DISEASE:
+      return (DHIS2_DISEASES as readonly string[]).includes(value);
+    case DHIS2_SYSTEM_DIAGNOSIS:
+      return DHIS2_ICD10.test(value.toUpperCase().replace(/\./g, ''));
+    default:
+      return true;
+  }
+}
+
 /** Which kind a stored (system, code) pair is. */
 export function dhis2MappingKind(system: string, code: string): Dhis2MappingKind {
   switch (system) {

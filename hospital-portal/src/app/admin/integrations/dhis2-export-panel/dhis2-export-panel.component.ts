@@ -28,6 +28,7 @@ import {
   Dhis2PeriodType,
   Dhis2RunStatus,
   Dhis2TriggerRequest,
+  dhis2MappingCountable,
   dhis2MappingKind,
 } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
@@ -167,6 +168,12 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
                 <p data-testid="dhis2-export-not-sent">
                   {{ 'DHIS2.PANEL.NOT_SENT' | translate }}{{ 'COMMON.COLON' | translate }}
                   {{ c.notSent.join(', ') }}
+                </p>
+              }
+              @if (c.skipped.length) {
+                <p data-testid="dhis2-export-skipped">
+                  {{ 'DHIS2.PANEL.SKIPPED' | translate }}{{ 'COMMON.COLON' | translate }}
+                  {{ c.skipped.join(', ') }}
                 </p>
               }
               <p class="dhis2-export__content-note">{{ 'DHIS2.PANEL.CODES_NOTE' | translate }}</p>
@@ -396,14 +403,22 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     state: 'loading' | 'unknown' | 'known';
     sent: string[];
     notSent: string[];
+    /** Active mappings the server leaves out: their code names nothing it counts. */
+    skipped: string[];
   } | null {
     const mappings = this.mappings();
     if (mappings === null) return null;
     if (mappings === 'loading' || mappings === 'unknown') {
-      return { state: mappings, sent: [], notSent: [] };
+      return { state: mappings, sent: [], notSent: [], skipped: [] };
     }
     const periodType = this.periodTypeChosen();
-    const used = mappings.filter((m) => m.active && m.periodType === periodType);
+    const active = mappings.filter((m) => m.active && m.periodType === periodType);
+    // The server's own rule: a row whose code names nothing it counts is left
+    // out of the export, so it is not announced as sent.
+    const used = active.filter((m) => dhis2MappingCountable(m.hmsConceptSystem, m.hmsConceptCode));
+    const skipped = active
+      .filter((m) => !dhis2MappingCountable(m.hmsConceptSystem, m.hmsConceptCode))
+      .map((m) => m.hmsConceptCode);
     const name = (kind: string) => this.translate.instant('DHIS2.INDICATOR.' + kind);
     const codes = (kind: 'VACCINE' | 'DIAGNOSIS' | 'DISEASE') =>
       used
@@ -428,7 +443,7 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     const diagnoses = [...codes('DISEASE'), ...codes('DIAGNOSIS')];
     if (diagnoses.length) sent.push(`${name('DIAGNOSES')} (${diagnoses.join(', ')})`);
     else notSent.push(name('DIAGNOSES'));
-    return { state: 'known', sent, notSent };
+    return { state: 'known', sent, notSent, skipped };
   }
 
   /** The server sends nothing without active settings; said before the attempt, not after. */

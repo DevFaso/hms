@@ -1576,7 +1576,8 @@
       "WILL_SEND": "Esta exportación envía",
       "NOT_SENT": "No se envía, por falta de correspondencia en este conjunto de datos",
       "NOTHING_MAPPED": "Este conjunto de datos no tiene ninguna correspondencia activa para este tipo de período: una exportación no enviaría nada. Añada correspondencias en la pestaña de correspondencias.",
-      "CODES_NOTE": "Las vacunaciones y los diagnósticos solo se envían para los códigos indicados. Una cifra con correspondencia y sin nada registrado se envía con el valor 0."
+      "CODES_NOTE": "Las vacunaciones y los diagnósticos solo se envían para los códigos indicados. Una cifra con correspondencia, distinta de una vacunación, se envía con el valor 0 cuando no hay nada registrado. Un código de vacunación sin dosis en el período no se envía: el valor que ya está en DHIS2 queda como está.",
+      "SKIPPED": "Excluidas de la exportación: estas correspondencias no designan nada que e-Keneya cuente. Corríjalas o elimínelas en la pestaña de correspondencias"
     },
     "PERIOD": {
       "MONTHLY": "Mensual",

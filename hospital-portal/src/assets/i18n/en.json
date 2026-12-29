@@ -1576,7 +1576,8 @@
       "WILL_SEND": "This export sends",
       "NOT_SENT": "Not sent, because this dataset has no mapping for them",
       "NOTHING_MAPPED": "This dataset has no active mapping for this period type: an export would send nothing. Add mappings in the Mappings tab.",
-      "CODES_NOTE": "Vaccinations and diagnoses are sent only for the codes listed. A mapped figure with nothing recorded is sent as 0."
+      "CODES_NOTE": "Vaccinations and diagnoses are sent only for the codes listed. A mapped figure other than a vaccination is sent as 0 when nothing is recorded. A vaccination code with no dose in the period is not sent: the value already in DHIS2 stays as it is.",
+      "SKIPPED": "Left out of the export: these mappings name nothing e-Keneya counts. Correct or delete them in the Mappings tab"
     },
     "PERIOD": {
       "MONTHLY": "Monthly",
