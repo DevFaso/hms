@@ -153,6 +153,11 @@ describe('LabResultsComponent', () => {
       [...el.querySelectorAll('.summary-card .card-value')].map((n) => n.textContent!.trim());
     expect(figures()).toEqual(['—', '—', '—']);
     expect(el.querySelector('.tab')!.parentElement!.textContent).not.toContain('(0)');
+    // Round 2: « to correct » is counted from the same list.
+    (component as unknown as { canEnterResults: () => boolean }).canEnterResults = () => true;
+    fixture.detectChanges();
+    expect(shown('my-corrections')).not.toBeNull();
+    expect(shown('my-corrections')!.textContent).not.toMatch(/\(\d+\)/);
 
     shown('lab-results-load-failed')!.querySelector('button')!.click();
     results().flush(emptyPage);

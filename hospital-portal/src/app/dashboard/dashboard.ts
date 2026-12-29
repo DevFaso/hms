@@ -88,6 +88,7 @@ import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { ConnectivityService } from '../core/connectivity.service';
 import { UnreadZeroDirective } from '../shared/unread/unread-zero.directive';
 import {
   EncounterService,
@@ -714,6 +715,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
       return left;
     });
   }
+
+  /**
+   * QA OFF-12: the connection is back while a notice says a read failed: the dashboard is read
+   * again (the urgent alerts with it), without waiting for the reader to press « retry ».
+   */
+  private readonly rereadWhenBackOnline = (() => {
+    const connectivity = inject(ConnectivityService);
+    let before = connectivity.state();
+    return effect(() => {
+      const state = connectivity.state();
+      const was = before;
+      before = state;
+      if (state !== 'online' || was === 'online') return;
+      untracked(() => {
+        if (this.dataUnread()) this.reloadDashboard();
+      });
+    });
+  })();
 
   /** Reads the dashboard again (the « could not be read » notice's retry). */
   reloadDashboard(): void {
@@ -2778,12 +2797,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
     if (this.isDoctor()) {
       this.readWorklist(this.worklistDay);
+      const flowRead = ++this.patientFlowRead;
       this.dashboardService.getPatientFlow().subscribe({
         next: (data) => {
+          if (flowRead !== this.patientFlowRead) return;
           this.patientFlowData.set(data);
           this.noteRead('patientFlow');
         },
-        error: (err: unknown) => this.noteUnread(err, 'patientFlow'),
+        error: (err: unknown) => {
+          if (flowRead === this.patientFlowRead) this.noteUnread(err, 'patientFlow');
+        },
       });
     }
   }
@@ -3080,12 +3103,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
 
       pending++;
+      const flowRead = ++this.patientFlowRead;
       this.dashboardService.getPatientFlow().subscribe({
         next: (data) => {
-          this.patientFlowData.set(data);
+          if (flowRead === this.patientFlowRead) this.patientFlowData.set(data);
           done();
         },
-        error: (err: unknown) => unread(err, 'patientFlow'),
+        // A newer read (a live event) speaks for the board, not this one.
+        error: (err: unknown) =>
+          flowRead === this.patientFlowRead ? unread(err, 'patientFlow') : done(),
       });
 
       pending++;
@@ -3443,6 +3469,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   worklistDay: string | undefined;
   private worklistRead = 0;
+  /**
+   * Rex F8 on #1940: the page load and the live refresh read the flow board through one sequence,
+   * like the worklist: only the latest read asked shows its rows or says it failed. A newer
+   * failure followed by an older answer no longer clears the notice over stale locations.
+   */
+  private patientFlowRead = 0;
 
   reloadWorklistForDate(date: string): void {
     // Review of #1687: another day's rows (and their actions) are never shown under this day while

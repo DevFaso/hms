@@ -20,6 +20,7 @@ import { LabService } from '../services/lab.service';
 import { ImagingService } from '../services/imaging.service';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
+import { ConnectivityService } from '../core/connectivity.service';
 import {
   PatientTrackerWsService,
   PatientTrackerEvent,
@@ -250,6 +251,70 @@ describe('Dashboard navigation & RBAC', () => {
     expect(component.unreadOf('patientFlow')).toBeFalse();
     expect(component.unreadOf('worklist')).toBeTrue();
     expect(component.unreadOf('clinical')).toBeTrue();
+  });
+
+  it('the flow board follows the latest read asked: an older answer never clears a newer failure (Rex F8 on #1940)', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    // The page load's read of the board is still out when a live event asks again.
+    const older = http.expectOne((r) => r.url === '/me/patient-flow');
+    component['refreshFlowPanels']();
+    const newer = http.expectOne((r) => r.url === '/me/patient-flow');
+
+    newer.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    older.flush({ data: { ARRIVED: [{ patientId: 'stale' }] } });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.patientFlowData()).toEqual({});
+
+    // And an older failure says nothing over a newer answer.
+    component['refreshFlowPanels']();
+    const first = http.match((r) => r.url === '/me/patient-flow')[0];
+    component['refreshFlowPanels']();
+    const second = http.match((r) => r.url === '/me/patient-flow')[0];
+    second.flush({ data: { ARRIVED: [{ patientId: 'fresh' }] } });
+    first.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeFalse();
+    expect(Object.keys(component.patientFlowData())).toEqual(['ARRIVED']);
+  });
+
+  it('reads the dashboard again when the connection returns under a failure notice, and only then (QA OFF-12)', () => {
+    const component = createComponent(['ROLE_NURSE'], []);
+    const connectivity = TestBed.inject(ConnectivityService);
+    const reread = spyOn(component, 'reloadDashboard');
+    try {
+      // Nothing failed: a connection that comes and goes reads nothing again.
+      connectivity.state.set('offline');
+      TestBed.tick();
+      connectivity.state.set('online');
+      TestBed.tick();
+      expect(reread).not.toHaveBeenCalled();
+
+      connectivity.state.set('unreachable');
+      TestBed.tick();
+      component['noteUnread'](new HttpErrorResponse({ status: 0 }), 'clinical');
+      TestBed.tick();
+      expect(reread).not.toHaveBeenCalled();
+      connectivity.state.set('online');
+      TestBed.tick();
+      expect(reread).toHaveBeenCalledTimes(1);
+    } finally {
+      connectivity.state.set('online');
+    }
+  });
+
+  it('a schedule that could not be read shows neither « 0 % done » nor a count of zero (QA OFF-04 round 2)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], ['*']);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url.endsWith('/appointments'));
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('appointments')).toBeTrue();
+    expect(page.querySelector('[data-testid="schedule-progress"]')?.textContent?.trim()).toBe('—');
+    expect(page.querySelector('.schedule-panel .count-badge')).toBeNull();
   });
 
   it('a patient list the server could not answer is not « none »; one it answered empty is (Rex F5 on #1940)', () => {

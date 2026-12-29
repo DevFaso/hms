@@ -2326,6 +2326,73 @@ describe('NurseStationComponent — two-tier polling', () => {
       });
     });
 
+    describe('a refresh nobody asked for keeps the lists on screen (QA OFF-02 round 2, OFF-11)', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const rows = (): number =>
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.data-table tbody tr').length;
+      const fastMs = (NurseStationComponent as unknown as { FAST_REFRESH_MS: number })
+        .FAST_REFRESH_MS;
+
+      beforeEach(() => {
+        jasmine.clock().install();
+        // The debounce reads the time as well as the timers.
+        jasmine.clock().mockDate(new Date());
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        fixture.detectChanges();
+        fixture.detectChanges();
+      });
+      afterEach(() => jasmine.clock().uninstall());
+
+      it('the periodic refresh whose requests hang never replaces the list by « loading »', () => {
+        const shown = rows();
+        expect(shown).toBeGreaterThan(0);
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+
+        jasmine.clock().tick(fastMs);
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(rows()).toBe(shown);
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.LOADING_TASKS');
+
+        // A read the nurse asks for still shows that it is loading.
+        component.refresh();
+        expect(component.loading()).toBeTrue();
+        hanging.complete();
+      });
+
+      it('the read at reconnection is made over the lists on screen', () => {
+        const hanging = new Subject<NurseVitalTask[]>();
+        connectivity.state.set('offline');
+        TestBed.tick();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+        connectivity.state.set('online');
+        TestBed.tick();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        hanging.complete();
+      });
+
+      it('a waiting set that was sent has the due list and the board read again, once for a burst', () => {
+        const fast = nurseServiceSpy.getVitalsDue.calls.count();
+        const slow = nurseServiceSpy.getWorkboard.calls.count();
+        const sent = { item: { id: 'q1' }, response: { vitalSignId: 'v9' } } as never;
+        queue.sent$.next(sent);
+        queue.sent$.next(sent);
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(fast);
+
+        jasmine.clock().tick(600);
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(fast + 1);
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(slow + 1);
+        expect(component.loading()).toBeFalse();
+      });
+    });
+
     describe('leaving the nurse station with no connection and coming back (QA OFF-03)', () => {
       const due = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },

@@ -143,6 +143,12 @@ describe('InBasketPanelComponent', () => {
     expect(fixture.nativeElement.querySelector('.summary-error').textContent).toContain(
       'inBasket.summaryLoadFailed',
     );
+    // QA OFF-04 (round 2): counts that could not be read are not zeros.
+    const counts = [...fixture.nativeElement.querySelectorAll('.tab-count:not([data-testid])')].map(
+      (n: Element) => n.textContent?.trim(),
+    );
+    expect(counts.length).toBe(5);
+    expect(counts.every((c) => c === '—')).toBeTrue();
     inBasketSpy.getSummary.and.returnValue(of(mockSummary()));
     component.refresh();
     fixture.detectChanges();
@@ -156,6 +162,12 @@ describe('InBasketPanelComponent', () => {
     expect(component.loadError()).toBeTrue();
     expect(component.summaryError()).toBeFalse();
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
+    // The urgent count is counted from the items: unknown when they could not be read.
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="in-basket-critical-count"]')
+        .textContent.trim(),
+    ).toBe('—');
   });
 
   it('should filter items by type', () => {
