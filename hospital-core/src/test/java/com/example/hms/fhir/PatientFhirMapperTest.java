@@ -28,6 +28,28 @@ class PatientFhirMapperTest {
     }
 
     @Test
+    void theNationalHealthCodeNeverLeavesInAFhirPatient() {
+        Patient patient = Patient.builder().firstName("Test").lastName("Identity")
+            .nationalHealthCode("AB-12345/X").nationalHealthCodeBidx("legacy." + "b".repeat(43)).build();
+        patient.setId(UUID.randomUUID());
+        for (org.hl7.fhir.r4.model.Patient out : java.util.List.of(mapper.toFhir(patient),
+                mapper.toFhir(patient, UUID.randomUUID()))) {
+            String json = ca.uhn.fhir.context.FhirContext.forR4().newJsonParser().encodeResourceToString(out);
+            assertThat(json).doesNotContain("AB-12345/X", "b".repeat(43), "nationalHealthCode",
+                "national-health-code");
+        }
+    }
+
+    @Test
+    void anInboundResourceNeverSetsTheNationalHealthCode() {
+        Patient existing = Patient.builder().firstName("Test").lastName("Identity").nationalHealthCode("AB-12345/X").build();
+        existing.setId(UUID.randomUUID());
+        org.hl7.fhir.r4.model.Patient inbound = mapper.toFhir(existing);
+        inbound.addIdentifier().setSystem("urn:hms:patient:national-health-code").setValue("ZZ-9999");
+        assertThat(mapper.applyFhirUpdates(existing, inbound).getNationalHealthCode()).isEqualTo("AB-12345/X");
+    }
+
+    @Test
     void mapsCoreDemographicsAndContacts() {
         UUID id = UUID.randomUUID();
         Patient src = Patient.builder()

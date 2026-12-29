@@ -4860,4 +4860,9 @@
     <changeSet id="V789-lab-order-cancellation-time" author="hms-team" runOnChange="false">
         <sqlFile path="V789__lab_order_cancellation_time.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="false"/>    </changeSet>
+    <!-- V810: an optional national health code on the patient record, stored encrypted, with its keyed lookup entry. Additive; never unique. -->
+    <changeSet id="V810-patient-national-health-code" author="hms-team" runOnChange="false">
+        <sqlFile path="V810__patient_national_health_code.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

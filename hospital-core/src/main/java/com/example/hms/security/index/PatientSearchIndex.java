@@ -10,8 +10,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What is indexed of a patient: the blind-index entries of the e-mail address, of both phone numbers and
- * of the family name, and the name search tokens. One definition, used by the write path
+ * What is indexed of a patient: the blind-index entries of the e-mail address, of both phone numbers, of
+ * the family name and of the national health code, and the name search tokens. One definition, used by the write path
  * ({@link PatientIdentifierIndexListener}, {@link PatientSearchTokenListener}) and by the rebuild run,
  * so a row indexed on save and a row indexed by the run carry the same entries.
  *
@@ -61,7 +61,7 @@ public final class PatientSearchIndex {
     public record Entries(String keyId, String emailBidx, String phonePrimaryE164Bidx,
                           String phonePrimarySub8Bidx, String phoneSecondaryE164Bidx,
                           String phoneSecondarySub8Bidx, String familyKeyBidx, String nameBidx,
-                          Set<Token> tokens) {
+                          String nationalHealthCodeBidx, Set<Token> tokens) {
 
         /**
          * Whether a row that holds these index columns is up to date with these entries: it names
@@ -72,7 +72,17 @@ public final class PatientSearchIndex {
                                String storedPhonePrimarySub8Bidx, String storedPhoneSecondaryE164Bidx,
                                String storedPhoneSecondarySub8Bidx, String storedFamilyKeyBidx,
                                String storedNameBidx) {
+            return matches(storedKeyId, storedEmailBidx, storedPhonePrimaryE164Bidx, storedPhonePrimarySub8Bidx,
+                storedPhoneSecondaryE164Bidx, storedPhoneSecondarySub8Bidx, storedFamilyKeyBidx, storedNameBidx, null);
+        }
+
+        /** As above, for a row that also holds an entry of its national health code (null: it holds none). */
+        public boolean matches(String storedKeyId, String storedEmailBidx, String storedPhonePrimaryE164Bidx,
+                               String storedPhonePrimarySub8Bidx, String storedPhoneSecondaryE164Bidx,
+                               String storedPhoneSecondarySub8Bidx, String storedFamilyKeyBidx,
+                               String storedNameBidx, String storedNationalHealthCodeBidx) {
             return Objects.equals(keyId, storedKeyId)
+                && Objects.equals(nationalHealthCodeBidx, storedNationalHealthCodeBidx)
                 && Objects.equals(emailBidx, storedEmailBidx)
                 && Objects.equals(phonePrimaryE164Bidx, storedPhonePrimaryE164Bidx)
                 && Objects.equals(phonePrimarySub8Bidx, storedPhonePrimarySub8Bidx)
@@ -99,6 +109,12 @@ public final class PatientSearchIndex {
      */
     public static Entries of(String firstName, String middleName, String lastName, String phonePrimary,
                              String phoneSecondary, String email) {
+        return of(firstName, middleName, lastName, phonePrimary, phoneSecondary, email, null);
+    }
+
+    /** As above, for a patient who also carries a national health code (null or blank: none). */
+    public static Entries of(String firstName, String middleName, String lastName, String phonePrimary,
+                             String phoneSecondary, String email, String nationalHealthCode) {
         return new Entries(BlindIndex.activeKeyId(),
             BlindIndex.of(Label.PATIENT_EMAIL, email),
             BlindIndex.of(Label.PATIENT_PHONE_E164, phonePrimary),
@@ -107,6 +123,7 @@ public final class PatientSearchIndex {
             BlindIndex.of(Label.PATIENT_PHONE_SUB8, phoneSecondary),
             familyEntry(lastName),
             nameEntry(firstName, middleName, lastName),
+            BlindIndex.of(Label.PATIENT_HEALTH_CODE, nationalHealthCode),
             tokens(firstName, middleName, lastName));
     }
 
@@ -162,12 +179,13 @@ public final class PatientSearchIndex {
     public static void stamp(Patient patient) {
         if (!BlindIndex.isConfigured()) {
             if (patient.getSearchIndexKeyId() != null) {
-                apply(patient, new Entries(null, null, null, null, null, null, null, null, Set.of()));
+                apply(patient, new Entries(null, null, null, null, null, null, null, null, null, Set.of()));
             }
             return;
         }
         apply(patient, of(patient.getFirstName(), patient.getMiddleName(), patient.getLastName(),
-            patient.getPhoneNumberPrimary(), patient.getPhoneNumberSecondary(), patient.getEmail()));
+            patient.getPhoneNumberPrimary(), patient.getPhoneNumberSecondary(), patient.getEmail(),
+            patient.getNationalHealthCode()));
     }
 
     private static void apply(Patient patient, Entries entries) {
@@ -178,6 +196,7 @@ public final class PatientSearchIndex {
         patient.setPhoneSecondarySub8Bidx(entries.phoneSecondarySub8Bidx());
         patient.setFamilyKeyBidx(entries.familyKeyBidx());
         patient.setNameBidx(entries.nameBidx());
+        patient.setNationalHealthCodeBidx(entries.nationalHealthCodeBidx());
         patient.setSearchIndexKeyId(entries.keyId());
     }
 }

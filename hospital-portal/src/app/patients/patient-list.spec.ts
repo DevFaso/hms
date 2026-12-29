@@ -28,7 +28,12 @@ describe('PatientListComponent directory', () => {
     ...overrides,
   });
   beforeEach(() => {
-    patients = jasmine.createSpyObj('PatientService', ['list', 'searchNationalUniqueId']);
+    patients = jasmine.createSpyObj('PatientService', [
+      'list',
+      'searchNationalUniqueId',
+      'searchNationalHealthCode',
+    ]);
+    patients.searchNationalHealthCode.and.returnValue(of([]));
     patients.searchNationalUniqueId.and.returnValue(of([]));
     patients.list.and.returnValue(
       of([

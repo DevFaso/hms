@@ -100,11 +100,12 @@ public class IdentifierIndexRebuildService {
     private static final String UPDATE =
         "UPDATE clinical.patients SET email_bidx = ?, phone_primary_e164_bidx = ?, phone_primary_sub8_bidx = ?,"
             + " phone_secondary_e164_bidx = ?, phone_secondary_sub8_bidx = ?, family_key_bidx = ?, name_bidx = ?,"
-            + " search_index_key_id = ?"
+            + " national_health_code_bidx = ?, search_index_key_id = ?"
             + " WHERE id = ?"
             + " AND first_name IS NOT DISTINCT FROM ? AND middle_name IS NOT DISTINCT FROM ?"
             + " AND last_name IS NOT DISTINCT FROM ? AND phone_number_primary IS NOT DISTINCT FROM ?"
-            + " AND phone_number_secondary IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?";
+            + " AND phone_number_secondary IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?"
+            + " AND national_health_code IS NOT DISTINCT FROM ?";
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
@@ -474,9 +475,10 @@ public class IdentifierIndexRebuildService {
         private boolean swap(PatientIndexRows.Row row, PatientSearchIndex.Entries entries) {
             int updated = jdbcTemplate.update(UPDATE, entries.emailBidx(), entries.phonePrimaryE164Bidx(),
                 entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(),
-                entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.nameBidx(), entries.keyId(),
+                entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.nameBidx(),
+                entries.nationalHealthCodeBidx(), entries.keyId(),
                 row.id(), row.firstName(), row.middleName(), row.lastName(), row.phonePrimary(),
-                row.phoneSecondary(), row.email());
+                row.phoneSecondary(), row.email(), row.nationalHealthCode());
             if (updated == 0) {
                 return false;
             }

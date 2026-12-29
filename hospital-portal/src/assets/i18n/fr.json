@@ -2875,6 +2875,7 @@
       "IMAGING_IMAGE_VIEWED": "Image {{image}} de la demande d’imagerie {{order}} consultée",
       "IMAGING_IMAGE_REMOVED": "Image {{image}} supprimée de la demande d’imagerie {{order}}",
       "NATIONAL_IU_ACTION": "Identifiant unique du patient : {{operation}}",
+      "NATIONAL_HEALTH_CODE_ACTION": "Code santé du patient : {{operation}}",
       "PRICE_LIST_IMPORTED": "Import de grille {{import}} appliqué : {{items}} nouveaux articles, {{prices}} nouveaux prix, {{unchanged}} inchangés",
       "REFUND_EVENT": "{{what}} : remboursement {{refund}} sur la facture {{invoice}}",
       "SUPPORT_SESSION_MONEY_REFUSED": "Session de support refusée : {{what}} (mouvement d’argent)",
@@ -17578,6 +17579,24 @@
     "RECORD_BY_PHYSICIAN": "La revue est consignée par un médecin ou un chirurgien de cet hôpital.",
     "RECORDED": "Revue consignée",
     "RECORD_FAILED": "La revue n’a pas pu être consignée."
+  },
+  "NATIONAL_HEALTH_CODE": {
+    "LABEL": "Code santé",
+    "HINT": "Facultatif. Recopiez le code tel qu’il figure sur la carte ou la fiche de référence du patient (4 à 64 caractères).",
+    "SHOW_FULL": "Afficher le code complet (accès audité)",
+    "HIDE": "Masquer le code",
+    "CLEAR": "Retirer le code",
+    "CHECKING": "Recherche d’un dossier existant…",
+    "INVALID": "Saisissez un code de 4 à 64 caractères ou laissez ce champ vide.",
+    "UNAVAILABLE": "Impossible de vérifier ou d’afficher le code pour le moment. Réessayez.",
+    "EXISTS_HERE": "Ce code figure déjà sur un autre dossier patient :",
+    "COMPARE": "Comparez le nom, la date de naissance et le numéro de dossier avec le patient présent. S’il s’agit de la même personne, ouvrez ce dossier au lieu d’enregistrer le code ici.",
+    "SAVE_ANYWAY": "Il s’agit d’une autre personne : enregistrer quand même",
+    "REASON": "Motif d’enregistrement d’un code déjà porté par un autre patient",
+    "CONFIRM_DUPLICATE": "Un autre patient porte déjà ce code. Cochez « Il s’agit d’une autre personne : enregistrer quand même » et indiquez un motif, ou corrigez le code.",
+    "REASON_REQUIRED": "Indiquez le motif d’enregistrement d’un code déjà porté par un autre patient.",
+    "WAIT_CHECK": "Le code est en cours de vérification. Réessayez dans un instant.",
+    "SEARCH_FAILED": "La recherche par code santé n’a pas abouti. La liste ci-dessous est recherchée par nom, numéro de dossier, téléphone et date de naissance seulement. Réessayez."
   },
   "NATIONAL_IU": {
     "LABEL": "Identifiant unique (IU)",

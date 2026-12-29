@@ -70,6 +70,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { operation: 'phrase:NATIONAL_IU_ACTION' },
   },
   {
+    key: 'AUDIT.DESC.NATIONAL_HEALTH_CODE_ACTION',
+    re: /^Patient national health code: (.+)$/,
+    params: ['operation'],
+    localise: { operation: 'phrase:NATIONAL_IU_ACTION' },
+  },
+  {
     key: 'AUDIT.DESC.PATIENT_RECORD_VIEWED',
     re: /^Patient record viewed$/,
   },

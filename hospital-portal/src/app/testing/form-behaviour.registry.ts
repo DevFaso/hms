@@ -43,6 +43,7 @@ import { FamilyReleaseComponent } from '../patients/family-release/family-releas
 import { FluidBalanceTabComponent } from '../patients/fluid-balance/fluid-balance-tab.component';
 import { GuardianAccessComponent } from '../patients/guardian-access/guardian-access.component';
 import { MedicalHistoryTabComponent } from '../patients/medical-history-tab/medical-history-tab.component';
+import { NationalHealthCodeEditorComponent } from '../patients/national-health-code-editor.component';
 import { NationalUniqueIdEditorComponent } from '../patients/national-unique-id-editor.component';
 import { OrderReviewPanelComponent } from '../patients/order-review-panel/order-review-panel.component';
 import { PatientChartComponent } from '../patients/patient-chart/patient-chart.component';
@@ -298,6 +299,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'MedicalHistoryTabComponent',
     file: 'patients/medical-history-tab/medical-history-tab.component',
     type: MedicalHistoryTabComponent,
+  },
+  {
+    name: 'NationalHealthCodeEditorComponent',
+    file: 'patients/national-health-code-editor.component',
+    type: NationalHealthCodeEditorComponent,
   },
   {
     name: 'NationalUniqueIdEditorComponent',

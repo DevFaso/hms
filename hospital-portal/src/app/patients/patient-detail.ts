@@ -85,6 +85,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { NationalUniqueIdViewComponent } from './national-unique-id-view.component';
+import { NationalHealthCodeViewComponent } from './national-health-code-view.component';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
@@ -148,6 +149,7 @@ type TabKey = PatientRecordTab;
     EnumLabelPipe,
     PatientDemographicsEditComponent,
     NationalUniqueIdViewComponent,
+    NationalHealthCodeViewComponent,
   ],
   templateUrl: './patient-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
