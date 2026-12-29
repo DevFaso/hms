@@ -474,8 +474,14 @@ describe('ImagingComponent', () => {
       component.earlierCritical({ ...acked, reportVersion: 2, criticalResultFlaggedAt: null })
         ?.criticalResultAcknowledgedAt,
     ).toBeTruthy();
-    component.selectedReportVersions.set([{...acked,reportVersion:1},{...flagged,reportVersion:2}]);
-    expect(component.earlierCritical({...flagged,reportVersion:3,criticalResultFlaggedAt:null})?.reportVersion).toBe(2);
+    component.selectedReportVersions.set([
+      { ...acked, reportVersion: 1 },
+      { ...flagged, reportVersion: 2 },
+    ]);
+    expect(
+      component.earlierCritical({ ...flagged, reportVersion: 3, criticalResultFlaggedAt: null })
+        ?.reportVersion,
+    ).toBe(2);
     expect(component.isCritical(mockReport())).toBeFalse();
   });
 
