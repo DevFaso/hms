@@ -260,6 +260,23 @@ public class VitalSetAlertCurrency {
             && MaternalEarlyWarning.score(maternalRules, reading, true).complete();
     }
 
+    /**
+     * Offline capture: the set an open alert rests on was received late (or with an uncertain time) and the
+     * set of this reading was not. Read from the two sets themselves ({@link News2EscalationService#receivedLate}),
+     * never from the wording an alert stores: each kind of alert has its own. A set that cannot be read gives
+     * false: nothing is changed on missing data.
+     */
+    public boolean currentAfterLate(UUID openAlertSetId, UUID readingSetId) {
+        if (Objects.equals(openAlertSetId, readingSetId)) {
+            return false;
+        }
+        Optional<PatientVitalSign> earlier = source(openAlertSetId);
+        Optional<PatientVitalSign> reading = source(readingSetId);
+        return earlier.isPresent() && reading.isPresent()
+            && News2EscalationService.receivedLate(earlier.get())
+            && !News2EscalationService.receivedLate(reading.get());
+    }
+
     private Optional<PatientVitalSign> source(UUID sourceId) {
         return sourceId == null ? Optional.empty()
             : vitalSignRepository.findById(sourceId).filter(vital -> vital.getRecordedAt() != null);

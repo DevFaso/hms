@@ -242,7 +242,8 @@ public class ObstetricAlertEscalationWorker {
             // Offline capture: the open alert rests on a set received late (it says the reading may no longer
             // show the patient's condition) and this reading is current. One alert per patient and type files
             // no second one, so the open alert takes the current reading: it must not go on saying « late ».
-            boolean currentAfterLate = !worseReading && restsOnALateSet(open) && !receivedLate(alert.alertMessageKey());
+            // Lateness is read from the two sets, never from a message key: each producer has its own.
+            boolean currentAfterLate = !worseReading && vitalSets.currentAfterLate(open.getSourceId(), alert.sourceId());
             if (!worseReading && !currentAfterLate) {
                 continue;
             }
@@ -262,14 +263,6 @@ public class ObstetricAlertEscalationWorker {
             }
         }
         return worse;
-    }
-
-    private static boolean restsOnALateSet(ObstetricAlertEscalation open) {
-        return receivedLate(open.getAlertMessageKey());
-    }
-
-    private static boolean receivedLate(String alertMessageKey) {
-        return com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY.equals(alertMessageKey);
     }
 
     /** A copy still to acknowledge, now with the alert's latest value, back to unread. */

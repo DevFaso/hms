@@ -450,6 +450,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   loading = computed(() => this.pendingLoads() > 0);
   filterMode = signal<FilterMode>(this.roleContext.isSuperAdmin() ? 'all' : 'me');
   lastRefreshed = signal<Date | null>(null);
+  /** When the vitals-due list and the patient board on screen were each last answered by the server. */
+  private readonly vitalsAnsweredAt = signal<Date | null>(null);
+  private readonly boardAnsweredAt = signal<Date | null>(null);
+  /**
+   * The time the offline note gives for the two lists kept on screen: the older of their two last
+   * answers (they are refreshed at different rates), so neither list is ever given as more recent
+   * than it is.
+   */
+  readonly listsAnsweredAt = computed(() => {
+    const vitals = this.vitalsAnsweredAt();
+    const board = this.boardAnsweredAt();
+    if (!vitals || !board) return vitals ?? board;
+    return board.getTime() < vitals.getTime() ? board : vitals;
+  });
 
   /* MVP 12 signals */
   workboard = signal<NurseWorkboardPatient[]>([]);
@@ -650,6 +664,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           if (request !== this.fastRequest || mode !== this.filterMode()) return;
           {
             if (!vitalsKept) this.listsOf.fast = mode;
+            if (!vitalsKept && !vitalsFailed) this.vitalsAnsweredAt.set(hospitalNow());
             this.vitalsFailed.set(vitalsFailed);
             this.listsAsOfLastAnswer.set(vitalsKept);
             this.medicationsFailed.set(medicationsFailed);
@@ -672,6 +687,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const request = ++this.slowRequest;
     let ordersFailed = false;
     let boardKept = false;
+    let boardAnswered = true;
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -701,6 +717,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           // Offline phase 1: with no connection the board stays as it was, under its own filter.
           .pipe(
             catchError(() => {
+              boardAnswered = false;
               // Kept only when it was read for this filter: a board of another filter is not.
               boardKept = this.listsOf.slow === mode && this.unreachableNow();
               if (!boardKept && this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
@@ -719,6 +736,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           if (request !== this.slowRequest || mode !== this.filterMode()) return;
           {
             if (!boardKept) this.listsOf.slow = mode;
+            if (boardAnswered) this.boardAnsweredAt.set(hospitalNow());
             this.ordersFailed.set(ordersFailed);
             this.awaitingTriage.set(results.awaitingTriage);
             this.orders.set(results.orders ?? []);
@@ -743,6 +761,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    */
   loadFlow$(): Observable<void> {
     let flowBoardKept = false;
+    let boardAnswered = true;
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -756,6 +775,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // Offline phase 1: with no connection the board stays as it was, under its own filter.
         .pipe(
           catchError(() => {
+            boardAnswered = false;
             flowBoardKept = this.listsOf.slow === mode && this.unreachableNow();
             return of(flowBoardKept ? this.workboard() : []);
           }),
@@ -772,6 +792,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // The filter changed while this read was out: its answers are another filter's.
         if (mode !== this.filterMode()) return;
         if (!flowBoardKept) this.listsOf.slow = mode;
+        if (boardAnswered) this.boardAnsweredAt.set(hospitalNow());
         this.awaitingTriage.set(results.awaitingTriage);
         if (results.summary) this.summary.set(results.summary);
         this.workboard.set(results.workboard ?? []);

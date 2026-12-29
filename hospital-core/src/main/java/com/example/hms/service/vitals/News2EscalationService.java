@@ -174,21 +174,35 @@ public class News2EscalationService {
      * uncertain (then marked as an estimate); null for every other set.
      */
     static String lateMeasureTime(PatientVitalSign vital) {
-        if (vital == null || vital.getRecordedAt() == null) {
+        if (!receivedLate(vital)) {
             return null;
         }
         String time = com.example.hms.service.escalation.UrgentAlertReading.timeOf(vital.getRecordedAt(), vital.getHospital());
+        // The device could not vouch for the time: the time is an estimate.
+        return vital.isTimeUncertain() ? UNCERTAIN_TIME_MARK + time : time;
+    }
+
+    /**
+     * Whether a set was received late or with a time its device could not vouch for: the one place that says
+     * so, for every page, notice and alert a set raises and for every later question about them (whatever
+     * message key each of them stores). Read from the set itself, so the answer is the same on the day it is
+     * stored and ever after: the time of the measure against the time the set was stored.
+     */
+    public static boolean receivedLate(PatientVitalSign vital) {
+        if (vital == null || vital.getRecordedAt() == null) {
+            return false;
+        }
         if (vital.isTimeUncertain()) {
-            // The device could not vouch for the time: never read as current, and the time is an
-            // estimate, whether or not the set carries a device identifier.
-            return UNCERTAIN_TIME_MARK + time;
+            // Never read as current, whether or not the set carries a device identifier.
+            return true;
         }
         // Lateness is read from the time of the measure, not from the device's identifier: a set of the
-        // nurse station dated earlier than now was sent with its age, with or without an identifier.
+        // nurse station dated earlier than its storing was sent with its age, with or without an identifier.
         if (vital.getClientRequestId() == null && !NURSE_STATION_SOURCE.equals(vital.getSource())) {
-            return null;
+            return false;
         }
-        return vital.getRecordedAt().isBefore(java.time.LocalDateTime.now().minus(LATE_AFTER)) ? time : null;
+        java.time.LocalDateTime stored = vital.getCreatedAt() == null ? java.time.LocalDateTime.now() : vital.getCreatedAt();
+        return vital.getRecordedAt().isBefore(stored.minus(LATE_AFTER));
     }
 
     /**

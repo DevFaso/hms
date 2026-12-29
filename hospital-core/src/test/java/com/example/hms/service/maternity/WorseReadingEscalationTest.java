@@ -161,13 +161,16 @@ class WorseReadingEscalationTest {
         verify(inBasketService, never()).createItemInNewTransaction(any());
     }
 
-    @Test
-    @DisplayName("offline capture: an open alert that rests on a set received late takes a current reading of the same level")
-    void aCurrentReadingReplacesALateOneOnTheOpenAlert() {
-        String late = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
-        open.setAlertMessageKey(late);
-        open.setAlertMessageArgs(List.of(Map.of("key", "news2.alert.msg.NEWS2_HIGH"), "2026-11-28 14:00"));
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        // The key an adult NEWS2 alert stores for a late set, then the one the newborn and blood-pressure alerts do.
+        "news2.alert.msg.NEWS2_HIGH.late", "urgentAlert.receivedLate"})
+    @DisplayName("offline capture: an open alert that rests on a set received late takes a current reading of the same level, whatever key its producer stored")
+    void aCurrentReadingReplacesALateOneOnTheOpenAlert(String lateKey) {
+        open.setAlertMessageKey(lateKey);
+        open.setAlertMessageArgs(List.of(16, 15, "2026-11-28 14:00"));
         when(vitalSets.worse(any(), any(), any(), any())).thenReturn(false);
+        when(vitalSets.currentAfterLate(FIRST_SET, WORSE_SET)).thenReturn(true);
 
         assertThat(worker.raise(news2(16, Set.of()))).isNull();
 
@@ -185,9 +188,10 @@ class WorseReadingEscalationTest {
     @Test
     @DisplayName("offline capture: a second late reading leaves an open late alert as it is")
     void aLateReadingDoesNotReplaceALateOne() {
-        String late = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+        String late = "news2.alert.msg.NEWS2_HIGH.late";
         open.setAlertMessageKey(late);
         when(vitalSets.worse(any(), any(), any(), any())).thenReturn(false);
+        when(vitalSets.currentAfterLate(FIRST_SET, WORSE_SET)).thenReturn(false);
         ObstetricAlertEscalationService.UrgentAlert again = new ObstetricAlertEscalationService.UrgentAlert(HOSPITAL,
             PATIENT, "Hamidou", ObstetricAlertEscalationService.SOURCE_NEWS2, WORSE_SET, "NEWS2_HIGH", "NEWS2, élevé",
             "NEWS2 16", NURSE, "Alerte NEWS2", late, List.of(16, 15), Set.of());

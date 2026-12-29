@@ -2143,6 +2143,39 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.listsAsOfLastAnswer()).toBeFalse();
     });
 
+    it('dates the kept lists by the older of their two last answers: the board is refreshed less often', () => {
+      jasmine.clock().install();
+      try {
+        jasmine.clock().mockDate(new Date('2026-12-29T08:00:00Z'));
+        nurseServiceSpy.getVitalsDue.and.returnValue(
+          of([{ id: 'v1', patientId: 'p1', patientName: 'Awa' }] as unknown as NurseVitalTask[]),
+        );
+        nurseServiceSpy.getWorkboard.and.returnValue(
+          of([{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[]),
+        );
+        fixture.detectChanges();
+        const bothAnswered = component.listsAnsweredAt();
+        expect(bothAnswered).not.toBeNull();
+
+        // Four minutes on, only the vitals-due list is read again (its own, faster, rate).
+        jasmine.clock().mockDate(new Date('2026-12-29T08:04:00Z'));
+        component.loadFast$().subscribe();
+        expect(component.lastRefreshed()?.getTime()).toBeGreaterThan(bothAnswered!.getTime());
+
+        // The note must not give the board as read at 08:04: it still dates from 08:00.
+        expect(component.listsAnsweredAt()?.getTime()).toBe(bothAnswered!.getTime());
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        component.loadAll();
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        expect(component.listsAnsweredAt()?.getTime()).toBe(bothAnswered!.getTime());
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
     it('still empties the list and says the read failed when the server answers with an error', () => {
       nurseServiceSpy.getVitalsDue.and.returnValue(
         of([{ id: 'v1', patientId: 'p1' }] as unknown as NurseVitalTask[]),

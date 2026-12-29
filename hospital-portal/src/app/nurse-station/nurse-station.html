@@ -30,7 +30,7 @@
 
   @if (listsAsOfLastAnswer()) {
     <!-- Offline phase 1: what is on screen is the last answer, and only vital signs can be entered. -->
-    <app-offline-lists-note [time]="lastRefreshed() | serverTime | dateTime" />
+    <app-offline-lists-note [time]="listsAnsweredAt() | serverTime | dateTime" />
   }
 
   <section class="care-overview">
