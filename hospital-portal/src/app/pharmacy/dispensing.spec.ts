@@ -243,6 +243,8 @@ describe('DispensingComponent', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();
     expect(component.canAct).toBeFalse();
+    component.selectPrescription(mockWorkQueue.data.content[0]);
+    expect(pharmacySvc.reviewForDispense).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[data-testid="dispense-form"]')).toBeNull();
     component.submitDispense();
     expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
