@@ -69,8 +69,17 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { defer, forkJoin, Observable, of, Subscription, interval } from 'rxjs';
-import { catchError, debounceTime, exhaustMap, tap, finalize, map } from 'rxjs/operators';
+import { defer, forkJoin, Observable, of, Subject, Subscription, interval } from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  exhaustMap,
+  switchMap,
+  take,
+  tap,
+  finalize,
+  map,
+} from 'rxjs/operators';
 import {
   NurseTaskService,
   NurseVitalTask,
@@ -740,6 +749,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   /** Fast tier (60 s): time-critical data that nurses need up-to-the-minute. */
   loadFast$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadFast$(true));
     const request = ++this.fastRequest;
     let vitalsKept = false;
     let vitalsFailed = false;
@@ -830,6 +841,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   /** Slow tier (300 s): less time-critical data that can tolerate a longer poll period. */
   loadSlow$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadSlow$(true));
     const request = ++this.slowRequest;
     const board = ++this.boardRequest;
     let flowFailed = false;
@@ -928,6 +941,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * top of still-running polls.
    */
   loadFlow$(): Observable<void> {
+    if (this.pendingLoads() > 0) return this.afterAskedReads(() => this.loadFlow$());
     const board = ++this.boardRequest;
     let flowFailed = false;
     let flowBoardKept = false;
@@ -1009,9 +1023,31 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       this.pendingLoads.update((count) => count + 1);
       return source$.pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.pendingLoads.update((count) => Math.max(0, count - 1))),
+        finalize(() => {
+          this.pendingLoads.update((count) => Math.max(0, count - 1));
+          if (this.pendingLoads() === 0) this.askedReadsEnded$.next();
+        }),
       );
     });
+  }
+
+  /** The last read the nurse asked for has just ended (its answers are on screen). */
+  private readonly askedReadsEnded$ = new Subject<void>();
+
+  /**
+   * Review of #1941: a read nobody asked for (a poll, a live event, the read after a sent set)
+   * never starts while a read the nurse asked for is out. Started then, it took the place of the
+   * latest request: the asked read (a filter change, say) was dropped as superseded and its
+   * loading state ended while the newer read was still out, so the lists of the filter before
+   * showed under the new one, with their actions. It waits for the asked reads to end; an asked
+   * read started after it is the newer one, and the loading state covers it as before.
+   */
+  private afterAskedReads(read: () => Observable<void>): Observable<void> {
+    return this.askedReadsEnded$.pipe(
+      take(1),
+      switchMap(() => read()),
+      takeUntilDestroyed(this.destroyRef),
+    );
   }
 
   loadAll(background = false): void {

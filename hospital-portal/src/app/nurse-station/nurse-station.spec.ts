@@ -2410,6 +2410,105 @@ describe('NurseStationComponent — two-tier polling', () => {
       });
     });
 
+    describe('a read nobody asked for never takes the place of a filter change (review of #1941)', () => {
+      const mine = [
+        { id: 'v1', patientId: 'p1', patientName: 'Mine' },
+      ] as unknown as NurseVitalTask[];
+      const everyone = [
+        { id: 'v1', patientId: 'p1', patientName: 'Mine' },
+        { id: 'v2', patientId: 'p2', patientName: 'Other' },
+      ] as unknown as NurseVitalTask[];
+      const myBoard = [
+        { patientId: 'p1', patientName: 'Mine' },
+      ] as unknown as NurseWorkboardPatient[];
+      const wholeBoard = [
+        { patientId: 'p1', patientName: 'Mine' },
+        { patientId: 'p2', patientName: 'Other' },
+      ] as unknown as NurseWorkboardPatient[];
+
+      beforeEach(() => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
+        fixture.detectChanges();
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(mine);
+      });
+
+      it('the periodic read of the due list waits for the filter change: the list of the filter before is never shown under the new one', () => {
+        const asked = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(asked);
+        component.setFilter('all');
+        const calls = nurseServiceSpy.getVitalsDue.calls.count();
+
+        // The poll fires while the filter change is out.
+        component.loadFast$(true).subscribe();
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(calls);
+        // The rows on screen are still those of « mine »: they stay behind the loading state.
+        expect(component.vitals()).toEqual(mine);
+        expect(component.loading()).toBeTrue();
+
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        asked.next(everyone);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.vitals()).toEqual(everyone);
+
+        // Then the poll reads, for the filter on screen.
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(calls + 1);
+        expect(nurseServiceSpy.getVitalsDue.calls.mostRecent().args[0]).toEqual({
+          assignee: 'all',
+        });
+        expect(component.vitals()).toEqual(everyone);
+      });
+
+      it('the periodic read and the live event of the patient board wait for it too', () => {
+        const asked = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(asked);
+        component.setFilter('all');
+        const calls = nurseServiceSpy.getWorkboard.calls.count();
+
+        component.loadSlow$(true).subscribe();
+        component.loadFlow$().subscribe();
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(calls);
+        expect(component.workboard()).toEqual(myBoard);
+        expect(component.loading()).toBeTrue();
+
+        nurseServiceSpy.getWorkboard.and.returnValue(of(wholeBoard));
+        asked.next(wholeBoard);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.workboard()).toEqual(wholeBoard);
+
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(calls + 2);
+        expect(component.workboard()).toEqual(wholeBoard);
+      });
+
+      it('a filter change made while an unasked read is out is the newer read: its loading state covers the lists', () => {
+        const poll = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(poll);
+        component.loadFast$(true).subscribe();
+        expect(component.loading()).toBeFalse();
+
+        const asked = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(asked);
+        component.setFilter('all');
+        expect(component.loading()).toBeTrue();
+        // The poll's answer, for « mine », changes nothing and ends no loading state.
+        poll.next(mine);
+        poll.complete();
+        expect(component.loading()).toBeTrue();
+        asked.next(everyone);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.vitals()).toEqual(everyone);
+      });
+    });
+
     describe('leaving the nurse station with no connection and coming back (QA OFF-03)', () => {
       const due = [
         { id: 'v1', patientId: 'p1', patientName: 'Awa' },
@@ -2582,7 +2681,8 @@ describe('NurseStationComponent — two-tier polling', () => {
         fixture.detectChanges();
         const periodic$ = new Subject<NurseWorkboardPatient[]>();
         nurseServiceSpy.getWorkboard.and.returnValue(periodic$);
-        component.loadSlow$().subscribe();
+        // As the poll reads it: in the background (a live event waits for a read the nurse asked for).
+        component.loadSlow$(true).subscribe();
         const stampBefore = component.listsAnsweredAt();
 
         // A live event asks for the board after the periodic read, and is answered first.
