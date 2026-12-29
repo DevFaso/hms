@@ -101,7 +101,7 @@ import {
             }
           </ul>
           <p>{{ 'NATIONAL_HEALTH_CODE.COMPARE' | translate }}</p>
-          <label>
+          <label class="duplicate-choice">
             <input
               type="checkbox"
               [id]="inputId + '-override'"
@@ -112,9 +112,12 @@ import {
               [(ngModel)]="override"
               [ngModelOptions]="{ standalone: true }"
               (ngModelChange)="emit()"
-            />{{ 'NATIONAL_HEALTH_CODE.SAVE_ANYWAY' | translate }}
+            />
+            <span>{{ 'NATIONAL_HEALTH_CODE.SAVE_ANYWAY' | translate }}</span>
           </label>
-          <label [for]="inputId + '-reason'">{{ 'NATIONAL_HEALTH_CODE.REASON' | translate }}</label>
+          <label class="duplicate-reason-label" [for]="inputId + '-reason'">{{
+            'NATIONAL_HEALTH_CODE.REASON' | translate
+          }}</label>
           <textarea
             [id]="inputId + '-reason'"
             [attr.aria-invalid]="
@@ -133,6 +136,26 @@ import {
       </p>
     </div>
   `,
+  styles: [
+    `
+      /* QA DF-05: the tick and the reason are two questions, each on its own line. */
+      .duplicate-choice {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin: 0.75rem 0;
+      }
+      .duplicate-choice input {
+        flex: none;
+        width: auto;
+        margin-top: 0.2rem;
+      }
+      .duplicate-reason-label {
+        display: block;
+        margin-bottom: 0.25rem;
+      }
+    `,
+  ],
 })
 export class NationalHealthCodeEditorComponent implements OnChanges, OnDestroy {
   private readonly patients = inject(PatientService);

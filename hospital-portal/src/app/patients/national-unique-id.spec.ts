@@ -97,6 +97,19 @@ describe('Optional protected national IU', () => {
     expect(updated.calls.mostRecent().args[0].nationalUniqueId).toBe('');
   });
 
+  it('QA DF-06: offers to show the full number only when the record holds one, as a styled button', () => {
+    const fixture = TestBed.createComponent(NationalUniqueIdEditorComponent);
+    fixture.componentRef.setInput('patientId', 'patient-a');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button')).toBeNull();
+
+    fixture.componentRef.setInput('masked', '•••• •••• 6789');
+    fixture.detectChanges();
+    const buttons = [...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
+    expect(buttons.length).toBe(2);
+    expect(buttons.every((button) => button.classList.contains('btn-secondary'))).toBeTrue();
+  });
+
   it('rechecks a server refusal after a concurrent duplicate so saving with a reason stays possible', fakeAsync(() => {
     const fixture = TestBed.createComponent(NationalUniqueIdEditorComponent);
     fixture.detectChanges();

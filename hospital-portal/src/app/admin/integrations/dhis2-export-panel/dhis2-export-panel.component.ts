@@ -15,6 +15,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { joinReasons } from '../../../shared/required-fields';
 import { Subscription } from 'rxjs';
 
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
@@ -22,6 +23,7 @@ import {
   DHIS2_FIXED_INDICATORS,
   DHIS2_PERIOD_REGEX,
   DHIS2_UID_REGEX,
+  dhis2UidMalformed,
   Dhis2DataElementMapping,
   Dhis2ExportRun,
   Dhis2FacilityConfig,
@@ -130,10 +132,11 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
 
         <button
           type="submit"
-          class="btn-primary"
+          [class.btn-primary]="!notConfigured()"
+          [class.btn-secondary]="notConfigured()"
           data-testid="dhis2-export-trigger"
           [disabled]="triggering()"
-          [appSubmitGuard]="!canTrigger()"
+          [appSubmitGuard]="triggerGuard()"
           submitGuardRequired
         >
           {{ 'DHIS2.PANEL.TRIGGER' | translate }}
@@ -503,8 +506,27 @@ export class Dhis2ExportPanelComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** QA DF-10: the server sends nothing for this hospital as it is set up; the button says so. */
+  protected notConfigured(): boolean {
+    return this.needsConfig() || this.needsOrgUnit();
+  }
+
+  /**
+   * Why « Trigger » is refused, said next to the button: no active configuration or no organisation
+   * unit (QA DF-10: the button looked usable and the refusal came from the server), a malformed
+   * identifier (QA DF-09), else what is missing.
+   */
+  protected triggerGuard(): string | boolean {
+    const reasons = joinReasons([
+      this.needsConfig() && this.translate.instant('DHIS2.PANEL.NEEDS_CONFIG'),
+      this.needsOrgUnit() && this.translate.instant('DHIS2.PANEL.NEEDS_ORG_UNIT'),
+      dhis2UidMalformed(this.datasetUid) && this.translate.instant('DHIS2.UID_FORMAT'),
+    ]);
+    return reasons ?? !this.canTrigger();
+  }
+
   protected onTrigger(): void {
-    if (!this.canTrigger() || this.triggering()) return;
+    if (this.triggerGuard() || this.triggering()) return;
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!hospitalId) return;
 

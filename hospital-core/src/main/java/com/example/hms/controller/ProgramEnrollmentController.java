@@ -48,6 +48,8 @@ import java.util.UUID;
 @Tag(name = "Programme Enrolments",
     description = "Disease-programme registry enrolments for one patient.")
 @SecurityRequirement(name = "bearerAuth")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "PROGRAM_ENROLLMENT")
 public class ProgramEnrollmentController {
 
     private final ProgramEnrollmentService enrollmentService;

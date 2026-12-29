@@ -36,14 +36,16 @@ import {
       @if (masked) {
         <p>{{ masked }}</p>
       }
-      @if (patientId && canEditIdentity()) {
-        <button type="button" (click)="reveal()" [disabled]="busy">
+      <!-- QA DF-06: offered only when the record holds an identifier to show. -->
+      @if (patientId && masked && canEditIdentity()) {
+        <button type="button" class="btn-secondary" (click)="reveal()" [disabled]="busy">
           {{ 'NATIONAL_IU.SHOW_FULL' | translate }}
         </button>
       }
       @if (masked && canEditIdentity()) {
         <button
           type="button"
+          class="btn-secondary"
           data-testid="clear-national-unique-id"
           (click)="change('')"
           [disabled]="busy"
@@ -83,7 +85,7 @@ import {
           @if (warning.registeredElsewhere) {
             <p>{{ 'NATIONAL_IU.EXISTS_ELSEWHERE' | translate }}</p>
           }
-          <label>
+          <label class="duplicate-choice">
             <input
               type="checkbox"
               [id]="inputId + '-override'"
@@ -92,9 +94,12 @@ import {
               [(ngModel)]="override"
               [ngModelOptions]="{ standalone: true }"
               (ngModelChange)="emit()"
-            />{{ 'NATIONAL_IU.SAVE_ANYWAY' | translate }}
+            />
+            <span>{{ 'NATIONAL_IU.SAVE_ANYWAY' | translate }}</span>
           </label>
-          <label [for]="inputId + '-reason'">{{ 'NATIONAL_IU.REASON' | translate }}</label>
+          <label class="duplicate-reason-label" [for]="inputId + '-reason'">{{
+            'NATIONAL_IU.REASON' | translate
+          }}</label>
           <textarea
             [id]="inputId + '-reason'"
             [attr.aria-invalid]="refusalKey === 'NATIONAL_IU.REASON_REQUIRED' ? true : null"
@@ -112,6 +117,26 @@ import {
       </p>
     </div>
   `,
+  styles: [
+    `
+      /* QA DF-05: the tick and the reason are two questions, each on its own line. */
+      .duplicate-choice {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin: 0.75rem 0;
+      }
+      .duplicate-choice input {
+        flex: none;
+        width: auto;
+        margin-top: 0.2rem;
+      }
+      .duplicate-reason-label {
+        display: block;
+        margin-bottom: 0.25rem;
+      }
+    `,
+  ],
 })
 export class NationalUniqueIdEditorComponent implements OnChanges, OnDestroy {
   private readonly patients = inject(PatientService);
