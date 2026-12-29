@@ -90,6 +90,8 @@
           class="tab-btn"
           [class.active]="activeTab() === 'labor'"
           [attr.aria-pressed]="activeTab() === 'labor'"
+          [appRevealOnArrival]="arrivalTab() === 'labor'"
+          (revealed)="arrivalTab.set(null)"
           (click)="setTab('labor')"
         >
           {{ 'MATERNITY.LABOR_TAB' | translate }}

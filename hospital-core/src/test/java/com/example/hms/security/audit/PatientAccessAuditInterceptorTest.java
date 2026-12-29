@@ -432,4 +432,42 @@ class PatientAccessAuditInterceptorTest {
 
         verify(auditService).logEvent(any());
     }
+
+    @Test
+    @DisplayName("a board that shows several patients in clinical detail records each of them once, and once per window")
+    void recordsEveryPatientABoardShows() throws Exception {
+        UUID second = UUID.randomUUID();
+        for (int refresh = 0; refresh < 3; refresh++) {
+            MockHttpServletRequest request = get("/labor/board", Map.of());
+            request.setAttribute(PatientAccessAuditInterceptor.SHOWN_PATIENTS_ATTRIBUTE,
+                List.of(PATIENT, second, PATIENT));
+            interceptor.afterCompletion(request, ok(), handler("byConvention"), null);
+        }
+
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditService, org.mockito.Mockito.times(2)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getPatientId)
+            .containsExactlyInAnyOrder(PATIENT, second);
+        assertThat(rows.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.PATIENT_ACCESS);
+            assertThat(row.getEntityType()).isEqualTo("PATIENT");
+            assertThat(row.getUserId()).isEqualTo(DOCTOR);
+        });
+    }
+
+    @Test
+    @DisplayName("a board that showed nobody, or a refused one, records nothing")
+    void aBoardThatShowedNobodyRecordsNothing() throws Exception {
+        MockHttpServletRequest empty = get("/labor/board", Map.of());
+        empty.setAttribute(PatientAccessAuditInterceptor.SHOWN_PATIENTS_ATTRIBUTE, List.of());
+        interceptor.afterCompletion(empty, ok(), handler("byConvention"), null);
+
+        MockHttpServletRequest refused = get("/labor/board", Map.of());
+        refused.setAttribute(PatientAccessAuditInterceptor.SHOWN_PATIENTS_ATTRIBUTE, List.of(PATIENT));
+        MockHttpServletResponse forbidden = new MockHttpServletResponse();
+        forbidden.setStatus(403);
+        interceptor.afterCompletion(refused, forbidden, handler("byConvention"), null);
+
+        verify(auditService, never()).logEvent(any());
+    }
 }

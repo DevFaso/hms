@@ -103,6 +103,16 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
         PatientAccessAuditInterceptor.class.getName() + ".answerRows";
 
     /**
+     * Set by a handler whose one answer shows the records of several patients, each in clinical detail (the labour
+     * board: every woman in labour with her partograph values): the patients shown, a {@link java.util.Collection}
+     * of {@link UUID}. Each is recorded as one read, under the same dedupe and the same break-the-glass count as a
+     * read of that patient alone. Not for a worklist that only names its patients: that one records nothing, and
+     * opening a patient from it is the read.
+     */
+    public static final String SHOWN_PATIENTS_ATTRIBUTE =
+        PatientAccessAuditInterceptor.class.getName() + ".shownPatients";
+
+    /**
      * Resolved lazily rather than injected directly so that a {@code @WebMvcTest}
      * slice can build this interceptor without an {@link AuditEventLogService}
      * bean in its context. Slices scan {@code WebMvcConfigurer}s, so a hard
@@ -193,11 +203,23 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
             return;
         }
 
+        if (request.getAttribute(SHOWN_PATIENTS_ATTRIBUTE) instanceof java.util.Collection<?> shown) {
+            for (Object patient : new java.util.LinkedHashSet<>(shown)) {
+                if (patient instanceof UUID shownPatientId) {
+                    record(request, auth, principal, shownPatientId);
+                }
+            }
+            return;
+        }
         UUID patientId = resolvePatientId(request, annotation, handlerMethod);
         if (patientId == null) {
             return;
         }
+        record(request, auth, principal, patientId);
+    }
 
+    private void record(HttpServletRequest request, Authentication auth, CustomUserDetails principal,
+                        UUID patientId) {
         UUID actorId = principal.getUserId();
         // QA D840: every read under a live break-the-glass session is counted
         // on the session and audited as BREAK_GLASS_ACCESS, BEFORE the

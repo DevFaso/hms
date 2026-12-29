@@ -240,6 +240,57 @@ export interface DeliveryNewborn {
   reviewReason?: 'LIVE_BIRTH_COUNT_LOWERED' | 'NO_LONGER_LIVE_BIRTH' | null;
 }
 
+/** One alert of the labour board: a partograph alert that still stands. */
+export interface LabourBoardAlert {
+  type: string;
+  severity: 'INFO' | 'CAUTION' | 'URGENT';
+  code: string | null;
+  message: string | null;
+  /** The observation time of the partograph entry that raised it. */
+  observedAt: string | null;
+}
+
+/**
+ * One woman in labour on the labour board. Each value comes with the time it was observed: one
+ * partograph entry rarely charts everything. A row whose chart is restricted for the reader
+ * carries who and since when only.
+ */
+export interface LabourBoardRow {
+  episodeId: string;
+  patientId: string;
+  patientName: string | null;
+  hospitalId?: string | null;
+  minorSafeguardingUnderYears?: number | null;
+  admittedAt: string | null;
+  gestationalAgeWeeks?: number | null;
+  gravida?: number | null;
+  para?: number | null;
+  entryCount?: number | null;
+  latestObservationAt?: string | null;
+  fetalHeartRateBpm?: number | null;
+  fetalHeartRateAt?: string | null;
+  cervicalDilationCm?: number | null;
+  cervicalDilationAt?: string | null;
+  contractionsPerTenMinutes?: number | null;
+  contractionsAt?: string | null;
+  systolicBpMmHg?: number | null;
+  diastolicBpMmHg?: number | null;
+  bloodPressureAt?: string | null;
+  pulseBpm?: number | null;
+  pulseAt?: string | null;
+  temperatureCelsius?: number | null;
+  temperatureAt?: string | null;
+  alerts?: LabourBoardAlert[] | null;
+  highestSeverity?: 'INFO' | 'CAUTION' | 'URGENT' | null;
+  chartRestricted?: boolean;
+}
+
+/** The labour board of one hospital, most urgent first, and when the server read it. */
+export interface LabourBoard {
+  generatedAt: string;
+  rows: LabourBoardRow[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class LaborService {
   private readonly http = inject(HttpClient);
@@ -258,6 +309,14 @@ export class LaborService {
    */
   activeEpisodes(): Observable<LaborEpisodeResponse[]> {
     return this.http.get<LaborEpisodeResponse[]>('/labor/episodes/active');
+  }
+
+  /**
+   * The labour board of the hospital the request is scoped to: every woman in labour with what was
+   * last charted and the alerts that still stand, most urgent first.
+   */
+  board(): Observable<LabourBoard> {
+    return this.http.get<LabourBoard>('/labor/board');
   }
 
   episodes(patientId: string, limit = 10): Observable<LaborEpisodeResponse[]> {
