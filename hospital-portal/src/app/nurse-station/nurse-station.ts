@@ -352,7 +352,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     if (this.filterMode() !== mode || fast === null || fast !== slow || fast === mode) return;
     this.filterMode.set(fast);
     this.filterAskedOffline.set(true);
-    if (this.lastRefreshed()) this.listsAsOfLastAnswer.set(true);
+    if (this.vitalsAnsweredAt()) this.listsAsOfLastAnswer.set(true);
   }
 
   private readonly listsMemory = inject(NurseStationListsMemory);
@@ -361,11 +361,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * Review of #1941: on a partial connection one read of the lists fails (connection said gone)
    * and a sibling is answered (said back), and each « back » read the lists again, without end.
    * One read at a recovery, none other for 30 s: the periodic refresh covers the rest.
+   *
+   * Rex F6 on #1941: read in the background as soon as either list has an answer. The time of
+   * the last full refresh is not that: it stays unset when the due list answered and the
+   * medication list did not, or when only the patient board came back, and the lists on screen
+   * were then hidden behind « loading » for as long as a hanging request takes.
    */
   private readonly recoveryReread = new RecoveryReread(
-    () => this.loadAll(!!this.lastRefreshed()),
+    () => this.loadAll(this.aListWasAnswered()),
     30_000,
   );
+  /** The vitals-due list or the patient board was answered (or restored as last answered). */
+  private aListWasAnswered(): boolean {
+    return !!this.vitalsAnsweredAt() || !!this.boardAnsweredAt();
+  }
 
   /**
    * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
@@ -416,7 +425,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           this.recoveryReread.recovered();
         } else if (
           was === 'online' &&
-          this.lastRefreshed() &&
+          this.vitalsAnsweredAt() &&
           this.listsOf.fast === this.filterMode()
         ) {
           // The connection just went: the lists on screen are the last answer, said at once.

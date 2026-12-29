@@ -2410,6 +2410,108 @@ describe('NurseStationComponent — two-tier polling', () => {
       });
     });
 
+    describe('a list that has an answer is never hidden by the read at reconnection (Rex F6 on #1941)', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      const refused = () => throwError(() => new HttpErrorResponse({ status: 500 }));
+      const rows = (): number =>
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.data-table tbody tr').length;
+      const reconnect = (): void => {
+        connectivity.state.set('offline');
+        TestBed.tick();
+        connectivity.state.set('online');
+        TestBed.tick();
+        fixture.detectChanges();
+      };
+
+      it('the due list answered and the medication list did not: the rows stay while the read hangs', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        fixture.detectChanges();
+        // The page was never refreshed in full: that time says nothing of the due list.
+        expect(component.lastRefreshed()).toBeNull();
+        const shown = rows();
+        expect(shown).toBeGreaterThan(0);
+
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+        reconnect();
+
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(rows()).toBe(shown);
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.LOADING_TASKS');
+        hanging.complete();
+      });
+
+      it('only the patient board answered: it stays while the read hangs', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(refused());
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        fixture.detectChanges();
+        expect(component.lastRefreshed()).toBeNull();
+        expect(component.workboard()).toEqual(board);
+
+        const hanging = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getWorkboard.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getWorkboard.calls.count();
+        reconnect();
+
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(component.workboard()).toEqual(board);
+        hanging.complete();
+      });
+
+      it('neither list answered: the read at reconnection still shows that it is loading', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(refused());
+        nurseServiceSpy.getWorkboard.and.returnValue(refused());
+        fixture.detectChanges();
+
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        reconnect();
+
+        expect(component.loading()).toBeTrue();
+        hanging.complete();
+      });
+
+      it('the connection goes after such a partial answer: the due list is said as of its last answer at once', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+
+        connectivity.state.set('offline');
+        TestBed.tick();
+
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('the connection goes as the filter changes after such a partial answer: the lists kept are said as of their last answer', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        expect(component.lastRefreshed()).toBeNull();
+
+        nurseServiceSpy.getVitalsDue.and.callFake(() => {
+          connectivity.state.set('unreachable');
+          return unanswered(0);
+        });
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+        component.setFilter('all');
+
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(due);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+    });
+
     describe('a read nobody asked for never takes the place of a filter change (review of #1941)', () => {
       const mine = [
         { id: 'v1', patientId: 'p1', patientName: 'Mine' },
