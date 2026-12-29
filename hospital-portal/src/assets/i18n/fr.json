@@ -17908,6 +17908,83 @@
     "PAGE_OFFLINE_TITLE": "Cette page n’a pas pu s’ouvrir : pas de connexion",
     "PAGE_OFFLINE_MESSAGE": "Vous restez sur la page précédente, et ce que vous y avez saisi est conservé. Quand la connexion revient, appuyez sur « Réessayer »."
   },
+  "OFFLINE": {
+    "STATE": {
+      "ONLINE": "En ligne",
+      "OFFLINE": "Hors connexion"
+    },
+    "SUMMARY": {
+      "ONLINE": "Connecté.",
+      "OFFLINE": "Pas de connexion.",
+      "PENDING_ONE": "1 série de signes vitaux attend sur cet appareil d’être envoyée.",
+      "PENDING_OTHER": "{{count}} séries de signes vitaux attendent sur cet appareil d’être envoyées.",
+      "REJECTED_ONE": "1 série a été refusée par le serveur et demande votre attention.",
+      "REJECTED_OTHER": "{{count}} séries ont été refusées par le serveur et demandent votre attention."
+    },
+    "QUEUE": {
+      "TITLE": "Connexion et signes vitaux en attente sur cet appareil",
+      "EXPLAIN": "Quand la connexion est coupée, les signes vitaux saisis au poste infirmier sont gardés sur cet appareil, chiffrés, puis envoyés au retour de la connexion. Chaque série est enregistrée une seule fois. Les alertes et les scores d’alerte précoce sont calculés par le serveur : ils n’apparaissent qu’une fois la série envoyée. Si un patient vous inquiète, agissez sans les attendre.",
+      "NOT_READY": "Cet appareil n’est pas encore prêt à garder des signes vitaux sans connexion : il lui faut une connexion une fois après votre connexion au compte.",
+      "OTHERS": "Des séries de signes vitaux saisies avec un autre compte attendent aussi sur cet appareil : {{count}}. Elles seront envoyées quand cette personne se connectera ici.",
+      "EMPTY": "Rien de ce que vous avez saisi n’attend sur cet appareil.",
+      "CAPTURED_AT": "Saisie le {{when}}",
+      "STATUS_PENDING": "En attente d’envoi",
+      "STATUS_REJECTED": "Refusée par le serveur",
+      "ELSEWHERE_ONE": "Une série de signes vitaux que vous avez saisie dans un autre hôpital se trouve aussi sur cet appareil. Son détail sera affiché, et elle sera envoyée, quand vous travaillerez de nouveau dans cet hôpital.",
+      "ELSEWHERE_OTHER": "{{count}} séries de signes vitaux que vous avez saisies dans un autre hôpital se trouvent aussi sur cet appareil. Leur détail sera affiché, et elles seront envoyées, quand vous travaillerez de nouveau dans cet hôpital.",
+      "ATTEMPTS": "Tentatives d’envoi restées sans réponse : {{count}}",
+      "REJECTED_NO_REASON": "Le serveur a refusé cette série sans donner de motif.",
+      "REJECTED_HINT": "Elle n’a pas été enregistrée. Vérifiez le dossier du patient, puis renvoyez-la ou saisissez-la de nouveau ; supprimez-la ici quand elle n’est plus utile.",
+      "RETRY": "Renvoyer",
+      "RETRY_FOR": "Renvoyer les signes vitaux de {{patient}}",
+      "DELETE_FOR": "Supprimer de cet appareil les signes vitaux de {{patient}}",
+      "DELETE_TITLE": "Supprimer ces signes vitaux de cet appareil ?",
+      "DELETE_MESSAGE": "Les signes vitaux de {{patient}} n’ont pas été enregistrés dans le dossier du patient. Une fois supprimés ici, ils ne peuvent pas être récupérés.",
+      "SEND_NOW": "Envoyer maintenant",
+      "SENDING": "Envoi en cours…",
+      "TIME_UNCERTAIN": "Heure de mesure incertaine : l’horloge de cet appareil a changé depuis la saisie. La série sera enregistrée avec cette mention et ne fera avancer aucune consultation."
+    },
+    "READING": {
+      "TEMPERATURE": "Température {{value}} °C",
+      "HEART_RATE": "Fréquence cardiaque {{value}}/min",
+      "BLOOD_PRESSURE": "Tension artérielle {{systolic}}/{{diastolic}} mmHg",
+      "RESP_RATE": "Fréquence respiratoire {{value}}/min",
+      "SPO2": "SpO₂ {{value}} %",
+      "GLUCOSE": "Glycémie {{value}} mg/dL",
+      "WEIGHT": "Poids {{value}} kg",
+      "HEIGHT": "Taille {{value}} cm",
+      "HEAD_CIRCUMFERENCE": "Périmètre crânien {{value}} cm",
+      "PAIN": "Douleur {{value}}/10",
+      "ON_OXYGEN": "Sous oxygène"
+    },
+    "TOAST": {
+      "KEPT": "Pas de connexion : les signes vitaux de {{patient}} sont gardés sur cet appareil et seront envoyés au retour de la connexion. Les alertes ne seront calculées qu’à ce moment-là.",
+      "CANNOT_KEEP": "Pas de connexion, et ces signes vitaux ne peuvent pas être gardés sur cet appareil. Notez-les sur papier et saisissez-les au retour de la connexion.",
+      "KEPT_ELSEWHERE": "Pas de connexion : les signes vitaux sont gardés sur cet appareil et seront envoyés quand vous travaillerez de nouveau dans l’hôpital où ils ont été saisis.",
+      "SENT_ELSEWHERE": "Une série de signes vitaux saisie sans connexion dans un autre hôpital a été enregistrée.",
+      "SENT": "Les signes vitaux de {{patient}} saisis sans connexion ont été enregistrés.",
+      "STILL_WAITING": "Toujours pas de réponse du serveur. Les signes vitaux restent sur cet appareil et seront envoyés plus tard.",
+      "SENT_TIME_UNCERTAIN": "Les signes vitaux de {{patient}} ont été enregistrés avec une heure de mesure incertaine, car l’horloge de l’appareil a changé. Vérifiez-les dans le dossier et reprenez les signes vitaux maintenant si le patient attend."
+    },
+    "NURSE": {
+      "LISTS_TITLE": "Pas de connexion.",
+      "LISTS_AS_OF": "Les listes des signes vitaux à prendre et des patients sont affichées telles qu’elles étaient le {{time}}.",
+      "LISTS_HELP": "Vous pouvez encore saisir des signes vitaux : ils sont gardés sur cet appareil et envoyés au retour de la connexion. Tout le reste attend la connexion.",
+      "FILTER_NEEDS_CONNECTION": "Changer de filtre nécessite la connexion : les listes affichées restent celles du filtre actuel."
+    },
+    "SIGN_OUT": {
+      "TITLE": "Se déconnecter et supprimer les signes vitaux non envoyés ?",
+      "MESSAGE_ONE": "1 série de signes vitaux saisie sur cet appareil n’a pas été enregistrée sur le serveur. Si vous vous déconnectez maintenant, elle est supprimée de cet appareil et ne peut pas être récupérée. Restez connecté pour l’envoyer au retour de la connexion.",
+      "MESSAGE_OTHER": "{{count}} séries de signes vitaux saisies sur cet appareil n’ont pas été enregistrées sur le serveur. Si vous vous déconnectez maintenant, elles sont supprimées de cet appareil et ne peuvent pas être récupérées. Restez connecté pour les envoyer au retour de la connexion.",
+      "CONFIRM": "Se déconnecter et supprimer",
+      "STAY": "Rester connecté",
+      "CLEANUP_FAILED": "Vous êtes déconnecté, mais les signes vitaux non envoyés n’ont pas pu être supprimés de cet appareil. Ils restent illisibles pour les autres comptes. Prévenez votre administrateur."
+    },
+    "DEVICE": {
+      "WAITING_ONE": "1 série de signes vitaux attend sur cet appareil. Elle sera envoyée quand la personne qui l’a saisie se connectera ici avec une connexion.",
+      "WAITING_OTHER": "{{count}} séries de signes vitaux attendent sur cet appareil. Elles seront envoyées quand les personnes qui les ont saisies se connecteront ici avec une connexion."
+    }
+  },
   "PORTAL_RX_DOC": {
     "OPEN": "Voir et imprimer l’ordonnance",
     "TITLE": "Ordonnance",

@@ -263,6 +263,10 @@
       }
 
       <div class="topbar-right">
+        <!-- Offline phase 1: the connection, and what waits on this device, on every page. -->
+        @if (!patientView()) {
+          <app-offline-status />
+        }
         <!--
           Language Switcher. D812: a narrow topbar (a phone) swaps the three
           buttons for one select, so the profile button stays on screen.

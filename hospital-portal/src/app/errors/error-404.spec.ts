@@ -80,7 +80,10 @@ describe('Error404Component (QA D2802)', () => {
       imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideRouter(stubRoutes),
-        { provide: AuthService, useValue: { isAuthenticated: () => signedIn } },
+        {
+          provide: AuthService,
+          useValue: { isAuthenticated: () => signedIn, getToken: () => null },
+        },
       ],
     }).compileComponents();
     const harness = await RouterTestingHarness.create();
@@ -121,7 +124,7 @@ describe('Error404Component (QA D2802)', () => {
             component: PublicNotFoundComponent,
           },
         ]),
-        { provide: AuthService, useValue: { isAuthenticated: () => false } },
+        { provide: AuthService, useValue: { isAuthenticated: () => false, getToken: () => null } },
       ],
     }).compileComponents();
     await TestBed.inject(Router).navigateByUrl('/patients');

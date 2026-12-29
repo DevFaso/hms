@@ -112,6 +112,14 @@ public interface NurseTaskService {
     com.example.hms.payload.dto.NurseVitalCaptureResponseDTO captureVitals(UUID patientId, UUID nurseUserId,
                                                                           UUID hospitalId, NurseVitalCaptureRequestDTO request);
 
+    /**
+     * Offline capture: the set already stored under a device's identifier, for the same patient at
+     * the same hospital; empty when there is none. A set stored for another patient or hospital under
+     * that identifier is refused (409), never returned.
+     */
+    java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> findCapturedVitals(
+        UUID clientRequestId, UUID patientId, UUID hospitalId);
+
     List<NurseAdmissionSummaryDTO> getPendingAdmissions(UUID hospitalId, UUID departmentId);
 
     // ── MVP 13: Nurse Station Phase 3 ──────────────────────────────────

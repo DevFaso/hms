@@ -28,7 +28,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { PluralPipe } from '../shared/i18n/plural';
+import { PluralPipe, pluralKey } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
@@ -73,6 +73,9 @@ import { storedLang, switchLanguage } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { OfflineStatusComponent } from '../offline/offline-status.component';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 
 interface NavItem {
   wrapLabel?: boolean;
@@ -120,6 +123,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
     DrawerDialogDirective,
     MinorReadOnlyBannerComponent,
     StaffInvitationsBannerComponent,
+    OfflineStatusComponent,
   ],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -198,6 +202,8 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly urgentRegister = inject(UrgentRegisterAccessService);
   readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly offlineQueue = inject(OfflineVitalsQueueService);
   private readonly injector = inject(Injector);
   private readonly shellHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private notifSub?: Subscription;
@@ -2515,14 +2521,75 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   logout(): void {
+    // Offline phase 1: sets of vital signs still on this device are the reader's to decide on.
+    if (this.offlineQueue.items().length > 0) {
+      void this.signOutWithWaitingCaptures();
+      return;
+    }
+    this.signOut();
+  }
+
+  private signOut(): void {
     this.permissions.clear();
     clearReportedSilent403s();
     this.auth.logout();
     this.router.navigateByUrl('/login');
   }
 
+  /**
+   * Offline phase 1: the reader signs out while sets of vital signs wait on this device. They are
+   * sent first when the connection allows; for any that remain the reader is asked, since a
+   * sign-out deletes them from the device. « Rester connecté » keeps the session and the sets.
+   */
+  private async signOutWithWaitingCaptures(): Promise<void> {
+    if (this.offlineQueue.pendingCount() > 0 && this.connectivity.state() === 'online') {
+      // A pass that fails changes nothing here: what is left is counted below.
+      await this.offlineQueue.sync().catch(() => undefined);
+    }
+    // Only the sets the reader was shown, and agreed to lose, are deleted. One that reached the
+    // device since (a save that was still being stored, another tab) is asked about again.
+    let shown: string[] = [];
+    for (;;) {
+      const waiting = this.offlineQueue.items().map((item) => item.id);
+      if (waiting.some((id) => !shown.includes(id))) {
+        shown = waiting;
+        const confirmed = await this.confirmService.ask({
+          titleKey: 'OFFLINE.SIGN_OUT.TITLE',
+          messageKey: pluralKey('OFFLINE.SIGN_OUT.MESSAGE', shown.length),
+          params: { count: shown.length },
+          confirmKey: 'OFFLINE.SIGN_OUT.CONFIRM',
+          dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+        });
+        if (!confirmed) return;
+      }
+      // From here no new set is kept on this device; the ones being stored are waited for, and
+      // the device is read again.
+      const release = this.offlineQueue.holdCaptures();
+      await this.offlineQueue.settled();
+      await this.offlineQueue.refresh();
+      if (this.offlineQueue.items().some((item) => !shown.includes(item.id))) {
+        release();
+        continue;
+      }
+      // The session ends whatever the device's storage answers: on a shared computer a sign-out
+      // that was confirmed always signs out. A cleanup that failed is said, not hidden.
+      try {
+        await this.offlineQueue.wipeOwn(shown);
+      } catch {
+        this.toast.error(this.translate.instant('OFFLINE.SIGN_OUT.CLEANUP_FAILED'));
+      } finally {
+        release();
+        this.signOut();
+      }
+      return;
+    }
+  }
+
   /** Called when user clicks "Sign out instead" on the lock screen */
   onLockScreenSignOut(): void {
+    // Offline phase 1: whoever stands at a locked screen may not be the author of what waits on
+    // this device. Nothing is asked and nothing is deleted: the session ends, and the sets stay,
+    // unreadable, for their author's next sign-in (as with « switch user »).
     this.tearDownAndRedirect();
   }
 

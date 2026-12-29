@@ -348,6 +348,10 @@ export interface NurseVitalCaptureResponse {
   hypertensionAlerts?: NewbornVitalAlert[];
   /** Policy 2026-11-20 (provisional): the maternal early warning of a pregnant or postpartum woman's set; empty when none. */
   maternalAlerts?: NewbornVitalAlert[];
+  /** Offline capture: the server had already stored this set under the same identifier. */
+  alreadyRecorded?: boolean;
+  /** Offline capture: stored with an uncertain time of measure (the device's clock changed). */
+  timeUncertain?: boolean;
 }
 
 export interface NurseVitalCaptureRequest {
@@ -372,6 +376,11 @@ export interface NurseVitalCaptureRequest {
   organDamageSymptoms?: OrganDamageSymptom[];
   /** Policy 2026-11-20 (provisional): the maternal score's additional concerns ticked with the set (optional). */
   maternalConcerns?: MaternalConcern[];
+  /**
+   * Offline capture: the identifier this browser gave the set. The server stores a set once per
+   * identifier, so a request whose answer was lost can be sent again.
+   */
+  clientRequestId?: string;
 }
 
 // ── MVP 13 interfaces ─────────────────────────────────────────────

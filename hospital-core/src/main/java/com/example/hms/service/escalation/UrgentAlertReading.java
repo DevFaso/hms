@@ -51,14 +51,21 @@ public final class UrgentAlertReading {
     /** QA D6005 (r94): {0} the alert sentence, {1} the time, {2} the day of the reading. */
     public static final String WITH_TIME_ON_KEY = "urgentAlert.withTimeOn";
 
+    /**
+     * Offline capture: {0} the alert sentence, {1} when the set was measured (« ≈ » before it when the device
+     * could not vouch for the time). Around the sentence of a set that reached the server late, so every
+     * reader of the page or of the alert reads that it may no longer be the patient's condition.
+     */
+    public static final String RECEIVED_LATE_KEY = "urgentAlert.receivedLate";
+
     /** Every key of this class: each has its text in every language ({@code UrgentAlertReadingGuardTest}). */
     public static final List<String> KEYS = List.of(WITH_READING_KEY, WITH_TIME_KEY, WITH_READING_ON_KEY,
-        WITH_TIME_ON_KEY, BLOOD_PRESSURE_KEY, HAEMORRHAGE_KEY, TEMPERATURE_KEY, HEART_RATE_KEY, RESPIRATORY_KEY,
+        WITH_TIME_ON_KEY, RECEIVED_LATE_KEY, BLOOD_PRESSURE_KEY, HAEMORRHAGE_KEY, TEMPERATURE_KEY, HEART_RATE_KEY, RESPIRATORY_KEY,
         OXYGENATION_KEY, GLUCOSE_KEY, APGAR_KEY);
 
     /** The wrapping keys: the alert sentence is their first argument. */
     private static final List<String> WRAPPING_KEYS =
-        List.of(WITH_READING_KEY, WITH_TIME_KEY, WITH_READING_ON_KEY, WITH_TIME_ON_KEY);
+        List.of(WITH_READING_KEY, WITH_TIME_KEY, WITH_READING_ON_KEY, WITH_TIME_ON_KEY, RECEIVED_LATE_KEY);
 
     /** A value of the kind that was not measured on this reading. */
     private static final String NOT_MEASURED = "–";
@@ -88,6 +95,15 @@ public final class UrgentAlertReading {
 
     /** The alert sentence as it travels: its key and the arguments a row may store. */
     public record Sentence(String key, List<Object> args) {
+        /** This sentence, said to be of a set received late; itself when {@code measuredOn} is null. */
+        public Sentence receivedLate(String measuredOn) {
+            if (measuredOn == null) {
+                return this;
+            }
+            Object inner = NotificationLocalizer.key(key, argsArray());
+            return new Sentence(RECEIVED_LATE_KEY, NotificationLocalizer.storable(new Object[]{inner, measuredOn}));
+        }
+
         public Object[] argsArray() {
             return args == null ? null : args.toArray();
         }
@@ -155,6 +171,12 @@ public final class UrgentAlertReading {
         return takenAt.atZone(server).withZoneSameInstant(zone).format(DAY_AND_CLOCK);
     }
 
+    /** {@code sentence} (a text or a key), said to be of a set received late; itself when {@code measuredOn} is null. */
+    public static Object receivedLate(Object sentence, String measuredOn) {
+        return measuredOn == null ? sentence
+            : NotificationLocalizer.key(RECEIVED_LATE_KEY, new Object[]{sentence, measuredOn});
+    }
+
     /** The sentence {@code ruleKey} with this reading. An alert with no key has none to wrap: null. */
     public Sentence wrap(String ruleKey, Object[] ruleArgs) {
         if (ruleKey == null || ruleKey.isBlank()) {
@@ -181,7 +203,8 @@ public final class UrgentAlertReading {
         boolean wrapped = WRAPPING_KEYS.contains(messageKey);
         if (wrapped && messageArgs != null && !messageArgs.isEmpty()
                 && messageArgs.get(0) instanceof java.util.Map<?, ?> rule && rule.get("key") instanceof String key) {
-            return key;
+            // A sentence may be wrapped twice (its reading, then "received late"): the rule is the innermost.
+            return rule.get("args") instanceof List<?> inner ? ruleKey(key, new java.util.ArrayList<>(inner)) : key;
         }
         return messageKey;
     }

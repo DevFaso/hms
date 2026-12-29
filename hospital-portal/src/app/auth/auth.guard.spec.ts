@@ -3,13 +3,15 @@ import { provideRouter, Router, UrlTree } from '@angular/router';
 
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
+import { ConnectivityService } from '../core/connectivity.service';
 
 describe('AuthGuard', () => {
   let router: Router;
   let auth: jasmine.SpyObj<AuthService>;
 
   beforeEach(() => {
-    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated']);
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'getToken']);
+    auth.getToken.and.returnValue(null);
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
     });
@@ -35,6 +37,40 @@ describe('AuthGuard', () => {
 
     expect(result).toEqual(jasmine.any(UrlTree));
     expect(router.serializeUrl(result as UrlTree)).toBe('/login?returnUrl=%2F');
+  });
+
+  describe('offline phase 1: the access token ran out while the connection is down', () => {
+    let connectivity: ConnectivityService;
+
+    beforeEach(() => {
+      connectivity = TestBed.inject(ConnectivityService);
+      auth.isAuthenticated.and.returnValue(false);
+    });
+
+    afterEach(() => connectivity.state.set('online'));
+
+    it('keeps a signed-in reader in the application until the connection returns', () => {
+      auth.getToken.and.returnValue('expired-token');
+      connectivity.state.set('offline');
+      expect(run('/nurse-station')).toBeTrue();
+
+      connectivity.state.set('unreachable');
+      expect(run('/nurse-station')).toBeTrue();
+    });
+
+    it('still sends them to sign in once the connection is back', () => {
+      auth.getToken.and.returnValue('expired-token');
+      connectivity.state.set('online');
+
+      expect(run('/nurse-station')).toEqual(jasmine.any(UrlTree));
+    });
+
+    it('never admits somebody with no session, connection or not', () => {
+      auth.getToken.and.returnValue(null);
+      connectivity.state.set('offline');
+
+      expect(run('/nurse-station')).toEqual(jasmine.any(UrlTree));
+    });
   });
 
   it('carries the attempted URL so an emailed deep link survives login', () => {

@@ -272,6 +272,8 @@ public class VitalSignJudgement {
             // QA D4105: with what was measured and when.
             com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence =
                 newbornReading(saved, finding).wrap(ALERT_MSG_PREFIX + finding.code(), null);
+            // Offline capture: the notice of a set received late (or of uncertain time) says so itself.
+            sentence = sentence.receivedLate(News2EscalationService.lateMeasureTime(saved));
             // QA D665: each reader gets the notice in her own language.
             Object[] args = {NotificationLocalizer.key(TYPE_PREFIX + finding.type().name()), patientArg,
                 ObstetricAlertEscalationWorker.alertMessageArg(sentence.key(), sentence.args(), "")};
@@ -325,6 +327,14 @@ public class VitalSignJudgement {
             com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence = reading.wrap(messageKey, null);
             String message = reading.text(messageSource, staff,
                 messageSource.getMessage(messageKey, null, finding.code(), staff));
+            // Offline capture: the alert of a set received late (or of uncertain time) says so itself.
+            String measuredOn = News2EscalationService.lateMeasureTime(saved);
+            if (measuredOn != null) {
+                sentence = sentence.receivedLate(measuredOn);
+                message = messageSource.getMessage(
+                    com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY,
+                    new Object[]{message, measuredOn}, staff);
+            }
             String title = messageSource.getMessage(NOTICE_KEY, new Object[]{typeLabel, patientName, message}, staff);
             com.example.hms.model.Staff recorder = saved.getRecordedByStaff();
             UUID recorderUserId = recorder == null || recorder.getUser() == null ? null : recorder.getUser().getId();
@@ -338,11 +348,23 @@ public class VitalSignJudgement {
         }
     }
 
+    /**
+     * The time of a set as an alert states it. Offline capture: a time the device could not vouch for is
+     * never written as an exact one: it carries the estimate mark wherever it is read.
+     */
+    static String readingTime(PatientVitalSign saved) {
+        if (saved == null) {
+            return "";
+        }
+        String time = com.example.hms.service.escalation.UrgentAlertReading.timeOf(saved.getRecordedAt(),
+            saved.getHospital());
+        return saved.isTimeUncertain() && !time.isEmpty() ? News2EscalationService.UNCERTAIN_TIME_MARK + time : time;
+    }
+
     /** QA D4105: the value a newborn finding of a vital set is about, and the time of the set. */
     private static com.example.hms.service.escalation.UrgentAlertReading newbornReading(PatientVitalSign saved,
                                                                                    NewbornAlertRules.Finding finding) {
-        String time = saved == null ? "" : com.example.hms.service.escalation.UrgentAlertReading.timeOf(
-            saved.getRecordedAt(), saved.getHospital());
+        String time = readingTime(saved);
         if (saved == null) {
             return com.example.hms.service.escalation.UrgentAlertReading.none(time);
         }
@@ -423,7 +445,10 @@ public class VitalSignJudgement {
         // review: never headed "postpartum" for a woman still pregnant); adult: the vitals notice.
         Object typeArg = NotificationLocalizer.key(scope == SevereHypertension.Scope.ADULT
             ? HYPERTENSION_TYPE_KEY : POSTPARTUM_TYPE_KEY);
-        Object messageArg = ObstetricAlertEscalationWorker.alertMessageArg(bloodPressure.messageKey(), null, "");
+        // Offline capture: the notice of a set received late says so itself, with when it was measured.
+        String measuredOn = News2EscalationService.lateMeasureTime(saved);
+        Object messageArg = com.example.hms.service.escalation.UrgentAlertReading.receivedLate(
+            ObstetricAlertEscalationWorker.alertMessageArg(bloodPressure.messageKey(), null, ""), measuredOn);
         // {3} the maternal score, {4} the level it is answered at (a concern or a RED alert has raised it).
         Object[] args = maternal == null ? new Object[]{typeArg, patientArg, messageArg}
             : new Object[]{typeArg, patientArg, messageArg, maternal.total(),
@@ -463,12 +488,17 @@ public class VitalSignJudgement {
         java.util.Locale staff = com.example.hms.service.i18n.NotificationLocales.STAFF;
         com.example.hms.service.escalation.UrgentAlertReading reading =
             com.example.hms.service.escalation.UrgentAlertReading.bloodPressure(saved.getSystolicBpMmHg(),
-                saved.getDiastolicBpMmHg(), com.example.hms.service.escalation.UrgentAlertReading.timeOf(
-                    saved.getRecordedAt(), saved.getHospital()));
+                saved.getDiastolicBpMmHg(), readingTime(saved));
+        String measuredOn = News2EscalationService.lateMeasureTime(saved);
         com.example.hms.service.escalation.UrgentAlertReading.Sentence sentence =
-            reading.wrap(bloodPressure.messageKey(), null);
+            reading.wrap(bloodPressure.messageKey(), null).receivedLate(measuredOn);
         String staffText = messageSource == null ? ""
             : reading.text(messageSource, staff, messageSource.getMessage(bloodPressure.messageKey(), null, staff));
+        if (messageSource != null && measuredOn != null) {
+            staffText = messageSource.getMessage(
+                com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY,
+                new Object[]{staffText, measuredOn}, staff);
+        }
         com.example.hms.service.escalation.UrgentAlerts.Wording wording =
             new com.example.hms.service.escalation.UrgentAlerts.Wording(sentence.key(), sentence.args(), staffText);
         urgentAlerts.get().raiseAfterCommit(com.example.hms.service.escalation.UrgentAlerts.worded(

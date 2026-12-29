@@ -37,6 +37,8 @@ export const BOOT_KEYS = [
   'API_TIMEOUT',
   'CONNECTIVITY',
   'CHUNK_RECOVERY',
+  // Offline phase 1: the sign-in page says that vital signs wait on this device.
+  'OFFLINE.DEVICE',
   // A PDF tab the browser blocked: the offer to save it (shared/blocked-pdf).
   'BLOCKED_PDF',
   // Helpers that are part of the first bundle and word their own messages.

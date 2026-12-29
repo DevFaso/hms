@@ -65,6 +65,76 @@ class PatientVitalSignObservationSetQueryTest {
     }
 
     @Test
+    void aSetWhoseTimeIsUncertainIsNotTheLatestObservationSetAndStaysInTheRecord() {
+        LocalDateTime t = LocalDateTime.of(2026, 11, 1, 8, 0);
+        PatientVitalSign round = row(t, v -> v.setHeartRateBpm(88));
+        PatientVitalSign uncertain = row(t.plusHours(3), v -> {
+            v.setHeartRateBpm(90);
+            v.setTimeUncertain(true);
+        });
+        entityManager.flush();
+
+        // The round's clock, for one patient and for a ward, runs from the last set whose time is known.
+        assertThat(repository.findLatestObservationSet(patient.getId(), hospital.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(round.getId());
+        assertThat(repository.findLatestObservationSets(hospital.getId(), java.util.List.of(patient.getId())))
+            .extracting(PatientVitalSign::getId).containsExactly(round.getId());
+        // Neither is it "the latest vital signs" of a screen, for one patient or for a list of them.
+        assertThat(repository.findFirstByPatient_IdAndHospital_IdOrderByRecordedAtDesc(patient.getId(), hospital.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(round.getId());
+        assertThat(repository.findFirstByPatient_IdOrderByRecordedAtDesc(patient.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(round.getId());
+        assertThat(repository.findLatestAtHospital(hospital.getId(), java.util.List.of(patient.getId())))
+            .extracting(PatientVitalSign::getId).containsExactly(round.getId());
+        // Nor a set a rule decides on, or the set of a visit's summary.
+        org.springframework.data.domain.Pageable all = org.springframework.data.domain.PageRequest.of(0, 10);
+        assertThat(repository.findTimeKnownWithinRange(patient.getId(), hospital.getId(), t.minusHours(1), null, all))
+            .extracting(PatientVitalSign::getId).containsExactly(round.getId());
+        assertThat(repository.findObservationSetsWithinRange(patient.getId(), hospital.getId(), t.minusHours(1),
+            t.plusHours(4), all)).extracting(PatientVitalSign::getId).containsExactly(round.getId());
+        // The reading itself stays in the record, first in its history.
+        assertThat(repository.findByPatient_IdAndHospital_IdInOrderByRecordedAtDesc(patient.getId(),
+            java.util.List.of(hospital.getId()), all))
+            .extracting(PatientVitalSign::getId).containsExactly(uncertain.getId(), round.getId());
+        assertThat(repository.findWithinRange(patient.getId(), hospital.getId(), t.minusHours(1), null, all))
+            .extracting(PatientVitalSign::getId).containsExactly(uncertain.getId(), round.getId());
+    }
+
+    @Test
+    void aWeightWhoseTimeIsUncertainIsNeverTheLatestWeight() {
+        LocalDateTime t = LocalDateTime.of(2026, 11, 1, 8, 0);
+        PatientVitalSign weighed = row(t, v -> v.setWeightKg(12.0));
+        row(t.plusHours(3), v -> {
+            v.setWeightKg(21.0);
+            v.setTimeUncertain(true);
+        });
+        entityManager.flush();
+
+        // The three reads a dose check, the safety header and the prescription sheet take the weight from.
+        assertThat(repository.findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            patient.getId(), hospital.getId())).get().extracting(PatientVitalSign::getId).isEqualTo(weighed.getId());
+        assertThat(repository.findFirstByPatient_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(patient.getId()))
+            .get().extracting(PatientVitalSign::getId).isEqualTo(weighed.getId());
+        assertThat(repository.findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            patient.getId(), java.util.List.of(hospital.getId()), org.springframework.data.domain.PageRequest.of(0, 5)))
+            .extracting(PatientVitalSign::getId).containsExactly(weighed.getId());
+        // The growth curve keeps every weighing.
+        assertThat(repository.findGrowthSeries(patient.getId(), hospital.getId())).hasSize(2);
+    }
+
+    @Test
+    void aPatientWithOnlyASetOfUncertainTimeHasNoObservationSet() {
+        row(LocalDateTime.of(2026, 11, 1, 8, 0), v -> {
+            v.setHeartRateBpm(90);
+            v.setTimeUncertain(true);
+        });
+        entityManager.flush();
+
+        assertThat(repository.findLatestObservationSet(patient.getId(), hospital.getId())).isEmpty();
+        assertThat(repository.findLatestObservationSets(hospital.getId(), java.util.List.of(patient.getId()))).isEmpty();
+    }
+
+    @Test
     void eachRoundReadingAloneMakesAnObservationSet() {
         LocalDateTime t = LocalDateTime.of(2026, 11, 1, 8, 0);
         java.util.List<java.util.function.Consumer<PatientVitalSign>> readings = java.util.List.of(

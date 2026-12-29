@@ -17908,6 +17908,83 @@
     "PAGE_OFFLINE_TITLE": "This page could not open: no connection",
     "PAGE_OFFLINE_MESSAGE": "You stay on the previous page, and what you typed there is kept. When the connection is back, press \"Try again\"."
   },
+  "OFFLINE": {
+    "STATE": {
+      "ONLINE": "En línea",
+      "OFFLINE": "Sin conexión"
+    },
+    "SUMMARY": {
+      "ONLINE": "Conectado.",
+      "OFFLINE": "Sin conexión.",
+      "PENDING_ONE": "1 serie de signos vitales espera en este dispositivo para ser enviada.",
+      "PENDING_OTHER": "{{count}} series de signos vitales esperan en este dispositivo para ser enviadas.",
+      "REJECTED_ONE": "1 serie fue rechazada por el servidor y requiere su atención.",
+      "REJECTED_OTHER": "{{count}} series fueron rechazadas por el servidor y requieren su atención."
+    },
+    "QUEUE": {
+      "TITLE": "Conexión y signos vitales en espera en este dispositivo",
+      "EXPLAIN": "Cuando se corta la conexión, los signos vitales introducidos en el puesto de enfermería se guardan en este dispositivo, cifrados, y se envían cuando vuelve la conexión. Cada serie se registra una sola vez. Las alertas y las puntuaciones de alerta temprana las calcula el servidor: solo aparecen una vez enviada la serie. Si un paciente le preocupa, actúe sin esperarlas.",
+      "NOT_READY": "Este dispositivo aún no está listo para guardar signos vitales sin conexión: necesita conexión una vez después de iniciar sesión.",
+      "OTHERS": "También esperan en este dispositivo series de signos vitales introducidas con otra cuenta: {{count}}. Se enviarán cuando esa persona inicie sesión aquí.",
+      "EMPTY": "Nada de lo que usted introdujo espera en este dispositivo.",
+      "CAPTURED_AT": "Introducida el {{when}}",
+      "STATUS_PENDING": "En espera de envío",
+      "STATUS_REJECTED": "Rechazada por el servidor",
+      "ELSEWHERE_ONE": "Una serie de signos vitales que introdujo en otro hospital también está en este dispositivo. Su detalle se mostrará, y se enviará, cuando vuelva a trabajar en ese hospital.",
+      "ELSEWHERE_OTHER": "{{count}} series de signos vitales que introdujo en otro hospital también están en este dispositivo. Su detalle se mostrará, y se enviarán, cuando vuelva a trabajar en ese hospital.",
+      "ATTEMPTS": "Intentos de envío sin respuesta: {{count}}",
+      "REJECTED_NO_REASON": "El servidor rechazó esta serie sin indicar el motivo.",
+      "REJECTED_HINT": "No se ha registrado. Revise la historia del paciente y luego envíela otra vez o introdúzcala de nuevo; elimínela aquí cuando ya no sea necesaria.",
+      "RETRY": "Enviar otra vez",
+      "RETRY_FOR": "Enviar otra vez los signos vitales de {{patient}}",
+      "DELETE_FOR": "Eliminar de este dispositivo los signos vitales de {{patient}}",
+      "DELETE_TITLE": "¿Eliminar estos signos vitales de este dispositivo?",
+      "DELETE_MESSAGE": "Los signos vitales de {{patient}} no se han registrado en la historia del paciente. Una vez eliminados aquí no se pueden recuperar.",
+      "SEND_NOW": "Enviar ahora",
+      "SENDING": "Enviando…",
+      "TIME_UNCERTAIN": "Hora de medición incierta: el reloj de este dispositivo cambió después del registro. La serie se guardará con esa mención y no hará avanzar ninguna visita."
+    },
+    "READING": {
+      "TEMPERATURE": "Temperatura {{value}} °C",
+      "HEART_RATE": "Frecuencia cardíaca {{value}} lpm",
+      "BLOOD_PRESSURE": "Presión arterial {{systolic}}/{{diastolic}} mmHg",
+      "RESP_RATE": "Frecuencia respiratoria {{value}}/min",
+      "SPO2": "SpO₂ {{value}} %",
+      "GLUCOSE": "Glucemia {{value}} mg/dL",
+      "WEIGHT": "Peso {{value}} kg",
+      "HEIGHT": "Talla {{value}} cm",
+      "HEAD_CIRCUMFERENCE": "Perímetro cefálico {{value}} cm",
+      "PAIN": "Dolor {{value}}/10",
+      "ON_OXYGEN": "Con oxígeno"
+    },
+    "TOAST": {
+      "KEPT": "Sin conexión: los signos vitales de {{patient}} se guardan en este dispositivo y se enviarán cuando vuelva la conexión. Las alertas solo se calcularán entonces.",
+      "CANNOT_KEEP": "Sin conexión, y estos signos vitales no se pueden guardar en este dispositivo. Anótelos en papel e introdúzcalos cuando vuelva la conexión.",
+      "KEPT_ELSEWHERE": "Sin conexión: los signos vitales se guardan en este dispositivo y se enviarán cuando vuelva a trabajar en el hospital donde se introdujeron.",
+      "SENT_ELSEWHERE": "Se ha registrado una serie de signos vitales introducida sin conexión en otro hospital.",
+      "SENT": "Los signos vitales de {{patient}} introducidos sin conexión se han registrado.",
+      "STILL_WAITING": "El servidor sigue sin responder. Los signos vitales permanecen en este dispositivo y se enviarán más tarde.",
+      "SENT_TIME_UNCERTAIN": "Los signos vitales de {{patient}} se registraron con una hora de medición incierta, porque el reloj del dispositivo cambió. Compruébelos en la historia y tómelos de nuevo ahora si el paciente espera."
+    },
+    "NURSE": {
+      "LISTS_TITLE": "Sin conexión.",
+      "LISTS_AS_OF": "Las listas de signos vitales pendientes y de pacientes se muestran tal como estaban el {{time}}.",
+      "LISTS_HELP": "Aún puede introducir signos vitales: se guardan en este dispositivo y se envían cuando vuelve la conexión. Todo lo demás espera la conexión.",
+      "FILTER_NEEDS_CONNECTION": "Cambiar de filtro requiere conexión: las listas mostradas siguen siendo las del filtro actual."
+    },
+    "SIGN_OUT": {
+      "TITLE": "¿Cerrar sesión y eliminar los signos vitales no enviados?",
+      "MESSAGE_ONE": "1 serie de signos vitales introducida en este dispositivo no se ha registrado en el servidor. Si cierra sesión ahora, se elimina de este dispositivo y no se puede recuperar. Mantenga la sesión abierta para enviarla cuando vuelva la conexión.",
+      "MESSAGE_OTHER": "{{count}} series de signos vitales introducidas en este dispositivo no se han registrado en el servidor. Si cierra sesión ahora, se eliminan de este dispositivo y no se pueden recuperar. Mantenga la sesión abierta para enviarlas cuando vuelva la conexión.",
+      "CONFIRM": "Cerrar sesión y eliminar",
+      "STAY": "Mantener la sesión",
+      "CLEANUP_FAILED": "Ha cerrado sesión, pero los signos vitales no enviados no se pudieron eliminar de este dispositivo. Siguen siendo ilegibles para otras cuentas. Avise a su administrador."
+    },
+    "DEVICE": {
+      "WAITING_ONE": "1 serie de signos vitales espera en este dispositivo. Se enviará cuando la persona que la introdujo inicie sesión aquí con conexión.",
+      "WAITING_OTHER": "{{count}} series de signos vitales esperan en este dispositivo. Se enviarán cuando las personas que las introdujeron inicien sesión aquí con conexión."
+    }
+  },
   "PORTAL_RX_DOC": {
     "OPEN": "View and print the prescription",
     "TITLE": "Prescription",

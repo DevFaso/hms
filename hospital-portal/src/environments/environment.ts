@@ -15,6 +15,9 @@ export const environment = {
   playStoreUrl: '',
   // Public support address shown under the sign-in page's brand panel.
   supportEmail: 'support@e-keneya.com',
+  // Offline phase 1: the service worker that lets the application open with no network
+  // (public/offline-sw.js). Off under `ng serve`: the dev server's files have no content hash, and a worker left by an earlier build is removed.
+  offlineShell: false,
   faroCollectorUrl: '',
   // KC-2b: Keycloak / OIDC PKCE login. When enabled, the portal redirects
   // to `oidc.issuer` instead of POSTing to /api/auth/login. Default OFF so

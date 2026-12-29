@@ -59,6 +59,7 @@ const GZIP = new Set(['.html', '.js', '.css', '.json', '.svg']);
 /** The Cache-Control nginx.conf sends for a path of the built portal. */
 export function cacheControlFor(pathname) {
   if (pathname.startsWith('/assets/i18n/')) return 'no-cache';
+  if (pathname === '/offline-sw.js') return 'no-cache';
   if (/^\/favicon\.(ico|svg)$/i.test(pathname)) return 'public, max-age=3600, must-revalidate';
   if (/\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$/i.test(pathname))
     return 'public, immutable';

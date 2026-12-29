@@ -4871,4 +4871,19 @@
         <sqlFile path="V813__hospital_dhis2_org_unit_unique.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
+    <!-- V819: offline capture of vital signs. The device's own identifier for a set, unique when present, so a set sent twice is stored once. Additive. -->
+    <changeSet id="V819-vital-sign-client-request-id" author="hms-team" runOnChange="false">
+        <sqlFile path="V819__vital_sign_client_request_id.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V820: offline capture of vital signs. One key per account for what a device keeps while it waits. New table only. -->
+    <changeSet id="V820-offline-capture-keys" author="hms-team" runOnChange="false">
+        <sqlFile path="V820__offline_capture_keys.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V821: offline capture of vital signs. A mark on a set whose device could not vouch for the time of the measure. Additive, default false. -->
+    <changeSet id="V821-vital-sign-time-uncertain" author="hms-team" runOnChange="false">
+        <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

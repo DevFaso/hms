@@ -28,6 +28,11 @@
     </div>
   </div>
 
+  @if (listsAsOfLastAnswer()) {
+    <!-- Offline phase 1: what is on screen is the last answer, and only vital signs can be entered. -->
+    <app-offline-lists-note [time]="listsAnsweredAt() | serverTime | dateTime" />
+  }
+
   <section class="care-overview">
     <div class="overview-heading">
       <div>
@@ -57,6 +62,11 @@
         {{ (oversightOnly() ? 'NURSE.OVERSIGHT.HOSPITAL_PATIENTS' : 'COMMON.ALL') | translate }}
       </button>
     </div>
+    @if (filterNeedsConnection()) {
+      <p class="filter-offline-note" role="status" data-testid="nurse-filter-needs-connection">
+        {{ 'OFFLINE.NURSE.FILTER_NEEDS_CONNECTION' | translate }}
+      </p>
+    }
 
     <!-- ── Summary Cards (backed by summary endpoint) ──────── -->
     <div class="summary-cards">

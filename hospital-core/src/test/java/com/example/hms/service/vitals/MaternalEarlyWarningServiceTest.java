@@ -460,6 +460,37 @@ class MaternalEarlyWarningServiceTest {
     }
 
     @Test
+    @DisplayName("offline capture: a set received late or of uncertain time pages but never starts the cool-down; a current HIGH minutes later still pages")
+    void aLateOrUncertainSetNeverStartsTheCoolDown() {
+        com.example.hms.repository.PatientVitalSignRepository vitals = withTheCoolDown();
+        under(News2Applicability.Status.OBSTETRIC, null);
+        PatientVitalSign late = setAt(MaternalEarlyWarning.Tier.HIGH);
+        late.setClientRequestId(java.util.UUID.randomUUID());
+        late.setRecordedAt(LocalDateTime.now().minusHours(3));
+        PatientVitalSign uncertain = setAt(MaternalEarlyWarning.Tier.HIGH);
+        uncertain.setTimeUncertain(true);
+        PatientVitalSign live = setAt(MaternalEarlyWarning.Tier.HIGH);
+        // The cool-down as the query reads it: a set of hers marked as paged at this level.
+        List<PatientVitalSign> hers = List.of(late, uncertain, live);
+        doAnswer(inv -> hers.stream().anyMatch(set -> set.getMewsPagedAt() != null))
+            .when(vitals).existsByPatient_IdAndHospital_IdAndMewsPagedTierInAndMewsPagedAtGreaterThanEqual(
+                eq(mother.getId()), eq(HERE), any(), any());
+
+        // Each is told...
+        assertThat(page(late, MaternalEarlyWarning.Tier.HIGH)).isNotEmpty();
+        assertThat(page(uncertain, MaternalEarlyWarning.Tier.HIGH)).isNotEmpty();
+        // ...and neither is marked: nothing a reading taken now could be held back by.
+        assertThat(late.getMewsPagedAt()).isNull();
+        assertThat(late.getMewsPagedTier()).isNull();
+        assertThat(uncertain.getMewsPagedAt()).isNull();
+
+        // The reading taken now, minutes later, at the same level: paged, and it starts the cool-down.
+        assertThat(page(live, MaternalEarlyWarning.Tier.HIGH)).contains("sf.oncall", "dr.oncall");
+        assertThat(live.getMewsPagedTier()).isEqualTo("HIGH");
+        assertThat(page(setAt(MaternalEarlyWarning.Tier.HIGH), MaternalEarlyWarning.Tier.HIGH)).isEmpty();
+    }
+
+    @Test
     @DisplayName("cool-down: paged at this level within 30 min, the same level pages nobody and the reading is not marked")
     void review1241_theSameLevelIsNotPagedAgainWithinTheCoolDown() {
         com.example.hms.repository.PatientVitalSignRepository vitals = withTheCoolDown();
@@ -685,6 +716,39 @@ class MaternalEarlyWarningServiceTest {
         // Staff-locale (French) title and sentence, with the provisional marker.
         assertThat(alert.notificationText()).startsWith("Alerte maternelle (MEWS, préoccupation moyenne) pour Awa Sawadogo")
             .contains("MEWS " + score.total()).contains("15 min").contains("provisoire");
+    }
+
+    @Test
+    @DisplayName("offline capture: the page and the alert of a set received late say when it was measured, to everyone")
+    @SuppressWarnings("unchecked")
+    void thePageAndTheAlertOfASetReceivedLateSayWhenItWasMeasured() {
+        com.example.hms.service.maternity.ObstetricAlertEscalationService alerts = withTheInBasket();
+        under(News2Applicability.Status.OBSTETRIC, null);
+        PatientVitalSign vital = saved(setAt(MaternalEarlyWarning.Tier.MEDIUM), "sf.recorder", UUID.randomUUID());
+        // Kept on a device: stored long after the measure, and the device could not vouch for the time.
+        vital.setClientRequestId(UUID.randomUUID());
+        vital.setTimeUncertain(true);
+        Score score = service.assess(mother, HERE, vital);
+
+        Set<String> reached = service.page(vital, score, mother.getId(), HERE, "sf.recorder", null, Set.of()).paged();
+
+        // Every member of the circle reads it in the page itself, never the bare page.
+        assertThat(reached).isNotEmpty();
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notifications, org.mockito.Mockito.times(reached.size())).createNotification(
+            eq("urgentAlert.receivedLate"), args.capture(), org.mockito.ArgumentMatchers.anyString(),
+            eq(MaternalEarlyWarningService.NOTIFICATION_TYPE));
+        verify(notifications, org.mockito.Mockito.never()).createNotification(eq("mews.escalation.medium"), any(),
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        assertThat((java.util.Map<String, Object>) args.getValue()[0]).containsEntry("key", "mews.escalation.medium");
+        assertThat(String.valueOf(args.getValue()[1])).matches("≈ \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+
+        // The alert to acknowledge says it too, and is still told apart by its own rule.
+        com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert alert = filed(alerts);
+        assertThat(alert.alertMessageKey()).isEqualTo("urgentAlert.receivedLate");
+        assertThat(com.example.hms.service.escalation.UrgentAlertReading.ruleKey(alert.alertMessageKey(),
+            alert.alertMessageArgs())).isEqualTo("maternalWarning.alert.msg.MEWS_MEDIUM");
+        assertThat(alert.notificationText()).contains("MEWS " + score.total()).contains("reçu en retard").contains("≈ ");
     }
 
     @Test

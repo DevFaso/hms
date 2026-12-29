@@ -40,6 +40,10 @@ public final class VitalsSummaryText {
         if (v.getSpo2Percent() != null) {
             parts.add(MessageUtil.resolve("vitals.summary.spo2", v.getSpo2Percent()));
         }
+        if (!parts.isEmpty() && v.isTimeUncertain()) {
+            // Offline capture: a set whose time is an estimate says so wherever its summary is read.
+            parts.add(0, MessageUtil.resolve("triage.vitals.timeUncertain"));
+        }
         return parts.isEmpty() ? null : String.join(SEPARATOR, parts);
     }
 }

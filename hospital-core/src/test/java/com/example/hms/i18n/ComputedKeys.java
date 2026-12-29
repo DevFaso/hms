@@ -464,6 +464,11 @@ final class ComputedKeys {
         // QA D3304: the in-basket item of a medium, high or red page.
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|ALERT_LABEL_PREFIX + a.name() #2",
             enumValues("mews.alert.", com.example.hms.service.vitals.MaternalEarlyWarning.HardAlert.class));
+        // Offline capture: the same page, wrapped as "received late" (the wrapping key is a literal).
+        r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|key #2",
+            values("mews.escalation.", List.of("lowMedium", "medium", "high", "red")));
+        r.put("com/example/hms/service/escalation/UrgentAlertReading.java|key",
+            values("", com.example.hms.service.escalation.UrgentAlertReading.KEYS));
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|ITEM_TYPE_PREFIX + alertType",
             values("maternalWarning.alert.type.", List.of("MEWS_MEDIUM", "MEWS_HIGH", "MEWS_RED")));
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|String messageKey = ITEM_MESSAGE_PREFIX + alertType",

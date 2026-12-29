@@ -17908,6 +17908,83 @@
     "PAGE_OFFLINE_TITLE": "This page could not open: no connection",
     "PAGE_OFFLINE_MESSAGE": "You stay on the previous page, and what you typed there is kept. When the connection is back, press \"Try again\"."
   },
+  "OFFLINE": {
+    "STATE": {
+      "ONLINE": "Online",
+      "OFFLINE": "Offline"
+    },
+    "SUMMARY": {
+      "ONLINE": "Connected.",
+      "OFFLINE": "No connection.",
+      "PENDING_ONE": "1 set of vital signs is waiting on this device to be sent.",
+      "PENDING_OTHER": "{{count}} sets of vital signs are waiting on this device to be sent.",
+      "REJECTED_ONE": "1 set was refused by the server and needs your attention.",
+      "REJECTED_OTHER": "{{count}} sets were refused by the server and need your attention."
+    },
+    "QUEUE": {
+      "TITLE": "Connection and vital signs waiting on this device",
+      "EXPLAIN": "When the connection is down, vital signs entered at the nurse station are kept on this device, encrypted, and sent when the connection returns. Each set is recorded once. Warnings and early-warning scores are worked out by the server, so they only appear once a set has been sent: if a patient worries you, act now without waiting for them.",
+      "NOT_READY": "This device is not ready yet to keep vital signs without a connection: it needs a connection once after you sign in.",
+      "OTHERS": "Sets of vital signs entered under another account are also waiting on this device: {{count}}. They are sent when that person signs in here.",
+      "EMPTY": "Nothing of yours is waiting on this device.",
+      "CAPTURED_AT": "Entered on {{when}}",
+      "STATUS_PENDING": "Waiting to be sent",
+      "STATUS_REJECTED": "Refused by the server",
+      "ELSEWHERE_ONE": "One set of vital signs you entered at another hospital is also on this device. Its details are shown, and it is sent, when you work at that hospital again.",
+      "ELSEWHERE_OTHER": "{{count}} sets of vital signs you entered at another hospital are also on this device. Their details are shown, and they are sent, when you work at that hospital again.",
+      "ATTEMPTS": "Attempts to send it that got no answer: {{count}}",
+      "REJECTED_NO_REASON": "The server refused this set without giving a reason.",
+      "REJECTED_HINT": "It has not been recorded. Check the patient’s record, then send it again or enter it again; delete it here once it is no longer needed.",
+      "RETRY": "Send again",
+      "RETRY_FOR": "Send the vital signs of {{patient}} again",
+      "DELETE_FOR": "Delete the vital signs of {{patient}} from this device",
+      "DELETE_TITLE": "Delete these vital signs from this device?",
+      "DELETE_MESSAGE": "The vital signs of {{patient}} have not been recorded in the patient’s record. Once deleted here they cannot be recovered.",
+      "SEND_NOW": "Send now",
+      "SENDING": "Sending…",
+      "TIME_UNCERTAIN": "Time of measure uncertain: this device’s clock changed after the save. The set will be recorded with that mark and will not move any visit forward."
+    },
+    "READING": {
+      "TEMPERATURE": "Temperature {{value}} °C",
+      "HEART_RATE": "Heart rate {{value}} bpm",
+      "BLOOD_PRESSURE": "Blood pressure {{systolic}}/{{diastolic}} mmHg",
+      "RESP_RATE": "Respiratory rate {{value}}/min",
+      "SPO2": "SpO₂ {{value}}%",
+      "GLUCOSE": "Blood glucose {{value}} mg/dL",
+      "WEIGHT": "Weight {{value}} kg",
+      "HEIGHT": "Height {{value}} cm",
+      "HEAD_CIRCUMFERENCE": "Head circumference {{value}} cm",
+      "PAIN": "Pain {{value}}/10",
+      "ON_OXYGEN": "On oxygen"
+    },
+    "TOAST": {
+      "KEPT": "No connection: the vital signs of {{patient}} are kept on this device and will be sent when the connection returns. Warnings are only worked out then.",
+      "CANNOT_KEEP": "No connection, and these vital signs cannot be kept on this device. Write them down on paper and enter them when the connection returns.",
+      "KEPT_ELSEWHERE": "No connection: the vital signs are kept on this device and will be sent when you work again at the hospital they were entered at.",
+      "SENT_ELSEWHERE": "A set of vital signs entered at another hospital without a connection has been recorded.",
+      "SENT": "The vital signs of {{patient}} entered without a connection have been recorded.",
+      "STILL_WAITING": "Still no answer from the server. The vital signs stay on this device and will be sent later.",
+      "SENT_TIME_UNCERTAIN": "The vital signs of {{patient}} were recorded with an uncertain time of measure, because the device’s clock changed. Check them in the record, and take the vital signs again now if the patient is waiting."
+    },
+    "NURSE": {
+      "LISTS_TITLE": "No connection.",
+      "LISTS_AS_OF": "The lists of vital signs due and of patients are shown as they were on {{time}}.",
+      "LISTS_HELP": "You can still enter vital signs: they are kept on this device and sent when the connection returns. Everything else waits for the connection.",
+      "FILTER_NEEDS_CONNECTION": "Changing the filter needs the connection: the lists on screen stay those of the current filter."
+    },
+    "SIGN_OUT": {
+      "TITLE": "Sign out and delete the vital signs not sent?",
+      "MESSAGE_ONE": "1 set of vital signs entered on this device has not been recorded on the server. If you sign out now it is deleted from this device and cannot be recovered. Stay signed in to send it when the connection returns.",
+      "MESSAGE_OTHER": "{{count}} sets of vital signs entered on this device have not been recorded on the server. If you sign out now they are deleted from this device and cannot be recovered. Stay signed in to send them when the connection returns.",
+      "CONFIRM": "Sign out and delete",
+      "STAY": "Stay signed in",
+      "CLEANUP_FAILED": "You are signed out, but the unsent vital signs could not be deleted from this device. They stay unreadable to other accounts. Tell your administrator."
+    },
+    "DEVICE": {
+      "WAITING_ONE": "1 set of vital signs is waiting on this device. It will be sent when the person who entered it signs in here with a connection.",
+      "WAITING_OTHER": "{{count}} sets of vital signs are waiting on this device. They will be sent when the people who entered them sign in here with a connection."
+    }
+  },
   "PORTAL_RX_DOC": {
     "OPEN": "View and print the prescription",
     "TITLE": "Prescription",

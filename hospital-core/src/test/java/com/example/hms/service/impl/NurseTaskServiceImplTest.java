@@ -2395,6 +2395,381 @@ class NurseTaskServiceImplTest {
         assertThat(saved.isClinicallySignificant()).isFalse();
     }
 
+    /* Offline phase 1: a set kept on a device is recorded once, and dated when it was measured. */
+
+    private NurseVitalCaptureRequestDTO offlineCaptureFixture(
+            UUID patientId, UUID hospitalId, UUID nurseId, UUID clientRequestId, Long capturedSecondsAgo) {
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        registerPatientAtHospital(pat, hosp);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(pat));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hosp));
+        org.mockito.Mockito.lenient().when(staffRepository.findByUserIdAndHospitalId(nurseId, hospitalId))
+            .thenReturn(Optional.empty());
+        return NurseVitalCaptureRequestDTO.builder().heartRateBpm(72).spo2Percent(98)
+            .clientRequestId(clientRequestId).capturedSecondsAgo(capturedSecondsAgo).build();
+    }
+
+    @Test
+    void captureVitalsStoresTheDevicesIdentifierAndDatesTheSetByItsAge() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 3_600L);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        LocalDateTime before = LocalDateTime.now();
+        var answer = service.captureVitals(patientId, nurseId, hospitalId, req);
+        LocalDateTime after = LocalDateTime.now();
+
+        ArgumentCaptor<PatientVitalSign> captor = ArgumentCaptor.forClass(PatientVitalSign.class);
+        verify(vitalSignRepository).save(captor.capture());
+        PatientVitalSign saved = captor.getValue();
+        assertThat(saved.getClientRequestId()).isEqualTo(clientRequestId);
+        assertThat(saved.getRecordedAt()).isBetween(before.minusSeconds(3_600), after.minusSeconds(3_600));
+        assertThat(answer.isAlreadyRecorded()).isFalse();
+        assertThat(answer.getRecordedAt()).isEqualTo(saved.getRecordedAt());
+    }
+
+    /** Rex: a set a device kept is stored only in the name of the account that entered it. */
+    @Test
+    void captureVitalsRefusesASetEnteredUnderAnotherAccountAndReadsNothingFirst() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID author = UUID.randomUUID();
+        UUID caller = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(72)
+            .clientRequestId(UUID.randomUUID()).capturedSecondsAgo(60L).capturedByUserId(author).build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.captureVitals(patientId, caller, hospitalId, req))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        // Not even a set already stored is told to another account, and nothing is written.
+        verify(vitalSignRepository, never()).findByClientRequestId(any());
+        verify(vitalSignRepository, never()).save(any());
+        verify(patientRepository, never()).findByIdUnscoped(any());
+    }
+
+    @Test
+    void captureVitalsStoresASetSentByTheAccountThatEnteredIt() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 60L);
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(72).spo2Percent(98)
+            .clientRequestId(clientRequestId).capturedSecondsAgo(60L).capturedByUserId(nurseId).build();
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+    }
+
+    /** Review F1: a set measured in an earlier visit must not triage the visit that began since. */
+    @Test
+    void captureVitalsMeasuredBeforeAVisitBeganLeavesThatVisitAlone() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        // Measured three hours ago; the patient arrived again one hour ago.
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 10_800L);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        Encounter arrivedSince = Encounter.builder().build();
+        arrivedSince.setId(UUID.randomUUID());
+        arrivedSince.setStatus(EncounterStatus.ARRIVED);
+        arrivedSince.setEncounterDate(LocalDateTime.now().minusHours(1));
+        Encounter triageSince = Encounter.builder().build();
+        triageSince.setId(UUID.randomUUID());
+        triageSince.setStatus(EncounterStatus.TRIAGE);
+        triageSince.setEncounterDate(LocalDateTime.now().minusMinutes(30));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.ARRIVED)).thenReturn(Optional.of(arrivedSince));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.TRIAGE)).thenReturn(Optional.of(triageSince));
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+        verify(encounterRepository, never()).save(any());
+        assertThat(arrivedSince.getStatus()).isEqualTo(EncounterStatus.ARRIVED);
+        assertThat(arrivedSince.getTriageTimestamp()).isNull();
+        assertThat(triageSince.getStatus()).isEqualTo(EncounterStatus.TRIAGE);
+    }
+
+    @Test
+    void captureVitalsMeasuredDuringTheVisitAdvancesItAndDatesTheTriageByTheMeasure() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, 1_800L);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        Encounter visit = Encounter.builder().build();
+        visit.setId(UUID.randomUUID());
+        visit.setStatus(EncounterStatus.ARRIVED);
+        visit.setEncounterDate(LocalDateTime.now().minusHours(2));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.ARRIVED)).thenReturn(Optional.of(visit));
+        when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.TRIAGE)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        verify(encounterRepository).save(visit);
+        assertThat(visit.getStatus()).isEqualTo(EncounterStatus.WAITING_FOR_PHYSICIAN);
+        assertThat(visit.getTriageTimestamp())
+            .isBetween(LocalDateTime.now().minusSeconds(1_860), LocalDateTime.now().minusSeconds(1_790));
+    }
+
+    @Test
+    void captureVitalsWithoutAnAgeIsDatedNow() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, null, null);
+
+        LocalDateTime before = LocalDateTime.now();
+        service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        ArgumentCaptor<PatientVitalSign> captor = ArgumentCaptor.forClass(PatientVitalSign.class);
+        verify(vitalSignRepository).save(captor.capture());
+        assertThat(captor.getValue().getRecordedAt()).isBetween(before, LocalDateTime.now());
+        assertThat(captor.getValue().getClientRequestId()).isNull();
+        verify(vitalSignRepository, never()).findByClientRequestId(any());
+    }
+
+    @Test
+    void captureVitalsSentTwiceAnswersWithTheStoredSetAndWritesNothing() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, null);
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        LocalDateTime storedAt = LocalDateTime.now().minusMinutes(40);
+        PatientVitalSign stored = PatientVitalSign.builder()
+            .patient(pat).hospital(hosp).recordedAt(storedAt).clientRequestId(clientRequestId)
+            .clinicallySignificant(true).build();
+        stored.setId(UUID.randomUUID());
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+
+        var answer = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        assertThat(answer.isAlreadyRecorded()).isTrue();
+        assertThat(answer.getVitalSignId()).isEqualTo(stored.getId());
+        assertThat(answer.getRecordedAt()).isEqualTo(storedAt);
+        assertThat(answer.isClinicallySignificant()).isTrue();
+        assertThat(answer.getNewbornAlerts()).isEmpty();
+        verify(vitalSignRepository, never()).save(any());
+        verify(encounterRepository, never()).save(any());
+    }
+
+    /** Review round 2, F1: the nurse whose first answer was lost reads the warnings it carried. */
+    @Test
+    void captureVitalsSentTwiceAnswersWithTheWarningsOfTheFirstAnswerAndAlertsNobodyAgain() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        Patient baby = Patient.builder().build();
+        baby.setId(patientId);
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(4));
+        Hospital hospital = Hospital.builder().build();
+        hospital.setId(hospitalId);
+        registerPatientAtHospital(baby, hospital);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(baby));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(80).clientRequestId(clientRequestId).capturedSecondsAgo(600L).build();
+
+        var first = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        ArgumentCaptor<PatientVitalSign> captor = ArgumentCaptor.forClass(PatientVitalSign.class);
+        verify(vitalSignRepository).save(captor.capture());
+        PatientVitalSign stored = captor.getValue();
+        stored.setId(UUID.randomUUID());
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+        org.mockito.Mockito.clearInvocations(news2EscalationService, notificationRepository, encounterRepository);
+
+        var replay = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        assertThat(first.getNewbornAlerts()).isNotEmpty();
+        assertThat(replay.isAlreadyRecorded()).isTrue();
+        assertThat(replay.isClinicallySignificant()).isEqualTo(first.isClinicallySignificant());
+        assertThat(replay.getNewbornAlerts())
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactlyElementsOf(first.getNewbornAlerts());
+        assertThat(replay.getHypertensionAlerts()).isEqualTo(first.getHypertensionAlerts());
+        assertThat(replay.getPostpartumAlerts()).isEqualTo(first.getPostpartumAlerts());
+        // One row, and nobody is told a second time.
+        verify(vitalSignRepository, org.mockito.Mockito.times(1)).save(any());
+        org.mockito.Mockito.verifyNoInteractions(news2EscalationService, notificationRepository);
+        verify(encounterRepository, never()).save(any());
+    }
+
+    /** Review round 2, F4: a child's measure is judged on the day it was taken, not the day it arrived. */
+    @Test
+    void captureVitalsJudgesAHeadCircumferenceOnTheDayOfTheMeasure() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        // Twenty years old today: nineteen two days ago, when the set was measured.
+        pat.setDateOfBirth(java.time.LocalDate.now().minusYears(20));
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        registerPatientAtHospital(pat, hosp);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(pat));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hosp));
+        UUID clientRequestId = UUID.randomUUID();
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        service.captureVitals(patientId, nurseId, hospitalId, NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(72).headCircumferenceCm(56.0).clientRequestId(clientRequestId)
+            .capturedSecondsAgo(2L * 24 * 3600).build());
+        verify(vitalSignRepository).save(any(PatientVitalSign.class));
+
+        // The same measure taken now is an adult's, and refused as before.
+        NurseVitalCaptureRequestDTO now = NurseVitalCaptureRequestDTO.builder()
+            .heartRateBpm(72).headCircumferenceCm(56.0).build();
+        assertThatThrownBy(() -> service.captureVitals(patientId, nurseId, hospitalId, now))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("vitals.headCircumference.notApplicable");
+    }
+
+    /** Review round 3: a replay reads the stored set and never changes it. */
+    @Test
+    void captureVitalsSentTwiceNeverChangesTheStoredSet() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        Patient baby = Patient.builder().build();
+        baby.setId(patientId);
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(4));
+        Hospital hospital = Hospital.builder().build();
+        hospital.setId(hospitalId);
+        registerPatientAtHospital(baby, hospital);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(baby));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        // Stored as not significant (the rules of the day it was stored); today's rules would mark it.
+        PatientVitalSign stored = PatientVitalSign.builder().patient(baby).hospital(hospital)
+            .recordedAt(LocalDateTime.now().minusMinutes(20)).heartRateBpm(80)
+            .clientRequestId(clientRequestId).clinicallySignificant(false).timeUncertain(true).build();
+        stored.setId(UUID.randomUUID());
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+        // Older than the limit of a new set by now: a set already stored is still answered.
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(80)
+            .clientRequestId(clientRequestId).capturedSecondsAgo(8L * 24 * 3600).build();
+
+        var replay = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        assertThat(stored.isClinicallySignificant()).isFalse();
+        assertThat(replay.isClinicallySignificant()).isFalse();
+        assertThat(replay.isAlreadyRecorded()).isTrue();
+        assertThat(replay.isTimeUncertain()).isTrue();
+        assertThat(replay.getNewbornAlerts()).isNotEmpty();
+        verify(vitalSignRepository, never()).save(any());
+    }
+
+    /** Review round 3: the seven-day limit is the limit of a new set. */
+    @Test
+    void captureVitalsRefusesANewSetOlderThanSevenDays() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId,
+            NurseVitalCaptureRequestDTO.MAX_CAPTURED_SECONDS_AGO + 1);
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.captureVitals(patientId, nurseId, hospitalId, req))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("nurse.vitals.capturedAge.range");
+        verify(vitalSignRepository, never()).save(any());
+    }
+
+    /** Review round 3: a set whose device could not vouch for its time is stored, marked, and moves no visit. */
+    @Test
+    void captureVitalsWithAnUncertainTimeIsStoredMarkedAndMovesNoVisit() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        registerPatientAtHospital(pat, hosp);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(pat));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hosp));
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.empty());
+        // The device says the set is one minute old; its clock was set back, so it may be much older.
+        NurseVitalCaptureRequestDTO req = NurseVitalCaptureRequestDTO.builder().heartRateBpm(72).spo2Percent(98)
+            .clientRequestId(clientRequestId).capturedSecondsAgo(60L).timeUncertain(true).build();
+
+        var answer = service.captureVitals(patientId, nurseId, hospitalId, req);
+
+        ArgumentCaptor<PatientVitalSign> captor = ArgumentCaptor.forClass(PatientVitalSign.class);
+        verify(vitalSignRepository).save(captor.capture());
+        assertThat(captor.getValue().isTimeUncertain()).isTrue();
+        assertThat(answer.isTimeUncertain()).isTrue();
+        // No visit is looked for, so none can be moved.
+        verify(encounterRepository, never()).findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            any(), any(), any());
+        verify(encounterRepository, never()).save(any());
+    }
+
+    @Test
+    void captureVitalsRefusesAnIdentifierThatNamesAnotherPatientsSet() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        NurseVitalCaptureRequestDTO req = offlineCaptureFixture(patientId, hospitalId, nurseId, clientRequestId, null);
+        Patient other = Patient.builder().build();
+        other.setId(UUID.randomUUID());
+        Hospital hosp = Hospital.builder().build();
+        hosp.setId(hospitalId);
+        PatientVitalSign stored = PatientVitalSign.builder()
+            .patient(other).hospital(hosp).recordedAt(LocalDateTime.now()).clientRequestId(clientRequestId).build();
+        stored.setId(UUID.randomUUID());
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.captureVitals(patientId, nurseId, hospitalId, req))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        verify(vitalSignRepository, never()).save(any());
+    }
+
+    @Test
+    void findCapturedVitalsRefusesAnotherHospitalsSetAndKnowsNothingWithoutAnIdentifier() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID clientRequestId = UUID.randomUUID();
+        Patient pat = Patient.builder().build();
+        pat.setId(patientId);
+        Hospital elsewhere = Hospital.builder().build();
+        elsewhere.setId(UUID.randomUUID());
+        PatientVitalSign stored = PatientVitalSign.builder()
+            .patient(pat).hospital(elsewhere).recordedAt(LocalDateTime.now()).clientRequestId(clientRequestId).build();
+        when(vitalSignRepository.findByClientRequestId(clientRequestId)).thenReturn(Optional.of(stored));
+
+        assertThat(service.findCapturedVitals(null, patientId, hospitalId)).isEmpty();
+        assertThatThrownBy(() -> service.findCapturedVitals(clientRequestId, patientId, hospitalId))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+    }
+
     @Test
     void captureVitalsStampsTheNursesAssignmentAtThatHospital() {
         UUID patientId = UUID.randomUUID();

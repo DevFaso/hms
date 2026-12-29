@@ -84,6 +84,18 @@ class VitalSetAlertCurrencyTest {
     }
 
     @Test
+    void aLaterNormalSetWhoseTimeIsUncertainClosesNothing() {
+        PatientVitalSign source = source(newbornDanger());
+        PatientVitalSign uncertain = set(T0.plusMinutes(2), newbornNormal());
+        uncertain.setTimeUncertain(true);
+        later.add(uncertain);
+
+        for (String type : List.of("THERMOREGULATION", "CARDIOVASCULAR", "RESPIRATORY", "OXYGENATION")) {
+            assertThat(currency.newbornFindingResolved(source.getId(), PATIENT, HOSPITAL, type)).as(type).isFalse();
+        }
+    }
+
+    @Test
     void aNewbornFindingStandsWithNoLaterSet() {
         PatientVitalSign source = source(newbornDanger());
 
@@ -221,5 +233,43 @@ class VitalSetAlertCurrencyTest {
         later.add(set(T0.plusMinutes(5), newbornNormal()));
 
         assertThat(currency.newbornAssessmentFindingResolved(mother, HOSPITAL, T0, "THERMOREGULATION")).isFalse();
+    }
+
+    // ── Offline capture: a current reading after a late one ──
+
+    private UUID stored(LocalDateTime measured, LocalDateTime storedAt, boolean uncertain) {
+        PatientVitalSign vital = PatientVitalSign.builder().recordedAt(measured).clientRequestId(UUID.randomUUID())
+            .timeUncertain(uncertain).heartRateBpm(131).build();
+        vital.setId(UUID.randomUUID());
+        vital.setCreatedAt(storedAt);
+        when(vitals.findById(vital.getId())).thenReturn(Optional.of(vital));
+        return vital.getId();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("offline capture: a set stored long after its measure, or of uncertain time, is late; a current one after it is not")
+    void aCurrentSetAfterALateOne() {
+        UUID late = stored(T0.minusHours(3), T0, false);
+        UUID uncertain = stored(T0, T0, true);
+        UUID current = stored(T0.plusMinutes(5), T0.plusMinutes(5), false);
+
+        assertThat(currency.currentAfterLate(late, current)).isTrue();
+        assertThat(currency.currentAfterLate(uncertain, current)).isTrue();
+        // A late reading never takes over, and a current alert is not taken over.
+        assertThat(currency.currentAfterLate(late, uncertain)).isFalse();
+        assertThat(currency.currentAfterLate(current, stored(T0.plusMinutes(20), T0.plusMinutes(20), false)))
+            .isFalse();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("offline capture: a set stored on time stays on time however long ago; an unreadable set changes nothing")
+    void latenessIsReadFromTheStoringNotFromToday() {
+        // Stored at its measure, days before today: not late, though far older than ten minutes by now.
+        UUID onTime = stored(T0, T0.plusSeconds(20), false);
+        UUID next = stored(T0.plusMinutes(15), T0.plusMinutes(15), false);
+
+        assertThat(currency.currentAfterLate(onTime, next)).isFalse();
+        assertThat(currency.currentAfterLate(UUID.randomUUID(), next)).isFalse();
+        assertThat(currency.currentAfterLate(onTime, onTime)).isFalse();
     }
 }

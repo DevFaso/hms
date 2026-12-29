@@ -288,7 +288,7 @@ public class AfterVisitSummarySections {
         // Filter in the query: recent isolated measurements must not push the last set off a page.
         PatientVitalSign chosen = vitalSignRepository.findObservationSetsWithinRange(patientId, hospitalId, from,
                 encounter.getCheckoutTimestamp(), PageRequest.of(0, 1)).stream().findFirst()
-            .orElseGet(() -> vitalSignRepository.findWithinRange(patientId, hospitalId, from,
+            .orElseGet(() -> vitalSignRepository.findTimeKnownWithinRange(patientId, hospitalId, from,
                 encounter.getCheckoutTimestamp(), PageRequest.of(0, 1)).stream().findFirst().orElse(null));
         if (chosen == null) {
             return null;
