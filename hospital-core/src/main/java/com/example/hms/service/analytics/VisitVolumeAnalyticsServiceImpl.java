@@ -80,7 +80,7 @@ public class VisitVolumeAnalyticsServiceImpl implements VisitVolumeAnalyticsServ
     private HospitalVisitsDTO networkView(SurveillancePeriod period) {
         List<HospitalVisits> rows = encounterRepository
             .countReceivedVisitsByHospital(period.from(), period.to(), NOT_A_VISIT).stream()
-            .map(row -> new HospitalVisits(row.getHospitalId(), row.getHospitalName(), row.getTotal()))
+            .map(row -> new HospitalVisits(row.getHospitalId(), row.getHospitalName(), row.getHospitalCode(), row.getTotal()))
             .toList();
         long total = rows.stream().mapToLong(HospitalVisits::visits).sum();
         return new HospitalVisitsDTO(period.label(), period.type(), Scope.NETWORK, total, rows);
@@ -93,6 +93,6 @@ public class VisitVolumeAnalyticsServiceImpl implements VisitVolumeAnalyticsServ
         long visits = encounterRepository
             .countReceivedVisitsAtHospital(hospitalId, period.from(), period.to(), NOT_A_VISIT);
         return new HospitalVisitsDTO(period.label(), period.type(), Scope.HOSPITAL, visits,
-            List.of(new HospitalVisits(hospital.getId(), hospital.getName(), visits)));
+            List.of(new HospitalVisits(hospital.getId(), hospital.getName(), hospital.getCode(), visits)));
     }
 }

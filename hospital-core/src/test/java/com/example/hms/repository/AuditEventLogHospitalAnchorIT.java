@@ -216,7 +216,8 @@ class AuditEventLogHospitalAnchorIT {
     @DisplayName("D786: the super-admin audit search's hospital and organization filters find the SYSTEM row")
     void theSuperAdminHospitalAndOrganizationFiltersFindTheSystemRow() {
         SuperAdminAuditSearchServiceImpl search =
-            new SuperAdminAuditSearchServiceImpl(repository, Mockito.mock(AuditEventLogMapper.class));
+            new SuperAdminAuditSearchServiceImpl(repository, Mockito.mock(AuditEventLogMapper.class),
+                Mockito.mock(com.example.hms.repository.HospitalRepository.class));
 
         AuditSearchPageDTO byHospital = search.search(new AuditSearchFilter(null, null,
             List.of(AuditEventType.INVOICE_UPDATED), null, hospitalA.getId(), null, null, null, null, null, null,
@@ -307,7 +308,8 @@ class AuditEventLogHospitalAnchorIT {
                 Mockito.mock(com.example.hms.repository.UserRepository.class),
             Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
             Mockito.mock(com.example.hms.repository.PatientProxyRepository.class)),
-            org.mockito.Mockito.mock(com.example.hms.repository.EncounterRepository.class)));
+            org.mockito.Mockito.mock(com.example.hms.repository.EncounterRepository.class)),
+                Mockito.mock(com.example.hms.repository.HospitalRepository.class));
         var filter = new AuditSearchFilter(null, null, null, null, null, null,
             null, "OVERSIGHT_TEST", null, start, start.plusDays(1), null, true);
         var page = search.search(filter, PageRequest.of(0, 1));

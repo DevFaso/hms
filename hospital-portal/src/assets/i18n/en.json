@@ -1158,7 +1158,7 @@
   },
   "WATCH": {
     "TITLE": "Live watch",
-    "SUBTITLE": "The agents follow pharmacy and billing, and check each issue again before saving it.",
+    "SUBTITLE": "Agents monitor seven areas and verify each issue before recording it.",
     "DOWNLOAD": "Download the Excel file",
     "LOAD_ERROR": "The live watch could not be refreshed. Trying again.",
     "ACTION_ERROR": "The action did not go through. Try again.",
@@ -2150,6 +2150,8 @@
     "TREND_BAR_TITLE": "{{count}} appointments"
   },
   "ANNOUNCEMENTS": {
+    "ALL_SITES": "All hospitals",
+    "RECIPIENTS": "Recipients:",
     "PLATFORM_WIDE": "Platform",
     "CREATE": "Create",
     "CREATE_ANNOUNCEMENT": "Create Announcement",

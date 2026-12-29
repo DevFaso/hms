@@ -48,6 +48,7 @@ public record HospitalVisitsDTO(
     public record HospitalVisits(
         UUID hospitalId,
         String hospitalName,
+        String hospitalCode,
         @Schema(description = "Visits in the period", example = "412")
         long visits
     ) { }

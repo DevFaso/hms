@@ -45,6 +45,8 @@ class SuperAdminAuditSearchServiceImplTest {
     private final com.example.hms.repository.EncounterRepository encounters =
         mock(com.example.hms.repository.EncounterRepository.class);
     private AuditEventLogRepository repository;
+    private final com.example.hms.repository.HospitalRepository hospitals =
+        mock(com.example.hms.repository.HospitalRepository.class);
     private SuperAdminAuditSearchServiceImpl service;
 
     @BeforeEach
@@ -56,7 +58,7 @@ class SuperAdminAuditSearchServiceImplTest {
             new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class),
             mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)),
             encounters);
-        service = new SuperAdminAuditSearchServiceImpl(repository, mapper);
+        service = new SuperAdminAuditSearchServiceImpl(repository, mapper, hospitals);
     }
 
     private AuditEventLog event() {
@@ -83,13 +85,20 @@ class SuperAdminAuditSearchServiceImplTest {
     @Test
     @DisplayName("search returns mapped DTOs and page metadata")
     void searchMapsPage() {
-        Page<AuditEventLog> page = new PageImpl<>(List.of(event(), event()),
+        var site = new com.example.hms.model.Hospital();
+        site.setId(java.util.UUID.randomUUID());
+        site.setName("Site A");
+        var event = event();
+        event.setHospitalId(site.getId());
+        when(hospitals.findAllById(List.of(site.getId()))).thenReturn(List.of(site));
+        Page<AuditEventLog> page = new PageImpl<>(List.of(event, event()),
             PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "eventTimestamp")), 2L);
         when(repository.findAll(any(Specification.class), any(PageRequest.class))).thenReturn(page);
 
         AuditSearchPageDTO out = service.search(AuditSearchFilter.empty(), PageRequest.of(0, 10));
 
         assertThat(out.getContent()).hasSize(2);
+        assertThat(out.getContent().getFirst().getHospitalName()).isEqualTo("Site A");
         assertThat(out.getTotalElements()).isEqualTo(2);
         assertThat(out.getPageNumber()).isZero();
         assertThat(out.getPageSize()).isEqualTo(10);

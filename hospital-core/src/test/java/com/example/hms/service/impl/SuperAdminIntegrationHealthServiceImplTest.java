@@ -285,4 +285,27 @@ class SuperAdminIntegrationHealthServiceImplTest {
                 .build();
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void elapsedDayFollowsTheRecorderClock() {
+        var zone = java.time.ZoneId.of("Europe/Paris");
+        var start = java.time.LocalDateTime.of(2026, 3, 28, 12, 0);
+        var sample = IntegrationHealthSnapshot.builder().countsWindowStartedAt(start)
+            .successCount24h(5).failureCount24h(3).build();
+        var clock = java.time.Clock.fixed(start.plusDays(1).atZone(zone).toInstant(), zone);
+        var before = new IntegrationHealthSnapshotMapper(clock).toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(before.getFailureCount24h()).isEqualTo(3);
+        var after = new IntegrationHealthSnapshotMapper(java.time.Clock.offset(clock, java.time.Duration.ofHours(1)))
+            .toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(after.getSuccessCount24h()).isZero();
+    }
+
+    @org.junit.jupiter.api.Test
+    void expiredCountsAreZeroWithoutAnotherMessage() {
+        var sample = IntegrationHealthSnapshot.builder().countsWindowStartedAt(java.time.LocalDateTime.now().minusDays(2))
+            .successCount24h(5).failureCount24h(3).build();
+        var row = new IntegrationHealthSnapshotMapper().toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(row.getSuccessCount24h()).isZero();
+        org.assertj.core.api.Assertions.assertThat(row.getFailureCount24h()).isZero();
+    }
 }

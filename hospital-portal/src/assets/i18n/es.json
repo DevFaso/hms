@@ -1158,7 +1158,7 @@
   },
   "WATCH": {
     "TITLE": "Vigilancia en directo",
-    "SUBTITLE": "Los agentes siguen la farmacia y la facturación, y comprueban cada problema antes de guardarlo.",
+    "SUBTITLE": "Los agentes supervisan siete áreas y verifican cada problema antes de registrarlo.",
     "DOWNLOAD": "Descargar el archivo Excel",
     "LOAD_ERROR": "No se pudo actualizar la vigilancia. Se está reintentando.",
     "ACTION_ERROR": "La acción no se completó. Inténtelo de nuevo.",
@@ -2150,6 +2150,8 @@
     "TREND_BAR_TITLE": "{{count}} citas"
   },
   "ANNOUNCEMENTS": {
+    "ALL_SITES": "Todos los hospitales",
+    "RECIPIENTS": "Destinatarios:",
     "PLATFORM_WIDE": "Platform",
     "CREATE": "Crear",
     "CREATE_ANNOUNCEMENT": "Crear anuncio",
