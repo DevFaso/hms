@@ -132,6 +132,7 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
             [(ngModel)]="kind"
             (ngModelChange)="onKindChange()"
             name="kind"
+            required
             aria-describedby="dhis2-mapping-kind-help"
           >
             @for (k of kinds; track k) {

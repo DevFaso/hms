@@ -1613,7 +1613,7 @@
     },
     "INDICATOR_HELP": {
       "VACCINE": "Doses administrées pendant la période pour ce code de vaccin.",
-      "CONSULTATIONS": "Visites reçues pendant la période : le chiffre du graphique « Visites par établissement ». Les visites prévues, les visites annulées et les patients partis sans avoir été vus ne sont pas comptés.",
+      "CONSULTATIONS": "Consultations reçues pendant la période : le chiffre du graphique « Consultations par établissement ». Les consultations prévues, les consultations annulées et les patients partis sans avoir été vus ne sont pas comptés.",
       "DEATHS": "Décès après une naissance vivante, selon la date du décès : le chiffre « Décès » du registre de mortalité. Un enregistrement saisi par erreur n’est pas compté.",
       "STILLBIRTHS": "Mortinaissances de la période, chacune comptée une seule fois : le chiffre « Mortinaissances enregistrées » du registre de mortalité.",
       "DELIVERIES": "Accouchements enregistrés pendant la période, selon l’heure de la naissance. Un accouchement de jumeaux compte une fois.",
