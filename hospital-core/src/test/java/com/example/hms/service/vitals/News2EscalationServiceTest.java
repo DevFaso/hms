@@ -107,6 +107,44 @@ class News2EscalationServiceTest {
         verify(notificationService).created(anyString(), eq("dr_a"), eq(News2EscalationService.NOTIFICATION_TYPE));
     }
 
+    /** Offline capture (review): a set stored long after its measure says when it was measured. */
+    @Test
+    void aSetReceivedLateSaysWhenItWasMeasuredAndASetJustMeasuredReadsAsBefore() {
+        UUID hospitalId = UUID.randomUUID();
+        Patient patient = new Patient();
+        patient.setId(UUID.randomUUID());
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(eq(patient.getId()), eq(hospitalId), any()))
+            .thenReturn(List.of());
+        PatientVitalSign late = qaSet(patient);
+        late.setClientRequestId(UUID.randomUUID());
+        late.setRecordedAt(LocalDateTime.now().minusHours(3));
+        PatientVitalSign keptButFresh = qaSet(patient);
+        keptButFresh.setClientRequestId(UUID.randomUUID());
+        keptButFresh.setRecordedAt(LocalDateTime.now().minusMinutes(2));
+        // Dated in the past by hand, with no device identifier: not an offline set, unchanged.
+        PatientVitalSign backdated = qaSet(patient);
+        backdated.setRecordedAt(LocalDateTime.now().minusHours(3));
+
+        service.escalateIfNeeded(late, patient.getId(), hospitalId, "nurse_a");
+
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notificationService).createNotification(eq("news2.escalation.high.late"), args.capture(),
+            eq("nurse_a"), eq(News2EscalationService.NOTIFICATION_TYPE));
+        assertThat(args.getValue()).hasSize(4);
+        assertThat(String.valueOf(args.getValue()[3])).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        assertThat(News2EscalationService.lateMeasureTime(late)).isNotNull();
+
+        org.mockito.Mockito.clearInvocations(notificationService);
+        service.escalateIfNeeded(keptButFresh, patient.getId(), hospitalId, "nurse_a");
+        service.escalateIfNeeded(backdated, patient.getId(), hospitalId, "nurse_a");
+
+        verify(notificationService, org.mockito.Mockito.times(2)).createNotification(eq("news2.escalation.high"),
+            any(Object[].class), eq("nurse_a"), eq(News2EscalationService.NOTIFICATION_TYPE));
+        assertThat(News2EscalationService.lateMeasureTime(keptButFresh)).isNull();
+        assertThat(News2EscalationService.lateMeasureTime(backdated)).isNull();
+        assertThat(News2EscalationService.lateMeasureTime(null)).isNull();
+    }
+
     @Test
     void aLowScoreAlertsNobody() {
         PatientVitalSign calm = PatientVitalSign.builder()
