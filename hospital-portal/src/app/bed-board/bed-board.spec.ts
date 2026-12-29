@@ -963,6 +963,8 @@ describe('BedBoardComponent', () => {
 
     component.transferTarget.set({ ...occupant(), infant: false });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free']);
+    component.transferTarget.set({ ...occupant(), infant: null });
+    expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
     component.transferTarget.set({ ...occupant(), infant: true });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
   });

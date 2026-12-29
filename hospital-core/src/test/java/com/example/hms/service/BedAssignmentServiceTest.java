@@ -67,6 +67,29 @@ class BedAssignmentServiceTest {
         return bed;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Cama infantil 2-12 años", "lit infantile"})
+    void aFiveYearOldCanUseAPaediatricBed(String label) {
+        admission.setPatient(patient("FEMALE", 5));
+        ward.setWardType(WardType.PEDIATRIC);
+        Bed bed = bed("P01", BedStatus.AVAILABLE);
+        bed.setBedType(label);
+        when(bedRepository.findByIdAndWard_Hospital_Id(bed.getId(), hospitalId)).thenReturn(Optional.of(bed));
+        service.assignBed(admission, bed.getId());
+        assertThat(admission.getBed()).isSameAs(bed);
+    }
+
+    @Test
+    void aMaternityCotAcceptsAMissingBirthDate() {
+        admission.setPatient(patient("MALE", 0));
+        admission.getPatient().setDateOfBirth(null);
+        Bed cot = bed("B02", BedStatus.AVAILABLE);
+        cot.setBedType("Lit (berceau)");
+        when(bedRepository.findByIdAndWard_Hospital_Id(cot.getId(), hospitalId)).thenReturn(Optional.of(cot));
+        service.assignBed(admission, cot.getId());
+        assertThat(admission.getBed()).isSameAs(cot);
+    }
+
     @Test
     void cotRequiresAnInfantRegardlessOfAdmissionType() {
         admission.setPatient(patient("FEMALE", 28));

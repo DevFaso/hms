@@ -23,7 +23,7 @@ export type WardType =
 
 export interface BedOccupant {
   admissionId: string;
-  infant?: boolean;
+  infant?: boolean | null;
   patientId: string;
   patientName: string | null;
   mrn: string | null;

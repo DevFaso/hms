@@ -197,15 +197,21 @@ public class BedAssignmentService {
      * (QA D1366 class); a null field refuses without one.
      */
     public static void requireWardFitsPatient(Bed bed, com.example.hms.model.Patient patient, String field) {
-        if (isCot(bed) && !isNeonatal(bed) && !isInfant(patient)) {
-            throw refusal(field, "bed.ward.infantOnly", bedLabel(bed));
-        }
         if (bed.getWard() == null || bed.getWard().getWardType() == null || patient == null) {
             return;
         }
         Integer age = patient.getDateOfBirth() == null ? null
             : java.time.Period.between(patient.getDateOfBirth(), java.time.LocalDate.now(java.time.ZoneId.systemDefault())).getYears();
         com.example.hms.enums.WardType type = bed.getWard().getWardType();
+        if (type != com.example.hms.enums.WardType.NICU && isCot(bed)) {
+            // An incomplete record does not rule out a baby in a rooming-in cot.
+            if (age == null) {
+                return;
+            }
+            if (!isInfant(age)) {
+                throw refusal(field, "bed.ward.infantOnly", bedLabel(bed));
+            }
+        }
         boolean mismatch = switch (type) {
             // Policy rule 2 (2026-11-20, provisional): a baby under one year (the NICU ward's own
             // bound) takes a maternity cot beside its mother; the D431 child is still refused.
@@ -267,9 +273,13 @@ public class BedAssignmentService {
         return rank * 2 + (type == com.example.hms.enums.WardType.MATERNITY && !isCot(bed) ? 1 : 0);
     }
 
+    // Keep word boundaries in sync with newbornBed in bed.service.ts.
+    private static final java.util.regex.Pattern COT_WORD = java.util.regex.Pattern.compile(
+        "(?:^|[^\\p{L}\\p{M}\\p{N}_])(?:cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson)(?![\\p{L}\\p{M}\\p{N}_])",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
     private static boolean isCot(Bed bed) {
-        String bedType = bed.getBedType() == null ? "" : bed.getBedType().toLowerCase(java.util.Locale.ROOT);
-        return bedType.matches(".*(cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson).*");
+        return bed.getBedType() != null && COT_WORD.matcher(bed.getBedType()).find();
     }
 
     /**

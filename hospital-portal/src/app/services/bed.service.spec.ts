@@ -1,9 +1,21 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { BedService } from './bed.service';
+import { BedService, newbornBed } from './bed.service';
 import { AdmissionService, AdmissionRequest } from './admission.service';
 import { TARGET_HOSPITAL_REQUEST } from '../core/request-scope';
+
+describe('newbornBed', () => {
+  it('matches cot words without treating paediatric labels as cots', () => {
+    for (const label of ['Cama infantil 2-12 años', 'lit infantile', 'coton', 'infanté']) {
+      expect(newbornBed('PEDIATRIC', label)).withContext(label).toBeFalse();
+    }
+    for (const label of ['COT-2', 'Lit (berceau)', 'Cuna 2', 'infant']) {
+      expect(newbornBed('PEDIATRIC', label)).withContext(label).toBeTrue();
+    }
+    expect(newbornBed('NICU', null)).toBeTrue();
+  });
+});
 
 describe('BedService', () => {
   let service: BedService;
