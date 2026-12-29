@@ -283,6 +283,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * is kept: every other list says it could not be read, as before.
    */
   readonly listsAsOfLastAnswer = signal(false);
+  /** The patient board on screen is the one last answered (it is kept on its own, without the vitals-due list). */
+  readonly boardAsOfLastAnswer = signal(false);
   /** QA OFF-04: the flow board could not be read at the last attempt. */
   readonly flowBoardFailed = signal(false);
   /** The server cannot be reached now (the device is offline, or a request got no answer). */
@@ -315,29 +317,38 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly listsMemory = inject(NurseStationListsMemory);
 
   /**
-   * QA OFF-03: nothing of `mode` is on screen (the nurse station was just opened again) and the
-   * server cannot be reached: the two lists as they were last answered in this session come back,
-   * under the filter they were read for, with the time of that answer. True when the lists now on
-   * screen are those of `mode`.
+   * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
+   * lists as they were last answered in this session come back, under the filter they were read
+   * for. Each of the two is restored on its own, with its own time of answer: the patient board
+   * returns even when the vitals-due list was never answered, and the other way round.
    */
-  private restoreKeptLists(mode: FilterMode): boolean {
-    if (this.listsOf.fast !== null || this.listsOf.slow !== null) return false;
+  private restoreKeptLists(): void {
     const kept = this.listsMemory.of(this.roleContext.effectiveHospitalIdForRequest());
-    if (!kept?.vitals || !kept.vitalsAnsweredAt) return false;
+    if (!kept) return;
     const keptMode = kept.mode as FilterMode;
-    if (this.oversightOnly() && keptMode !== 'all') return false;
-    this.vitals.set(kept.vitals);
-    this.vitalsAnsweredAt.set(kept.vitalsAnsweredAt);
-    this.listsOf.fast = keptMode;
-    if (kept.workboard) {
+    if (this.oversightOnly() && keptMode !== 'all') return;
+    // A list already on screen for another filter is never joined by one of the kept filter.
+    const other = [this.listsOf.fast, this.listsOf.slow].some(
+      (shown) => shown !== null && shown !== keptMode,
+    );
+    if (other) return;
+    let restored = false;
+    if (this.listsOf.fast === null && kept.vitals && kept.vitalsAnsweredAt) {
+      this.vitals.set(kept.vitals);
+      this.vitalsAnsweredAt.set(kept.vitalsAnsweredAt);
+      this.lastRefreshed.set(kept.vitalsAnsweredAt);
+      this.listsOf.fast = keptMode;
+      this.listsAsOfLastAnswer.set(true);
+      restored = true;
+    }
+    if (this.listsOf.slow === null && kept.workboard && kept.boardAnsweredAt) {
       this.workboard.set(kept.workboard);
       this.boardAnsweredAt.set(kept.boardAnsweredAt);
       this.listsOf.slow = keptMode;
+      this.boardAsOfLastAnswer.set(true);
+      restored = true;
     }
-    this.lastRefreshed.set(kept.vitalsAnsweredAt);
-    this.listsAsOfLastAnswer.set(true);
-    if (this.filterMode() !== keptMode) this.filterMode.set(keptMode);
-    return keptMode === mode;
+    if (restored && this.filterMode() !== keptMode) this.filterMode.set(keptMode);
   }
 
   constructor() {
@@ -631,7 +642,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.clinicalRules.ensureLoaded(this.roleContext.effectiveHospitalIdForRequest());
     this.openFromPatientRecord();
     // QA OFF-03: back on the nurse station with no connection: the lists of this session return.
-    if (this.unreachableNow()) this.restoreKeptLists(this.filterMode());
+    if (this.unreachableNow()) this.restoreKeptLists();
     this.loadFast$().subscribe();
     this.loadSlow$().subscribe();
     // Polling stays as the heartbeat: vitals-due and MAR lists are
@@ -689,11 +700,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       forkJoin({
         vitals: this.nurseService.getVitalsDue(params).pipe(
           catchError(() => {
-            const restored = this.unreachableNow() && this.restoreKeptLists(mode);
-            if (
-              restored ||
-              (this.listsOf.fast === mode && this.unreachableNow() && this.lastRefreshed())
-            ) {
+            if (this.unreachableNow()) this.restoreKeptLists();
+            if (this.listsOf.fast === mode && this.unreachableNow() && this.lastRefreshed()) {
               // Offline phase 1: no connection, so the list stays as it was (the banner says so).
               // Only when it was read for this filter: a list of another filter is not kept.
               vitalsKept = true;
@@ -794,7 +802,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           .pipe(
             catchError(() => {
               boardAnswered = false;
-              if (this.unreachableNow()) this.restoreKeptLists(mode);
+              if (this.unreachableNow()) this.restoreKeptLists();
               // Kept only when it was read for this filter: a board of another filter is not.
               boardKept = this.listsOf.slow === mode && this.unreachableNow();
               if (!boardKept && this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
@@ -824,6 +832,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
             // A read of the board asked since (a live event) is the one shown.
             if (board !== this.boardRequest) return;
             if (!boardKept) this.listsOf.slow = mode;
+            this.boardAsOfLastAnswer.set(boardKept);
             if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
             this.awaitingTriage.set(results.awaitingTriage);
             this.workboard.set(results.workboard ?? []);
@@ -882,6 +891,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // read of the board asked since (the periodic refresh) is the one shown.
         if (mode !== this.filterMode() || board !== this.boardRequest) return;
         if (!flowBoardKept) this.listsOf.slow = mode;
+        this.boardAsOfLastAnswer.set(flowBoardKept);
         if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
         this.awaitingTriage.set(results.awaitingTriage);
         if (results.summary) this.summary.set(results.summary);

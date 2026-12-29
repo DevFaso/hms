@@ -9,6 +9,8 @@ import { HospitalDayService } from '../shared/hospital-day.service';
 import { displayTimeZone } from '../shared/hospital-clock';
 import type { MedicationSummary, PortalInvoice } from '../services/patient-portal.service';
 import { routes as appRoutes } from '../app.routes';
+import { HttpErrorResponse } from '@angular/common/http';
+import { UrgentAlertsService } from '../services/urgent-alerts.service';
 import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
@@ -161,6 +163,44 @@ describe('Dashboard navigation & RBAC', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('the « could not be read » retry reads the urgent alerts again when their read failed (QA OFF-04)', () => {
+    const component = createComponent(['ROLE_NURSE'], []);
+    const alerts = TestBed.inject(UrgentAlertsService);
+    const refresh = spyOn(alerts, 'refreshMine');
+
+    component.reloadDashboard();
+    expect(refresh).not.toHaveBeenCalled();
+
+    alerts.mineUnread.set(true);
+    expect(component.dataUnread()).toBeTrue();
+    component.reloadDashboard();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('binds each figure to its own reads: a zero that was read is not masked by another read that failed (Rex)', () => {
+    const component = createComponent(['ROLE_NURSE'], []);
+    expect(component.dataUnread()).toBeFalse();
+
+    component['noteUnread'](new HttpErrorResponse({ status: 0 }), 'clinical');
+
+    expect(component.dataUnread()).toBeTrue();
+    expect(component.unreadOf('clinical')).toBeTrue();
+    expect(component.unreadOf('clinical', 'urgentAlerts')).toBeTrue();
+    // Figures counted from other reads are known.
+    expect(component.unreadOf('appointments')).toBeFalse();
+    expect(component.unreadOf('recentPatients')).toBeFalse();
+    expect(component.statUnread('safety_alerts')).toBeFalse();
+
+    // A refusal is an answer: nothing is unknown.
+    component['noteUnread'](new HttpErrorResponse({ status: 403 }), 'appointments');
+    expect(component.unreadOf('appointments')).toBeFalse();
+
+    // The urgent alerts are their own read.
+    TestBed.inject(UrgentAlertsService).mineUnread.set(true);
+    expect(component.statUnread('safety_alerts')).toBeTrue();
+    expect(component.statUnread('critical_labs')).toBeFalse();
+  });
 
   it('renders a single space in the clinician name and title', () => {
     const component = createComponent(['ROLE_DOCTOR'], []);

@@ -181,6 +181,28 @@ export function labOpsStatusCounts(s: LabOpsSummary): Record<string, number> {
   };
 }
 
+/** QA OFF-04: the reads of the dashboard a figure can be counted from. */
+export type DashboardSource =
+  | 'hospitalAdmin'
+  | 'labDirector'
+  | 'labOps'
+  | 'dispense'
+  | 'stock'
+  | 'refill'
+  | 'claims'
+  | 'imaging'
+  | 'quality'
+  | 'clinical'
+  | 'criticalStrip'
+  | 'worklist'
+  | 'patientFlow'
+  | 'inbox'
+  | 'appointments'
+  | 'recentPatients'
+  | 'billing'
+  | 'tills'
+  | 'portal';
+
 /**
  * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
  * the escalation ladder that wait on the reader. It read 1 (and 0 for the médecin-chef) beside a banner of 17 (and 7)
@@ -646,12 +668,41 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   readonly urgentAlertsWaiting = inject(UrgentAlertsService).waiting;
   /** QA OFF-04: one of this dashboard's reads got no answer: its figures are unknown, not zero. */
-  private readonly loadsUnread = signal(false);
-  private readonly urgentAlertsUnread = inject(UrgentAlertsService).mineUnread;
-  readonly dataUnread = computed(() => this.loadsUnread() || this.urgentAlertsUnread());
+  private readonly unreadSources = signal<ReadonlySet<DashboardSource>>(new Set());
+  private readonly urgentAlerts = inject(UrgentAlertsService);
+  private readonly urgentAlertsUnread = this.urgentAlerts.mineUnread;
+  readonly dataUnread = computed(() => this.unreadSources().size > 0 || this.urgentAlertsUnread());
+
+  /**
+   * Whether one of the reads a figure is counted from got no answer. Each figure names its own
+   * reads: a zero that was read stays a zero when another read of the dashboard failed.
+   */
+  unreadOf(...sources: (DashboardSource | 'urgentAlerts')[]): boolean {
+    const unread = this.unreadSources();
+    return sources.some((source) =>
+      source === 'urgentAlerts' ? this.urgentAlertsUnread() : unread.has(source),
+    );
+  }
+
+  /** The reads behind a card of the physician's strip: the safety tile also counts the urgent alerts. */
+  statUnread(key: string): boolean {
+    return key === 'safety_alerts'
+      ? this.unreadOf('criticalStrip', 'urgentAlerts')
+      : this.unreadOf('criticalStrip');
+  }
+
+  /** A read got no answer (no connection, a server error): its figures are unknown. A refusal (4xx) is an answer. */
+  private noteUnread(err: unknown, source: DashboardSource): void {
+    const status = err instanceof HttpErrorResponse ? err.status : 0;
+    if (status >= 400 && status < 500) return;
+    this.unreadSources.update((unread) => new Set(unread).add(source));
+  }
 
   /** Reads the dashboard again (the « could not be read » notice's retry). */
   reloadDashboard(): void {
+    // The urgent alerts are read by their own service: a retry reads them again too, or the
+    // notice would stay (and the alerts unread) after everything else was read.
+    if (this.urgentAlertsUnread()) this.urgentAlerts.refreshMine();
     this.loadDashboardData();
   }
 
@@ -2816,7 +2867,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private loadDashboardData(): void {
     this.loading.set(true);
-    this.loadsUnread.set(false);
+    this.unreadSources.set(new Set());
     this.scheduleLoading.set(true);
     if (this.isNurse()) this.loadWalkIns();
 
@@ -2826,9 +2877,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     };
     // QA OFF-04: a read that got no answer (no connection, a server error) leaves its figures
     // unknown: said on the dashboard, and never shown as zero. A refusal (4xx) is an answer.
-    const unread = (err: unknown) => {
-      const status = err instanceof HttpErrorResponse ? err.status : 0;
-      if (status < 400 || status >= 500) this.loadsUnread.set(true);
+    const unread = (err: unknown, source: DashboardSource) => {
+      this.noteUnread(err, source);
       done();
     };
 
@@ -2842,7 +2892,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.hospitalAdminSummary.set(s);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'hospitalAdmin'),
       });
     }
 
@@ -2854,7 +2904,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labDirectorDashboard.set(d);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'labDirector'),
       });
     }
 
@@ -2868,7 +2918,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labOpsSummary.set(d);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'labOps'),
       });
     }
 
@@ -2882,7 +2932,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.dispenseQueueCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'dispense'),
       });
     }
 
@@ -2895,7 +2945,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.stockAlerts.set(r?.data ?? []);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'stock'),
       });
     }
 
@@ -2906,7 +2956,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.refillPendingCount.set(n);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'refill'),
       });
     }
 
@@ -2918,7 +2968,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.pharmacyClaimsCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'claims'),
       });
     }
 
@@ -2942,7 +2992,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           );
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'imaging'),
       });
     }
 
@@ -2954,7 +3004,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.qualityManagerDashboard.set(d);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'quality'),
       });
     }
 
@@ -2987,7 +3037,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.departmentName.set(d.departmentName ?? null);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'clinical'),
       });
     }
 
@@ -2999,7 +3049,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.criticalStrip.set(cs);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'criticalStrip'),
       });
 
       pending++;
@@ -3009,7 +3059,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           if (read === this.worklistRead) this.worklistItems.set(items);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'worklist'),
       });
 
       pending++;
@@ -3018,7 +3068,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.patientFlowData.set(data);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'patientFlow'),
       });
 
       pending++;
@@ -3027,7 +3077,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.inboxItems.set(items);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'inbox'),
       });
 
       pending++;
@@ -3063,7 +3113,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.scheduleLoading.set(false);
           done();
         },
-        error: () => {
+        error: (err: unknown) => {
           if (
             request !== this.appointmentRequest ||
             hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
@@ -3071,6 +3121,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
             done();
             return;
           }
+          this.noteUnread(err, 'appointments');
           this.todayAppointments.set([]);
           this.appointmentsError.set(true);
           this.appointmentsLoading.set(false);
@@ -3103,7 +3154,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.recentPatients.set(patients.slice(0, 6));
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'recentPatients'),
       });
     }
 
@@ -3122,7 +3173,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.billingSnapshotLoaded.set(true);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'billing'),
       });
       if (this.canReadOverdue()) {
         pending++;
@@ -3137,7 +3188,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
             this.billingSnapshotLoaded.set(true);
             done();
           },
-          error: (err: unknown) => unread(err),
+          error: (err: unknown) => unread(err, 'billing'),
         });
       }
     }
@@ -3150,7 +3201,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.tillsLeftOpen.set(Array.isArray(rows) ? rows.length : null);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'tills'),
       });
     }
 
@@ -3162,7 +3213,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.healthSummary.set(summary);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'portal'),
       });
 
       pending++;
@@ -3188,7 +3239,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myMedications.set(currentMedications(meds));
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'portal'),
       });
 
       pending++;
@@ -3197,7 +3248,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myLabResults.set(results);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'portal'),
       });
 
       pending++;
@@ -3206,7 +3257,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myInvoices.set(invoices);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'portal'),
       });
 
       pending++;
@@ -3215,7 +3266,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myCareTeam.set(team);
           done();
         },
-        error: (err: unknown) => unread(err),
+        error: (err: unknown) => unread(err, 'portal'),
       });
     }
 

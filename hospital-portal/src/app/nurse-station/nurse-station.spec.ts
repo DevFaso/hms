@@ -565,6 +565,13 @@ describe('NurseStationComponent — two-tier polling', () => {
     );
     component.loadSlow$().subscribe();
     expect(component.flowBoard()).toBe(board);
+    // Rex: over the rows of the last answer the failure is still said, and « no flow data » is not.
+    fixture.detectChanges();
+    expect(component.flowBoardFailed()).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="nurse-flow-board-unread"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_FLOW_BOARD');
   });
 
   /* ── QA D408: triage entry for outpatients on the workboard ─── */
@@ -2227,6 +2234,54 @@ describe('NurseStationComponent — two-tier polling', () => {
         expect(component.vitals()).toEqual(due);
         expect(component.workboard()).toEqual(board);
         expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('brings the patient board back on its own when the vitals-due list was never answered (Rex)', () => {
+        // A session in which the vitals-due read failed while the board answered.
+        TestBed.inject(SessionEndService).end();
+        fixture.destroy();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(500));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        fixture = TestBed.createComponent(NurseStationComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        expect(component.workboard()).toEqual(board);
+        const boardAnsweredAt = component.listsAnsweredAt();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        // The board is there, dated by its own answer; the vitals-due list says it could not be read.
+        expect(component.workboard()).toEqual(board);
+        expect(component.boardAsOfLastAnswer()).toBeTrue();
+        expect(component.listsAnsweredAt()).toEqual(boardAnsweredAt);
+        expect(component.vitals()).toEqual([]);
+        expect(component.vitalsFailed()).toBeTrue();
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="nurse-offline-lists"]'),
+        ).not.toBeNull();
+      });
+
+      it('brings the vitals-due list back on its own when the board was never answered (Rex)', () => {
+        TestBed.inject(SessionEndService).end();
+        fixture.destroy();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(500));
+        fixture = TestBed.createComponent(NurseStationComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        expect(component.vitals()).toEqual(due);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        expect(component.workboard()).toEqual([]);
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
       });
 
       it('brings back the filter the lists were read for: they are never shown under another', () => {
