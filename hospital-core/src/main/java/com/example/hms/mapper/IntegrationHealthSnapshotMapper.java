@@ -11,12 +11,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class IntegrationHealthSnapshotMapper {
 
+    private final java.time.Clock clock;
+
+    public IntegrationHealthSnapshotMapper() {
+        this(java.time.Clock.systemDefaultZone());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public IntegrationHealthSnapshotMapper(java.time.Clock clock) {
+        this.clock = clock;
+    }
+
+
     public IntegrationHealthOrgEntryDTO toDto(IntegrationHealthSnapshot snapshot) {
         if (snapshot == null) {
             return null;
         }
         var start = snapshot.getCountsWindowStartedAt();
-        boolean expired = start != null && !start.plusHours(24).isAfter(java.time.LocalDateTime.now());
+        boolean expired = start != null && com.example.hms.service.integration.health.IntegrationHealthRecorder
+            .expired(start, java.time.LocalDateTime.now(clock), clock.getZone());
         Organization org = snapshot.getOrganization();
         return IntegrationHealthOrgEntryDTO.builder()
             .organizationId(org == null ? null : org.getId())

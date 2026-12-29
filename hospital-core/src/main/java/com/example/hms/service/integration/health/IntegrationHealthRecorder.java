@@ -178,9 +178,13 @@ public class IntegrationHealthRecorder {
             });
     }
 
+    public static boolean expired(LocalDateTime start, LocalDateTime now, java.time.ZoneId zone) {
+        return ElapsedTime.between(start, now, zone).compareTo(COUNTS_WINDOW) >= 0;
+    }
+
     private void rollWindow(IntegrationHealthSnapshot snapshot, LocalDateTime now) {
         LocalDateTime windowStart = snapshot.getCountsWindowStartedAt();
-        if (windowStart == null || ElapsedTime.between(windowStart, now).compareTo(COUNTS_WINDOW) >= 0) {
+        if (windowStart == null || expired(windowStart, now, clock.getZone())) {
             snapshot.setCountsWindowStartedAt(now);
             snapshot.setSuccessCount24h(0);
             snapshot.setFailureCount24h(0);
