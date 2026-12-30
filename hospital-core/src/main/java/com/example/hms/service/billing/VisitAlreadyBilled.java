@@ -238,11 +238,12 @@ final class VisitAlreadyBilled {
 
     /** What the live line bills, as coverage reads it ({@link BillingLineCategory}); a laboratory line says so. */
     private PriceListCategory kindOf(InvoiceItem line) {
+        ItemCategory tillCategory = line.getItemCategory();
         PriceListCategory category = BillingLineCategory.of(line, itemCategory);
         if (category != null) {
             return category;
         }
-        return line.getItemCategory() == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
+        return tillCategory == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
     }
 
     /** What the checkout's line bills, read as its own line will be: its item, else what it is posted for. */

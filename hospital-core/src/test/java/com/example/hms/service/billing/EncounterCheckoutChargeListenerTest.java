@@ -38,6 +38,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -191,7 +192,7 @@ class EncounterCheckoutChargeListenerTest {
         int before = visit.getInvoiceItems().size();
         assertThat(listener.chargeVisit(event())).isEmpty();
         assertThat(visit.getInvoiceItems()).hasSize(before);
-        verify(numbers, org.mockito.Mockito.times(1)).next(any(), any());
+        verify(numbers, times(1)).next(any(), any());
     }
 
     /** An invoice of the visit that is issued (never reopened), with these lines. */

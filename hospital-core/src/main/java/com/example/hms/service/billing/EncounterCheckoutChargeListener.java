@@ -265,9 +265,9 @@ public class EncounterCheckoutChargeListener {
             .map(BillingInvoice::getInvoiceNumber).filter(java.util.Objects::nonNull)
             .collect(java.util.stream.Collectors.joining(", "));
         boolean further = live.stream().anyMatch(existing -> !existing.isBesideTheVisitInvoice());
+        String alreadyInvoiced = invoicedOn.isEmpty() ? "—" : invoicedOn;
         BillingText note = further
-            ? BillingText.of(FURTHER_DRAFT_NOTE_CODE, BillingText.value(visitCode),
-                BillingText.value(invoicedOn.isEmpty() ? "—" : invoicedOn))
+            ? BillingText.of(FURTHER_DRAFT_NOTE_CODE, BillingText.value(visitCode), BillingText.value(alreadyInvoiced))
             : BillingText.of(DRAFT_NOTE_CODE, BillingText.value(visitCode));
         BillingInvoice invoice = BillingInvoice.builder()
             .patient(encounter.getPatient())
