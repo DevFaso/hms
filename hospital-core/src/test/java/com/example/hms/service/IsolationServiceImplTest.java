@@ -196,6 +196,48 @@ class IsolationServiceImplTest {
         assertThat(result.isActive()).isTrue();
     }
 
+    /**
+     * Review of #1944: ordering a precaution takes the row lock of the patient's stay before it judges the
+     * patient under care or reads the stay, the lock a closing stay holds while it ends the precautions.
+     */
+    @Test
+    void orderingAPrecautionLocksThePatientsStayBeforeItChecksAndSaves() {
+        UUID lastStay = UUID.randomUUID();
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(lastStay, UUID.randomUUID()));
+        when(admissionRepository.lockStatusById(lastStay)).thenReturn(Optional.of("ACTIVE"));
+
+        service.startPrecaution(base().admissionId(null).build());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, dischargedPatientGuard, precautionRepository);
+        order.verify(admissionRepository).lockStatusById(lastStay);
+        order.verify(dischargedPatientGuard).requireNotDischargedWithoutVisit(patientId, hospitalId,
+            "isolation.precaution.patientDischarged");
+        order.verify(precautionRepository).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    /** The stay was closed while this waited for its lock: the entity read earlier still says open. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"DISCHARGED", "CANCELLED", "DECEASED"})
+    void aPrecautionIsNotOrderedOnAStayFoundClosedUnderItsLock(String committedStatus) {
+        Admission stay = new Admission();
+        stay.setId(UUID.randomUUID());
+        stay.setHospital(hospital);
+        stay.setPatient(patient);
+        stay.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(stay.getId()));
+        when(admissionRepository.lockStatusById(stay.getId())).thenReturn(Optional.of(committedStatus));
+        when(admissionRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
+        IsolationPrecautionRequestDTO request = base().admissionId(stay.getId()).build();
+
+        assertThatThrownBy(() -> service.startPrecaution(request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        org.mockito.Mockito.verify(precautionRepository, org.mockito.Mockito.never())
+            .save(org.mockito.ArgumentMatchers.any());
+    }
+
     @Test
     void anAdmissionBelongingToAnotherPatientIsRefused() {
         Admission other = new Admission();

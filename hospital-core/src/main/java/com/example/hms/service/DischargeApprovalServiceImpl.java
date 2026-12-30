@@ -85,6 +85,10 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "dischargeApproval.alreadyDischarged");
         }
         ensureNoActiveRequest(registration.getId());
+        // Review of #1944: the request's time is taken BEFORE the open stays are read. The approval acts only
+        // on stays recorded before it (Admission#recordedAfter); stamped after the read, a stay discharged and
+        // replaced between the two would have passed for the one this request was made for.
+        LocalDateTime requestedAt = LocalDateTime.now();
         // QA D1065: a discharge ends a hospital stay. A walk-in who left without
         // being seen, or any patient merely registered here, has none to end.
         if (admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(registration.getPatient().getId(),
@@ -112,7 +116,7 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             .nurseAssignment(nurseAssignment)
             .status(DischargeStatus.PENDING)
             .nurseSummary(trim(request.getNurseSummary()))
-            .requestedAt(LocalDateTime.now())
+            .requestedAt(requestedAt)
             .build();
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);

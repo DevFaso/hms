@@ -166,6 +166,99 @@ class IsolationEndLockPostgresIT {
         assertThat(row.get("discontinuation_reason")).as("the stay's reason").isNotNull();
     }
 
+    /**
+     * Review of #1944: a precaution ordered while the stay closes. Ordering takes the stay's row lock first
+     * ({@code IsolationServiceImpl#startPrecaution}); the closing stay takes it too, so it waits for the order
+     * to commit and then ends that precaution with the others. Without the shared lock the closure read the
+     * rows in force before the new one was committed, and the new one outlived the stay.
+     */
+    @Test
+    @DisplayName("ordered while the stay closes: the closure waits for the order and ends the new precaution too")
+    void aPrecautionOrderedWhileTheStayClosesIsEndedWithIt() throws Exception {
+        UUID stay = anOpenStay();
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
+        CountDownLatch orderHoldsTheLock = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> order = pool.submit(() -> tx.execute(status -> {
+                // What startPrecaution does: the stay's lock, its status judged, then the insert.
+                String read = admissions.lockStatusById(stay).orElseThrow();
+                jdbc.update("""
+                    INSERT INTO clinical.isolation_precautions
+                        (id, hospital_id, patient_id, admission_id, precaution_type, reason, started_at,
+                         created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'CONTACT', 'x', now() - interval '1 day', now(), now())
+                    """, UUID.randomUUID(), hospitalId, patientId, stay);
+                orderHoldsTheLock.countDown();
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return read;
+            }));
+            Future<Integer> closure = pool.submit(() -> {
+                awaitQuietly(orderHoldsTheLock);
+                return tx.execute(status -> {
+                    com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+                    hospital.setId(hospitalId);
+                    com.example.hms.model.Admission closing = new com.example.hms.model.Admission();
+                    closing.setId(stay);
+                    closing.setPatient(patient());
+                    closing.setHospital(hospital);
+                    closing.setStatus(com.example.hms.enums.AdmissionStatus.DISCHARGED);
+                    return atStayEnd.end(closing);
+                });
+            });
+
+            assertThat(order.get(60, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
+            assertThat(closure.get(60, TimeUnit.SECONDS)).as("precautions the closing stay ended").isEqualTo(2);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Integer stillInForce = jdbc.queryForObject(
+            "SELECT count(*) FROM clinical.isolation_precautions WHERE patient_id = ? AND ended_at IS NULL",
+            Integer.class, patientId);
+        assertThat(stillInForce).as("precautions that outlived the stay").isZero();
+    }
+
+    /** One open stay of the patient. Only its lock and status matter, so its other required columns get filler. */
+    private UUID anOpenStay() {
+        jdbc.execute("ALTER TABLE public.admissions DISABLE TRIGGER ALL");
+        UUID stay = UUID.randomUUID();
+        java.util.List<String> columns = new java.util.ArrayList<>(
+            java.util.List.of("id", "status", "patient_id", "hospital_id"));
+        java.util.List<String> values = new java.util.ArrayList<>(java.util.List.of(
+            "'" + stay + "'", "'ACTIVE'", "'" + patientId + "'", "'" + hospitalId + "'"));
+        for (Map<String, Object> column : jdbc.queryForList("""
+            SELECT column_name, data_type FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'admissions'
+               AND is_nullable = 'NO' AND column_default IS NULL
+               AND column_name NOT IN ('id', 'status', 'patient_id', 'hospital_id')
+            """)) {
+            String name = String.valueOf(column.get("column_name"));
+            String type = String.valueOf(column.get("data_type"));
+            columns.add(name);
+            if (name.equals("admission_type")) {
+                values.add("'EMERGENCY'");
+            } else if (name.equals("acuity_level")) {
+                values.add("'LEVEL_1_MINIMAL'");
+            } else if (type.equals("uuid")) {
+                values.add("'" + UUID.randomUUID() + "'");
+            } else if (type.startsWith("timestamp") || type.equals("date")) {
+                values.add("now()");
+            } else if (type.equals("boolean")) {
+                values.add("false");
+            } else if (type.startsWith("character") || type.equals("text")) {
+                values.add("'x'");
+            } else {
+                values.add("0");
+            }
+        }
+        jdbc.execute("INSERT INTO public.admissions (" + String.join(", ", columns) + ") VALUES ("
+            + String.join(", ", values) + ")");
+        return stay;
+    }
+
     private Patient patient() {
         Patient patient = new Patient();
         patient.setId(patientId);

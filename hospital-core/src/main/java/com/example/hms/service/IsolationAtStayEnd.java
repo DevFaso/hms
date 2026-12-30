@@ -68,6 +68,12 @@ public class IsolationAtStayEnd {
         if (afterADeath(admission.getPatient(), admission)) {
             return 0;
         }
+        // Review of #1944: the stay's row lock, whichever path closes it (a cancellation takes none of its
+        // own). A precaution being ordered takes the same lock first (IsolationServiceImpl#startPrecaution), so
+        // it is either committed, and read below, or refused once the stay is seen closed.
+        if (admission.getId() != null) {
+            admissions.lockStatusById(admission.getId());
+        }
         int ended = endRows(admission.getPatient().getId(), admission.getHospital().getId(),
             status == AdmissionStatus.CANCELLED ? admission : null,
             status == AdmissionStatus.DISCHARGED ? admission.getDischargingProvider() : null);

@@ -63,6 +63,8 @@ public class IsolationServiceImpl implements IsolationService {
             throw new com.example.hms.exception.FieldBusinessException("reason", "isolation.precaution.reasonRequired");
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
+        // Review of #1944: before the patient is judged under care, and before the named stay is read.
+        String namedStayStatus = lockStays(patient.getId(), hospitalId, request.getAdmissionId());
         // QA D1477: a precaution is for a patient under care here. Lifting one stays open.
         dischargedPatientGuard.requireNotDischargedWithoutVisit(patient.getId(), hospitalId,
             "isolation.precaution.patientDischarged");
@@ -75,7 +77,7 @@ public class IsolationServiceImpl implements IsolationService {
         IsolationPrecaution precaution = IsolationPrecaution.builder()
             .hospital(hospitalRef(hospitalId))
             .patient(patient)
-            .admission(resolveAdmission(request.getAdmissionId(), patient.getId(), hospitalId))
+            .admission(resolveAdmission(request.getAdmissionId(), patient.getId(), hospitalId, namedStayStatus))
             .precautionType(request.getPrecautionType())
             .reason(request.getReason())
             .suspectedOrganism(request.getSuspectedOrganism())
@@ -167,11 +169,40 @@ public class IsolationServiceImpl implements IsolationService {
     }
 
     /**
+     * Review of #1944: a stay that closes ends the precautions in force ({@code IsolationAtStayEnd}), under the
+     * stay's row lock. A precaution validated against an open stay and inserted after that read outlived the
+     * stay, and blocked the same type from being raised again. Ordering one therefore takes the same lock
+     * first: the patient's most recent stay here and the stay named, in id order (the order an approved
+     * discharge takes several in). Held to the commit, so the closure waits and then reads this precaution; or
+     * this waits, and the checks that follow read the stay as the closure committed it. Answers the named
+     * stay's status as the lock read it, which {@link #resolveAdmission} judges once the stay is known to be
+     * this patient's here (a stay of another hospital is still a missing one, whatever its status).
+     */
+    private String lockStays(UUID patientId, UUID hospitalId, UUID namedAdmissionId) {
+        java.util.TreeSet<UUID> stays = new java.util.TreeSet<>();
+        List<UUID> here = admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId);
+        if (here != null && !here.isEmpty()) {
+            stays.add(here.get(0));
+        }
+        if (namedAdmissionId != null) {
+            stays.add(namedAdmissionId);
+        }
+        String namedStayStatus = null;
+        for (UUID stay : stays) {
+            String status = admissionRepository.lockStatusById(stay).orElse(null);
+            if (stay.equals(namedAdmissionId)) {
+                namedStayStatus = status;
+            }
+        }
+        return namedStayStatus;
+    }
+
+    /**
      * The admission is optional, but if one is named it must belong to this
      * patient at this hospital — otherwise a precaution could be hung off
      * somebody else's stay.
      */
-    private Admission resolveAdmission(UUID admissionId, UUID patientId, UUID hospitalId) {
+    private Admission resolveAdmission(UUID admissionId, UUID patientId, UUID hospitalId, String lockedStatus) {
         if (admissionId == null) {
             return null;
         }
@@ -186,6 +217,13 @@ public class IsolationServiceImpl implements IsolationService {
         }
         // QA D1477: named on a stay that has ended, while another is open.
         admission.requireOpen();
+        // Review of #1944: and on the status its row lock answered, should the entity be an earlier copy.
+        if (lockedStatus != null && com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(lockedStatus))) {
+            throw new com.example.hms.exception.ConflictException(
+                com.example.hms.enums.AdmissionStatus.CANCELLED.name().equals(lockedStatus)
+                    ? "admission.cancelled.readOnly" : "admission.closed.readOnly");
+        }
         return admission;
     }
 

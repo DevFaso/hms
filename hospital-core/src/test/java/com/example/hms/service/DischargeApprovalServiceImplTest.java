@@ -197,6 +197,41 @@ class DischargeApprovalServiceImplTest {
         verify(dischargeApprovalRepository).save(any(DischargeApproval.class));
     }
 
+    /**
+     * Review of #1944: the request's time is taken before the open stays are read. Taken after, a stay
+     * discharged and replaced between the read and the stamp was recorded before the request, and the approval
+     * took the replacement for the stay the request was made for.
+     */
+    @Test
+    void requestDischarge_stampsItsTimeBeforeItReadsTheOpenStays() {
+        java.util.concurrent.atomic.AtomicReference<java.time.LocalDateTime> readAt =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        com.example.hms.model.Admission openStay = new com.example.hms.model.Admission();
+        openStay.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        when(registrationRepository.findById(registrationId)).thenReturn(Optional.of(registration));
+        when(dischargeApprovalRepository.findByRegistration_IdAndStatusIn(eq(registrationId), any()))
+            .thenReturn(Collections.emptyList());
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(eq(patientId), eq(hospitalId), any()))
+            .thenAnswer(read -> {
+                readAt.set(java.time.LocalDateTime.now());
+                // The clock moves on between the read and anything stamped after it.
+                Thread.sleep(20);
+                return List.of(openStay);
+            });
+        when(staffRepository.findByIdAndActiveTrue(nurseStaffId)).thenReturn(Optional.of(nurse));
+        when(assignmentRepository.findById(nurseAssignmentId)).thenReturn(Optional.of(nurseAssignment));
+        org.mockito.ArgumentCaptor<DischargeApproval> saved = org.mockito.ArgumentCaptor.forClass(DischargeApproval.class);
+        when(dischargeApprovalRepository.save(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.requestDischarge(buildRequest());
+
+        assertThat(saved.getValue().getRequestedAt()).isBeforeOrEqualTo(readAt.get());
+        // A stay recorded after the read is therefore after the request: the approval refuses it.
+        com.example.hms.model.Admission replacement = new com.example.hms.model.Admission();
+        replacement.setCreatedAt(readAt.get().plusNanos(1_000_000));
+        assertThat(replacement.recordedAfter(saved.getValue().getRequestedAt())).isTrue();
+    }
+
     /** QA D1065: a walk-in who left unseen (never admitted) has no stay to end. */
     @Test
     void d1065_requestDischarge_neverAdmitted_isRefusedAndNothingIsWritten() {

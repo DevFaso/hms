@@ -280,4 +280,17 @@ class IsolationAtStayEndTest {
         assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isEqualTo(1);
         assertThat(onTheStay.isActive()).isFalse();
     }
+
+    @Test
+    @DisplayName("review of #1944: a closing stay takes its row lock before it reads the precautions in force")
+    void aClosingStayTakesItsRowLockFirst() {
+        stay.setStatus(AdmissionStatus.CANCELLED);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of());
+
+        atStayEnd.end(stay);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissions, precautions);
+        order.verify(admissions).lockStatusById(stay.getId());
+        order.verify(precautions).findActiveForPatientAtHospitalForUpdate(patientId, hospitalId);
+    }
 }
