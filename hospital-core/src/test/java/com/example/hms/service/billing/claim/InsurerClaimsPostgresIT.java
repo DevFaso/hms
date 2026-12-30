@@ -907,6 +907,69 @@ class InsurerClaimsPostgresIT {
     }
 
     @Test
+    @DisplayName("QA r125 (M-01, M-02): one of two capped acts credited: the insurer is asked one ceiling, and the "
+        + "statement (screen, CSV, snapshot) lists the act left, with billed = patient + insurer")
+    void aCreditNoteShowsOnTheStatement() {
+        UUID payerC = payer(hospitalA, "Mutuelle R125");
+        UUID planC = plan(hospitalA, payerC);
+        // 80 %, consultations capped at 9 000 F per act. One line of 2 acts at 12 500 F, one act of 5 000 F.
+        jdbc.update("""
+            INSERT INTO billing.payer_plan_rules (hospital_id, plan_id, category, coverage_percent, per_act_ceiling,
+                effective_from)
+            VALUES (?, ?, 'CONSULTATION', 80, 9000, DATE '2026-01-01')
+            """, hospitalA, planC);
+        Issued issued = issued("Credite", planC, NOVEMBER, "25000", "5000");
+        UUID twoActs = jdbc.queryForObject("SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ? "
+            + "AND total_price = 25000", UUID.class, issued.invoice());
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(issued.invoice()).orElseThrow();
+            jdbc.update("UPDATE billing.invoice_items SET quantity = 2, unit_price = 12500 WHERE id = ?", twoActs);
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            issued.invoice())).as("2 x 9 000 + 4 000").isEqualByComparingTo("22000");
+
+        // One of the two acts is credited.
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(issued.invoice()).orElseThrow();
+            jdbc.update("""
+                INSERT INTO billing.invoice_adjustments (invoice_id, invoice_item_id, adjustment_type, amount, reason)
+                VALUES (?, ?, 'CREDIT_NOTE', 12500, 'Un acte non fait')
+                """, issued.invoice(), twoActs);
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            issued.invoice())).as("M-01: one ceiling (9 000), not 80 % of 12 500, + 4 000").isEqualByComparingTo("13000");
+
+        // The draft statement: the act left, what it bills, and columns that add up.
+        InsurerClaimBatchDTO draft = batches.get(draft(payerC).getId());
+        InsurerClaimLineDTO credited = draft.getLines().stream()
+            .filter(line -> twoActs.equals(line.getInvoiceItemId())).findFirst().orElseThrow();
+        assertThat(credited.getQuantity()).isEqualTo(1);
+        assertThat(credited.getGrossAmount()).isEqualByComparingTo("12500");
+        assertThat(credited.getClaimedAmount()).isEqualByComparingTo("9000");
+        assertThat(credited.getPatientAmount()).isEqualByComparingTo("3500");
+        assertThat(draft.getGrossTotal()).isEqualByComparingTo("17500");
+        assertThat(draft.getPatientTotal()).isEqualByComparingTo("4500");
+        assertThat(draft.getClaimedTotal()).isEqualByComparingTo("13000");
+        String csv = new String(reports.bordereauCsv(draft.getId(), Locale.FRENCH).content(), StandardCharsets.UTF_8);
+        assertThat(csv).contains(";1;12500;3500;9000;").contains(";17500;4500;13000;").doesNotContain(";25000;");
+
+        // Sent: the snapshot keeps those figures.
+        InsurerClaimBatchDTO submitted = batches.submit(draft.getId(),
+            InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(TODAY.minusDays(40)).build());
+        assertThat(submitted.getGrossTotal()).isEqualByComparingTo("17500");
+        assertThat(submitted.getPatientTotal()).isEqualByComparingTo("4500");
+        java.util.Map<String, Object> row = jdbc.queryForMap("SELECT quantity, gross_amount, patient_amount "
+            + "FROM billing.insurer_claim_lines WHERE batch_id = ? AND invoice_item_id = ?", draft.getId(), twoActs);
+        assertThat(row.get("quantity")).isEqualTo(1);
+        assertThat((BigDecimal) row.get("gross_amount")).isEqualByComparingTo("12500");
+        assertThat((BigDecimal) row.get("patient_amount")).isEqualByComparingTo("3500");
+    }
+
+    @Test
     @DisplayName("QA R117-M-01: a credit note that moves the insurer's share, and a cancellation, close the open share "
         + "with who decided it; the database refused both")
     void anOpenShareIsReplacedOrCancelledWithItsDecision() {

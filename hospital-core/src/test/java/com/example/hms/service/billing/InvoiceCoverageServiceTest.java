@@ -827,6 +827,33 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
+    @DisplayName("QA r125 (M-01): a credit note for one of two capped acts bills the insurer one ceiling, not 90 % of "
+        + "the act left")
+    void aCreditNoteOnCappedActsKeepsTheCeilingPerActLeft() {
+        // Imaging at 90 %, capped at 10 000 F per act; two ultrasounds at 12 500 F on one line.
+        PayerPlanRule imaging = PayerPlanRule.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .category(PriceListCategory.IMAGING).coveragePercent(90).perActCeiling(new BigDecimal("10000"))
+            .effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        when(rules.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(imaging));
+        InvoiceItem ultrasounds = line("25000", ItemCategory.SERVICE, null, 1);
+        ultrasounds.setQuantity(2);
+        ultrasounds.setUnitPrice(new BigDecimal("12500"));
+        ultrasounds.setCoverageCategory(PriceListCategory.IMAGING);
+        lines = new ArrayList<>(List.of(ultrasounds));
+        invoice.setTotalAmount(new BigDecimal("25000"));
+
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).as("two acts, two ceilings").isEqualByComparingTo("20000");
+
+        // One ultrasound is credited: one act is left, the insurer pays its ceiling and the patient the rest.
+        creditNotes.put(ultrasounds.getId(), new BigDecimal("12500"));
+        invoice.setTotalAmount(new BigDecimal("12500"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("10000");
+        assertThat(ultrasounds.getPayerShareAmount()).isEqualByComparingTo("10000");
+        assertThat(onlyShare().getAmount()).isEqualByComparingTo("10000");
+    }
+
+    @Test
     @DisplayName("review of #1353 (F1): a credit note that keeps the total under a ceiling re-splits an open share; "
         + "once the share is on a sent bordereau its split is frozen and the credit note is refused")
     void aCreditNoteThatKeepsTheTotalMovesTheClaimedActs() {

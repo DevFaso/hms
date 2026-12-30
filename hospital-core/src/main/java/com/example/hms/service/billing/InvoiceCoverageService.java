@@ -540,6 +540,8 @@ public class InvoiceCoverageService {
         private final Map<UUID, Optional<PatientInsurance>> coverages = new HashMap<>();
         private final Map<UUID, List<InvoiceItem>> linesByInvoice;
         private final Map<UUID, String> actCodes;
+        /** QA r125 (M-02): per invoice line, its credit notes in force. */
+        private final Map<UUID, BigDecimal> creditedByLine;
         /** Per share, what it claimed of each line (V383); empty for a share written before V383. */
         private final Map<UUID, Map<UUID, BigDecimal>> claimedByShare;
         /** Insurer claims plan PR 2: per share, the bordereau (not cancelled) it is on, and that bordereau's number. */
@@ -573,6 +575,10 @@ public class InvoiceCoverageService {
             this.linesByInvoice = (lines == null ? List.<InvoiceItem>of() : lines).stream()
                 .filter(line -> line.getBillingInvoice() != null)
                 .collect(Collectors.groupingBy(line -> line.getBillingInvoice().getId()));
+            Map<UUID, BigDecimal> credits = adjustmentRepository.creditNotesByInvoiceItem(
+                linesByInvoice.values().stream().flatMap(List::stream).map(InvoiceItem::getId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet()));
+            this.creditedByLine = credits != null ? credits : Map.of();
             Set<UUID> itemIds = linesByInvoice.values().stream().flatMap(List::stream)
                 .map(InvoiceItem::getPriceListItemId).filter(Objects::nonNull).collect(Collectors.toSet());
             this.actCodes = itemIds.isEmpty() ? Map.of() : priceListItemRepository.findAllById(itemIds).stream()
@@ -620,7 +626,7 @@ public class InvoiceCoverageService {
                 .sorted(Comparator.comparing(InvoiceItem::getCreatedAt,
                         Comparator.nullsFirst(Comparator.naturalOrder()))
                     .thenComparing(line -> String.valueOf(line.getId())))
-                .map(line -> claimedLine(line, claimedOf(line, own)))
+                .map(line -> claimedLine(line, claimedOf(line, own), share.getStatus() != PayerShareStatus.CANCELLED))
                 .toList();
         }
 
@@ -631,8 +637,15 @@ public class InvoiceCoverageService {
             return line.getPayerShareAmount() != null ? line.getPayerShareAmount() : BigDecimal.ZERO;
         }
 
-        private com.example.hms.payload.dto.billing.PayerShareLineDTO claimedLine(InvoiceItem line, BigDecimal payer) {
-            BigDecimal gross = line.getTotalPrice() != null ? line.getTotalPrice() : BigDecimal.ZERO;
+        /**
+         * QA r125 (M-02, RT-B-03): the line as it stands once its live credit notes are taken off, so billed =
+         * patient + payer and an act credited is not counted. A cancelled share (its invoice cancelled, or replaced
+         * by the share a credit note wrote) keeps the line as it was billed: the credit notes came after it.
+         */
+        private com.example.hms.payload.dto.billing.PayerShareLineDTO claimedLine(InvoiceItem line, BigDecimal payer,
+                                                                                  boolean afterCredits) {
+            LineAfterCredits now = LineAfterCredits.of(line, afterCredits ? creditedByLine.get(line.getId()) : null);
+            BigDecimal gross = now.billed();
             String category;
             if (line.getCoverageCategory() != null) {
                 category = line.getCoverageCategory().name();
@@ -645,7 +658,7 @@ public class InvoiceCoverageService {
                     line.getItemDescription()))
                 .actCode(line.getPriceListItemId() != null ? actCodes.get(line.getPriceListItemId()) : null)
                 .category(category)
-                .quantity(line.getQuantity())
+                .quantity(now.acts())
                 .grossAmount(gross)
                 .payerShare(payer)
                 .patientShare(gross.subtract(payer).max(BigDecimal.ZERO))
@@ -983,8 +996,12 @@ public class InvoiceCoverageService {
         List<CoverageCalculator.Line> input = lines.stream()
             .map(line -> {
                 PriceListCategory category = categoryOf(line, categories);
-                return new CoverageCalculator.Line(line.getId(), coveredNet(category, netOf(line)),
-                    line.getQuantity() != null ? line.getQuantity() : 1, category, line.getPriceListItemId());
+                BigDecimal net = netOf(line);
+                // QA r125 (M-01): the per-act ceiling counts the acts the line still bills, not the ones credited.
+                int acts = CoverageCalculator.actsStillBilled(net, line.getTotalPrice(),
+                    line.getQuantity() != null ? line.getQuantity() : 1);
+                return new CoverageCalculator.Line(line.getId(), coveredNet(category, net), acts, category,
+                    line.getPriceListItemId());
             })
             .toList();
         BigDecimal used = nonNull(shareRepository.sumUsedInYear(coverage.insurance().getId(), hospitalId,

@@ -86,7 +86,8 @@ public class PharmacyClaim extends BaseEntity {
 
     /**
      * QA D5041 (r83, V491): what patient returns of the fill took off this claim since it was made. {@link #amount}
-     * stays the figure first asked of the payer; {@link #netAmount()} is what the payer still owes. Each change is a
+     * stays the figure first asked of the payer; {@link #netAmount()} is the claim less the returns, and
+     * {@link #outstandingAmount()} what the payer still owes of it. Each change is a
      * {@link PharmacyClaimAdjustment} row: a claim already sent, accepted or paid is adjusted, never edited.
      */
     @NotNull
@@ -161,11 +162,26 @@ public class PharmacyClaim extends BaseEntity {
     @Column(name = "second_vouched_at")
     private LocalDateTime secondVouchedAt;
 
-    /** QA D5041: what the payer still owes on this claim: its amount less what patient returns took off it. */
+    /**
+     * QA D5041: the claim as it stands: its amount less what patient returns took off it. Whatever its status: what
+     * the payer still owes of it is {@link #outstandingAmount()}.
+     */
     public BigDecimal netAmount() {
         BigDecimal asked = amount != null ? amount : BigDecimal.ZERO;
         BigDecimal returned = returnedAmount != null ? returnedAmount : BigDecimal.ZERO;
         return asked.subtract(returned).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA r125 (M-04): what the payer still owes on this claim: {@link #netAmount()} until the payer answers, nothing
+     * once it paid the claim or refused it. What a return took off a claim already paid is {@link #creditDue()}.
+     */
+    public BigDecimal outstandingAmount() {
+        if (claimStatus == com.example.hms.enums.PharmacyClaimStatus.PAID
+                || claimStatus == com.example.hms.enums.PharmacyClaimStatus.REJECTED) {
+            return BigDecimal.ZERO;
+        }
+        return netAmount();
     }
 
     /**
