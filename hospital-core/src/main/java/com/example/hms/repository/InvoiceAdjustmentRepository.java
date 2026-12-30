@@ -47,6 +47,14 @@ public interface InvoiceAdjustmentRepository extends JpaRepository<InvoiceAdjust
         + " GROUP BY a.invoiceItem.id")
     List<Object[]> sumCreditNotesByInvoiceItemIds(@Param("itemIds") java.util.Collection<UUID> itemIds);
 
+    /**
+     * Review of #1942: every adjustment of one type on these lines, reversed ones included, each with when it was
+     * made and reversed. A share the payer refused reads its lines as they stood the day it was refused, so it needs
+     * the dates, not the sum in force today.
+     */
+    List<InvoiceAdjustment> findByInvoiceItem_IdInAndType(java.util.Collection<UUID> itemIds,
+                                                         com.example.hms.enums.InvoiceAdjustmentType type);
+
     /** {@link #sumCreditNotesByInvoiceItemIds} keyed by line id; empty when no line is given. */
     default java.util.Map<UUID, BigDecimal> creditNotesByInvoiceItem(java.util.Collection<UUID> itemIds) {
         java.util.Map<UUID, BigDecimal> out = new java.util.HashMap<>();

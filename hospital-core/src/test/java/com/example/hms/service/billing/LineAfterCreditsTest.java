@@ -50,6 +50,38 @@ class LineAfterCreditsTest {
         assertThat(LineAfterCredits.of(noQuantity, new BigDecimal("400")).billed()).isEqualByComparingTo("500");
     }
 
+    private static com.example.hms.model.InvoiceAdjustment adjustment(
+            com.example.hms.enums.InvoiceAdjustmentType type, String amount, java.time.LocalDateTime made,
+            java.time.LocalDateTime reversed) {
+        com.example.hms.model.InvoiceAdjustment adjustment = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(type).amount(new BigDecimal(amount)).reversedAt(reversed).build();
+        adjustment.setCreatedAt(made);
+        return adjustment;
+    }
+
+    @Test
+    @DisplayName("review of #1942: the credit notes in force at a moment: made by then and not reversed by then")
+    void theCreditNotesInForceAtAMoment() {
+        java.time.LocalDateTime refused = java.time.LocalDateTime.of(2026, 11, 17, 10, 0);
+        var creditNote = com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE;
+        java.util.List<com.example.hms.model.InvoiceAdjustment> all = java.util.List.of(
+            adjustment(creditNote, "1000", refused.minusHours(2), null),
+            // Made before and reversed after: it was in force.
+            adjustment(creditNote, "200", refused.minusHours(2), refused.plusHours(1)),
+            // Made and reversed before: it was not.
+            adjustment(creditNote, "40", refused.minusHours(2), refused.minusHours(1)),
+            // Made after: the share never saw it.
+            adjustment(creditNote, "8000", refused.plusHours(1), null),
+            // A discount lowers the patient's part only, never the line.
+            adjustment(com.example.hms.enums.InvoiceAdjustmentType.DISCOUNT, "5", refused.minusHours(2), null));
+
+        assertThat(LineAfterCredits.creditedAt(all, refused)).isEqualByComparingTo("1200");
+        assertThat(LineAfterCredits.creditedAt(java.util.List.of(), refused)).isEqualByComparingTo("0");
+        assertThat(LineAfterCredits.creditedAt(null, refused)).isEqualByComparingTo("0");
+        // No date of decision: the line as billed.
+        assertThat(LineAfterCredits.creditedAt(all, null)).isNull();
+    }
+
     @Test
     @DisplayName("QA RT-B-03: the invoice line's patient part is counted after its credit notes")
     void theInvoiceLineSplit() {

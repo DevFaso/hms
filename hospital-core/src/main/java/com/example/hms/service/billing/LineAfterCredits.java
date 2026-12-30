@@ -30,6 +30,36 @@ public record LineAfterCredits(BigDecimal billed, BigDecimal credited, Integer a
         return new LineAfterCredits(billed, off, acts);
     }
 
+    /**
+     * Review of #1942: what the credit notes in force at {@code at} took off a line: made by then, and not reversed
+     * by then. A share the payer refused is a closed row: it keeps the amount it claimed, so its lines are read as
+     * they stood when it was refused, and a credit note made since (on a line that is the patient's again) is not
+     * taken off what the share was billed on. Null (the line as billed) when {@code at} is unknown.
+     *
+     * @param adjustments the adjustments of the line, of any type, reversed or not
+     * @param at          the moment the share was decided
+     */
+    public static BigDecimal creditedAt(java.util.Collection<com.example.hms.model.InvoiceAdjustment> adjustments,
+                                        java.time.LocalDateTime at) {
+        if (at == null) {
+            return null;
+        }
+        BigDecimal credited = BigDecimal.ZERO;
+        if (adjustments == null) {
+            return credited;
+        }
+        for (com.example.hms.model.InvoiceAdjustment adjustment : adjustments) {
+            if (adjustment == null || adjustment.getAmount() == null
+                    || adjustment.getType() != com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE
+                    || adjustment.getCreatedAt() == null || adjustment.getCreatedAt().isAfter(at)
+                    || (adjustment.getReversedAt() != null && !adjustment.getReversedAt().isAfter(at))) {
+                continue;
+            }
+            credited = credited.add(adjustment.getAmount());
+        }
+        return credited;
+    }
+
     /** The patient's part of the line: what it still bills less the payer's part, never below zero. */
     public BigDecimal patientPart(BigDecimal payerPart) {
         return billed.subtract(payerPart != null ? payerPart : BigDecimal.ZERO).max(BigDecimal.ZERO);

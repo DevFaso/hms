@@ -542,6 +542,8 @@ public class InvoiceCoverageService {
         private final Map<UUID, String> actCodes;
         /** QA r125 (M-02): per invoice line, its credit notes in force. */
         private final Map<UUID, BigDecimal> creditedByLine;
+        /** Review of #1942: per line of an invoice with a refused share on the page, its credit notes with their dates. */
+        private final Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> creditNotesByLine;
         /** Per share, what it claimed of each line (V383); empty for a share written before V383. */
         private final Map<UUID, Map<UUID, BigDecimal>> claimedByShare;
         /** Insurer claims plan PR 2: per share, the bordereau (not cancelled) it is on, and that bordereau's number. */
@@ -579,6 +581,18 @@ public class InvoiceCoverageService {
                 linesByInvoice.values().stream().flatMap(List::stream).map(InvoiceItem::getId)
                     .filter(Objects::nonNull).collect(Collectors.toSet()));
             this.creditedByLine = credits != null ? credits : Map.of();
+            Set<UUID> refusedInvoices = shares.stream()
+                .filter(share -> share.getStatus() == PayerShareStatus.REJECTED)
+                .map(InvoicePayerShare::getInvoiceId).collect(Collectors.toSet());
+            Set<UUID> refusedLines = refusedInvoices.stream()
+                .flatMap(invoiceId -> linesByInvoice.getOrDefault(invoiceId, List.of()).stream())
+                .map(InvoiceItem::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+            List<com.example.hms.model.InvoiceAdjustment> dated = refusedLines.isEmpty() ? List.of()
+                : adjustmentRepository.findByInvoiceItem_IdInAndType(refusedLines,
+                    com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE);
+            this.creditNotesByLine = (dated == null ? List.<com.example.hms.model.InvoiceAdjustment>of() : dated)
+                .stream().filter(adjustment -> adjustment.getInvoiceItem() != null)
+                .collect(Collectors.groupingBy(adjustment -> adjustment.getInvoiceItem().getId()));
             Set<UUID> itemIds = linesByInvoice.values().stream().flatMap(List::stream)
                 .map(InvoiceItem::getPriceListItemId).filter(Objects::nonNull).collect(Collectors.toSet());
             this.actCodes = itemIds.isEmpty() ? Map.of() : priceListItemRepository.findAllById(itemIds).stream()
@@ -626,8 +640,27 @@ public class InvoiceCoverageService {
                 .sorted(Comparator.comparing(InvoiceItem::getCreatedAt,
                         Comparator.nullsFirst(Comparator.naturalOrder()))
                     .thenComparing(line -> String.valueOf(line.getId())))
-                .map(line -> claimedLine(line, claimedOf(line, own), share.getStatus() != PayerShareStatus.CANCELLED))
+                .map(line -> claimedLine(line, claimedOf(line, own), creditedFor(share, line)))
                 .toList();
+        }
+
+        /**
+         * What credit notes took off the line, as this share reads it. A share still counted on the invoice (open,
+         * claimed, paid, written off) follows every credit note: it is recomputed, or the credit note is refused. A
+         * share that ended keeps the amount it claimed, so it keeps the line it claimed it on: a refused share reads
+         * the credit notes in force when it was refused (review of #1942: a later credit note left it claiming more
+         * than the line billed, on no act), a cancelled one the line as billed (the credit note that replaced it came
+         * after it). Null reads as none.
+         */
+        private BigDecimal creditedFor(InvoicePayerShare share, InvoiceItem line) {
+            if (share.getStatus() == PayerShareStatus.CANCELLED) {
+                return null;
+            }
+            if (!share.getStatus().isLive()) {
+                return LineAfterCredits.creditedAt(creditNotesByLine.getOrDefault(line.getId(), List.of()),
+                    share.getDecidedAt());
+            }
+            return creditedByLine.get(line.getId());
         }
 
         private static BigDecimal claimedOf(InvoiceItem line, Map<UUID, BigDecimal> own) {
@@ -638,13 +671,12 @@ public class InvoiceCoverageService {
         }
 
         /**
-         * QA r125 (M-02, RT-B-03): the line as it stands once its live credit notes are taken off, so billed =
-         * patient + payer and an act credited is not counted. A cancelled share (its invoice cancelled, or replaced
-         * by the share a credit note wrote) keeps the line as it was billed: the credit notes came after it.
+         * QA r125 (M-02, RT-B-03): the line as it stands once {@code credited} (the credit notes the share reads,
+         * {@link #creditedFor}) is taken off, so billed = patient + payer and an act credited is not counted.
          */
         private com.example.hms.payload.dto.billing.PayerShareLineDTO claimedLine(InvoiceItem line, BigDecimal payer,
-                                                                                  boolean afterCredits) {
-            LineAfterCredits now = LineAfterCredits.of(line, afterCredits ? creditedByLine.get(line.getId()) : null);
+                                                                                  BigDecimal credited) {
+            LineAfterCredits now = LineAfterCredits.of(line, credited);
             BigDecimal gross = now.billed();
             String category;
             if (line.getCoverageCategory() != null) {

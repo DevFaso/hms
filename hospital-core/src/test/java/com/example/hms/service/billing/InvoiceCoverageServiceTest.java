@@ -328,6 +328,78 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1942: « Parts assureurs » reads a refused share on the lines as they stood when it was "
+        + "refused; a share the payer paid follows every credit note; a cancelled one keeps the line as billed")
+    void aShareThatEndedKeepsTheLineItClaimedOn() {
+        com.example.hms.repository.InvoicePayerShareLineRepository shareLines =
+            mock(com.example.hms.repository.InvoicePayerShareLineRepository.class);
+        service.setShareLineRepository(shareLines);
+        // Two consultations at 5 000 F on one line, 80 %.
+        InvoiceItem acts = line("10000", ItemCategory.SERVICE, null, 1);
+        acts.setQuantity(2);
+        acts.setUnitPrice(new BigDecimal("5000"));
+        acts.setBillingInvoice(invoice);
+        // Refused whole: the line is the patient's again.
+        acts.setPayerShareAmount(BigDecimal.ZERO);
+        LocalDateTime refusedAt = LocalDateTime.of(2026, 11, 17, 10, 0);
+        // One act was credited before the refusal (the share then claimed 4 000 of the act left), the other after.
+        com.example.hms.model.InvoiceAdjustment before = com.example.hms.model.InvoiceAdjustment.builder()
+            .invoiceItem(acts).type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+            .amount(new BigDecimal("5000")).build();
+        before.setCreatedAt(refusedAt.minusHours(1));
+        com.example.hms.model.InvoiceAdjustment after = com.example.hms.model.InvoiceAdjustment.builder()
+            .invoiceItem(acts).type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+            .amount(new BigDecimal("5000")).build();
+        after.setCreatedAt(refusedAt.plusHours(1));
+        when(adjustments.findByInvoiceItem_IdInAndType(any(),
+            eq(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE))).thenReturn(List.of(before, after));
+        when(adjustments.creditNotesByInvoiceItem(any())).thenReturn(Map.of(acts.getId(), new BigDecimal("10000")));
+
+        InvoicePayerShare refused = endedShare(PayerShareStatus.REJECTED, refusedAt);
+        InvoicePayerShare cancelled = endedShare(PayerShareStatus.CANCELLED, refusedAt);
+        InvoicePayerShare paid = endedShare(PayerShareStatus.PAID, refusedAt);
+        List<com.example.hms.model.InvoicePayerShareLine> claimed = new ArrayList<>();
+        for (InvoicePayerShare share : List.of(refused, cancelled, paid)) {
+            claimed.add(com.example.hms.model.InvoicePayerShareLine.builder().hospitalId(HOSPITAL_A)
+                .shareId(share.getId()).invoiceItemId(acts.getId()).amount(new BigDecimal("4000")).build());
+        }
+        when(shareLines.findByShareIdInAndHospitalId(any(), eq(HOSPITAL_A))).thenReturn(claimed);
+        when(items.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(any(), eq(HOSPITAL_A)))
+            .thenReturn(List.of(acts));
+        when(shares.searchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(), eq(true),
+                any(), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(refused, cancelled, paid),
+                org.springframework.data.domain.PageRequest.of(0, 25), 3));
+
+        List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> rows = service.searchAtHospital(null).getContent();
+
+        assertThat(rows).hasSize(3);
+        // Refused: the act left when it was refused, 5 000 billed, 4 000 claimed. It read 0 act and 0 billed.
+        com.example.hms.payload.dto.billing.PayerShareLineDTO onRefused = rows.get(0).getLines().get(0);
+        assertThat(onRefused.getQuantity()).isEqualTo(1);
+        assertThat(onRefused.getGrossAmount()).isEqualByComparingTo("5000");
+        assertThat(onRefused.getPayerShare()).isEqualByComparingTo("4000");
+        assertThat(onRefused.getPatientShare()).isEqualByComparingTo("1000");
+        // Cancelled: the line as billed, as before.
+        com.example.hms.payload.dto.billing.PayerShareLineDTO onCancelled = rows.get(1).getLines().get(0);
+        assertThat(onCancelled.getQuantity()).isEqualTo(2);
+        assertThat(onCancelled.getGrossAmount()).isEqualByComparingTo("10000");
+        // Paid: still counted on the invoice, so it reads the credit notes in force today (QA r125, M-02). In life
+        // a credit note that moves a paid share is refused; only the reading is checked here.
+        com.example.hms.payload.dto.billing.PayerShareLineDTO onPaid = rows.get(2).getLines().get(0);
+        assertThat(onPaid.getQuantity()).isZero();
+        assertThat(onPaid.getGrossAmount()).isEqualByComparingTo("0");
+    }
+
+    private InvoicePayerShare endedShare(PayerShareStatus status, LocalDateTime decidedAt) {
+        InvoicePayerShare share = InvoicePayerShare.builder().invoiceId(invoice.getId()).hospitalId(HOSPITAL_A)
+            .patientInsuranceId(coverage.getId()).payerPlanId(plan.getId()).amount(new BigDecimal("4000"))
+            .status(status).decidedAt(decidedAt).build();
+        share.setId(UUID.randomUUID());
+        return share;
+    }
+
+    @Test
     @DisplayName("review of #1353: a share keeps what it claimed of each line, so a rejected one still lists its acts")
     void aRejectedShareStillListsItsActs() {
         com.example.hms.repository.InvoicePayerShareLineRepository shareLines =

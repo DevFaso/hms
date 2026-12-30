@@ -6,6 +6,7 @@ import com.example.hms.enums.ClaimWriteOffReason;
 import com.example.hms.enums.InsurerClaimBatchStatus;
 import com.example.hms.enums.InsurerPaymentMethod;
 import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.enums.PayerShareStatus;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.exception.FieldBusinessException;
@@ -967,6 +968,65 @@ class InsurerClaimsPostgresIT {
         assertThat(row.get("quantity")).isEqualTo(1);
         assertThat((BigDecimal) row.get("gross_amount")).isEqualByComparingTo("12500");
         assertThat((BigDecimal) row.get("patient_amount")).isEqualByComparingTo("3500");
+    }
+
+    @Test
+    @DisplayName("review of #1942: a refused share keeps the lines it was refused on: a credit note made before the "
+        + "refusal is taken off them, one made after is not")
+    void aRefusedShareKeepsTheLinesItWasRefusedOn() {
+        UUID payerR = payer(hospitalA, "Mutuelle Refus");
+        UUID planR = plan(hospitalA, payerR);
+        Issued issued = issued("Refusee", planR, NOVEMBER, "10000", "5000");
+        UUID credited = jdbc.queryForObject("SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ? "
+            + "AND total_price = 10000", UUID.class, issued.invoice());
+        // Before the refusal: 2 000 off the first act; the open share follows (6 400 + 4 000).
+        creditNote(issued.invoice(), credited, "2000");
+        UUID open = jdbc.queryForObject("SELECT id FROM billing.invoice_payer_shares WHERE invoice_id = ? "
+            + "AND status = 'OPEN'", UUID.class, issued.invoice());
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE id = ?", open))
+            .isEqualByComparingTo("10400");
+
+        coverage.reject(issued.invoice(), open, "Droits non ouverts");
+        // After it: the act, the patient's again, is credited in full. No share is left to follow.
+        creditNote(issued.invoice(), credited, "8000");
+        // The test clock is fixed, the rows' own dates are not: each credit note is dated from the refusal, as
+        // stored, one hour before it and one hour after.
+        jdbc.update("""
+            UPDATE billing.invoice_adjustments a
+               SET created_at = s.decided_at + (CASE WHEN a.amount = 2000 THEN -1 ELSE 1 END) * INTERVAL '1 hour'
+              FROM billing.invoice_payer_shares s
+             WHERE s.id = ? AND a.invoice_item_id = ?
+            """, open, credited);
+
+        var page = coverage.searchAtHospital(new InvoiceCoverageService.ShareFilter(
+            java.util.EnumSet.of(PayerShareStatus.REJECTED), null, planR, null, null, null, null, null));
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(open);
+            assertThat(row.getAmount()).isEqualByComparingTo("10400");
+            assertThat(row.getLines()).hasSize(2);
+            var first = row.getLines().stream().filter(line -> credited.equals(line.getItemId())).findFirst()
+                .orElseThrow();
+            // What the share was refused on: 8 000 billed, 6 400 the insurer's. It read 0 act, 0 billed, 6 400.
+            assertThat(first.getQuantity()).isEqualTo(1);
+            assertThat(first.getGrossAmount()).isEqualByComparingTo("8000");
+            assertThat(first.getPayerShare()).isEqualByComparingTo("6400");
+            assertThat(first.getPatientShare()).isEqualByComparingTo("1600");
+            assertThat(row.getLines()).allSatisfy(line ->
+                assertThat(line.getGrossAmount()).isEqualByComparingTo(line.getPayerShare().add(line.getPatientShare())));
+        });
+    }
+
+    /** A credit note on one line, and the insurer's share computed again. */
+    private void creditNote(UUID invoice, UUID line, String amount) {
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(invoice).orElseThrow();
+            jdbc.update("""
+                INSERT INTO billing.invoice_adjustments (invoice_id, invoice_item_id, adjustment_type, amount, reason)
+                VALUES (?, ?, 'CREDIT_NOTE', ?, 'Acte non fait')
+                """, invoice, line, new BigDecimal(amount));
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
     }
 
     @Test
