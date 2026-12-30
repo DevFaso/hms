@@ -108,8 +108,12 @@ public class IsolationAtStayEnd {
         if (AdmissionStatus.DECEASED.name().equals(status)) {
             return true;
         }
+        // A stay closed by a death since entered in error: there was no death, so it is not one here.
+        if (AdmissionStatus.CLOSED_IN_ERROR.name().equals(status)) {
+            return false;
+        }
         return AdmissionStatus.DISCHARGED.name().equals(status)
-            && admissions.findDischargeDispositionById(last).orElse(null) == DischargeDisposition.EXPIRED;
+            && admissions.findDischargeDispositionOfStayAtHospital(last, hospitalId).orElse(null) == DischargeDisposition.EXPIRED;
     }
 
     /**

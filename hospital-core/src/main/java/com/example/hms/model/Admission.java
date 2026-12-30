@@ -375,6 +375,16 @@ public class Admission {
     }
 
     /**
+     * Review of #1944: true when this stay was recorded after {@code at}. Read off the row's creation time,
+     * which this server stamps, and not the admission time, which a clinician or a sender states and may
+     * backdate. A discharge request acts on the stays that existed when it was made, never on a later one.
+     */
+    public boolean recordedAfter(LocalDateTime at) {
+        LocalDateTime recorded = createdAt != null ? createdAt : admissionDateTime;
+        return at != null && recorded != null && recorded.isAfter(at);
+    }
+
+    /**
      * Discharge the patient
      */
     public void discharge(DischargeDisposition disposition, String summary, String instructions, Staff provider) {

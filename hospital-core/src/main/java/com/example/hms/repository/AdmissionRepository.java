@@ -99,16 +99,20 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Review of #1944: the patient's stays at one hospital, most recently admitted first, by id alone. The
      * caller locks the first ({@link #lockStatusById}) and reads how it closed
-     * ({@link #findDischargeDispositionById}), so nothing is decided on an entity loaded earlier.
+     * ({@link #findDischargeDispositionOfStayAtHospital}), so nothing is decided on an entity loaded earlier.
      */
     @Query("SELECT a.id FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId"
         + " ORDER BY a.admissionDateTime DESC, a.id DESC")
     List<UUID> findIdsByPatientAtHospitalMostRecentFirst(@Param("patientId") UUID patientId,
                                                          @Param("hospitalId") UUID hospitalId);
 
-    /** The stay's disposition as the database has it now, not as a loaded entity remembers it. */
-    @Query("SELECT a.dischargeDisposition FROM Admission a WHERE a.id = :id")
-    Optional<com.example.hms.enums.DischargeDisposition> findDischargeDispositionById(@Param("id") UUID id);
+    /**
+     * The disposition of one stay of this hospital as the database has it now, not as a loaded entity
+     * remembers it. Empty for a stay of another hospital, and for one with no disposition.
+     */
+    @Query("SELECT a.dischargeDisposition FROM Admission a WHERE a.id = :id AND a.hospital.id = :hospitalId")
+    Optional<com.example.hms.enums.DischargeDisposition> findDischargeDispositionOfStayAtHospital(
+        @Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
 
     /**
      * The occupants of the bed board (Tier 2 item 31): every admission at this

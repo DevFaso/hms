@@ -211,7 +211,7 @@ class IsolationAtStayEndTest {
         when(admissions.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
             .thenReturn(List.of(last.getId(), UUID.randomUUID()));
         when(admissions.lockStatusById(last.getId())).thenReturn(java.util.Optional.of(last.getStatus().name()));
-        when(admissions.findDischargeDispositionById(last.getId()))
+        when(admissions.findDischargeDispositionOfStayAtHospital(last.getId(), hospitalId))
             .thenReturn(java.util.Optional.ofNullable(last.getDischargeDisposition()));
     }
 
@@ -264,6 +264,13 @@ class IsolationAtStayEndTest {
         theLastStayHereIs(stay);
         assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
         verifyNoInteractions(precautions);
+
+        // Closed by a death since entered in error: there was no death.
+        stay.setStatus(AdmissionStatus.CLOSED_IN_ERROR);
+        theLastStayHereIs(stay);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of());
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
+        verify(precautions).findActiveForPatientAtHospitalForUpdate(patientId, hospitalId);
 
         // An open stay (the approval closes it just after): the patient leaves alive, and the precautions end.
         stay.setStatus(AdmissionStatus.AWAITING_DISCHARGE);

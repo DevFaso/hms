@@ -600,7 +600,7 @@ class DischargeApprovalServiceImplTest {
         var decision = buildDecision();
         assertThatThrownBy(() -> service.approve(approvalId, decision))
             .isInstanceOf(com.example.hms.exception.ConflictException.class)
-            .hasMessageContaining("dischargeApproval.stayAlreadyClosed");
+            .hasMessage("dischargeApproval.stayAlreadyClosed");
 
         verifyNoInteractions(isolation, bedAssignmentService, stayEncounters, encounterAutoCompletion);
         verify(registrationRepository, never()).save(any());
@@ -639,10 +639,133 @@ class DischargeApprovalServiceImplTest {
         var decision = buildDecision();
         assertThatThrownBy(() -> service.approve(approvalId, decision))
             .isInstanceOf(com.example.hms.exception.ConflictException.class)
-            .hasMessageContaining("dischargeApproval.stayAlreadyClosed");
+            .hasMessage("dischargeApproval.stayAlreadyClosed");
 
         verifyNoInteractions(isolation, bedAssignmentService);
         verify(registrationRepository, never()).save(any());
+    }
+
+    /**
+     * Review of #1944: request for stay A, A discharged directly, the patient readmitted (stay B), and the old
+     * request approved. It found B open, lifted B's isolation precautions and discharged B, which nobody asked
+     * to end. B is recorded after the request, whatever admission time it states.
+     */
+    @Test
+    void approve_ofARequestMadeBeforeTheOpenStayWasRecorded_isRefusedAndLeavesTheNewStayOpen() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        approval.setRequestedAt(java.time.LocalDateTime.now().minusDays(1));
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        // Stay B: recorded an hour ago, after the request, with an admission time stated as earlier than it.
+        com.example.hms.model.Admission readmission = new com.example.hms.model.Admission();
+        readmission.setId(UUID.randomUUID());
+        readmission.setCreatedAt(java.time.LocalDateTime.now().minusHours(1));
+        readmission.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        readmission.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(readmission));
+        IsolationAtStayEnd isolation = org.mockito.Mockito.mock(IsolationAtStayEnd.class);
+        service.setIsolationAtStayEnd(isolation);
+
+        var decision = buildDecision();
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class)
+            .hasMessage("dischargeApproval.stayAlreadyClosed");
+
+        assertThat(readmission.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        verifyNoInteractions(isolation, bedAssignmentService, stayEncounters, encounterAutoCompletion);
+        verify(registrationRepository, never()).save(any());
+        verify(admissionRepository, never()).save(any());
+    }
+
+    /** The stay the request was made for, recorded before it and still open: the approval discharges it. */
+    @Test
+    void approve_ofARequestMadeAfterTheOpenStayWasRecorded_dischargesIt() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        approval.setRequestedAt(java.time.LocalDateTime.now().minusHours(1));
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
+        stay.setId(UUID.randomUUID());
+        stay.setCreatedAt(java.time.LocalDateTime.now().minusDays(1));
+        stay.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        stay.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(stay));
+        IsolationAtStayEnd isolation = org.mockito.Mockito.mock(IsolationAtStayEnd.class);
+        service.setIsolationAtStayEnd(isolation);
+
+        service.approve(approvalId, buildDecision());
+
+        assertThat(stay.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.DISCHARGED);
+        verify(isolation).endForPatientLeaving(patient, hospitalId, doctor);
+    }
+
+    /**
+     * Review of #1944, the other orderings: the old request is rejected or withdrawn after its stay was closed.
+     * The registration says what the stay made of it since (DISCHARGED after the direct discharge, ADMITTED
+     * after a readmission, REGISTERED after a cancelled stay) and rejecting the request does not readmit.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = PatientStayStatus.class,
+        names = {"DISCHARGED", "ADMITTED", "REGISTERED", "READY_FOR_DISCHARGE"})
+    void rejectAndCancel_putBackToAdmittedOnlyAPatientStillReadyForDischarge(PatientStayStatus since) {
+        PatientStayStatus expected = since == PatientStayStatus.READY_FOR_DISCHARGE ? PatientStayStatus.ADMITTED : since;
+        when(dischargeApprovalRepository.findById(approvalId))
+            .thenAnswer(call -> Optional.of(buildApproval(DischargeStatus.PENDING)));
+        lenient().when(mapper.toResponse(any())).thenReturn(DischargeApprovalResponseDTO.builder().build());
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+
+        registration.setStayStatus(since);
+        service.reject(approvalId, DischargeApprovalDecisionDTO.builder().doctorStaffId(doctorStaffId)
+            .doctorAssignmentId(doctorAssignmentId).rejectionReason("Out of date").build());
+        assertThat(registration.getStayStatus()).as("after a rejection").isEqualTo(expected);
+
+        registration.setStayStatus(since);
+        registration.clearReadyForDischarge();
+        assertThat(registration.getStayStatus()).as("after a withdrawal (the same call)").isEqualTo(expected);
     }
 
     @Test

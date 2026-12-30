@@ -200,8 +200,12 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // Review of #1944: a request is made for a patient with an open stay (requestDischarge), and can outlive
         // it: a direct discharge, an ADT discharge, a cancellation or a death closes the stay and leaves the
         // request pending. Approving it then would discharge nothing and still mark the patient discharged and
-        // lift the isolation precautions, after a death included. It is refused, under the stays' locks.
-        if (openStays.isEmpty()) {
+        // lift the isolation precautions, after a death included; and after a readmission it would discharge
+        // the new stay, which nobody asked to end, and lift its precautions. An approval acts on the stays
+        // that were open when it was requested: with none left, or with one recorded since, it is refused,
+        // under the stays' locks.
+        LocalDateTime requestedAt = approval.getRequestedAt();
+        if (openStays.isEmpty() || openStays.stream().anyMatch(stay -> stay.recordedAfter(requestedAt))) {
             throw new com.example.hms.exception.ConflictException("dischargeApproval.stayAlreadyClosed");
         }
         List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(registration.getPatient().getId(),
