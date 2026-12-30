@@ -44,6 +44,9 @@ class ConsultationFeeDecisionGuardTest {
     private static final Map<String, String> PATHS = Map.of(
         "service/billing/ConsultationChargeSource.java",
         "the visit invoice's consultation source: asks the decision before the default line",
+        "service/billing/VisitAlreadyBilled.java",
+        "QA r126 A-01: creates no line; it takes a consultation already on a live invoice of the visit off the "
+            + "checkout's lines, which the source above built after asking the decision",
         "bootstrap/DevSyntheticDataSeeder.java",
         "seed data for local development only; never runs for a real visit");
 

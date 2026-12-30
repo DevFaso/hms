@@ -177,17 +177,177 @@ class EncounterCheckoutChargeListenerTest {
     }
 
     @Test
-    void aVisitAlreadyBilledIsLeftAloneButItsCopayDoesNotCount_D972() {
+    void theCopayDoesNotCountAndARedeliveredCheckoutAddsNothing_D972() {
         BillingInvoice copay = new BillingInvoice();
         copay.setCheckInCopay(true);
         when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED)).thenReturn(List.of(copay));
         when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
-        assertThat(listener.chargeVisit(event())).isPresent();
+        BillingInvoice visit = listener.chargeVisit(event()).orElseThrow();
+        assertThat(visit.getNotesCode()).isEqualTo(EncounterCheckoutChargeListener.DRAFT_NOTE_CODE);
 
-        BillingInvoice visit = new BillingInvoice();
+        // The event delivered again: every line is on the visit invoice already.
         when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
             .thenReturn(List.of(copay, visit));
+        int before = visit.getInvoiceItems().size();
         assertThat(listener.chargeVisit(event())).isEmpty();
+        assertThat(visit.getInvoiceItems()).hasSize(before);
+        verify(numbers, org.mockito.Mockito.times(1)).next(any(), any());
+    }
+
+    /** An invoice of the visit that is issued (never reopened), with these lines. */
+    private BillingInvoice issued(String number, InvoiceItem... itsLines) {
+        BillingInvoice invoice = BillingInvoice.builder().patient(encounter.getPatient())
+            .hospital(encounter.getHospital()).encounter(encounter).invoiceNumber(number)
+            .status(InvoiceStatus.SENT).amountPaid(BigDecimal.ZERO).totalAmount(BigDecimal.ZERO).build();
+        invoice.setId(UUID.randomUUID());
+        for (InvoiceItem line : itsLines) {
+            line.setId(UUID.randomUUID());
+            invoice.addItem(line);
+        }
+        invoice.setStatus(InvoiceStatus.SENT);
+        when(invoices.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        return invoice;
+    }
+
+    private static InvoiceItem typedLine(String words, int quantity, String unitPrice) {
+        return InvoiceItem.builder().itemDescription(words).itemCategory(ItemCategory.SERVICE).quantity(quantity)
+            .unitPrice(new BigDecimal(unitPrice))
+            .totalPrice(new BigDecimal(unitPrice).multiply(BigDecimal.valueOf(quantity))).build();
+    }
+
+    /**
+     * QA r126 A-01: the consultation was paid before the doctor saw the patient, so the visit had an issued invoice
+     * when it was closed. The test ordered afterwards was never billed and nobody was told. It now goes on a further
+     * draft that names the visit and the invoice already issued; that invoice is not touched, the consultation is
+     * not billed a second time, and the event delivered again adds nothing.
+     */
+    @Test
+    void careDoneAfterAPrepaidConsultationIsBilledOnAFurtherDraft_r126_A01() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(
+            priced("Consultation générale", "2200"), priced("TDR Paludisme", "1650")));
+        BillingInvoice prepaid = issued("CHW-2026-000019", typedLine("Consultation générale", 1, "2200"));
+        BigDecimal prepaidTotal = prepaid.getTotalAmount();
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(prepaid));
+
+        BillingInvoice further = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(further).isNotSameAs(prepaid);
+        assertThat(further.getStatus()).isEqualTo(InvoiceStatus.DRAFT);
+        assertThat(further.getEncounter()).isSameAs(encounter);
+        assertThat(lines(further)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getSourceOrderId)
+            .containsExactly(org.assertj.core.groups.Tuple.tuple("TDR paludisme", labOrderId));
+        assertThat(further.getTotalAmount()).isEqualByComparingTo("1650");
+        assertThat(further.getNotesCode()).isEqualTo(EncounterCheckoutChargeListener.FURTHER_DRAFT_NOTE_CODE);
+        assertThat(further.getNotesArgs()).contains("ENC-20261029-9F86F7").contains("CHW-2026-000019");
+        assertThat(prepaid.getInvoiceItems()).as("an issued invoice is never modified").hasSize(1);
+        assertThat(prepaid.getStatus()).isEqualTo(InvoiceStatus.SENT);
+        assertThat(prepaid.getTotalAmount()).isEqualByComparingTo(prepaidTotal);
+
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(prepaid, further));
+        assertThat(listener.chargeVisit(event())).isEmpty();
+        assertThat(further.getInvoiceItems()).hasSize(1);
+    }
+
+    /** An issued invoice that is an amount typed with no line: what it pays for is not known, so it covers nothing. */
+    @Test
+    void anIssuedInvoiceWithNoLineCoversNothing_r126_A01() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+        BillingInvoice amountOnly = issued("CHW-2026-000018");
+        amountOnly.setTotalAmount(new BigDecimal("2200"));
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(amountOnly));
+
+        BillingInvoice further = listener.chargeVisit(event()).orElseThrow();
+
+        // What a typed amount pays for is not known: the lines are shown to the cashier, beside that invoice.
+        assertThat(lines(further)).extracting(InvoiceItem::getItemDescription)
+            .containsExactly("Consultation", "TDR paludisme");
+        assertThat(further.getNotesCode()).isEqualTo(EncounterCheckoutChargeListener.FURTHER_DRAFT_NOTE_CODE);
+        assertThat(amountOnly.getTotalAmount()).isEqualByComparingTo("2200");
+    }
+
+    /** A test already on a live line that names its order, and the consultation already billed: nothing is left. */
+    @Test
+    void anOrderAlreadyOnALiveLineIsNeverBilledTwice_r126_A01() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+        InvoiceItem test = typedLine("Goutte épaisse", 1, "1500");
+        test.setSourceOrderType("LAB_ORDER");
+        test.setSourceOrderId(labOrderId);
+        BillingInvoice billed = issued("CHW-2026-000017", typedLine("Consultation de médecine générale", 1, "2000"),
+            test);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(billed));
+
+        assertThat(listener.chargeVisit(event())).isEmpty();
+        verify(numbers, never()).next(any(), any());
+        assertThat(billed.getInvoiceItems()).hasSize(2);
+    }
+
+    /** The visit's own draft that can still take a line takes the rest: no second invoice, no second number. */
+    @Test
+    void theRestGoesOnTheVisitsDraftThatCanStillTakeALine_r126_A01() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+        BillingInvoice draft = issued("CHW-2026-000016", typedLine("Consultation", 1, "2000"));
+        draft.setStatus(InvoiceStatus.DRAFT);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(draft));
+
+        BillingInvoice invoice = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(invoice).isSameAs(draft);
+        assertThat(lines(invoice)).extracting(InvoiceItem::getItemDescription)
+            .containsExactly("Consultation", "TDR paludisme");
+        verify(numbers, never()).next(any(), any());
+    }
+
+    /** Units: two nights of a stay, one already issued, leave one to bill; the consultation paid is not repeated. */
+    @Test
+    void onlyTheUnitsNotYetBilledAreCharged_r126_A01() {
+        UUID admissionId = UUID.randomUUID();
+        encounter.setAdmissionId(admissionId);
+        com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
+        stay.setId(admissionId);
+        stay.setHospital(encounter.getHospital());
+        stay.setAdmissionDateTime(LocalDateTime.of(2026, 12, 10, 22, 0));
+        stay.setActualDischargeDateTime(LocalDateTime.of(2026, 12, 12, 9, 0));
+        when(admissions.findById(admissionId)).thenReturn(Optional.of(stay));
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(priced("Hospitalisation salle commune", "5000")));
+        InvoiceItem firstNight = typedLine("Hospitalisation salle commune", 1, "5000");
+        firstNight.setSourceOrderType("BED_DAYS");
+        firstNight.setSourceOrderId(admissionId);
+        BillingInvoice deposit = issued("CHW-2026-000015", typedLine("Consultation", 1, "2000"), firstNight);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(deposit));
+
+        BillingInvoice further = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(lines(further)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getQuantity,
+                InvoiceItem::getSourceOrderId)
+            .containsExactly(org.assertj.core.groups.Tuple.tuple("Hospitalisation salle commune", 1, admissionId));
+        assertThat(further.getTotalAmount()).isEqualByComparingTo("5000");
+    }
+
+    /** One line covers one unit: a single consultation line never hides two recorded services. */
+    @Test
+    void aLineAlreadyBilledCoversItsUnitsOnce_r126_A01() {
+        Treatment dressing = priced("Pansement simple", "1000");
+        EncounterTreatment first = new EncounterTreatment();
+        first.setTreatment(dressing);
+        EncounterTreatment second = new EncounterTreatment();
+        second.setTreatment(dressing);
+        when(given.findByEncounter_Id(encounter.getId())).thenReturn(List.of(first, second));
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(dressing));
+        BillingInvoice prepaid = issued("CHW-2026-000014", typedLine("pansement  SIMPLE", 1, "1000"));
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(prepaid));
+
+        BillingInvoice further = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(lines(further)).extracting(InvoiceItem::getItemDescription).containsExactly("Pansement simple");
     }
 
     /**
@@ -211,7 +371,7 @@ class EncounterCheckoutChargeListenerTest {
     /**
      * Owner decision 2026-12-15: ONE patient invoice per delivery episode. The stay of a birth whose charge is still a
      * draft is billed on that draft: the birth line and the stay's lines on one invoice, each line named apart, no
-     * second number. A re-delivered checkout then finds the visit billed and adds nothing.
+     * second number. A re-delivered checkout then finds every line billed and adds nothing.
      */
     @Test
     void theStayIsBilledOnTheBirthsDraft_oneInvoicePerEpisode() {

@@ -26,8 +26,8 @@ import java.util.Optional;
  * <p><b>Can still take a line</b>: a DRAFT of the same patient with nothing paid on it, never the check-in copay
  * (folded into the visit invoice when that is issued). An issued, part-paid, paid or cancelled invoice is never
  * reopened: a charge that comes after the episode's invoice was issued follows the existing rule for it (the birth
- * charge then opens its own invoice beside the visit invoice, QA R97-38; checkout leaves a visit already invoiced
- * alone, QA D972). The visit invoice is preferred to a birth charge's own draft, and the oldest draft first.
+ * charge then opens its own invoice beside the visit invoice, QA R97-38; checkout bills what no live invoice
+ * bills yet on a further draft, QA r126 A-01). The visit invoice is preferred to a birth charge's own draft, and the oldest draft first.
  *
  * <p>A draft whose total is not the sum of its lines (a cashier's amount typed with no line) is never taken: adding
  * a line recomputes the total from the lines, which would lose that amount. Such a visit gets its own invoice.
