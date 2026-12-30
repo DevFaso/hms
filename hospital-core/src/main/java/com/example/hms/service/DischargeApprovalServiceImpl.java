@@ -204,7 +204,7 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         registrationRepository.save(registration);
         // QA r126 A-04: the patient leaves the hospital, and isolation with them.
         if (isolationAtStayEnd != null) {
-            isolationAtStayEnd.endForPatientLeaving(registration.getPatient().getId(),
+            isolationAtStayEnd.endForPatientLeaving(registration.getPatient(),
                 registration.getHospital().getId(), doctor);
         }
 

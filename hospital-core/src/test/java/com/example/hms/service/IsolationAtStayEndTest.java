@@ -1,6 +1,7 @@
 package com.example.hms.service;
 
 import com.example.hms.enums.AdmissionStatus;
+import com.example.hms.enums.DischargeDisposition;
 import com.example.hms.enums.IsolationPrecautionType;
 import com.example.hms.model.Admission;
 import com.example.hms.model.Hospital;
@@ -33,13 +34,14 @@ class IsolationAtStayEndTest {
     private final IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
     private final UUID patientId = UUID.randomUUID();
     private final UUID hospitalId = UUID.randomUUID();
+    private Patient patient;
     private Admission stay;
 
     @BeforeEach
     void setUp() {
         com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
         org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.ENGLISH);
-        Patient patient = new Patient();
+        patient = new Patient();
         patient.setId(patientId);
         Hospital hospital = new Hospital();
         hospital.setId(hospitalId);
@@ -72,7 +74,7 @@ class IsolationAtStayEndTest {
         stay.setDischargingProvider(doctor);
         IsolationPrecaution onTheStay = inForce(stay);
         IsolationPrecaution beforeTheStay = inForce(null);
-        when(precautions.findActiveForPatientAtHospital(patientId, hospitalId))
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId))
             .thenReturn(List.of(onTheStay, beforeTheStay));
 
         assertThat(atStayEnd.end(stay)).isEqualTo(2);
@@ -94,7 +96,7 @@ class IsolationAtStayEndTest {
         IsolationPrecaution onTheStay = inForce(stay);
         IsolationPrecaution outside = inForce(null);
         IsolationPrecaution onAnother = inForce(another);
-        when(precautions.findActiveForPatientAtHospital(patientId, hospitalId))
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId))
             .thenReturn(List.of(onTheStay, outside, onAnother));
 
         assertThat(atStayEnd.end(stay)).isEqualTo(1);
@@ -117,9 +119,9 @@ class IsolationAtStayEndTest {
     void anApprovedDischargeEndsThePrecautionsOfAPatientWithNoStay() {
         Staff doctor = new Staff();
         IsolationPrecaution atTheDesk = inForce(null);
-        when(precautions.findActiveForPatientAtHospital(patientId, hospitalId)).thenReturn(List.of(atTheDesk));
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(atTheDesk));
 
-        assertThat(atStayEnd.endForPatientLeaving(patientId, hospitalId, doctor)).isEqualTo(1);
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, doctor)).isEqualTo(1);
         assertThat(atTheDesk.isActive()).isFalse();
         assertThat(atTheDesk.getDiscontinuedBy()).isSameAs(doctor);
 
@@ -128,13 +130,77 @@ class IsolationAtStayEndTest {
         LocalDateTime liftedAt = LocalDateTime.now().minusHours(3);
         lifted.setEndedAt(liftedAt);
         lifted.setDiscontinuationReason("Negative result");
-        when(precautions.findActiveForPatientAtHospital(patientId, hospitalId)).thenReturn(List.of(lifted));
-        assertThat(atStayEnd.endForPatientLeaving(patientId, hospitalId, doctor)).isZero();
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(lifted));
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, doctor)).isZero();
         assertThat(lifted.getEndedAt()).isEqualTo(liftedAt);
         assertThat(lifted.getDiscontinuationReason()).isEqualTo("Negative result");
         verify(precautions, never()).save(lifted);
 
         assertThat(atStayEnd.endForPatientLeaving(null, hospitalId, doctor)).isZero();
         assertThat(atStayEnd.end(null)).isZero();
+    }
+
+    @Test
+    @DisplayName("review of #1944: a direct discharge with the disposition EXPIRED is a death, and ends nothing")
+    void aDischargeWhoseDispositionIsADeathKeepsThePrecautions() {
+        stay.setAdmissionDateTime(LocalDateTime.now().minusDays(2));
+        // As the direct discharge does it: the stay is closed DISCHARGED, whatever the disposition.
+        stay.discharge(DischargeDisposition.EXPIRED, "summary", "instructions", new Staff());
+        assertThat(stay.getStatus()).isEqualTo(AdmissionStatus.DISCHARGED);
+
+        assertThat(atStayEnd.end(stay)).isZero();
+
+        verifyNoInteractions(precautions);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DischargeDisposition.class, mode = EnumSource.Mode.EXCLUDE, names = "EXPIRED")
+    void aDischargeWithAnyOtherDispositionStillEndsThem(DischargeDisposition disposition) {
+        stay.setAdmissionDateTime(LocalDateTime.now().minusDays(2));
+        stay.discharge(disposition, "summary", "instructions", new Staff());
+        IsolationPrecaution onTheStay = inForce(stay);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(onTheStay));
+
+        assertThat(atStayEnd.end(stay)).isEqualTo(1);
+        assertThat(onTheStay.isActive()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AdmissionStatus.class, names = {"DISCHARGED", "CANCELLED"})
+    @DisplayName("review of #1944: a stay of a patient recorded as deceased ends nothing, however it is closed")
+    void aStayOfADeceasedPatientKeepsThePrecautions(AdmissionStatus status) {
+        patient.setDeceasedAt(LocalDateTime.now().minusHours(1));
+        stay.setStatus(status);
+
+        assertThat(atStayEnd.end(stay)).isZero();
+
+        verifyNoInteractions(precautions);
+    }
+
+    @Test
+    @DisplayName("review of #1944: a discharge approved after the death ends nothing")
+    void anApprovedDischargeOfADeceasedPatientKeepsThePrecautions() {
+        patient.setDeceasedAt(LocalDateTime.now().minusHours(1));
+
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
+
+        verifyNoInteractions(precautions);
+    }
+
+    @Test
+    @DisplayName("review of #1944: the rows are read under their row locks, never by the unlocked finder")
+    void theRowsAreReadUnderTheirLocks() throws NoSuchMethodException {
+        stay.setStatus(AdmissionStatus.DISCHARGED);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of());
+
+        atStayEnd.end(stay);
+
+        verify(precautions).findActiveForPatientAtHospitalForUpdate(patientId, hospitalId);
+        org.mockito.Mockito.verifyNoMoreInteractions(precautions);
+        org.springframework.data.jpa.repository.Lock lock = IsolationPrecautionRepository.class
+            .getMethod("findActiveForPatientAtHospitalForUpdate", UUID.class, UUID.class)
+            .getAnnotation(org.springframework.data.jpa.repository.Lock.class);
+        assertThat(lock).isNotNull();
+        assertThat(lock.value()).isEqualTo(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 }

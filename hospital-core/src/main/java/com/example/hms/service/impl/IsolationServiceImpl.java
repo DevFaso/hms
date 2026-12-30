@@ -102,6 +102,7 @@ public class IsolationServiceImpl implements IsolationService {
         if (!StringUtils.hasText(request.getDiscontinuationReason())) {
             throw new com.example.hms.exception.FieldBusinessException("discontinuationReason", "isolation.precaution.liftReasonRequired");
         }
+        // Review of #1944: under the row lock a closing stay also takes, so the two never write over each other.
         IsolationPrecaution precaution = loadScoped(precautionId);
         if (!precaution.isActive()) {
             throw new BusinessException("isolation.precaution.alreadyDiscontinued");
@@ -150,9 +151,12 @@ public class IsolationServiceImpl implements IsolationService {
         return dto;
     }
 
-    /** 404-not-403 — another hospital's precaution reads as a missing one. */
+    /**
+     * 404-not-403 — another hospital's precaution reads as a missing one. Read under its row lock
+     * ({@code IsolationAtStayEnd} takes the same one): the row is as committed, never an earlier copy.
+     */
     private IsolationPrecaution loadScoped(UUID precautionId) {
-        IsolationPrecaution precaution = precautionRepository.findById(precautionId)
+        IsolationPrecaution precaution = precautionRepository.findByIdForUpdate(precautionId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, precautionId));
         UUID scope = roleValidator.requireActiveHospitalId();
         if (scope != null && precaution.getHospital() != null

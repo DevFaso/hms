@@ -373,7 +373,7 @@ class DischargeApprovalServiceImplTest {
         assertThat(result).isEqualTo(responseDTO);
         assertThat(approval.getStatus()).isEqualTo(DischargeStatus.APPROVED);
         // QA r126 A-04: the patient leaves, and the isolation precautions in force here end.
-        verify(isolation).endForPatientLeaving(patientId, hospitalId, doctor);
+        verify(isolation).endForPatientLeaving(patient, hospitalId, doctor);
         // The approval flow is a discharge in its own right: it completes the
         // encounters of the patient's open stays, and only those (QA D134).
         verify(encounterAutoCompletion).completeAdmissionEncounters(stay.getId());

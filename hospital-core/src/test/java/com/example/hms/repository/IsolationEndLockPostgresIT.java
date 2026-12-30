@@ -1,0 +1,195 @@
+package com.example.hms.repository;
+
+import com.example.hms.model.IsolationPrecaution;
+import com.example.hms.model.Patient;
+import com.example.hms.service.IsolationAtStayEnd;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Review of #1944: a stay that closes ends the isolation precautions in force, and a clinician can lift one by
+ * hand at the same moment. Read without a lock, each saw the row in force and the one that committed second wrote
+ * its clinician, reason and time over the other's. Both now read the row under its row lock
+ * ({@link IsolationPrecautionRepository#findByIdForUpdate} and
+ * {@link IsolationPrecautionRepository#findActiveForPatientAtHospitalForUpdate}). That is a property of the
+ * database, so it is shown on PostgreSQL, in both orders.
+ */
+@Testcontainers
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ActiveProfiles("test")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@org.springframework.context.annotation.Import(com.example.hms.security.EncryptionKeyHolder.class)
+@org.junit.jupiter.api.Timeout(180)
+@DisplayName("Isolation end lock: a closing stay and a lift by hand never write over each other")
+class IsolationEndLockPostgresIT {
+
+    private static final String BY_HAND = "Negative result";
+
+    @Container
+    @SuppressWarnings("resource")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+        .withDatabaseName("hms_isolation_lock")
+        .withUsername("hms_test_user")
+        .withPassword("hms_test_pass");
+
+    @DynamicPropertySource
+    static void realDatabase(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.PostgreSQLDialect");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+        registry.add("spring.liquibase.enabled", () -> "true");
+        registry.add("spring.sql.init.mode", () -> "never");
+    }
+
+    @Autowired private IsolationPrecautionRepository precautions;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactions;
+
+    private UUID precautionId;
+    private UUID patientId;
+    private UUID hospitalId;
+
+    /** One precaution in force. Only the lock and the end matter here, so the patient and hospital are bare ids. */
+    @BeforeEach
+    void aPrecautionInForce() {
+        jdbc.execute("ALTER TABLE clinical.isolation_precautions DISABLE TRIGGER ALL");
+        precautionId = UUID.randomUUID();
+        patientId = UUID.randomUUID();
+        hospitalId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO clinical.isolation_precautions
+                (id, hospital_id, patient_id, precaution_type, reason, started_at, created_at, updated_at)
+            VALUES (?, ?, ?, 'DROPLET', 'x', now() - interval '1 day', now(), now())
+            """, precautionId, hospitalId, patientId);
+    }
+
+    @Test
+    @DisplayName("lifted by hand first: the closing stay waits, finds nothing in force and keeps the clinician's lift")
+    void aCloseThatComesSecondKeepsTheLiftByHand() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
+        LocalDateTime liftedAt = LocalDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.SECONDS);
+        CountDownLatch firstHoldsTheLock = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> byHand = pool.submit(() -> tx.execute(status -> {
+                IsolationPrecaution row = precautions.findByIdForUpdate(precautionId).orElseThrow();
+                boolean inForce = row.isActive();
+                row.setEndedAt(liftedAt);
+                row.setDiscontinuationReason(BY_HAND);
+                precautions.saveAndFlush(row);
+                firstHoldsTheLock.countDown();
+                // Until the closing stay is really blocked on the row, not merely about to ask for it.
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return inForce;
+            }));
+            Future<Integer> byTheStay = pool.submit(() -> {
+                awaitQuietly(firstHoldsTheLock);
+                return tx.execute(status -> atStayEnd.endForPatientLeaving(patient(), hospitalId, null));
+            });
+
+            assertThat(byHand.get(60, TimeUnit.SECONDS)).isTrue();
+            assertThat(byTheStay.get(60, TimeUnit.SECONDS)).as("precautions the closing stay ended").isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Read back the way it was written, so the two times are in the same zone.
+        IsolationPrecaution after = precautions.findById(precautionId).orElseThrow();
+        assertThat(after.getDiscontinuationReason()).as("the clinician's reason").isEqualTo(BY_HAND);
+        assertThat(after.getEndedAt()).as("the clinician's time").isEqualTo(liftedAt);
+    }
+
+    @Test
+    @DisplayName("ended by the stay first: the lift by hand waits, then reads the row already ended")
+    void aLiftThatComesSecondReadsTheEndTheStayWrote() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
+        CountDownLatch firstHoldsTheLock = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> byTheStay = pool.submit(() -> tx.execute(status -> {
+                int ended = atStayEnd.endForPatientLeaving(patient(), hospitalId, null);
+                precautions.flush();
+                firstHoldsTheLock.countDown();
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return ended;
+            }));
+            Future<Boolean> byHand = pool.submit(() -> {
+                awaitQuietly(firstHoldsTheLock);
+                // What IsolationServiceImpl#discontinuePrecaution does: read under the lock, refuse when ended.
+                return tx.execute(status -> precautions.findByIdForUpdate(precautionId).orElseThrow().isActive());
+            });
+
+            assertThat(byTheStay.get(60, TimeUnit.SECONDS)).isOne();
+            assertThat(byHand.get(60, TimeUnit.SECONDS)).as("still in force when the lift by hand read it").isFalse();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Map<String, Object> row = row();
+        assertThat(row.get("ended_at")).as("ended by the stay").isNotNull();
+        assertThat(row.get("discontinuation_reason")).as("the stay's reason").isNotNull();
+    }
+
+    private Patient patient() {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        return patient;
+    }
+
+    private Map<String, Object> row() {
+        return jdbc.queryForMap(
+            "SELECT ended_at, discontinuation_reason FROM clinical.isolation_precautions WHERE id = ?", precautionId);
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the other transaction never arrived");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    /** Sessions waiting for a lock somebody else holds, as PostgreSQL itself reports them. */
+    private int waitingForARowLock() {
+        Integer waiting = jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class);
+        return waiting == null ? 0 : waiting;
+    }
+}

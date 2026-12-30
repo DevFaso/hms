@@ -126,7 +126,7 @@ class IsolationServiceImplTest {
             .startedAt(LocalDateTime.now().minusDays(1))
             .build();
         precaution.setId(UUID.randomUUID());
-        when(precautionRepository.findById(precaution.getId())).thenReturn(Optional.of(precaution));
+        when(precautionRepository.findByIdForUpdate(precaution.getId())).thenReturn(Optional.of(precaution));
         return precaution;
     }
 
@@ -374,7 +374,7 @@ class IsolationServiceImplTest {
         IsolationPrecaution foreign = IsolationPrecaution.builder().hospital(other).build();
         UUID id = UUID.randomUUID();
         foreign.setId(id);
-        when(precautionRepository.findById(id)).thenReturn(Optional.of(foreign));
+        when(precautionRepository.findByIdForUpdate(id)).thenReturn(Optional.of(foreign));
         DiscontinuePrecautionRequestDTO request =
             DiscontinuePrecautionRequestDTO.builder().discontinuationReason("Not mine").build();
 
