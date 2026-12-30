@@ -2,6 +2,7 @@ package com.example.hms.service.billing;
 
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.ItemCategory;
+import com.example.hms.enums.PriceListCategory;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.Treatment;
@@ -53,7 +54,30 @@ class VisitAlreadyBilledTest {
             line.setId(UUID.randomUUID());
             invoice.addItem(line);
         }
-        return new VisitAlreadyBilled(List.of(invoice), null, null);
+        return new VisitAlreadyBilled(List.of(invoice), null, CATEGORIES::get);
+    }
+
+    /** The price-list items whose category is known, as the hospital's price list answers. */
+    private static final java.util.Map<UUID, PriceListCategory> CATEGORIES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static UUID itemOfCategory(PriceListCategory category) {
+        UUID item = UUID.randomUUID();
+        CATEGORIES.put(item, category);
+        return item;
+    }
+
+    /** A live line typed at the till: its words, the till's category, and no identifier. */
+    private static InvoiceItem typed(String words, ItemCategory tillCategory, int quantity) {
+        InvoiceItem line = billedLine(words, null, null);
+        line.setItemCategory(tillCategory);
+        line.setQuantity(quantity);
+        return line;
+    }
+
+    /** A checkout line with no identifier (no price-list item, no service), for the order given. */
+    private static VisitChargeSource.VisitCharge unpriced(String words, int quantity) {
+        return new VisitChargeSource.VisitCharge(words, null, ItemCategory.SERVICE, quantity, null, null, null, null,
+            UUID.randomUUID(), null);
     }
 
     /**
@@ -216,5 +240,134 @@ class VisitAlreadyBilledTest {
         assertThat(inEveryOrder(new InvoiceItemSpec(LABEL, itemA, null), new InvoiceItemSpec("Radio thorax", null, null),
             charge(LABEL, itemA, null, UUID.randomUUID()), charge(LABEL, null, null, UUID.randomUUID())))
             .containsExactly(1, 1, 1, 1);
+    }
+
+    // ---- Review of #1943, third round: what the same words may cover (kind of care, units, length) ----
+
+    /**
+     * The defect: a procedure picked from the price list at the till, and a laboratory test of the same label ordered
+     * afterwards, priced by no item and no service. The words matched and the test reached no invoice.
+     */
+    @Test
+    void aProcedureBilledAtTheTillDoesNotCoverALabOrderOfTheSameLabel() {
+        VisitAlreadyBilled visit = visitWith(billedLine(LABEL, itemOfCategory(PriceListCategory.PROCEDURE), null));
+
+        assertThat(left(visit, unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isEqualTo(1);
+    }
+
+    /** The same for a line posted for a procedure that names no item (its price-list item was never linked). */
+    @Test
+    void aLinePostedForAProcedureDoesNotCoverALabOrderOfTheSameLabel() {
+        InvoiceItem posted = billedLine(LABEL, null, null);
+        posted.setCoverageCategory(PriceListCategory.PROCEDURE);
+        VisitAlreadyBilled visit = visitWith(posted);
+
+        assertThat(left(visit, unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isEqualTo(1);
+    }
+
+    /** And the other way: a laboratory line, typed as one at the till, does not cover a procedure or an examination. */
+    @Test
+    void aLaboratoryLineTypedAtTheTillDoesNotCoverAnotherKindOfOrder() {
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.LAB_TEST, 1)), unpriced(LABEL, 1),
+            BillableOrderType.PROCEDURE_ORDER)).isEqualTo(1);
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.LAB_TEST, 1)), unpriced(LABEL, 1),
+            BillableOrderType.IMAGING_ORDER)).isEqualTo(1);
+    }
+
+    /** A medicine is never on the visit's checkout: a medicine line covers none of its lines by its words. */
+    @Test
+    void aMedicineLineCoversNoLineOfTheCheckout() {
+        VisitAlreadyBilled visit = visitWith(typed(LABEL, ItemCategory.MEDICATION, 1));
+
+        assertThat(left(visit, unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isEqualTo(1);
+    }
+
+    /** Not billed twice: the same kind on both sides is covered by the words. */
+    @Test
+    void theSameKindOfCareIsCoveredByItsWords() {
+        assertThat(left(visitWith(billedLine(LABEL, itemOfCategory(PriceListCategory.LAB_TEST), null)),
+            unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isZero();
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.LAB_TEST, 1)), unpriced(LABEL, 1),
+            BillableOrderType.LAB_ORDER)).isZero();
+    }
+
+    /** Not billed twice: a line typed at the till as a plain service says nothing of its kind, and covers the order. */
+    @Test
+    void aTypedLineOfNoKnownKindStillCoversAnOrderOfTheSameLabel() {
+        for (BillableOrderType type : List.of(BillableOrderType.LAB_ORDER, BillableOrderType.PROCEDURE_ORDER,
+            BillableOrderType.IMAGING_ORDER)) {
+            assertThat(left(visitWith(typed(LABEL, ItemCategory.SERVICE, 1)), unpriced(LABEL, 1), type))
+                .as(type.name()).isZero();
+            assertThat(left(visitWith(typed(LABEL, ItemCategory.GENERAL, 1)), unpriced(LABEL, 1), type))
+                .as(type.name()).isZero();
+        }
+    }
+
+    /**
+     * Not billed twice: OTHER_SERVICE is no kind. A recorded service gets it from its name alone, so it is still
+     * covered by a line of the same label picked as a laboratory item; and a line picked from an item the hospital
+     * filed under OTHER_SERVICE still covers an order of the same label.
+     */
+    @Test
+    void theCatchAllCategoryIsNoKindOnEitherSide() {
+        VisitChargeSource.VisitCharge recorded = new VisitChargeSource.VisitCharge(LABEL, null, ItemCategory.SERVICE,
+            1, null, null, null, PriceListCategory.OTHER_SERVICE);
+        assertThat(left(visitWith(billedLine(LABEL, itemOfCategory(PriceListCategory.LAB_TEST), null)), recorded,
+            BillableOrderType.CONSULTATION)).isZero();
+        assertThat(left(visitWith(billedLine(LABEL, itemOfCategory(PriceListCategory.OTHER_SERVICE), null)),
+            unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isZero();
+    }
+
+    /** The kind is asked of words only: the same price-list item covers the charge whatever category each side shows. */
+    @Test
+    void theSameItemCoversTheChargeWhateverTheCategories() {
+        UUID item = itemOfCategory(PriceListCategory.PROCEDURE);
+        InvoiceItem line = billedLine(LABEL, item, null);
+        line.setItemCategory(ItemCategory.MEDICATION);
+
+        assertThat(left(visitWith(line), charge(LABEL, item, null, UUID.randomUUID()), BillableOrderType.LAB_ORDER))
+            .isZero();
+    }
+
+    /** Units: one typed line of three covers three orders of the same label, and not a fourth. */
+    @Test
+    void aTypedLineCoversAsManyOrdersAsItHasUnits() {
+        VisitAlreadyBilled visit = visitWith(typed(LABEL, ItemCategory.SERVICE, 3));
+        List<VisitAlreadyBilled.Pending> checkout = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            checkout.add(new VisitAlreadyBilled.Pending(unpriced(LABEL, 1), BillableOrderType.LAB_ORDER));
+        }
+
+        assertThat(visit.unitsLeft(checkout)).containsExactly(0, 0, 0, 1);
+    }
+
+    /** Units: a line of three units is covered by typed lines of one and two; with one of them, two are left. */
+    @Test
+    void aChargeOfSeveralUnitsIsCoveredUnitByUnit() {
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.SERVICE, 1), typed(LABEL, ItemCategory.SERVICE, 2)),
+            unpriced(LABEL, 3), BillableOrderType.LAB_ORDER)).isZero();
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.SERVICE, 1)), unpriced(LABEL, 3),
+            BillableOrderType.LAB_ORDER)).isEqualTo(2);
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.SERVICE, 5)), unpriced(LABEL, 3),
+            BillableOrderType.LAB_ORDER)).isZero();
+    }
+
+    /** Units: a line of no unit bills nothing, so it covers nothing. */
+    @Test
+    void aLineOfNoUnitCoversNothing() {
+        assertThat(left(visitWith(typed(LABEL, ItemCategory.SERVICE, 0)), unpriced(LABEL, 1),
+            BillableOrderType.LAB_ORDER)).isEqualTo(1);
+    }
+
+    /** A label longer than a line holds is posted cut; delivered again, the charge still finds its own line. */
+    @Test
+    void aLongLabelStillMatchesTheLineItWasPostedOn() {
+        String longLabel = "Pansement ".repeat(30);
+        VisitChargeSource.VisitCharge recorded = new VisitChargeSource.VisitCharge(longLabel, null,
+            ItemCategory.SERVICE, 1, null, null, null, null);
+        InvoiceItem posted = EncounterCheckoutChargeListener.line(recorded, BillableOrderType.CONSULTATION, null);
+        assertThat(posted.getItemDescription()).hasSize(255);
+
+        assertThat(left(visitWith(posted), recorded, BillableOrderType.CONSULTATION)).isZero();
     }
 }

@@ -1,5 +1,6 @@
 package com.example.hms.service.billing;
 
+import com.example.hms.enums.ItemCategory;
 import com.example.hms.enums.PriceListCategory;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.InvoiceItem;
@@ -28,7 +29,8 @@ import java.util.function.ToLongBiFunction;
  *       order on a live line, wherever that line is (the rule {@code OrderChargeService} bills a late order by);</li>
  *   <li>a line that names no order, against the visit's lines that name none either (typed or picked at the till,
  *       or posted before lines named their order): the same price-list item, else the same service, else the same
- *       words. An identifier both sides carry decides alone: words are compared only when one side has none;</li>
+ *       words. An identifier both sides carry decides alone: words are compared only when one side has none, and
+ *       never between two kinds of care known to differ (a procedure and a laboratory test of the same label);</li>
  *   <li>a consultation, against a consultation line of the visit (owner decision 2026-12-12: one consultation fee,
  *       so the one paid in advance is the visit's).</li>
  * </ol>
@@ -122,8 +124,8 @@ final class VisitAlreadyBilled {
         chargesMostNamedFirst.sort(
             Comparator.comparingInt((Integer i) -> identifiersOf(checkout.get(i).charge())).reversed());
         for (int i : chargesMostNamedFirst) {
-            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
-            left[i] -= claim(mostNamedFirst, left[i], line -> sameWords(line, charge));
+            Pending pending = checkout.get(i);
+            left[i] -= claim(mostNamedFirst, left[i], line -> sameWords(line, pending));
         }
         int[] rest = new int[count];
         for (int i = 0; i < count; i++) {
@@ -206,13 +208,62 @@ final class VisitAlreadyBilled {
             && serviceOf(charge).equals(serviceOf(line));
     }
 
-    /** No identifier decides (one side names neither, e.g. a line typed at the till), and the words are the same. */
-    private static boolean sameWords(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        if (bothNameAnItem(line, charge) || bothNameAService(line, charge)) {
+    /**
+     * No identifier decides (one side names neither, e.g. a line typed at the till), the two are not known to be of
+     * different kinds, and the words are the same. The charge's words are cut as a line's are when it is posted, so
+     * a long label still matches its own line when the event is delivered again.
+     */
+    private boolean sameWords(InvoiceItem line, Pending pending) {
+        VisitChargeSource.VisitCharge charge = pending.charge();
+        if (bothNameAnItem(line, charge) || bothNameAService(line, charge)
+                || line.getItemCategory() == ItemCategory.MEDICATION
+                || differentKinds(kindOf(line), kindOf(pending))) {
             return false;
         }
-        String words = folded(charge.description());
+        String words = folded(asPosted(charge.description()));
         return !words.isEmpty() && Objects.equals(words, folded(line.getItemDescription()));
+    }
+
+    /**
+     * Review of #1943: the same words do not make a procedure billed at the till the laboratory test ordered
+     * afterwards. Two kinds differ only when both are known and say what the care is: a line or a charge with no
+     * category, or the catch-all OTHER_SERVICE (what a recorded service gets from its name alone), may be anything,
+     * and is still matched by its words. A medicine is never a line of the visit's checkout (it is paid at the
+     * pharmacy), so a medicine line covers none by its words.
+     */
+    private static boolean differentKinds(PriceListCategory one, PriceListCategory other) {
+        return one != null && other != null && one != PriceListCategory.OTHER_SERVICE
+            && other != PriceListCategory.OTHER_SERVICE && one != other;
+    }
+
+    /** What the live line bills, as coverage reads it ({@link BillingLineCategory}); a laboratory line says so. */
+    private PriceListCategory kindOf(InvoiceItem line) {
+        PriceListCategory category = BillingLineCategory.of(line, itemCategory);
+        if (category != null) {
+            return category;
+        }
+        return line.getItemCategory() == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
+    }
+
+    /** What the checkout's line bills, read as its own line will be: its item, else what it is posted for. */
+    private PriceListCategory kindOf(Pending pending) {
+        VisitChargeSource.VisitCharge charge = pending.charge();
+        PriceListCategory fromItem = itemOf(charge) != null ? itemCategory.apply(itemOf(charge)) : null;
+        if (fromItem != null) {
+            return fromItem;
+        }
+        if (charge.coverageCategory() != null) {
+            return charge.coverageCategory();
+        }
+        if (pending.type().coverageCategory() != null) {
+            return pending.type().coverageCategory();
+        }
+        return charge.category() == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
+    }
+
+    /** A description as the checkout posts it on a line: its first 255 characters. */
+    private static String asPosted(String description) {
+        return description != null && description.length() > 255 ? description.substring(0, 255) : description;
     }
 
     /** Whether the checkout's line is a consultation: posted as one, or priced from a consultation item. */
