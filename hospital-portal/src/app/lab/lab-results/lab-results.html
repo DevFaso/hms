@@ -109,7 +109,10 @@
         [attr.aria-pressed]="activeTab() === 'corrections'"
         data-testid="my-corrections"
       >
-        {{ 'LAB_RELEASE.TO_CORRECT' | translate }} ({{ corrections().length }})
+        {{ 'LAB_RELEASE.TO_CORRECT' | translate }}
+        @if (!statsUnread()) {
+          ({{ corrections().length }})
+        }
       </button>
     }
 

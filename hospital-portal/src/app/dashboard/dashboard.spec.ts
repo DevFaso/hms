@@ -252,6 +252,45 @@ describe('Dashboard navigation & RBAC', () => {
     expect(component.unreadOf('clinical')).toBeTrue();
   });
 
+  it('the flow board follows the latest read asked: an older answer never clears a newer failure (Rex F8 on #1940)', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    // The page load's read of the board is still out when a live event asks again.
+    const older = http.expectOne((r) => r.url === '/me/patient-flow');
+    component['refreshFlowPanels']();
+    const newer = http.expectOne((r) => r.url === '/me/patient-flow');
+
+    newer.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    older.flush({ data: { ARRIVED: [{ patientId: 'stale' }] } });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.patientFlowData()).toEqual({});
+
+    // And an older failure says nothing over a newer answer.
+    component['refreshFlowPanels']();
+    const first = http.match((r) => r.url === '/me/patient-flow')[0];
+    component['refreshFlowPanels']();
+    const second = http.match((r) => r.url === '/me/patient-flow')[0];
+    second.flush({ data: { ARRIVED: [{ patientId: 'fresh' }] } });
+    first.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeFalse();
+    expect(Object.keys(component.patientFlowData())).toEqual(['ARRIVED']);
+  });
+
+  it('a schedule that could not be read shows neither « 0 % done » nor a count of zero (QA OFF-04 round 2)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], ['*']);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url.endsWith('/appointments'));
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('appointments')).toBeTrue();
+    expect(page.querySelector('[data-testid="schedule-progress"]')?.textContent?.trim()).toBe('—');
+    expect(page.querySelector('.schedule-panel .count-badge')).toBeNull();
+  });
+
   it('a patient list the server could not answer is not « none »; one it answered empty is (Rex F5 on #1940)', () => {
     const component = createComponent(['ROLE_PATIENT'], []);
     const page = currentFixture.nativeElement as HTMLElement;

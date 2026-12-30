@@ -5,6 +5,7 @@ import { ClinicalRulesService } from '../services/clinical-rules.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RoleContextService } from '../core/role-context.service';
 import { ConnectivityService } from '../core/connectivity.service';
+import { RecoveryReread } from '../core/recovery-reread';
 import type { CaptureMark } from '../offline/offline-clock';
 import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
 import { offlineCryptoAvailable } from '../offline/offline-crypto';
@@ -68,8 +69,17 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { defer, forkJoin, Observable, of, Subscription, interval } from 'rxjs';
-import { catchError, debounceTime, exhaustMap, tap, finalize, map } from 'rxjs/operators';
+import { defer, forkJoin, Observable, of, Subject, Subscription, interval } from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  exhaustMap,
+  switchMap,
+  take,
+  tap,
+  finalize,
+  map,
+} from 'rxjs/operators';
 import {
   NurseTaskService,
   NurseVitalTask,
@@ -342,10 +352,29 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     if (this.filterMode() !== mode || fast === null || fast !== slow || fast === mode) return;
     this.filterMode.set(fast);
     this.filterAskedOffline.set(true);
-    if (this.lastRefreshed()) this.listsAsOfLastAnswer.set(true);
+    if (this.vitalsAnsweredAt()) this.listsAsOfLastAnswer.set(true);
   }
 
   private readonly listsMemory = inject(NurseStationListsMemory);
+
+  /**
+   * Review of #1941: on a partial connection one read of the lists fails (connection said gone)
+   * and a sibling is answered (said back), and each « back » read the lists again, without end.
+   * One read at a recovery, none other for 30 s: the periodic refresh covers the rest.
+   *
+   * Rex F6 on #1941: read in the background as soon as either list has an answer. The time of
+   * the last full refresh is not that: it stays unset when the due list answered and the
+   * medication list did not, or when only the patient board came back, and the lists on screen
+   * were then hidden behind « loading » for as long as a hanging request takes.
+   */
+  private readonly recoveryReread = new RecoveryReread(
+    () => this.loadAll(this.aListWasAnswered()),
+    30_000,
+  );
+  /** The vitals-due list or the patient board was answered (or restored as last answered). */
+  private aListWasAnswered(): boolean {
+    return !!this.vitalsAnsweredAt() || !!this.boardAnsweredAt();
+  }
 
   /**
    * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
@@ -391,11 +420,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       if (state === was) return;
       untracked(() => {
         if (state === 'online') {
-          // QA OFF-06: the connection is back: the lists are read again now, not at the next poll.
-          this.loadAll();
+          // QA OFF-06: the connection is back: the lists are read again now, not at the next poll
+          // (over the lists on screen, when there are some). Bounded (review of #1941).
+          this.recoveryReread.recovered();
         } else if (
           was === 'online' &&
-          this.lastRefreshed() &&
+          this.vitalsAnsweredAt() &&
           this.listsOf.fast === this.filterMode()
         ) {
           // The connection just went: the lists on screen are the last answer, said at once.
@@ -520,6 +550,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
   private refreshSub?: Subscription;
   private slowRefreshSub?: Subscription;
+  private sentSub?: Subscription;
   private wsEventsSub?: Subscription;
 
   @ViewChild('reasonDialog') reasonDialogRef?: ElementRef<HTMLElement>;
@@ -636,6 +667,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private static readonly SLOW_REFRESH_MS = 300_000;
   /** Collapse bursts of tracker events into a single flow-panel refetch. */
   private static readonly WS_REFRESH_DEBOUNCE_MS = 2_000;
+  /** QA OFF-11: several waiting sets sent in a row are one read of the lists. */
+  private static readonly SENT_REFRESH_DEBOUNCE_MS = 500;
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
@@ -681,10 +714,15 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // event can replace the fast tier — the STOMP stream below only adds
     // immediacy for encounter-flow changes (task 24).
     this.refreshSub = interval(NurseStationComponent.FAST_REFRESH_MS)
-      .pipe(exhaustMap(() => this.loadFast$()))
+      .pipe(exhaustMap(() => this.loadFast$(true)))
       .subscribe();
+    // QA OFF-11: a set that waited on this device was just sent: its patient's row in the due
+    // list and its card are read again (once for a burst of sets), over the lists on screen.
+    this.sentSub = this.offlineQueue.sent$
+      .pipe(debounceTime(NurseStationComponent.SENT_REFRESH_DEBOUNCE_MS))
+      .subscribe(() => this.loadAll(true));
     this.slowRefreshSub = interval(NurseStationComponent.SLOW_REFRESH_MS)
-      .pipe(exhaustMap(() => this.loadSlow$()))
+      .pipe(exhaustMap(() => this.loadSlow$(true)))
       .subscribe();
 
     // Task 24: live encounter-status transitions from
@@ -709,6 +747,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   ngOnDestroy(): void {
     this.refreshSub?.unsubscribe();
     this.slowRefreshSub?.unsubscribe();
+    this.sentSub?.unsubscribe();
     if (this.wsEventsSub) {
       this.wsEventsSub.unsubscribe();
       this.trackerWs.disconnect();
@@ -718,7 +757,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /* ── Data loading ──────────────────────────────────────── */
 
   /** Fast tier (60 s): time-critical data that nurses need up-to-the-minute. */
-  loadFast$(): Observable<void> {
+  loadFast$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadFast$(true));
     const request = ++this.fastRequest;
     let vitalsKept = false;
     let vitalsFailed = false;
@@ -729,6 +770,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const params = { assignee } as { assignee?: string };
 
     return this.trackLoading(
+      background,
       forkJoin({
         vitals: this.nurseService.getVitalsDue(params).pipe(
           catchError(() => {
@@ -807,7 +849,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
 
   /** Slow tier (300 s): less time-critical data that can tolerate a longer poll period. */
-  loadSlow$(): Observable<void> {
+  loadSlow$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadSlow$(true));
     const request = ++this.slowRequest;
     const board = ++this.boardRequest;
     let flowFailed = false;
@@ -820,6 +864,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const params = { assignee } as { assignee?: string };
 
     return this.trackLoading(
+      background,
       forkJoin({
         orders: this.nurseService.getOrders(params).pipe(
           catchError(() => {
@@ -905,6 +950,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * top of still-running polls.
    */
   loadFlow$(): Observable<void> {
+    if (this.pendingLoads() > 0) return this.afterAskedReads(() => this.loadFlow$());
     const board = ++this.boardRequest;
     let flowFailed = false;
     let flowBoardKept = false;
@@ -974,19 +1020,48 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     });
   }
 
-  private trackLoading<T>(source$: Observable<T>): Observable<T> {
+  /**
+   * QA OFF-02 (round 2): a `background` read (the periodic refresh, the read after a reconnection
+   * or after a waiting set was sent) leaves the lists on screen while it is out. Counted as
+   * loading, it replaced them by « loading tasks… » for the 20 s a hanging request takes, every
+   * minute, and no set could be started. Only a read the nurse asked for shows the loading state.
+   */
+  private trackLoading<T>(background: boolean, source$: Observable<T>): Observable<T> {
+    if (background) return defer(() => source$.pipe(takeUntilDestroyed(this.destroyRef)));
     return defer(() => {
       this.pendingLoads.update((count) => count + 1);
       return source$.pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.pendingLoads.update((count) => Math.max(0, count - 1))),
+        finalize(() => {
+          this.pendingLoads.update((count) => Math.max(0, count - 1));
+          if (this.pendingLoads() === 0) this.askedReadsEnded$.next();
+        }),
       );
     });
   }
 
-  loadAll(): void {
-    this.loadFast$().subscribe();
-    this.loadSlow$().subscribe();
+  /** The last read the nurse asked for has just ended (its answers are on screen). */
+  private readonly askedReadsEnded$ = new Subject<void>();
+
+  /**
+   * Review of #1941: a read nobody asked for (a poll, a live event, the read after a sent set)
+   * never starts while a read the nurse asked for is out. Started then, it took the place of the
+   * latest request: the asked read (a filter change, say) was dropped as superseded and its
+   * loading state ended while the newer read was still out, so the lists of the filter before
+   * showed under the new one, with their actions. It waits for the asked reads to end; an asked
+   * read started after it is the newer one, and the loading state covers it as before.
+   */
+  private afterAskedReads(read: () => Observable<void>): Observable<void> {
+    return this.askedReadsEnded$.pipe(
+      take(1),
+      switchMap(() => read()),
+      takeUntilDestroyed(this.destroyRef),
+    );
+  }
+
+  loadAll(background = false): void {
+    this.loadFast$(background).subscribe();
+    this.loadSlow$(background).subscribe();
   }
 
   /* ── Filter ────────────────────────────────────────────── */

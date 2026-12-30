@@ -37,7 +37,7 @@
       (click)="setFilter(null)"
     >
       {{ 'inBasket.all' | translate }}
-      <span class="tab-count">{{ summary().totalUnread }}</span>
+      <span class="tab-count">{{ summaryError() ? '—' : summary().totalUnread }}</span>
     </button>
     <!-- QA D4100 (r81): the urgent items still to acknowledge, one tap away, with their count. -->
     <button
@@ -49,7 +49,9 @@
     >
       <span class="material-symbols-outlined" aria-hidden="true">emergency</span>
       {{ 'inBasket.critical' | translate }}
-      <span class="tab-count" data-testid="in-basket-critical-count">{{ criticalOpen() }}</span>
+      <span class="tab-count" data-testid="in-basket-critical-count">{{
+        loadError() ? '—' : criticalOpen()
+      }}</span>
     </button>
     <button
       class="filter-tab"
@@ -59,7 +61,7 @@
     >
       <span class="material-symbols-outlined" aria-hidden="true">science</span>
       {{ 'inBasket.results' | translate }}
-      <span class="tab-count">{{ summary().resultUnread }}</span>
+      <span class="tab-count">{{ summaryError() ? '—' : summary().resultUnread }}</span>
     </button>
     <button
       class="filter-tab"
@@ -69,7 +71,7 @@
     >
       <span class="material-symbols-outlined" aria-hidden="true">prescriptions</span>
       {{ 'inBasket.orders' | translate }}
-      <span class="tab-count">{{ summary().orderUnread }}</span>
+      <span class="tab-count">{{ summaryError() ? '—' : summary().orderUnread }}</span>
     </button>
     <button
       class="filter-tab"
@@ -79,7 +81,7 @@
     >
       <span class="material-symbols-outlined" aria-hidden="true">mail</span>
       {{ 'inBasket.messages' | translate }}
-      <span class="tab-count">{{ summary().messageUnread }}</span>
+      <span class="tab-count">{{ summaryError() ? '—' : summary().messageUnread }}</span>
     </button>
     <button
       class="filter-tab"
@@ -89,7 +91,7 @@
     >
       <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
       {{ 'inBasket.tasks' | translate }}
-      <span class="tab-count">{{ summary().taskUnread }}</span>
+      <span class="tab-count">{{ summaryError() ? '—' : summary().taskUnread }}</span>
     </button>
   </nav>
   @if (summaryError()) {

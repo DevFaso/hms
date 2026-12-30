@@ -118,7 +118,10 @@
           </svg>
           <div class="ring-label">
             <!-- QA D1166: the sign from the formatter ("0 %" in FR/ES, "0%" in EN). -->
-            <span class="ring-pct">{{ scheduleProgress() | measure: '%' : 0 }}</span>
+            <!-- QA OFF-04 (round 2): a schedule that could not be read is not « 0 % done ». -->
+            <span class="ring-pct" data-testid="schedule-progress">{{
+              unreadOf('appointments') ? '—' : (scheduleProgress() | measure: '%' : 0)
+            }}</span>
             {{ ' ' }}<span class="ring-sub">{{ 'DASHBOARD.DONE' | translate }}</span>
           </div>
         </div>
@@ -417,7 +420,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.TODAYS_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <a
               [routerLink]="linkFor('/appointments')"
@@ -1416,7 +1421,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.TODAYS_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <div class="card-head-right">
               <span class="schedule-date-pill">{{ todayLabel() }}</span>
@@ -2250,7 +2257,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">queue</span>
               <h2 class="card-title">{{ 'DASHBOARD.APPOINTMENT_QUEUE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <a
               [routerLink]="linkFor('/appointments')"
