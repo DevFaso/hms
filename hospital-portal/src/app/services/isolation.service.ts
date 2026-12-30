@@ -27,6 +27,8 @@ export interface IsolationPrecautionResponse {
   /** Only AIRBORNE constrains where the patient may lie. */
   requiresIsolationWard: boolean;
   notes: string | null;
+  /** QA r126 A-04: raised at the acting hospital, the only place it can be lifted. */
+  endableHere?: boolean;
 }
 
 export interface IsolationPrecautionRequest {

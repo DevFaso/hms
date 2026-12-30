@@ -38,6 +38,8 @@ public class ReferralExpiryPersistence {
 
     private final GeneralReferralRepository referralRepository;
     private final ReferralEventRecorder eventRecorder;
+    /** QA r126 A-05: the sender is told when nobody acted in time. */
+    private final com.example.hms.service.notification.ReferralNotices notices;
 
     /**
      * Re-load {@code referralId} inside a fresh transaction and attempt the
@@ -60,6 +62,7 @@ public class ReferralExpiryPersistence {
             referralRepository.saveAndFlush(referral);
             eventRecorder.recordSystemEvent(
                 referral, ReferralEventType.EXPIRE, before, eventSource, reason);
+            notices.expired(referral);
             return true;
         } catch (IllegalStateException ex) {
             // Pre-write race: clinician already moved the referral to a status

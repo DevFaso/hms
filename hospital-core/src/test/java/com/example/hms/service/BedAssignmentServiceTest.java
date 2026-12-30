@@ -256,6 +256,24 @@ class BedAssignmentServiceTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r126 A-04: the stay that hands its bed back also ends its isolation, bed or no bed")
+    @SuppressWarnings("unchecked")
+    void releaseBedEndsTheIsolationOfTheClosingStay() {
+        IsolationAtStayEnd isolation = org.mockito.Mockito.mock(IsolationAtStayEnd.class);
+        org.springframework.beans.factory.ObjectProvider<IsolationAtStayEnd> provider =
+            org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<java.util.function.Consumer<IsolationAtStayEnd>>getArgument(0).accept(isolation);
+            return null;
+        }).when(provider).ifAvailable(any());
+        service.setIsolationAtStayEnd(provider);
+
+        service.releaseBed(admission);
+
+        verify(isolation).end(admission);
+    }
+
+    @Test
     void releaseBedFreesBedButKeepsHistoricalPointer() {
         Bed bed = bed("B06", BedStatus.OCCUPIED);
         admission.setBed(bed);

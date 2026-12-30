@@ -1724,6 +1724,8 @@
     "PATIENT_UNNAMED": "Patient (no name on file)"
   },
   "STORYBOARD": {
+    "LIFT_ISOLATION": "End isolation",
+    "LIFT_ISOLATION_NONE_HERE": "No precaution raised at this hospital is in force. One raised at another hospital is lifted there.",
     "EMPTY_HERE_WITHHELD": "Nothing is recorded at this hospital, and records from other hospitals are withheld (the patient opted out of sharing): allergies, a blood group or medications may exist elsewhere. Do not conclude there are none.",
     "ARIA_LABEL": "Patient storyboard banner",
     "LOADING": "Loading patient summary…",

@@ -78,6 +78,8 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     private final CrossHospitalReachRecorder reachRecorder;
     /** QA D1538 review: audits an obstetric rule skipped for an emergency. */
     private final com.example.hms.service.support.ObstetricRuleSkipRecorder skipRecorder;
+    /** QA r126 A-05: closing a referral tells the midwife who sent it. */
+    private final com.example.hms.service.notification.ReferralNotices notices;
 
     @Override
     public ObgynReferralResponseDTO createReferral(ObgynReferralCreateRequestDTO request, String username) {
@@ -239,6 +241,11 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferral referral = findReferral(referralId);
         referral.complete(request.getPlanSummary(), request.isUpdateCareTeam());
         referral.setUpdatedBy(username);
+        UUID site = referral.getHospital() == null ? null : referral.getHospital().getId();
+        if (site != null && referral.getMidwife() != null) {
+            staffRepository.findByUserIdAndHospitalId(referral.getMidwife().getId(), site)
+                .ifPresent(midwife -> notices.obstetricClosed(midwife, site, referral.getId(), username));
+        }
 
         log.info("Referral {} marked complete by {}", referralId, username);
         return referralMapper.toResponseDTO(referral);

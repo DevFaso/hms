@@ -24,6 +24,12 @@ public interface IsolationPrecautionRepository extends JpaRepository<IsolationPr
         + "ORDER BY p.startedAt DESC")
     List<IsolationPrecaution> findActiveForPatient(@Param("patientId") UUID patientId);
 
+    /** QA r126 A-04: what is in force for one patient at one hospital, for the stay that closes there. */
+    @Query("SELECT p FROM IsolationPrecaution p "
+        + "WHERE p.patient.id = :patientId AND p.hospital.id = :hospitalId AND p.endedAt IS NULL")
+    List<IsolationPrecaution> findActiveForPatientAtHospital(@Param("patientId") UUID patientId,
+                                                             @Param("hospitalId") UUID hospitalId);
+
     /** The full history for one patient, in force or not — what contact tracing asks for. */
     @Query("SELECT p FROM IsolationPrecaution p "
         + "WHERE p.patient.id = :patientId ORDER BY p.startedAt DESC")

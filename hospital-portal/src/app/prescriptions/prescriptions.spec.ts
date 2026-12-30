@@ -40,6 +40,11 @@ import {
   RoutingDecisionResponse,
 } from '../services/pharmacy.service';
 import { StaffResponse, StaffService } from '../services/staff.service';
+import {
+  PatientSafetySummary,
+  PatientStoryboard,
+  StoryboardService,
+} from '../services/storyboard.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -3736,6 +3741,66 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     expect(
       component.canRecordDoseReview(rx('gone', 'CANCELLED', { pediatricDoseReviewRequired: true })),
     ).toBeFalse();
+  });
+
+  it('QA r126 A-02: the dose review and the verification name the patient and show the age and weight band', () => {
+    const storyboard = TestBed.inject(StoryboardService);
+    const chart = spyOn(storyboard, 'getStoryboard').and.returnValue(
+      of({
+        patient: { id: 'pat-1', ageYears: 4, latestWeightKg: null },
+        allergies: [],
+      } as unknown as PatientStoryboard),
+    );
+    const strip = spyOn(storyboard, 'getDispenseStrip').and.returnValue(
+      of({
+        patient: { id: 'pat-1', ageYears: 4, latestWeightKg: 16.5 },
+        allergies: [],
+        allergiesWithheld: false,
+      } as unknown as PatientSafetySummary),
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    const child = { patientId: 'pat-1', patientFullName: 'Enfant Fictif' };
+
+    // A pharmacist reads the chart's own header: here the child has no weight on file, and it says so.
+    component.openDoseReview({ ...awaitingReview(), ...child });
+    fixture.detectChanges();
+    const review = host.querySelector('[data-testid="rx-dose-review-modal"]') as HTMLElement;
+    expect(review.querySelector('[data-testid="rx-dose-review-patient"]')?.textContent).toContain(
+      'Enfant Fictif',
+    );
+    expect(review.querySelector('[data-testid="patient-safety-age"]')).not.toBeNull();
+    expect(review.querySelector('[data-testid="patient-safety-weight"]')?.textContent).toContain(
+      'PATIENT_SAFETY.NOT_WEIGHED',
+    );
+    expect(chart).toHaveBeenCalledWith('pat-1', undefined);
+    expect(strip).not.toHaveBeenCalled();
+    component.closeDoseReview();
+    fixture.detectChanges();
+
+    // The pharmacy verifier is refused the chart: the order's own strip, never the storyboard.
+    chart.calls.reset();
+    activeRoles = ['ROLE_PHARMACY_VERIFIER'];
+    component.openDoseReview({ ...awaitingReview(), ...child });
+    fixture.detectChanges();
+    expect(strip).toHaveBeenCalledWith('rx-neo', 'pat-1');
+    expect(chart).not.toHaveBeenCalled();
+    expect(
+      host.querySelector(
+        '[data-testid="rx-dose-review-modal"] [data-testid="patient-safety-weight"]',
+      )?.textContent,
+    ).toContain('PATIENT_SAFETY.WEIGHT_KG');
+    component.closeDoseReview();
+
+    // The same band on the pharmacist's verification of a signed order.
+    strip.calls.reset();
+    component.openVerifyModal({ ...verifiable(), ...child });
+    fixture.detectChanges();
+    const verify = host.querySelector('[data-testid="rx-verify-modal"]') as HTMLElement;
+    expect(verify.querySelector('[data-testid="rx-verify-patient"]')?.textContent).toContain(
+      'Enfant Fictif',
+    );
+    expect(verify.querySelector('[data-testid="patient-safety-header"]')).not.toBeNull();
+    expect(strip).toHaveBeenCalledWith('rx-1', 'pat-1');
   });
 
   it('QA D1096: the row says the review is due and offers the action', () => {

@@ -337,6 +337,25 @@ class IsolationServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r126 A-04: only a precaution raised at the acting hospital is offered for lifting")
+    void onlyAPrecautionRaisedHereIsEndableHere() {
+        IsolationPrecaution here = persisted(IsolationPrecautionType.DROPLET);
+        IsolationPrecaution elsewhere = persisted(IsolationPrecautionType.CONTACT);
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        elsewhere.setHospital(other);
+        IsolationPrecaution liftedHere = persisted(IsolationPrecautionType.AIRBORNE);
+        liftedHere.setEndedAt(LocalDateTime.now().minusHours(1));
+        when(precautionRepository.findActiveForPatient(patientId)).thenReturn(List.of(here, elsewhere));
+        when(precautionRepository.findAllForPatient(patientId)).thenReturn(List.of(here, elsewhere, liftedHere));
+
+        assertThat(service.getActiveForPatient(patientId))
+            .extracting(IsolationPrecautionResponseDTO::isEndableHere).containsExactly(true, false);
+        assertThat(service.getHistoryForPatient(patientId))
+            .extracting(IsolationPrecautionResponseDTO::isEndableHere).containsExactly(true, false, false);
+    }
+
+    @Test
     void theHistoryIncludesPrecautionsAlreadyLifted() {
         IsolationPrecaution lifted = persisted(IsolationPrecautionType.DROPLET);
         lifted.setEndedAt(LocalDateTime.now().minusHours(2));

@@ -1724,6 +1724,8 @@
     "PATIENT_UNNAMED": "Patient (sans nom au dossier)"
   },
   "STORYBOARD": {
+    "LIFT_ISOLATION": "Lever l’isolement",
+    "LIFT_ISOLATION_NONE_HERE": "Aucune précaution posée dans cet hôpital n’est en cours. Une précaution posée dans un autre hôpital se lève là-bas.",
     "EMPTY_HERE_WITHHELD": "Rien n’est enregistré dans cet hôpital, et les données des autres hôpitaux ne sont pas affichées (le patient a refusé le partage) : des allergies, un groupe sanguin ou des médicaments peuvent exister ailleurs. Ne concluez pas à leur absence.",
     "ARIA_LABEL": "Bandeau récapitulatif du patient",
     "LOADING": "Chargement du résumé patient…",

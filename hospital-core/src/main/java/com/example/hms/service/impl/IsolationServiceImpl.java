@@ -124,7 +124,7 @@ public class IsolationServiceImpl implements IsolationService {
         UUID hospitalId = requireHospital();
         patientChartAccess.require(patientId, hospitalId);
         return precautionRepository.findActiveForPatient(patientId).stream()
-            .map(mapper::toDto)
+            .map(precaution -> toDto(precaution, hospitalId))
             .toList();
     }
 
@@ -134,11 +134,21 @@ public class IsolationServiceImpl implements IsolationService {
         UUID hospitalId = requireHospital();
         patientChartAccess.require(patientId, hospitalId);
         return precautionRepository.findAllForPatient(patientId).stream()
-            .map(mapper::toDto)
+            .map(precaution -> toDto(precaution, hospitalId))
             .toList();
     }
 
     // ── Guards and helpers ──────────────────────────────────────────────
+
+    /** QA r126 A-04: a row still in force is lifted only where it was raised ({@link #loadScoped}). */
+    private IsolationPrecautionResponseDTO toDto(IsolationPrecaution precaution, UUID actingHospitalId) {
+        IsolationPrecautionResponseDTO dto = mapper.toDto(precaution);
+        if (dto != null) {
+            dto.setEndableHere(precaution.isActive() && precaution.getHospital() != null
+                && Objects.equals(precaution.getHospital().getId(), actingHospitalId));
+        }
+        return dto;
+    }
 
     /** 404-not-403 — another hospital's precaution reads as a missing one. */
     private IsolationPrecaution loadScoped(UUID precautionId) {

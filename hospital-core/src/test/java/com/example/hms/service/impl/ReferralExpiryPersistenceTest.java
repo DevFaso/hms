@@ -46,6 +46,7 @@ class ReferralExpiryPersistenceTest {
 
     @Mock private GeneralReferralRepository referralRepository;
     @Mock private ReferralEventRecorder eventRecorder;
+    @Mock private com.example.hms.service.notification.ReferralNotices notices;
 
     @InjectMocks private ReferralExpiryPersistence persistence;
 
@@ -78,6 +79,8 @@ class ReferralExpiryPersistenceTest {
             eq(ReferralStatus.SUBMITTED),
             eq(SOURCE),
             eq(REASON));
+        // QA r126 A-05: the sender is told that nobody acted in time.
+        verify(notices).expired(r);
     }
 
     @Test

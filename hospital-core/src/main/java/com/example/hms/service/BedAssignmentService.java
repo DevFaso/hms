@@ -79,6 +79,14 @@ public class BedAssignmentService {
         this.newbornCare = newbornCare;
     }
 
+    /** QA r126 A-04: a closing stay ends its isolation precautions. Set after construction, as the two above. */
+    private org.springframework.beans.factory.ObjectProvider<IsolationAtStayEnd> isolationAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setIsolationAtStayEnd(org.springframework.beans.factory.ObjectProvider<IsolationAtStayEnd> isolationAtStayEnd) {
+        this.isolationAtStayEnd = isolationAtStayEnd;
+    }
+
     /**
      * Every way a stay stops holding a bed comes through here: a move, an unassignment, a
      * discharge. {@code movedTo} is the bed the stay takes instead, null when it takes none.
@@ -320,6 +328,10 @@ public class BedAssignmentService {
     @Transactional
     public void releaseBed(Admission admission) {
         cancelPendingTransfer(admission);
+        // QA r126 A-04: and it stops holding the patient in isolation (see IsolationAtStayEnd for which rows).
+        if (isolationAtStayEnd != null) {
+            isolationAtStayEnd.ifAvailable(isolation -> isolation.end(admission));
+        }
         // QA R101-04: the stay stops holding its bed (or its typed room) when it closes.
         closeBedStay(admission, closedAt(admission));
         Bed bed = admission.getBed();

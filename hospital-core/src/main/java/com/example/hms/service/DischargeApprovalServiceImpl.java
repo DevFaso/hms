@@ -120,6 +120,14 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         return mapper.toResponse(saved);
     }
 
+    /** QA r126 A-04: an approved discharge ends the isolation precautions in force here. */
+    private IsolationAtStayEnd isolationAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setIsolationAtStayEnd(IsolationAtStayEnd isolationAtStayEnd) {
+        this.isolationAtStayEnd = isolationAtStayEnd;
+    }
+
     /** QA R117: the open urgent alerts of the patient, confirmed at the discharge; null in a hand-built unit test. */
     private com.example.hms.service.support.DischargeOpenAlerts openAlerts;
 
@@ -194,6 +202,11 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         registration.markDischarged();
         registrationRepository.save(registration);
+        // QA r126 A-04: the patient leaves the hospital, and isolation with them.
+        if (isolationAtStayEnd != null) {
+            isolationAtStayEnd.endForPatientLeaving(registration.getPatient().getId(),
+                registration.getHospital().getId(), doctor);
+        }
 
         bedAssignmentService.releaseBedsForPatient(
                 registration.getPatient().getId(),
