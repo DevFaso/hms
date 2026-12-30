@@ -6,6 +6,7 @@ import com.example.hms.model.InvoiceItem;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -31,6 +32,8 @@ import java.util.function.ToLongBiFunction;
  *   <li>a consultation, against a consultation line of the visit (owner decision 2026-12-12: one consultation fee,
  *       so the one paid in advance is the visit's).</li>
  * </ol>
+ * Each step is taken for every line of the checkout before the next one, so a sure match (the same item) is never
+ * lost to a weaker one (the same words) because of the order the lines came in.
  * A unit already billed is counted once: the line that covered it covers nothing else. What no line covers is
  * billed, on a draft the cashier checks before issuing: a doubt shows as a line to check, never as care left out.
  */
@@ -76,17 +79,60 @@ final class VisitAlreadyBilled {
         }
     }
 
-    /** The units of this line no live invoice bills yet; zero when it is billed in full. */
-    int unitsLeft(VisitChargeSource.VisitCharge charge, BillableOrderType type) {
-        long left = charge.quantity();
-        if (charge.sourceOrderId() != null) {
-            left -= unitsOnLiveLines(type.name(), charge.sourceOrderId());
+    /** A line of the checkout, and the billable type whose source supplied it. */
+    record Pending(VisitChargeSource.VisitCharge charge, BillableOrderType type) {
+    }
+
+    /**
+     * The units of each line of the checkout no live invoice bills yet, in the order given; zero when a line is
+     * billed in full.
+     *
+     * <p>The whole checkout is read at once, the surest matches first (review of #1943): every line's order, then
+     * the same price-list item for every line, then the same service, then the same words, then one consultation. A
+     * line typed at the till with only a label is therefore never taken by a charge whose own item is billed on
+     * another line, which left a second charge of the same label billed twice when the typed line came first. Among
+     * the lines matched by words, the charges and the live lines that name the most identifiers go first: they have
+     * the fewest other matches. What is left does not depend on the order of the live lines or of the charges.
+     */
+    int[] unitsLeft(List<Pending> checkout) {
+        int count = checkout.size();
+        long[] left = new long[count];
+        for (int i = 0; i < count; i++) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            long units = charge.quantity();
+            if (charge.sourceOrderId() != null) {
+                units -= unitsOnLiveLines(checkout.get(i).type().name(), charge.sourceOrderId());
+            }
+            left[i] = Math.max(units, 0);
         }
-        left -= claim(left, line -> sameItem(line, charge));
-        if (type == BillableOrderType.CONSULTATION && isConsultation(charge)) {
-            left -= claim(left, line -> BillingLineCategory.isConsultation(line, itemCategory));
+        for (int i = 0; i < count; i++) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            left[i] -= claim(unlinked, left[i], line -> samePriceListItem(line, charge));
         }
-        return (int) Math.max(left, 0);
+        for (int i = 0; i < count; i++) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            left[i] -= claim(unlinked, left[i], line -> sameService(line, charge));
+        }
+        List<Unlinked> mostNamedFirst = new ArrayList<>(unlinked);
+        mostNamedFirst.sort(Comparator.comparingInt((Unlinked candidate) -> identifiersOf(candidate.line)).reversed());
+        List<Integer> chargesMostNamedFirst = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            chargesMostNamedFirst.add(i);
+        }
+        chargesMostNamedFirst.sort(
+            Comparator.comparingInt((Integer i) -> identifiersOf(checkout.get(i).charge())).reversed());
+        for (int i : chargesMostNamedFirst) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            left[i] -= claim(mostNamedFirst, left[i], line -> sameWords(line, charge));
+        }
+        int[] rest = new int[count];
+        for (int i = 0; i < count; i++) {
+            if (checkout.get(i).type() == BillableOrderType.CONSULTATION && isConsultation(checkout.get(i).charge())) {
+                left[i] -= claim(unlinked, left[i], line -> BillingLineCategory.isConsultation(line, itemCategory));
+            }
+            rest[i] = (int) Math.max(left[i], 0);
+        }
+        return rest;
     }
 
     private long unitsOnLiveLines(String type, UUID orderId) {
@@ -98,10 +144,10 @@ final class VisitAlreadyBilled {
             .mapToLong(VisitAlreadyBilled::unitsOf).sum();
     }
 
-    /** Takes up to {@code wanted} units from the unlinked lines that match; what it took. */
-    private long claim(long wanted, Predicate<InvoiceItem> matches) {
+    /** Takes up to {@code wanted} units from the candidates that match, in their order; what it took. */
+    private static long claim(List<Unlinked> candidates, long wanted, Predicate<InvoiceItem> matches) {
         long taken = 0;
-        for (Unlinked candidate : unlinked) {
+        for (Unlinked candidate : candidates) {
             if (taken >= wanted) {
                 break;
             }
@@ -114,21 +160,56 @@ final class VisitAlreadyBilled {
         return taken;
     }
 
+    private static UUID itemOf(VisitChargeSource.VisitCharge charge) {
+        return charge.tariff() != null ? charge.tariff().itemId() : null;
+    }
+
+    private static UUID serviceOf(VisitChargeSource.VisitCharge charge) {
+        return charge.service() != null ? charge.service().getId() : null;
+    }
+
+    private static UUID serviceOf(InvoiceItem line) {
+        return line.getRelatedService() != null ? line.getRelatedService().getId() : null;
+    }
+
+    /** How many of the two identifiers (price-list item, service) the charge names. */
+    private static int identifiersOf(VisitChargeSource.VisitCharge charge) {
+        return (itemOf(charge) != null ? 1 : 0) + (serviceOf(charge) != null ? 1 : 0);
+    }
+
+    /** How many of the two identifiers (price-list item, service) the live line names. */
+    private static int identifiersOf(InvoiceItem line) {
+        return (line.getPriceListItemId() != null ? 1 : 0) + (serviceOf(line) != null ? 1 : 0);
+    }
+
     /**
-     * The same price-list item, else the same service of the hospital, else the same words. An identifier both sides
-     * carry decides alone (review of #1943): two items of the price list may share a label, so a line that names
-     * another item, or another service, never covers this charge, whatever its words. Words are compared only when
-     * one side names neither (a line typed at the till).
+     * Whether both name a price-list item. An identifier both sides carry decides alone (review of #1943): two
+     * items of the price list may share a label, so a line that names another item, or another service, never
+     * covers this charge, whatever its words.
      */
-    private static boolean sameItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        UUID chargeItem = charge.tariff() != null ? charge.tariff().itemId() : null;
-        if (chargeItem != null && line.getPriceListItemId() != null) {
-            return chargeItem.equals(line.getPriceListItemId());
-        }
-        UUID chargeService = charge.service() != null ? charge.service().getId() : null;
-        UUID lineService = line.getRelatedService() != null ? line.getRelatedService().getId() : null;
-        if (chargeService != null && lineService != null) {
-            return chargeService.equals(lineService);
+    private static boolean bothNameAnItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        return itemOf(charge) != null && line.getPriceListItemId() != null;
+    }
+
+    private static boolean bothNameAService(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        return serviceOf(charge) != null && serviceOf(line) != null;
+    }
+
+    /** Both name a price-list item, and it is the same one. */
+    private static boolean samePriceListItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        return bothNameAnItem(line, charge) && itemOf(charge).equals(line.getPriceListItemId());
+    }
+
+    /** The price-list items do not decide (one side names none), both name a service, and it is the same one. */
+    private static boolean sameService(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        return !bothNameAnItem(line, charge) && bothNameAService(line, charge)
+            && serviceOf(charge).equals(serviceOf(line));
+    }
+
+    /** No identifier decides (one side names neither, e.g. a line typed at the till), and the words are the same. */
+    private static boolean sameWords(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        if (bothNameAnItem(line, charge) || bothNameAService(line, charge)) {
+            return false;
         }
         String words = folded(charge.description());
         return !words.isEmpty() && Objects.equals(words, folded(line.getItemDescription()));

@@ -207,17 +207,25 @@ public class EncounterCheckoutChargeListener {
 
         // QA R102-03: the lines are asked for BEFORE the invoice is built, so a visit that bills nothing
         // (a newborn who shared the mother's bed has no bed days) opens no invoice, and takes no number.
-        List<InvoiceItem> lines = new java.util.ArrayList<>();
+        // Review of #1943: the whole checkout is matched to the live lines at once (the surest matches first), so
+        // what is left does not depend on the order of the sources or of the lines.
+        List<VisitAlreadyBilled.Pending> checkout = new java.util.ArrayList<>();
         for (VisitChargeSource source : sources) {
             if (!source.type().onVisitInvoice()) {
                 continue;
             }
             for (VisitChargeSource.VisitCharge charge : source.charges(visit)) {
-                int left = alreadyBilled.unitsLeft(charge, source.type());
-                if (left > 0) {
-                    lines.add(line(left == charge.quantity() ? charge : charge.withQuantity(left), source.type(),
-                        owner.get()));
-                }
+                checkout.add(new VisitAlreadyBilled.Pending(charge, source.type()));
+            }
+        }
+        int[] unitsLeft = alreadyBilled.unitsLeft(checkout);
+        List<InvoiceItem> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < unitsLeft.length; i++) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            int left = unitsLeft[i];
+            if (left > 0) {
+                lines.add(line(left == charge.quantity() ? charge : charge.withQuantity(left),
+                    checkout.get(i).type(), owner.get()));
             }
         }
         if (lines.isEmpty()) {
