@@ -197,6 +197,13 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // The stays were read before their locks were held: each is read again now, so what another
         // writer (an HL7 transfer) committed meanwhile is kept and not overwritten by an earlier copy.
         openStays.forEach(entityManager::refresh);
+        // Review of #1944: a request is made for a patient with an open stay (requestDischarge), and can outlive
+        // it: a direct discharge, an ADT discharge, a cancellation or a death closes the stay and leaves the
+        // request pending. Approving it then would discharge nothing and still mark the patient discharged and
+        // lift the isolation precautions, after a death included. It is refused, under the stays' locks.
+        if (openStays.isEmpty()) {
+            throw new com.example.hms.exception.ConflictException("dischargeApproval.stayAlreadyClosed");
+        }
         List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(registration.getPatient().getId(),
             registration.getHospital().getId(), decision.getConfirmedOpenAlerts());
 

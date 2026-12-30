@@ -31,7 +31,9 @@ import static org.mockito.Mockito.when;
 class IsolationAtStayEndTest {
 
     private final IsolationPrecautionRepository precautions = mock(IsolationPrecautionRepository.class);
-    private final IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
+    private final com.example.hms.repository.AdmissionRepository admissions =
+        mock(com.example.hms.repository.AdmissionRepository.class);
+    private final IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
     private final UUID patientId = UUID.randomUUID();
     private final UUID hospitalId = UUID.randomUUID();
     private Patient patient;
@@ -202,5 +204,73 @@ class IsolationAtStayEndTest {
             .getAnnotation(org.springframework.data.jpa.repository.Lock.class);
         assertThat(lock).isNotNull();
         assertThat(lock.value()).isEqualTo(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /** The stay as the approval path finds it: the patient's most recent here, read by id under its lock. */
+    private void theLastStayHereIs(Admission last) {
+        when(admissions.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(last.getId(), UUID.randomUUID()));
+        when(admissions.lockStatusById(last.getId())).thenReturn(java.util.Optional.of(last.getStatus().name()));
+        when(admissions.findDischargeDispositionById(last.getId()))
+            .thenReturn(java.util.Optional.ofNullable(last.getDischargeDisposition()));
+    }
+
+    @Test
+    @DisplayName("review of #1944: direct discharge EXPIRED, then the pending request approved: nothing is lifted")
+    void aDeathByDirectDischargeThenAStaleApprovalKeepsThePrecautions() {
+        stay.setAdmissionDateTime(LocalDateTime.now().minusDays(2));
+        stay.discharge(DischargeDisposition.EXPIRED, "summary", "instructions", new Staff());
+        IsolationPrecaution onTheStay = inForce(stay);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(onTheStay));
+        // The direct discharge: the stay hands its bed back.
+        assertThat(atStayEnd.end(stay)).isZero();
+        // The patient is not recorded as deceased: the direct discharge writes no death record.
+        assertThat(patient.isDeceased()).isFalse();
+        theLastStayHereIs(stay);
+
+        // The request left pending is approved: no stay is named, the last one here is read.
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
+
+        assertThat(onTheStay.isActive()).isTrue();
+        verify(admissions).lockStatusById(stay.getId());
+        verifyNoInteractions(precautions);
+    }
+
+    @Test
+    @DisplayName("review of #1944: the same sequence with a normal discharge: lifted once, by the discharge")
+    void aNormalDirectDischargeThenAStaleApprovalLiftsOnceAndKeepsTheFirstEnd() {
+        Staff discharger = new Staff();
+        stay.setAdmissionDateTime(LocalDateTime.now().minusDays(2));
+        stay.discharge(DischargeDisposition.HOME, "summary", "instructions", discharger);
+        IsolationPrecaution onTheStay = inForce(stay);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(onTheStay));
+        assertThat(atStayEnd.end(stay)).isEqualTo(1);
+        LocalDateTime endedAt = onTheStay.getEndedAt();
+        theLastStayHereIs(stay);
+        // Ended rows are no longer in force, so the locked finder does not return them.
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of());
+
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
+
+        assertThat(onTheStay.getEndedAt()).isEqualTo(endedAt);
+        assertThat(onTheStay.getDiscontinuedBy()).isSameAs(discharger);
+        verify(precautions, org.mockito.Mockito.times(1)).save(onTheStay);
+    }
+
+    @Test
+    @DisplayName("review of #1944: a last stay closed DECEASED keeps the precautions; an open one does not")
+    void theLastStayDecidesWhenNoStayIsNamed() {
+        stay.setStatus(AdmissionStatus.DECEASED);
+        theLastStayHereIs(stay);
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isZero();
+        verifyNoInteractions(precautions);
+
+        // An open stay (the approval closes it just after): the patient leaves alive, and the precautions end.
+        stay.setStatus(AdmissionStatus.AWAITING_DISCHARGE);
+        theLastStayHereIs(stay);
+        IsolationPrecaution onTheStay = inForce(stay);
+        when(precautions.findActiveForPatientAtHospitalForUpdate(patientId, hospitalId)).thenReturn(List.of(onTheStay));
+        assertThat(atStayEnd.endForPatientLeaving(patient, hospitalId, new Staff())).isEqualTo(1);
+        assertThat(onTheStay.isActive()).isFalse();
     }
 }

@@ -6,6 +6,7 @@ import com.example.hms.model.Admission;
 import com.example.hms.model.IsolationPrecaution;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Staff;
+import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.IsolationPrecautionRepository;
 import com.example.hms.service.support.DeceasedPatientGuard;
 import com.example.hms.utility.MessageUtil;
@@ -53,6 +54,7 @@ public class IsolationAtStayEnd {
     static final String REASON_KEY = "isolation.precaution.endedWithStay";
 
     private final IsolationPrecautionRepository precautions;
+    private final AdmissionRepository admissions;
 
     @Transactional
     public int end(Admission admission) {
@@ -75,13 +77,39 @@ public class IsolationAtStayEnd {
         return ended;
     }
 
-    /** The patient is discharged from the hospital (approved discharge), with or without a stay. */
+    /**
+     * The patient is discharged from the hospital (approved discharge), with no stay named.
+     *
+     * <p>Review of #1944: with no stay in hand, the death is read off the patient's most recent stay here, as it
+     * is committed: a discharge request can outlive the stay it asked to end, and that stay may have been closed
+     * by a death since ({@code lastStayClosedByADeath}).
+     */
     @Transactional
     public int endForPatientLeaving(Patient patient, UUID hospitalId, Staff dischargedBy) {
-        if (patient == null || patient.getId() == null || hospitalId == null || afterADeath(patient, null)) {
+        if (patient == null || patient.getId() == null || hospitalId == null || afterADeath(patient, null)
+                || lastStayClosedByADeath(patient.getId(), hospitalId)) {
             return 0;
         }
         return endRows(patient.getId(), hospitalId, null, dischargedBy);
+    }
+
+    /**
+     * The patient's most recently admitted stay at this hospital was closed {@code DECEASED}, or discharged with
+     * the disposition {@code EXPIRED}. Read under the stay's row lock (the discharge lock), so a discharge in
+     * progress is waited for, and by value, so an entity this transaction loaded before is not what decides.
+     */
+    private boolean lastStayClosedByADeath(UUID patientId, UUID hospitalId) {
+        List<UUID> stays = admissions.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId);
+        if (stays == null || stays.isEmpty()) {
+            return false;
+        }
+        UUID last = stays.get(0);
+        String status = admissions.lockStatusById(last).orElse(null);
+        if (AdmissionStatus.DECEASED.name().equals(status)) {
+            return true;
+        }
+        return AdmissionStatus.DISCHARGED.name().equals(status)
+            && admissions.findDischargeDispositionById(last).orElse(null) == DischargeDisposition.EXPIRED;
     }
 
     /**

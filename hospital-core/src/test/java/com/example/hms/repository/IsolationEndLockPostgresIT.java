@@ -73,6 +73,7 @@ class IsolationEndLockPostgresIT {
     }
 
     @Autowired private IsolationPrecautionRepository precautions;
+    @Autowired private AdmissionRepository admissions;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -98,7 +99,7 @@ class IsolationEndLockPostgresIT {
     @DisplayName("lifted by hand first: the closing stay waits, finds nothing in force and keeps the clinician's lift")
     void aCloseThatComesSecondKeepsTheLiftByHand() throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactions);
-        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
         LocalDateTime liftedAt = LocalDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.SECONDS);
         CountDownLatch firstHoldsTheLock = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -136,7 +137,7 @@ class IsolationEndLockPostgresIT {
     @DisplayName("ended by the stay first: the lift by hand waits, then reads the row already ended")
     void aLiftThatComesSecondReadsTheEndTheStayWrote() throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactions);
-        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
         CountDownLatch firstHoldsTheLock = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
