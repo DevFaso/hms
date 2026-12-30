@@ -318,17 +318,6 @@ class VisitAlreadyBilledTest {
             unpriced(LABEL, 1), BillableOrderType.LAB_ORDER)).isZero();
     }
 
-    /** The kind is asked of words only: the same price-list item covers the charge whatever category each side shows. */
-    @Test
-    void theSameItemCoversTheChargeWhateverTheCategories() {
-        UUID item = itemOfCategory(PriceListCategory.PROCEDURE);
-        InvoiceItem line = billedLine(LABEL, item, null);
-        line.setItemCategory(ItemCategory.MEDICATION);
-
-        assertThat(left(visitWith(line), charge(LABEL, item, null, UUID.randomUUID()), BillableOrderType.LAB_ORDER))
-            .isZero();
-    }
-
     /** Units: one typed line of three covers three orders of the same label, and not a fourth. */
     @Test
     void aTypedLineCoversAsManyOrdersAsItHasUnits() {
@@ -338,7 +327,8 @@ class VisitAlreadyBilledTest {
             checkout.add(new VisitAlreadyBilled.Pending(unpriced(LABEL, 1), BillableOrderType.LAB_ORDER));
         }
 
-        assertThat(visit.unitsLeft(checkout)).containsExactly(0, 0, 0, 1);
+        // Which of four orders alike is the one left is not what matters: one is, and only one.
+        assertThat(visit.unitsLeft(checkout)).containsExactlyInAnyOrder(0, 0, 0, 1);
     }
 
     /** Units: a line of three units is covered by typed lines of one and two; with one of them, two are left. */

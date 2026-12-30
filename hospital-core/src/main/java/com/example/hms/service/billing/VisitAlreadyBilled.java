@@ -10,10 +10,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.ToLongBiFunction;
 
 /**
@@ -23,19 +21,20 @@ import java.util.function.ToLongBiFunction;
  *
  * <p>Read once, under the visit's lock, from every live invoice of the visit except its check-in copay (a payment on
  * account, folded into the visit invoice when that is issued). Each line of the checkout is then reduced by what is
- * already billed, in this order:
+ * already billed:
  * <ol>
  *   <li>a line that names its order (a test, an examination, an act, blood, the days of a stay): the units of that
  *       order on a live line, wherever that line is (the rule {@code OrderChargeService} bills a late order by);</li>
- *   <li>a line that names no order, against the visit's lines that name none either (typed or picked at the till,
- *       or posted before lines named their order): the same price-list item, else the same service, else the same
- *       words. An identifier both sides carry decides alone: words are compared only when one side has none, and
- *       never between two kinds of care known to differ (a procedure and a laboratory test of the same label);</li>
+ *   <li>then every line, against the visit's lines that name no order (typed or picked at the till, or posted
+ *       before lines named their order): the same price-list item, else the same service, else the same words. An
+ *       identifier both sides carry decides alone, and none of the three covers a kind of care known to be another
+ *       (a procedure and a laboratory test of the same label);</li>
  *   <li>a consultation, against a consultation line of the visit (owner decision 2026-12-12: one consultation fee,
  *       so the one paid in advance is the visit's).</li>
  * </ol>
- * Each step is taken for every line of the checkout before the next one, so a sure match (the same item) is never
- * lost to a weaker one (the same words) because of the order the lines came in.
+ * The lines that name no order are shared out among the whole checkout at once, the surest reasons first
+ * ({@link HeaviestCover}), so what is left to bill depends neither on the order the lines came in nor on which
+ * line was looked at first.
  * A unit already billed is counted once: the line that covered it covers nothing else. What no line covers is
  * billed, on a draft the cashier checks before issuing: a doubt shows as a line to check, never as care left out.
  */
@@ -85,56 +84,79 @@ final class VisitAlreadyBilled {
     record Pending(VisitChargeSource.VisitCharge charge, BillableOrderType type) {
     }
 
+    /** How a live line covers a line of the checkout, from the weakest reason to the surest; NONE when it does not. */
+    private enum Cover {
+        NONE, CONSULTATION, WORDS, SERVICE, ITEM
+    }
+
+    /** Above this many units to cover, the surest reasons are still preferred, but no longer strictly. */
+    private static final long MOST_UNITS_RANKED = 100_000;
+
     /**
      * The units of each line of the checkout no live invoice bills yet, in the order given; zero when a line is
      * billed in full.
      *
-     * <p>The whole checkout is read at once, the surest matches first (review of #1943): every line's order, then
-     * the same price-list item for every line, then the same service, then the same words, then one consultation. A
-     * line typed at the till with only a label is therefore never taken by a charge whose own item is billed on
-     * another line, which left a second charge of the same label billed twice when the typed line came first. Among
-     * the lines matched by words, the charges and the live lines that name the most identifiers go first: they have
-     * the fewest other matches. What is left does not depend on the order of the live lines or of the charges.
+     * <p>First the units of each line's own order on live lines. Then the whole checkout is set against the live
+     * lines that name no order, at once (review of #1943): each pair of a checkout line and a live line is covered
+     * for one reason at most ({@link #coverOf}), and the units are shared out so that the most units are covered for
+     * the surest reason (the same item), then the most for the next (the same service, the same words, one
+     * consultation) - {@link HeaviestCover}. No line of the checkout is left to bill while another sharing would
+     * have covered it for a reason as sure, and what is left does not depend on the order the live lines or the
+     * checkout's lines come in: both are sorted by what they are before they are shared out.
      */
     int[] unitsLeft(List<Pending> checkout) {
         int count = checkout.size();
-        long[] left = new long[count];
+        List<Integer> charges = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
-            long units = charge.quantity();
-            if (charge.sourceOrderId() != null) {
-                units -= unitsOnLiveLines(checkout.get(i).type().name(), charge.sourceOrderId());
+            charges.add(i);
+        }
+        charges.sort(Comparator.comparing((Integer i) -> keyOf(checkout.get(i))));
+        List<Unlinked> lines = new ArrayList<>(unlinked);
+        lines.sort(Comparator.comparing((Unlinked candidate) -> keyOf(candidate.line)));
+
+        long[] wanted = new long[count];
+        long wantedInAll = 0;
+        for (int k = 0; k < count; k++) {
+            wanted[k] = unitsNoOrderLineBills(checkout.get(charges.get(k)));
+            wantedInAll += wanted[k];
+        }
+        long[] free = new long[lines.size()];
+        for (int j = 0; j < free.length; j++) {
+            free[j] = lines.get(j).unitsFree;
+        }
+        long step = Math.min(wantedInAll, MOST_UNITS_RANKED) + 1;
+        long[][] worth = new long[count][free.length];
+        for (int k = 0; k < count; k++) {
+            for (int j = 0; j < free.length; j++) {
+                worth[k][j] = worthOf(coverOf(lines.get(j).line, checkout.get(charges.get(k))), step);
             }
-            left[i] = Math.max(units, 0);
         }
-        for (int i = 0; i < count; i++) {
-            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
-            left[i] -= claim(unlinked, left[i], line -> samePriceListItem(line, charge));
-        }
-        for (int i = 0; i < count; i++) {
-            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
-            left[i] -= claim(unlinked, left[i], line -> sameService(line, charge));
-        }
-        List<Unlinked> mostNamedFirst = new ArrayList<>(unlinked);
-        mostNamedFirst.sort(Comparator.comparingInt((Unlinked candidate) -> identifiersOf(candidate.line)).reversed());
-        List<Integer> chargesMostNamedFirst = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            chargesMostNamedFirst.add(i);
-        }
-        chargesMostNamedFirst.sort(
-            Comparator.comparingInt((Integer i) -> identifiersOf(checkout.get(i).charge())).reversed());
-        for (int i : chargesMostNamedFirst) {
-            Pending pending = checkout.get(i);
-            left[i] -= claim(mostNamedFirst, left[i], line -> sameWords(line, pending));
-        }
+        long[][] covered = HeaviestCover.of(wanted, free, worth);
+
         int[] rest = new int[count];
-        for (int i = 0; i < count; i++) {
-            if (checkout.get(i).type() == BillableOrderType.CONSULTATION && isConsultation(checkout.get(i).charge())) {
-                left[i] -= claim(unlinked, left[i], line -> BillingLineCategory.isConsultation(line, itemCategory));
+        for (int k = 0; k < count; k++) {
+            long left = wanted[k];
+            for (int j = 0; j < free.length; j++) {
+                left -= covered[k][j];
+                lines.get(j).unitsFree -= (int) covered[k][j];
             }
-            rest[i] = (int) Math.max(left[i], 0);
+            rest[charges.get(k)] = (int) Math.max(left, 0);
         }
         return rest;
+    }
+
+    /**
+     * The units of the checkout's line that no live line naming its order bills. The kind of care is not asked
+     * here, on purpose: the live line names the very order (its type and its id), so it bills that order whatever
+     * category it shows.
+     */
+    private long unitsNoOrderLineBills(Pending pending) {
+        VisitChargeSource.VisitCharge charge = pending.charge();
+        long units = charge.quantity();
+        if (charge.sourceOrderId() != null) {
+            units -= unitsOnLiveLines(pending.type().name(), charge.sourceOrderId());
+        }
+        return Math.max(units, 0);
     }
 
     private long unitsOnLiveLines(String type, UUID orderId) {
@@ -146,94 +168,69 @@ final class VisitAlreadyBilled {
             .mapToLong(VisitAlreadyBilled::unitsOf).sum();
     }
 
-    /** Takes up to {@code wanted} units from the candidates that match, in their order; what it took. */
-    private static long claim(List<Unlinked> candidates, long wanted, Predicate<InvoiceItem> matches) {
-        long taken = 0;
-        for (Unlinked candidate : candidates) {
-            if (taken >= wanted) {
-                break;
-            }
-            if (candidate.unitsFree > 0 && matches.test(candidate.line)) {
-                long units = Math.min(candidate.unitsFree, wanted - taken);
-                candidate.unitsFree -= (int) units;
-                taken += units;
-            }
+    /** What a unit covered for this reason is worth: one of a surer reason outweighs every unit of a weaker one. */
+    private static long worthOf(Cover cover, long step) {
+        long worth = cover == Cover.NONE ? 0 : 1;
+        for (int rank = Cover.CONSULTATION.ordinal(); rank < cover.ordinal(); rank++) {
+            worth *= step;
         }
-        return taken;
-    }
-
-    private static UUID itemOf(VisitChargeSource.VisitCharge charge) {
-        return charge.tariff() != null ? charge.tariff().itemId() : null;
-    }
-
-    private static UUID serviceOf(VisitChargeSource.VisitCharge charge) {
-        return charge.service() != null ? charge.service().getId() : null;
-    }
-
-    private static UUID serviceOf(InvoiceItem line) {
-        return line.getRelatedService() != null ? line.getRelatedService().getId() : null;
-    }
-
-    /** How many of the two identifiers (price-list item, service) the charge names. */
-    private static int identifiersOf(VisitChargeSource.VisitCharge charge) {
-        return (itemOf(charge) != null ? 1 : 0) + (serviceOf(charge) != null ? 1 : 0);
-    }
-
-    /** How many of the two identifiers (price-list item, service) the live line names. */
-    private static int identifiersOf(InvoiceItem line) {
-        return (line.getPriceListItemId() != null ? 1 : 0) + (serviceOf(line) != null ? 1 : 0);
+        return worth;
     }
 
     /**
-     * Whether both name a price-list item. An identifier both sides carry decides alone (review of #1943): two
-     * items of the price list may share a label, so a line that names another item, or another service, never
-     * covers this charge, whatever its words.
+     * The one reason a live line covers a line of the checkout, or NONE (review of #1943).
+     * <ul>
+     *   <li>An identifier both sides carry decides alone: when both name a price-list item, only the same item
+     *       covers; else when both name a service, only the same service; the words are compared only when one side
+     *       names neither (a line typed at the till). Two items, or two services, may share a label.</li>
+     *   <li>The same rule on the kind of care applies to all three ({@link #sameCareAsFarAsKnown}): a laboratory
+     *       line never covers a procedure, be it by the same words, by the same service (a service prices whatever
+     *       bears its name) or by the same item (whose category then gives both sides the same kind, unless the
+     *       price list no longer answers for it).</li>
+     *   <li>Failing those, a consultation line covers a consultation (owner decision 2026-12-12: one fee per
+     *       episode). The kind of care is not asked a second time there, on purpose: that step is itself a match on
+     *       the category, each side read as the consultation fee reads it ({@link BillingLineCategory}), and the
+     *       line need not be the same consultation.</li>
+     * </ul>
      */
-    private static boolean bothNameAnItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        return itemOf(charge) != null && line.getPriceListItemId() != null;
+    private Cover coverOf(InvoiceItem line, Pending pending) {
+        Cover same = sameCareAsFarAsKnown(line, pending) ? sameThing(line, pending.charge()) : Cover.NONE;
+        if (same != Cover.NONE) {
+            return same;
+        }
+        boolean oneFee = pending.type() == BillableOrderType.CONSULTATION && isConsultation(pending.charge())
+            && BillingLineCategory.isConsultation(line, itemCategory);
+        return oneFee ? Cover.CONSULTATION : Cover.NONE;
     }
 
-    private static boolean bothNameAService(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        return serviceOf(charge) != null && serviceOf(line) != null;
-    }
-
-    /** Both name a price-list item, and it is the same one. */
-    private static boolean samePriceListItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        return bothNameAnItem(line, charge) && itemOf(charge).equals(line.getPriceListItemId());
-    }
-
-    /** The price-list items do not decide (one side names none), both name a service, and it is the same one. */
-    private static boolean sameService(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        return !bothNameAnItem(line, charge) && bothNameAService(line, charge)
-            && serviceOf(charge).equals(serviceOf(line));
+    /** The same item, else the same service, else the same words; an identifier both sides carry decides alone. */
+    private static Cover sameThing(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
+        if (itemOf(charge) != null && line.getPriceListItemId() != null) {
+            return itemOf(charge).equals(line.getPriceListItemId()) ? Cover.ITEM : Cover.NONE;
+        }
+        if (serviceOf(charge) != null && serviceOf(line) != null) {
+            return serviceOf(charge).equals(serviceOf(line)) ? Cover.SERVICE : Cover.NONE;
+        }
+        // The charge's words are cut as a line's are when it is posted, so a long label still matches its own line
+        // when the event is delivered again.
+        String words = folded(asPosted(charge.description()));
+        return !words.isEmpty() && words.equals(folded(line.getItemDescription())) ? Cover.WORDS : Cover.NONE;
     }
 
     /**
-     * No identifier decides (one side names neither, e.g. a line typed at the till), the two are not known to be of
-     * different kinds, and the words are the same. The charge's words are cut as a line's are when it is posted, so
-     * a long label still matches its own line when the event is delivered again.
+     * Whether the live line may bill the same care as the checkout's line, as far as their kinds are known. Two
+     * kinds differ only when both are known and say what the care is: a line or a charge with no category, or the
+     * catch-all OTHER_SERVICE (what a recorded service gets from its name alone), may be anything. A medicine is
+     * never a line of the visit's checkout (it is paid at the pharmacy), so a medicine line bills none of its care.
      */
-    private boolean sameWords(InvoiceItem line, Pending pending) {
-        VisitChargeSource.VisitCharge charge = pending.charge();
-        if (bothNameAnItem(line, charge) || bothNameAService(line, charge)
-                || line.getItemCategory() == ItemCategory.MEDICATION
-                || differentKinds(kindOf(line), kindOf(pending))) {
+    private boolean sameCareAsFarAsKnown(InvoiceItem line, Pending pending) {
+        if (line.getItemCategory() == ItemCategory.MEDICATION) {
             return false;
         }
-        String words = folded(asPosted(charge.description()));
-        return !words.isEmpty() && Objects.equals(words, folded(line.getItemDescription()));
-    }
-
-    /**
-     * Review of #1943: the same words do not make a procedure billed at the till the laboratory test ordered
-     * afterwards. Two kinds differ only when both are known and say what the care is: a line or a charge with no
-     * category, or the catch-all OTHER_SERVICE (what a recorded service gets from its name alone), may be anything,
-     * and is still matched by its words. A medicine is never a line of the visit's checkout (it is paid at the
-     * pharmacy), so a medicine line covers none by its words.
-     */
-    private static boolean differentKinds(PriceListCategory one, PriceListCategory other) {
-        return one != null && other != null && one != PriceListCategory.OTHER_SERVICE
-            && other != PriceListCategory.OTHER_SERVICE && one != other;
+        PriceListCategory one = kindOf(line);
+        PriceListCategory other = kindOf(pending);
+        return one == null || other == null || one == PriceListCategory.OTHER_SERVICE
+            || other == PriceListCategory.OTHER_SERVICE || one == other;
     }
 
     /** What the live line bills, as coverage reads it ({@link BillingLineCategory}); a laboratory line says so. */
@@ -260,6 +257,37 @@ final class VisitAlreadyBilled {
             return pending.type().coverageCategory();
         }
         return charge.category() == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
+    }
+
+    /**
+     * Everything the sharing reads of a line of the checkout, as one sort key: two lines with the same key are the
+     * same to it, so sorting by it makes the result the same whatever order the sources gave their lines in.
+     */
+    private static String keyOf(Pending pending) {
+        VisitChargeSource.VisitCharge charge = pending.charge();
+        return String.join("|", pending.type().name(), folded(asPosted(charge.description())),
+            String.valueOf(itemOf(charge)), String.valueOf(serviceOf(charge)),
+            String.valueOf(charge.coverageCategory()), String.valueOf(charge.category()),
+            String.valueOf(charge.quantity()), String.valueOf(charge.sourceOrderId()));
+    }
+
+    /** The same for a live line; its id last, so the lines of an invoice (a hash set) always come in one order. */
+    private static String keyOf(InvoiceItem line) {
+        return String.join("|", folded(line.getItemDescription()), String.valueOf(line.getPriceListItemId()),
+            String.valueOf(serviceOf(line)), String.valueOf(line.getCoverageCategory()),
+            String.valueOf(line.getItemCategory()), String.valueOf(unitsOf(line)), String.valueOf(line.getId()));
+    }
+
+    private static UUID itemOf(VisitChargeSource.VisitCharge charge) {
+        return charge.tariff() != null ? charge.tariff().itemId() : null;
+    }
+
+    private static UUID serviceOf(VisitChargeSource.VisitCharge charge) {
+        return charge.service() != null ? charge.service().getId() : null;
+    }
+
+    private static UUID serviceOf(InvoiceItem line) {
+        return line.getRelatedService() != null ? line.getRelatedService().getId() : null;
     }
 
     /** A description as the checkout posts it on a line: its first 255 characters. */
