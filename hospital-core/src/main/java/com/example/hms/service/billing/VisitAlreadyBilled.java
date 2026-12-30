@@ -26,7 +26,8 @@ import java.util.function.ToLongBiFunction;
  *   <li>a line that names its order (a test, an examination, an act, blood, the days of a stay): the units of that
  *       order on a live line, wherever that line is (the rule {@code OrderChargeService} bills a late order by);</li>
  *   <li>a line that names no order, against the visit's lines that name none either (typed or picked at the till,
- *       or posted before lines named their order): the same price-list item, the same service, or the same words;</li>
+ *       or posted before lines named their order): the same price-list item, else the same service, else the same
+ *       words. An identifier both sides carry decides alone: words are compared only when one side has none;</li>
  *   <li>a consultation, against a consultation line of the visit (owner decision 2026-12-12: one consultation fee,
  *       so the one paid in advance is the visit's).</li>
  * </ol>
@@ -113,15 +114,21 @@ final class VisitAlreadyBilled {
         return taken;
     }
 
-    /** The same price-list item, the same service of the hospital, or the same words. */
+    /**
+     * The same price-list item, else the same service of the hospital, else the same words. An identifier both sides
+     * carry decides alone (review of #1943): two items of the price list may share a label, so a line that names
+     * another item, or another service, never covers this charge, whatever its words. Words are compared only when
+     * one side names neither (a line typed at the till).
+     */
     private static boolean sameItem(InvoiceItem line, VisitChargeSource.VisitCharge charge) {
-        if (charge.tariff() != null && charge.tariff().itemId() != null
-                && charge.tariff().itemId().equals(line.getPriceListItemId())) {
-            return true;
+        UUID chargeItem = charge.tariff() != null ? charge.tariff().itemId() : null;
+        if (chargeItem != null && line.getPriceListItemId() != null) {
+            return chargeItem.equals(line.getPriceListItemId());
         }
-        if (charge.service() != null && charge.service().getId() != null && line.getRelatedService() != null
-                && charge.service().getId().equals(line.getRelatedService().getId())) {
-            return true;
+        UUID chargeService = charge.service() != null ? charge.service().getId() : null;
+        UUID lineService = line.getRelatedService() != null ? line.getRelatedService().getId() : null;
+        if (chargeService != null && lineService != null) {
+            return chargeService.equals(lineService);
         }
         String words = folded(charge.description());
         return !words.isEmpty() && Objects.equals(words, folded(line.getItemDescription()));
