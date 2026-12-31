@@ -2762,6 +2762,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // Policy 2026-11-20: the additional concerns the maternal early warning reads.
             .maternalConcerns(com.example.hms.enums.MaternalConcern.join(request.getMaternalConcerns()))
             .build();
+        // QA r128: a maternal warning sign ticked behind a block the form hides for a recorded male is not kept,
+        // nor judged: dropped before the set is read by anything.
+        if (com.example.hms.service.support.PatientMeasureRules.dropMaternalConcernsNotApplicable(vital)) {
+            log.info("Maternal concerns dropped from a vitals set of a patient recorded male (patient {})", patientId);
+        }
 
         // QA D1564: the shared judgement - a newborn's set against the newborn bands, every
         // other age against the per-vital limits and NEWS2 (P3 #25b), as this station had.

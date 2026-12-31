@@ -46,7 +46,7 @@ class BillingChargeCreatorGuardTest {
             + "before the charge is posted; the line names its delivery and a delivery already on a live invoice is "
             + "not charged again; the birth line joins the episode's draft (EpisodeInvoice, owner decision "
             + "2026-12-15) - DeliveryChargeServiceTest *_oneInvoicePerEpisode",
-        "service/billing/EncounterCheckoutChargeListener.java#chargeVisit",
+        "service/billing/EncounterCheckoutChargeListener.java#charge",
         "QA D972 and r126 A-01: every line is reduced by what a live invoice already bills (VisitAlreadyBilled: the "
             + "units of its order on a live line, else the same item, service or words on the visit's invoices, "
             + "and one consultation), so a re-delivered event adds nothing and a visit invoiced before it was "
@@ -54,6 +54,8 @@ class BillingChargeCreatorGuardTest {
             + "draft is issued (QA D210), and medicines are not on it (paid at the pharmacy checkout); its lines "
             + "come from the registry of billable order types, one charge source each (QA D972 round 18); a "
             + "birth's draft on the visit takes the stay's lines (EpisodeInvoice, owner decision 2026-12-15) - "
+            + "QA r128: the same method charges care a counted invoice stopped covering, and then only the "
+            + "difference with what the visit had left before (CountedCare, CountedCareGuardTest) - "
             + "EncounterCheckoutChargeListenerTest *_r126_A01, TariffCheckoutPostgresIT, "
             + "BillableOrderRegistryGuardTest, VisitCompletionBillingGuardTest",
         "service/billing/OrderChargeService.java#newDraft",
@@ -91,7 +93,7 @@ class BillingChargeCreatorGuardTest {
      */
     private static final Map<String, String> EPISODE = Map.of(
         "service/DeliveryChargeService.java#chargeDelivery", "REUSES",
-        "service/billing/EncounterCheckoutChargeListener.java#chargeVisit", "REUSES",
+        "service/billing/EncounterCheckoutChargeListener.java#charge", "REUSES",
         "service/billing/OrderChargeService.java#newDraft", "REUSES",
         "service/BillingInvoiceServiceImpl.java#doRecordCheckInCopay",
         "SEPARATE: money taken at the desk, issued and paid at once; folded into the visit invoice when issued",
