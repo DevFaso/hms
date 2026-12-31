@@ -318,6 +318,112 @@ class TariffCheckoutPostgresIT {
             .singleElement().satisfies(price -> assertThat(price).isEqualByComparingTo("2500"));
     }
 
+    /** QA r126 A-01: the visit as it is when its consultation is paid at the desk: nothing ordered, no stay. */
+    private Encounter visitBeforeTheDoctor() {
+        Encounter visit = visit(hospitalA);
+        visit.setAdmissionId(null);
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(visit.getId()), any())).thenReturn(List.of());
+        when(imaging.findByEncounterIdAndStatusNotIn(eq(visit.getId()), any())).thenReturn(List.of());
+        listener.setItemRepository(invoiceLines);
+        listener.setPriceListItemRepository(items);
+        return visit;
+    }
+
+    /** The doctor then orders a TDR and a chest X-ray on the visit; each order has its id. */
+    private UUID[] theDoctorOrders(Encounter visit) {
+        LabTestDefinition tdr = new LabTestDefinition();
+        tdr.setId(tdrId);
+        tdr.setName("TDR paludisme");
+        LabOrder test = new LabOrder();
+        test.setId(UUID.randomUUID());
+        test.setLabTestDefinition(tdr);
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(visit.getId()), any())).thenReturn(List.of(test.getId()));
+        when(labOrders.findAllById(List.of(test.getId()))).thenReturn(List.of(test));
+        ImagingOrder chest = new ImagingOrder();
+        chest.setId(UUID.randomUUID());
+        chest.setModality(ImagingModality.XRAY);
+        chest.setStudyType("Radio thorax");
+        when(imaging.findByEncounterIdAndStatusNotIn(eq(visit.getId()), any())).thenReturn(List.of(chest));
+        return new UUID[] {test.getId(), chest.getId()};
+    }
+
+    private List<Map<String, Object>> invoicesOf(Encounter visit) {
+        return jdbc.queryForList("""
+            SELECT id, status, total_amount, notes_code FROM billing.billing_invoices
+             WHERE encounter_id = ? ORDER BY created_at, id
+            """, visit.getId());
+    }
+
+    @Test
+    @DisplayName("QA r126 A-01: care done after a prepaid consultation goes on a further draft; the paid invoice is untouched; a replay adds nothing")
+    void careDoneAfterAnIssuedInvoiceIsBilledOnAFurtherDraft() {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
+        // The consultation, billed from the list and paid before the doctor saw the patient.
+        UUID prepaid = checkOut(visit, at).orElseThrow();
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'PAID', amount_paid = total_amount WHERE id = ?",
+            prepaid);
+        List<Map<String, Object>> prepaidLines = linesOf(prepaid);
+        assertThat(prepaidLines).extracting(row -> row.get("item_description")).containsExactly("CS-GEN (grille)");
+        UUID[] orders = theDoctorOrders(visit);
+
+        // The visit is closed: before the fix it was left alone, and the test and the X-ray reached no invoice.
+        UUID further = checkOut(visit, at).orElseThrow();
+
+        assertThat(further).isNotEqualTo(prepaid);
+        assertThat(linesOf(further)).extracting(row -> row.get("item_description"), row -> row.get("price_source"))
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("LAB-TDR (grille)", "TARIFF"),
+                org.assertj.core.groups.Tuple.tuple("RX-THORAX (grille)", "TARIFF"));
+        assertThat(jdbc.queryForList("""
+            SELECT source_order_id FROM billing.invoice_items WHERE billing_invoice_id = ?
+            """, UUID.class, further)).containsExactlyInAnyOrder(orders);
+        assertThat(invoicesOf(visit)).extracting(row -> row.get("id"), row -> row.get("status"),
+                row -> row.get("notes_code"))
+            .containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple(prepaid, "PAID", "billing.checkout.draftNote"),
+                org.assertj.core.groups.Tuple.tuple(further, "DRAFT", "billing.checkout.furtherDraftNote"));
+        assertThat(jdbc.queryForObject("SELECT total_amount FROM billing.billing_invoices WHERE id = ?",
+            BigDecimal.class, further)).isEqualByComparingTo("9000");
+        // An issued invoice is never modified.
+        assertThat(linesOf(prepaid)).isEqualTo(prepaidLines);
+        assertThat(jdbc.queryForObject("SELECT total_amount FROM billing.billing_invoices WHERE id = ?",
+            BigDecimal.class, prepaid)).isEqualByComparingTo("2000");
+
+        // The event delivered again: nothing is billed twice, no third invoice.
+        List<Map<String, Object>> furtherLines = linesOf(further);
+        assertThat(checkOut(visit, at)).isEmpty();
+        assertThat(invoicesOf(visit)).hasSize(2);
+        assertThat(linesOf(further)).isEqualTo(furtherLines);
+
+        // The further draft cancelled by the cashier bills nothing: the orders are due again, the consultation is not.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", further);
+        UUID again = checkOut(visit, at).orElseThrow();
+        assertThat(linesOf(again)).extracting(row -> row.get("item_description"))
+            .containsExactly("LAB-TDR (grille)", "RX-THORAX (grille)");
+    }
+
+    @Test
+    @DisplayName("QA r126 A-01: the rest joins the visit's draft that can still take a line: one invoice, each line once")
+    void theRestJoinsTheVisitsOpenDraft() {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
+        UUID draft = checkOut(visit, at).orElseThrow();
+        theDoctorOrders(visit);
+
+        assertThat(checkOut(visit, at)).contains(draft);
+
+        assertThat(invoicesOf(visit)).hasSize(1);
+        assertThat(linesOf(draft)).extracting(row -> row.get("item_description"))
+            .containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
+        assertThat(jdbc.queryForObject("SELECT total_amount FROM billing.billing_invoices WHERE id = ?",
+            BigDecimal.class, draft)).isEqualByComparingTo("11000");
+        assertThat(checkOut(visit, at)).isEmpty();
+        assertThat(linesOf(draft)).hasSize(3);
+    }
+
     @Test
     @DisplayName("hospital B's visit is never priced by A's list, and a null hospital reads no list")
     void anotherHospitalIsNeverPricedByThisList() {

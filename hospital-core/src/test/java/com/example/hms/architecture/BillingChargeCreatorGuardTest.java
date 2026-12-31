@@ -47,11 +47,14 @@ class BillingChargeCreatorGuardTest {
             + "not charged again; the birth line joins the episode's draft (EpisodeInvoice, owner decision "
             + "2026-12-15) - DeliveryChargeServiceTest *_oneInvoicePerEpisode",
         "service/billing/EncounterCheckoutChargeListener.java#chargeVisit",
-        "QA D972: one visit invoice per visit - a visit that already has a live invoice other than its check-in "
-            + "copay is left alone, the copay is folded in when the draft is issued (QA D210), and medicines are "
-            + "not on it (paid at the pharmacy checkout); its lines come from the registry of billable order "
-            + "types, one charge source each (QA D972 round 18); a birth's draft on the visit takes the stay's "
-            + "lines (EpisodeInvoice, owner decision 2026-12-15) - EncounterCheckoutChargeListenerTest, "
+        "QA D972 and r126 A-01: every line is reduced by what a live invoice already bills (VisitAlreadyBilled: the "
+            + "units of its order on a live line, else the same item, service or words on the visit's invoices, "
+            + "and one consultation), so a re-delivered event adds nothing and a visit invoiced before it was "
+            + "closed is billed the rest, on its open draft or a further draft; the copay is folded in when the "
+            + "draft is issued (QA D210), and medicines are not on it (paid at the pharmacy checkout); its lines "
+            + "come from the registry of billable order types, one charge source each (QA D972 round 18); a "
+            + "birth's draft on the visit takes the stay's lines (EpisodeInvoice, owner decision 2026-12-15) - "
+            + "EncounterCheckoutChargeListenerTest *_r126_A01, TariffCheckoutPostgresIT, "
             + "BillableOrderRegistryGuardTest, VisitCompletionBillingGuardTest",
         "service/billing/OrderChargeService.java#newDraft",
         "QA r115: an order no checkout bills - the patient's registration is locked, the units already on a live line "
