@@ -257,7 +257,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralAcknowledgeRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
 
         if (request.getObgynUserId() == null) {
             throw new FieldBusinessException("obgynUserId", "obgynReferral.acknowledge.obgynRequired");
@@ -286,7 +286,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
 
     @Override
     public ObgynReferralResponseDTO startReferral(UUID referralId, String username) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(referral.getPatient());
         referral.start();
         referral.setUpdatedBy(username);
@@ -301,7 +301,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralCompletionRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         referral.complete(request.getPlanSummary(), request.isUpdateCareTeam());
         referral.setUpdatedBy(username);
         UUID site = referral.getHospital() == null ? null : referral.getHospital().getId();
@@ -320,7 +320,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralCancelRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         requireReferringMidwife(referral);
         // QA D1098: the DTO's @NotBlank holds at the edge; any other caller states why too.
         referral.cancel(com.example.hms.service.support.CancelledOrders.requireCancelReason(
@@ -337,7 +337,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralMessageRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         ensureNotCancelled(referral);
 
         User sender = resolveUserByUsername(username);
@@ -404,6 +404,16 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         return actingHospitalId == null
             ? referralRepository.countByStatusAndSlaDueAtBefore(status, now)
             : referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(status, actingHospitalId, now);
+    }
+
+    /**
+     * The referral for a transition: its row is locked first, so the status the transition checks is the one no
+     * other request can change before this one commits. In a request the lock query is the first read of the
+     * row; {@link #findReferral} then answers with that same locked copy and applies the hospital check.
+     */
+    private ObgynReferral lockReferral(UUID referralId) {
+        referralRepository.findByIdForUpdate(referralId);
+        return findReferral(referralId);
     }
 
     private ObgynReferral findReferral(UUID referralId) {

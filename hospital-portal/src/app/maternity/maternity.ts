@@ -1087,6 +1087,14 @@ export class MaternityComponent implements OnInit {
     source.subscribe({
       next: (result) => {
         if (!current()) return;
+        // Review of #1945: the last row of the last page left the queue (acknowledged, cancelled): the
+        // page asked for no longer exists. The last page that does is read instead of an empty one.
+        const pages = result?.totalPages ?? 0;
+        if (page > 0 && page >= pages && !(result?.content ?? []).length) {
+          this.referralPage.set(Math.max(pages - 1, 0));
+          this.loadReferrals();
+          return;
+        }
         this.referrals.set(result?.content ?? []);
         // Review of #1809: the detail left open is the same record: a list read again brings it up to date.
         this.viewedReferral.update(
@@ -1401,7 +1409,9 @@ export class MaternityComponent implements OnInit {
     this.viewedReferral.update((shown) => (shown?.id === updated.id ? updated : shown));
     this.referrals.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
     // A read of the list asked before the action would put the row back as it was: asked again.
-    if (this.referralsLoading()) this.loadReferrals();
+    // Review of #1945: the queue of referrals awaiting a doctor is read again after every change: an
+    // acknowledged or cancelled referral has left it, and stayed listed until the page was refreshed.
+    if (this.referralsLoading() || this.referralMode() === 'awaiting') this.loadReferrals();
     this.loadSummary();
   }
 

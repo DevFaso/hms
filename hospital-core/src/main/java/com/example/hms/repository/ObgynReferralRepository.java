@@ -10,6 +10,16 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 public interface ObgynReferralRepository extends JpaRepository<ObgynReferral, UUID> {
+    /**
+     * The referral, with its row locked until the transaction ends: every transition (acknowledge, start,
+     * complete, cancel, a message) reads it so before it checks the status. Two doctors who acknowledge the same
+     * submitted referral at once are then served one after the other, and the second reads what the first made
+     * of it.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM ObgynReferral r WHERE r.id = :id")
+    java.util.Optional<ObgynReferral> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
+
     Page<ObgynReferral> findByPatient_Id(UUID patientId, Pageable pageable);
     /** E9 #59d — across the readable hospitals ({@code RecordAccessPolicy.readableHospitalIds}). */
     Page<ObgynReferral> findByPatient_IdAndHospital_IdIn(UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable);

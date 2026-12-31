@@ -334,6 +334,37 @@ class ObgynReferralServiceImplTest {
         org.mockito.Mockito.verifyNoInteractions(referralRepository);
     }
 
+    /**
+     * Review of #1945: every transition locks the referral's row before it reads the status it checks, so two
+     * doctors acknowledging at once are served one after the other.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"acknowledge", "start", "complete", "cancel", "message"})
+    void everyTransitionLocksTheReferralBeforeItReadsIt(String transition) {
+        when(referralRepository.findById(referralId)).thenReturn(Optional.empty());
+        org.assertj.core.api.ThrowableAssert.ThrowingCallable call = switch (transition) {
+            case "acknowledge" -> () -> service.acknowledgeReferral(referralId, new ObgynReferralAcknowledgeRequestDTO(), "doc");
+            case "start" -> () -> service.startReferral(referralId, "doc");
+            case "complete" -> () -> service.completeReferral(referralId, new ObgynReferralCompletionRequestDTO(), "doc");
+            case "cancel" -> () -> service.cancelReferral(referralId, new ObgynReferralCancelRequestDTO(), "midwife1");
+            default -> () -> service.addMessage(referralId, new ObgynReferralMessageRequestDTO(), "midwife1");
+        };
+
+        assertThatThrownBy(call).isInstanceOf(ResourceNotFoundException.class);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(referralRepository);
+        order.verify(referralRepository).findByIdForUpdate(referralId);
+        order.verify(referralRepository).findById(referralId);
+    }
+
+    /** A read takes no lock. */
+    @Test void aReadTakesNoLock() {
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        service.getReferral(referralId);
+        service.getMessages(referralId);
+        verify(referralRepository, never()).findByIdForUpdate(any());
+    }
+
     @Test void getReferral_success() {
         when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
         when(referralMapper.toResponseDTO(referral)).thenReturn(ObgynReferralResponseDTO.builder().id(referralId).build());

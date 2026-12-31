@@ -1041,6 +1041,43 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     expect(cmp.referrals().map((r) => r.id)).toEqual(['r-1']);
   });
 
+  it('review of #1945: an acknowledged referral leaves the awaiting queue at once, and a page that no longer exists is replaced by the last one', () => {
+    const cmp = fixture.componentInstance;
+    referrals.awaiting.and.returnValue(of(pageOf(['r-1'])) as never);
+    cmp.setTab('referrals');
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-1']);
+
+    // The doctor acknowledges r-1: the queue is read again and no longer holds it.
+    (referrals as unknown as { acknowledge: jasmine.Spy }).acknowledge = jasmine
+      .createSpy('acknowledge')
+      .and.returnValue(of({ id: 'r-1', status: 'ACKNOWLEDGED', patientId: 'p-r-1' }));
+    referrals.awaiting.calls.reset();
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
+    cmp.openReferral(referral('r-1'));
+    cmp.openReferralAction('acknowledge');
+    cmp.referralActionText = 'Vue';
+    cmp.submitReferralAction();
+
+    expect(referrals.awaiting).toHaveBeenCalled();
+    expect(cmp.referrals()).toEqual([]);
+    expect(cmp.viewedReferral()?.status).toBe('ACKNOWLEDGED');
+
+    // Page 2 emptied by the change: page 1 is read instead.
+    referrals.awaiting.calls.reset();
+    referrals.awaiting.and.callFake(((p: number) =>
+      of(
+        p === 1
+          ? { ...emptyPage, totalPages: 1, number: 1 }
+          : { ...(pageOf(['r-2']) as object), totalPages: 1 },
+      )) as never);
+    cmp.referralPage.set(1);
+    cmp.loadReferrals();
+
+    expect(referrals.awaiting.calls.allArgs()).toEqual([[1], [0]]);
+    expect(cmp.referralPage()).toBe(0);
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-2']);
+  });
+
   it('QA r127 A-09: the footer button pressed again keeps the open form and what was typed in it', () => {
     const cmp = fixture.componentInstance;
     cmp.openReferral(referral('r-a'));
@@ -1170,6 +1207,8 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
   // sent from dismissed or not; and a page left and opened again reads it again.
   it('a referral started that ends after its detail was closed and opened again shows it started, and no longer offers to start it', () => {
     const cmp = fixture.componentInstance;
+    // The doctor's own list: a referral started stays on it (the awaiting queue is read again instead).
+    cmp.referralMode.set('assigned');
     cmp.referrals.set([referral('r-a'), referral('r-b')]);
     const pending = new Subject<never>();
     referrals.start.and.returnValue(pending);

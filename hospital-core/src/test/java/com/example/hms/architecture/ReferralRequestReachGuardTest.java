@@ -128,6 +128,63 @@ class ReferralRequestReachGuardTest {
         assertThat(ATTACHMENT_RULE.matcher("applyAttachments(referral, request.getAttachments(), midwife);").find()).isFalse();
     }
 
+    /**
+     * Review of #1945: two doctors acknowledged the same referral at once and both were answered with success.
+     * A method that moves a request to another status reads it under its row lock (the obstetric referral and
+     * the consultation), or the record carries a version the second writer fails on (the general referral).
+     */
+    @Test
+    @DisplayName("every transition of a request reads it under its row lock, or the record is versioned")
+    void everyTransitionReadsTheRequestUnderItsLock() throws IOException {
+        List<String> unlocked = new ArrayList<>();
+        int transitions = 0;
+
+        String obstetric = read("impl/ObgynReferralServiceImpl.java");
+        Matcher moved = Pattern.compile("referral\\.(acknowledge|start|complete|cancel|addMessage)\\(").matcher(obstetric);
+        while (moved.find()) {
+            transitions++;
+            String body = enclosingMethod(obstetric, moved.start());
+            if (body == null || !body.contains("lockReferral(")) {
+                unlocked.add("ObgynReferralServiceImpl: referral." + moved.group(1) + "(...) without lockReferral(");
+            }
+        }
+        assertThat(SourceScan.methodBody(obstetric, "lockReferral")).contains("findByIdForUpdate(");
+
+        String consultation = read("impl/ConsultationServiceImpl.java");
+        Matcher status = Pattern.compile("consultation\\.setStatus\\(").matcher(consultation);
+        while (status.find()) {
+            transitions++;
+            String body = enclosingMethod(consultation, status.start());
+            if (body == null || !body.contains("lockConsultationInScope(")) {
+                unlocked.add("ConsultationServiceImpl: consultation.setStatus(...) without lockConsultationInScope(");
+            }
+        }
+        assertThat(SourceScan.methodBody(consultation, "lockConsultationInScope")).contains("findByIdForUpdate(");
+
+        assertThat(transitions).as("the scan must see the transitions, or it scans nothing").isGreaterThanOrEqualTo(10);
+        assertThat(unlocked)
+            .as("a transition checks the status of a row another request can change: read it through the locked "
+                + "loader first (review of #1945)" + SourceScan.MANDATE)
+            .isEmpty();
+        assertThat(Files.readString(Path.of("src/main/java/com/example/hms/model/GeneralReferral.java"), StandardCharsets.UTF_8))
+            .as("the general referral is protected by its version: the second writer's flush fails")
+            .contains("@Version");
+    }
+
+    /** The body of the method that holds {@code index}: the innermost one whose braces enclose it. */
+    private static String enclosingMethod(String source, int index) {
+        Matcher method = Pattern.compile("(?m)^    (?:public|private|protected)[^;{=]*\\{").matcher(source);
+        String found = null;
+        while (method.find() && method.start() < index) {
+            int open = method.end() - 1;
+            int close = SourceScan.closingBrace(source, open);
+            if (close > index) {
+                found = source.substring(open, close + 1);
+            }
+        }
+        return found;
+    }
+
     private static String read(String file) throws IOException {
         return SourceScan.stripComments(Files.readString(SERVICE.resolve(file), StandardCharsets.UTF_8));
     }
