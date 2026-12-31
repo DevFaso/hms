@@ -183,42 +183,6 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
         @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
         @org.springframework.data.repository.query.Param("until") java.time.LocalDateTime until);
 
-    /** The lines of {@link #findIssuedLinesCountedFor}, for it and for the lock taken before it. */
-    String ISSUED_COUNTED_FOR = """
-
-            WHERE b.hospital.id = :hospitalId
-              AND b.encounter IS NULL
-              AND b.status IN (com.example.hms.enums.InvoiceStatus.SENT,
-                               com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID,
-                               com.example.hms.enums.InvoiceStatus.PAID)
-              AND i.sourceOrderId IS NULL
-              AND i.countedForEncounterId = :encounterId
-           """;
-
-    /** QA r128: the invoices of {@link #findIssuedLinesCountedFor}, by id: they are locked before their lines are read. */
-    @Query("SELECT DISTINCT b.id FROM InvoiceItem i JOIN i.billingInvoice b" + ISSUED_COUNTED_FOR + " ORDER BY b.id")
-    List<UUID> findInvoiceIdsOfIssuedLinesCountedFor(
-        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
-        @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
-
-    /**
-     * QA r128: the lines already recorded as counted for one visit, on invoices naming no visit that are still
-     * issued, whenever they were written. When a counted line stops counting (its invoice cancelled, a credit
-     * note), what the visit's other counted lines still bill is read from here.
-     */
-    @Query("SELECT i FROM InvoiceItem i JOIN FETCH i.billingInvoice b" + ISSUED_COUNTED_FOR)
-    List<InvoiceItem> findIssuedLinesCountedFor(
-        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
-        @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
-
-    /**
-     * QA r128: the lines of one invoice recorded as counted for a visit: the ones whose care a cancellation of
-     * the invoice leaves on no invoice.
-     */
-    @Query("SELECT i FROM InvoiceItem i WHERE i.billingInvoice.id = :invoiceId AND i.countedForEncounterId IS NOT NULL")
-    List<InvoiceItem> findCountedLinesOfInvoice(
-        @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
-
     /**
      * QA r127: records that one line of one hospital was counted for a visit, unless another visit already took it.
      * A plain UPDATE: the line's amounts and its lifecycle checks are not touched. Returns 1 when the line is this
@@ -251,4 +215,12 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
     int releaseFromEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
                              @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
                              @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
+
+    /**
+     * QA r128: the lines of one invoice recorded as counted for a visit: the ones whose care a cancellation of
+     * the invoice may leave on no invoice ({@code CountedCareWarning}). Read only.
+     */
+    @Query("SELECT i FROM InvoiceItem i WHERE i.billingInvoice.id = :invoiceId AND i.countedForEncounterId IS NOT NULL")
+    List<InvoiceItem> findCountedLinesOfInvoice(
+        @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
 }

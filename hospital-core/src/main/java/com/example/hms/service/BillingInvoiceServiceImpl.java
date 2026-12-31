@@ -170,23 +170,23 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.cancelledOrderBilling = cancelledOrderBilling;
     }
 
-    /**
-     * QA r128: care a checkout counted as billed on this invoice is charged to its visit when the invoice stops
-     * billing it (cancelled, or a credit note). Null in a hand-built unit test.
-     */
-    private com.example.hms.service.billing.CountedCare countedCare;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setCountedCare(com.example.hms.service.billing.CountedCare countedCare) {
-        this.countedCare = countedCare;
-    }
-
     /** Review of #1775: the consultation fee of an episode is never lost with its invoice. Optional like the above. */
     private com.example.hms.service.billing.EpisodeFeeGuard episodeFee;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setEpisodeFee(com.example.hms.service.billing.EpisodeFeeGuard episodeFee) {
         this.episodeFee = episodeFee;
+    }
+
+    /**
+     * QA r128: names, to the cashier who cancels or credits, the visits whose care is no longer billed. Read-only.
+     * Optional like the above.
+     */
+    private com.example.hms.service.billing.CountedCareWarning countedCareWarning;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCountedCareWarning(com.example.hms.service.billing.CountedCareWarning countedCareWarning) {
+        this.countedCareWarning = countedCareWarning;
     }
 
     private void attachCreator(BillingInvoice invoice, UUID creatorId) {
@@ -828,7 +828,8 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         requireWholeAmount(amount);
         // QA r128: what a line counted for a visit bills before this credit note (null for any other line).
-        Integer actsCountedBefore = creditNote && countedCare != null ? countedCare.actsCounted(line) : null;
+        Integer actsCountedBefore = creditNote && countedCareWarning != null
+            ? countedCareWarning.actsCounted(line) : null;
         // Earlier discounts may already have lowered the total under the line.
         if (amount.compareTo(total) > 0) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_AMOUNT, "billing.adjustment.moreThanTotal", formatFrancs(total, locale));
@@ -868,19 +869,26 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             invoice.setStatus(InvoiceStatus.PARTIALLY_PAID);
         }
         BillingInvoice saved = invoiceRepository.save(invoice);
-        // QA r128: the acts this credit note took off a line counted for a visit are charged to that visit.
-        List<UUID> countedCareVisits = creditNote && countedCare != null
-            ? countedCare.afterCredited(saved, line, actsCountedBefore) : List.of();
         // QA D936: like a payment (D272), an adjustment is a moment the copay paid at
         // check-in after the invoice was issued is taken, when it still fits what is owed
         // beside the payments the patient declared and the cashier has not confirmed (D724).
         creditCheckInCopays(saved, pending);
         auditAdjustmentAfterCommit(staffId, saved, request.getType());
-        return tellingWhereCountedCareWent(toPortalResponse(saved), countedCareVisits);
+        BillingInvoiceResponseDTO answer = toPortalResponse(saved);
+        if (answer != null && creditNote && countedCareWarning != null) {
+            // QA r128: the visits whose care this credit note leaves billed nowhere; the screen warns the cashier.
+            answer.setCountedCareVisits(warned(countedCareWarning.afterCredited(saved, line, actsCountedBefore)));
+        }
+        return answer;
     }
 
     private static BigDecimal nz(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
+    }
+
+    /** No visit to warn about leaves the field out of the answer. */
+    private static List<String> warned(List<String> visits) {
+        return visits == null || visits.isEmpty() ? null : visits;
     }
 
     /** Owner decision 2026-12-05 (V514): the credit notes' own series. Setter-injected, like the other late additions. */
@@ -999,11 +1007,6 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         if (!REVERSIBLE.contains(invoice.getStatus())) {
             throw new BusinessException("billing.adjustment.notReversible");
-        }
-        if (adjustment.getType() == com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE && countedCare != null) {
-            // Review of #1949: care a visit was charged for when this credit note took it off is not billed here
-            // again.
-            countedCare.requireReversalBillsNothingTwice(adjustment);
         }
         adjustment.setReversedAt(java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()));
         adjustment.setReversedBy(staffId);
@@ -1188,17 +1191,6 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         return renderReceiptPdf(invoice, paymentId, locale);
     }
 
-    /** Running-app check of #1949: the answer names the visits whose draft takes the care this invoice stopped billing. */
-    private BillingInvoiceResponseDTO tellingWhereCountedCareWent(BillingInvoiceResponseDTO answer, List<UUID> visits) {
-        if (answer == null || visits == null || visits.isEmpty()) {
-            return answer;
-        }
-        List<String> codes = encounterRepository.findAllById(visits).stream()
-            .map(Encounter::getCode).filter(java.util.Objects::nonNull).sorted().toList();
-        answer.setCountedCareVisits(codes.isEmpty() ? null : codes);
-        return answer;
-    }
-
     /** QA D421: the patient's invoice with what they already declared and staff have not confirmed. */
     private BillingInvoiceResponseDTO toPortalResponse(BillingInvoice invoice) {
         BillingInvoiceResponseDTO dto = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
@@ -1363,21 +1355,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
 
         BillingInvoice saved = invoiceRepository.save(invoice);
-        List<UUID> countedCareVisits = List.of();
         if (cancelling) {
             auditCancellationAfterCommit(saved.getCancelledBy(), saved);
-            // QA r128: the care a checkout counted as billed here is charged to its visit.
-            if (countedCare != null) {
-                countedCareVisits = countedCare.afterCancelled(saved);
-            }
-        }
-        if (issuing && countedCare != null) {
-            // Running-app check of #1949: care a visit's draft took that this invoice now bills leaves the draft.
-            countedCare.afterIssued(saved);
         }
         // QA D210: issuing the visit invoice takes over the check-in copay.
         creditCheckInCopays(saved);
-        return tellingWhereCountedCareWent(invoiceMapper.toBillingInvoiceResponseDTO(saved), countedCareVisits);
+        BillingInvoiceResponseDTO answer = invoiceMapper.toBillingInvoiceResponseDTO(saved);
+        if (answer != null && cancelling && countedCareWarning != null) {
+            // QA r128: the visits whose care this cancellation leaves billed nowhere; the screen warns the cashier.
+            answer.setCountedCareVisits(warned(countedCareWarning.afterCancelled(saved)));
+        }
+        return answer;
     }
 
     /**

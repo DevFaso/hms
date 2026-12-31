@@ -122,7 +122,8 @@ final class VisitAlreadyBilled {
     /**
      * QA r128: the same lines, each with the units it billed at a moment the caller names (before its invoice
      * was cancelled, or before a credit note took acts off it): what the visit would still have to bill had the
-     * line not stopped counting. To be called before {@link #unitsLeft}.
+     * line not stopped billing. Read by {@code CountedCareWarning} only, which writes nothing. To be called
+     * before {@link #unitsLeft}.
      */
     VisitAlreadyBilled alsoCountNamingNoVisitBilling(java.util.Map<InvoiceItem, Integer> unitsByLine) {
         if (unitsByLine != null) {

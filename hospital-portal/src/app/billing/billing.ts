@@ -49,6 +49,7 @@ import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares
 import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { UnbilledOrdersComponent } from './unbilled-orders/unbilled-orders.component';
 import { formatCfa } from '../shared/i18n/app-locale';
+import { pluralKey } from '../shared/i18n/plural';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -136,10 +137,12 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 }
 
 /** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
-/** R128: the visits whose counted care an invoice no longer bills, as the cashier is told. */
+/** R128: the visits whose counted care is no longer billed anywhere, as the cashier is told. */
 interface CountedCareNotice {
   invoiceId: string;
   invoiceNumber: string;
+  /** The sentence for one visit or for several. */
+  messageKey: string;
   /** The visit codes, joined for the sentence. */
   visits: string;
 }
@@ -745,9 +748,10 @@ export class BillingComponent implements OnInit {
   }
 
   /**
-   * R128: care a visit's checkout had counted as billed stopped being billed by a cancellation or a credit
-   * note. Each stays on the page and on its invoice's detail until the cashier closes it: a toast alone is
-   * gone before the draft it points to is opened.
+   * R128: care a visit's checkout had counted as billed is billed nowhere after a cancellation or a credit
+   * note. The system does not bill it again: the cashier is warned, and bills it again if it is owed. Each
+   * warning stays on the page and on its invoice's detail until the cashier closes it: a toast alone is gone
+   * before the visit codes are noted.
    */
   countedCareNotices = signal<CountedCareNotice[]>([]);
 
@@ -755,11 +759,12 @@ export class BillingComponent implements OnInit {
     const codes = (saved?.countedCareVisits ?? []).filter((code) => !!code?.trim());
     if (!saved || codes.length === 0) return;
     const visits = codes.join(', ');
+    const messageKey = pluralKey('BILLING.COUNTED_CARE_UNBILLED_NOTICE', codes.length);
     this.countedCareNotices.update((list) => [
       ...list.filter((n) => n.invoiceId !== saved.id),
-      { invoiceId: saved.id, invoiceNumber: saved.invoiceNumber, visits },
+      { invoiceId: saved.id, invoiceNumber: saved.invoiceNumber, messageKey, visits },
     ]);
-    this.toast.warning(this.translate.instant('BILLING.COUNTED_CARE_MOVED_NOTICE', { visits }));
+    this.toast.warning(this.translate.instant(messageKey, { visits }));
   }
 
   dismissCountedCareNotice(invoiceId: string): void {

@@ -36,7 +36,7 @@ class InvoiceSavedUnderItsLockGuardTest {
         Map.entry("service/DeliveryChargeService.java", new Known(2, "the episode's draft; or new", "episodeInvoice.openDraftOf(")),
         Map.entry("service/EncounterServiceImpl.java", new Known(1, "the visit's copays", "findLockedStandingCopaysOf(")),
         Map.entry("service/billing/CancelledOrderBilling.java", new Known(1, "lockInvoicesOf", "findLockedAtHospital(")),
-        Map.entry("service/billing/EncounterCheckoutChargeListener.java", new Known(4, "the birth's draft, or the visit's draft care is taken off; or new",
+        Map.entry("service/billing/EncounterCheckoutChargeListener.java", new Known(3, "the birth's draft; or new",
             "episodeInvoice.openDraftOf(")),
         Map.entry("service/billing/InvoiceCoverageService.java", new Known(1, "the refused share's invoice", "findLockedAtHospital(")),
         Map.entry("service/billing/InvoiceRefundService.java", new Known(1, "the refund's invoice", "findLocked")),

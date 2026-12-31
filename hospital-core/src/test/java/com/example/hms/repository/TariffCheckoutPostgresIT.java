@@ -117,10 +117,8 @@ class TariffCheckoutPostgresIT {
     @Autowired private PriceListItemRepository items;
     @Autowired private PriceListPriceRepository prices;
     @Autowired private InvoiceItemRepository invoiceLines;
-    @Autowired private InvoiceAdjustmentRepository adjustments;
-    @Autowired private com.example.hms.repository.CountedCareRechargeRepository recharges;
-    @Autowired private com.example.hms.repository.InvoiceLineRemovalRepository removals;
     @Autowired private BillingInvoiceRepository invoices;
+    @Autowired private com.example.hms.repository.InvoiceAdjustmentRepository adjustments;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -143,6 +141,7 @@ class TariffCheckoutPostgresIT {
     private PriceListService service;
     private TariffResolver resolver;
     private EncounterCheckoutChargeListener listener;
+    private List<com.example.hms.service.billing.VisitChargeSource> sources;
     private TransactionTemplate tx;
     private UUID hospitalA;
     private UUID hospitalB;
@@ -165,12 +164,14 @@ class TariffCheckoutPostgresIT {
         service = new PriceListService(items, prices, new PriceListLinks(labTests, treatments), invoiceLines, labTests,
             treatments, mock(UserRepository.class), mock(com.example.hms.repository.HospitalRepository.class), roles, scope, audit, CLOCK, "Africa/Ouagadougou");
         resolver = new TariffResolver(items, prices, CLOCK, "Africa/Ouagadougou");
-        listener = new EncounterCheckoutChargeListener(encounters, invoices, treatments, assignments, numbers, resolver,
+        sources =
             List.of(new ConsultationChargeSource(given,
                 new com.example.hms.service.billing.ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
                 new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
                 new TransfusionChargeSource(transfusions, units,
-                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay()));
+        listener = new EncounterCheckoutChargeListener(encounters, invoices, treatments, assignments, numbers, resolver,
+            sources);
         when(scope.requirePinned()).thenReturn(hospitalA);
         when(roles.requireActiveHospitalId()).thenReturn(hospitalA);
         when(roles.getCurrentUserId()).thenReturn(actor);
@@ -549,434 +550,6 @@ class TariffCheckoutPostgresIT {
         }
     }
 
-    /** Whoever owns the lines is the one a removal made by the system is kept under. */
-    private void theOwnerOfTheLinesIsAUser() {
-        assignments.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(hospitalA, List.of())
-            .ifPresent(desk -> {
-                com.example.hms.model.User cashier = new com.example.hms.model.User();
-                cashier.setId(actor);
-                desk.setUser(cashier);
-            });
-    }
-
-    /** QA r128: the visit as it is read once closed, and the listener charging in its own transaction, as deployed. */
-    private com.example.hms.service.billing.CountedCare countedCareOf(Encounter visit, LocalDateTime closedAt) {
-        visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
-        visit.setCheckoutTimestamp(closedAt);
-        visit.setCode("ENC-" + closedAt.toLocalDate());
-        jdbc.execute("ALTER TABLE billing.invoice_adjustments DISABLE TRIGGER ALL");
-        jdbc.execute("ALTER TABLE billing.counted_care_recharges DISABLE TRIGGER ALL");
-        jdbc.execute("ALTER TABLE billing.invoice_line_removals DISABLE TRIGGER ALL");
-        listener.setRemovalRepository(removals);
-        theOwnerOfTheLinesIsAUser();
-        listener.setAdjustmentRepository(adjustments);
-        org.springframework.test.util.ReflectionTestUtils.invokeMethod(listener, "setTransactionManager", transactions);
-        return new com.example.hms.service.billing.CountedCare(invoiceLines, adjustments, listener, recharges,
-            transactions);
-    }
-
-    /** The cancellation as the service does it: the invoice locked, its status written, then {@code CountedCare} asked. */
-    private void cancel(UUID invoiceId, com.example.hms.service.billing.CountedCare countedCare) {
-        tx.executeWithoutResult(status -> {
-            com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(invoiceId, hospitalA)
-                .orElseThrow();
-            invoice.setStatus(InvoiceStatus.CANCELLED);
-            countedCare.afterCancelled(invoices.saveAndFlush(invoice));
-        });
-    }
-
-    private List<String> careBilledLive(Encounter visit) {
-        return jdbc.queryForList("""
-            SELECT i.item_description FROM billing.invoice_items i
-              JOIN billing.billing_invoices b ON b.id = i.billing_invoice_id
-             WHERE b.encounter_id = ? AND b.status <> 'CANCELLED' ORDER BY i.item_description
-            """, String.class, visit.getId());
-    }
-
-    @Test
-    @DisplayName("QA r128: the invoice naming no visit is cancelled AFTER the checkout counted it: the test goes on the visit's draft, once, and nothing else is billed again")
-    void careCountedOnAnInvoiceCancelledAfterCheckoutIsBilledOnTheVisitsDraft() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        String besideNumber = jdbc.queryForObject(
-            "SELECT invoice_number FROM billing.billing_invoices WHERE id = ?", String.class, beside);
-        theDoctorOrders(visit);
-        UUID draft = checkOut(visit, at).orElseThrow();
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-
-        // Before the fix nothing looked at the visit again: the TDR was on no invoice and on no list.
-        cancel(beside, countedCare);
-
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-        assertThat(invoicesOf(visit)).as("the visit's own draft took the line").hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT total_amount FROM billing.billing_invoices WHERE id = ?",
-            BigDecimal.class, draft)).isEqualByComparingTo("11000");
-        // Running-app check of #1949: the draft names the cancelled invoice whose care it took (it used to go back
-        // to the plain note, and nothing said where the new line came from).
-        assertThat(jdbc.queryForMap("SELECT notes_code, notes FROM billing.billing_invoices WHERE id = ?", draft))
-            .containsEntry("notes_code", "billing.checkout.draftAlsoNoLongerCoveredNote")
-            .satisfies(row -> assertThat((String) row.get("notes")).contains(besideNumber));
-
-        // Never twice: asked again for the same lines, and the checkout delivered again, add nothing.
-        UUID paidLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
-        assertThat(inTx(() -> listener.chargeNoLongerCounted(visit.getId(), hospitalA, Map.of(paidLine, 1)))).isEmpty();
-        assertThat(checkOut(visit, at)).isEmpty();
-        assertThat(careBilledLive(visit)).hasSize(3);
-    }
-
-    @Test
-    @DisplayName("QA r128: cancelled after the visit's invoice was issued: a further draft bills the test alone and names the invoice that no longer covers it; care the cashier took off the visit is not brought back")
-    void careCountedOnAnInvoiceCancelledAfterTheVisitWasIssuedGoesOnAFurtherDraft() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        String besideNumber = jdbc.queryForObject(
-            "SELECT invoice_number FROM billing.billing_invoices WHERE id = ?", String.class, beside);
-        theDoctorOrders(visit);
-        UUID first = checkOut(visit, at).orElseThrow();
-        // The cashier takes the X-ray off the draft (billed by hand elsewhere), then issues it.
-        jdbc.update("DELETE FROM billing.invoice_items WHERE billing_invoice_id = ? AND item_description = ?",
-            first, "RX-THORAX (grille)");
-        jdbc.update("UPDATE billing.billing_invoices SET status = 'SENT', total_amount = 2000 WHERE id = ?", first);
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-
-        cancel(beside, countedCare);
-
-        List<Map<String, Object>> ofVisit = invoicesOf(visit);
-        assertThat(ofVisit).hasSize(2);
-        UUID further = (UUID) ofVisit.stream().filter(row -> !first.equals(row.get("id"))).findFirst().orElseThrow()
-            .get("id");
-        // Only what the cancelled line covered: the X-ray, which the visit had left to bill before, is not this
-        // call's to bring back.
-        assertThat(linesOf(further)).extracting(row -> row.get("item_description")).containsExactly("LAB-TDR (grille)");
-        assertThat(jdbc.queryForMap("SELECT status, notes_code, notes FROM billing.billing_invoices WHERE id = ?", further))
-            .containsEntry("status", "DRAFT")
-            .containsEntry("notes_code", "billing.checkout.noLongerCoveredDraftNote")
-            .satisfies(row -> assertThat((String) row.get("notes")).contains(besideNumber));
-        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, first))
-            .as("the issued invoice is untouched").isEqualTo("SENT");
-    }
-
-    @Test
-    @DisplayName("QA r128: a credit note takes the counted test off its line AFTER the checkout: the test is billed on the visit's draft; a credit note that takes no act off bills nothing")
-    void careCountedOnALineCreditedAfterCheckoutIsBilled() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        UUID paidLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-
-        // 500 of 1 500 off one act: the act is still billed, so the visit has nothing more to bill.
-        credit(beside, paidLine, "500", countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-
-        // The rest of the line: the act is no longer billed there.
-        credit(beside, paidLine, "1000", countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-
-        // The invoice, credited in full, is then cancelled: the care is on the visit's draft already.
-        cancel(beside, countedCare);
-        assertThat(careBilledLive(visit)).hasSize(3);
-    }
-
-    /** The reversal as the service does it: the invoice locked, {@code CountedCare} asked, then the credit note reversed. */
-    private void reverse(UUID invoiceId, String amount, com.example.hms.service.billing.CountedCare countedCare) {
-        tx.executeWithoutResult(status -> {
-            invoices.findLockedAtHospital(invoiceId, hospitalA).orElseThrow();
-            com.example.hms.model.InvoiceAdjustment creditNote = adjustments
-                .findByInvoice_IdOrderByCreatedAtAsc(invoiceId).stream()
-                .filter(a -> a.isLive() && a.getAmount().compareTo(new BigDecimal(amount)) == 0)
-                .findFirst().orElseThrow();
-            countedCare.requireReversalBillsNothingTwice(creditNote);
-            creditNote.setReversedAt(LocalDateTime.now());
-            adjustments.saveAndFlush(creditNote);
-        });
-    }
-
-    private BigDecimal creditedLive(UUID lineId) {
-        return adjustments.creditNotesByInvoiceItem(List.of(lineId)).getOrDefault(lineId, BigDecimal.ZERO);
-    }
-
-    @Test
-    @DisplayName("Review of #1949: a credit note that took the counted test off its line is not reversed once the visit bills it (both invoices would bill it); one that took no act off is reversed as before")
-    void aCreditNoteWhoseCareTheVisitBillsNowIsNotReversed() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        UUID paidLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-
-        // Part of the act's price: the act stayed billed there, so giving the amount back bills nothing twice.
-        credit(beside, paidLine, "500", countedCare);
-        reverse(beside, "500", countedCare);
-        assertThat(creditedLive(paidLine)).isEqualByComparingTo("0");
-
-        // The whole line: the act left it and the visit's draft took it.
-        credit(beside, paidLine, "1500", countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-
-        // Before the fix the reversal went through: the paid line and the visit's draft both billed the test.
-        assertThatThrownBy(() -> reverse(beside, "1500", countedCare))
-            .isInstanceOfSatisfying(com.example.hms.exception.BusinessException.class, refused ->
-                assertThat(refused.getMessageKey()).isEqualTo("billing.adjustment.reversalCareRebilled"))
-            .hasMessageContaining("avoir");
-        assertThat(creditedLive(paidLine)).as("the credit note stands").isEqualByComparingTo("1500");
-        assertThat(careBilledLive(visit)).as("the test is billed once, on the visit").hasSize(3);
-
-        // The visit's draft cancelled since does not change it: the cashier bills on a new invoice what is owed.
-        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE encounter_id = ?", visit.getId());
-        assertThatThrownBy(() -> reverse(beside, "1500", countedCare))
-            .isInstanceOf(com.example.hms.exception.BusinessException.class);
-    }
-
-    private List<Map<String, Object>> owed() {
-        return jdbc.queryForList(
-            "SELECT charged_at, attempts, acts_before FROM billing.counted_care_recharges WHERE hospital_id = ?",
-            hospitalA);
-    }
-
-    @Test
-    @DisplayName("Review of #1949: the charge that follows a cancellation fails: it stays owed, and the sweep bills the test on the visit's draft, once")
-    void aFailedChargeStaysOwedAndIsMadeAgain() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-        Optional<UserRoleHospitalAssignment> desk = assignments
-            .findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(hospitalA, List.of());
-        // Nobody can own the lines when the charge runs: it fails after the cancellation has committed.
-        when(assignments.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(eq(hospitalA), anyList()))
-            .thenReturn(Optional.empty());
-
-        cancel(beside, countedCare);
-
-        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, beside))
-            .as("the cancellation stands").isEqualTo("CANCELLED");
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-        // Before the fix this was a log line: nothing recorded that the visit was owed the test.
-        assertThat(owed()).singleElement().satisfies(row -> {
-            assertThat(row.get("charged_at")).isNull();
-            assertThat(row.get("attempts")).isEqualTo(1);
-            assertThat(row.get("acts_before")).isEqualTo(1);
-        });
-
-        // Still failing: tried again, counted, and still owed.
-        LocalDateTime later = LocalDateTime.now().plusHours(1);
-        assertThat(countedCare.chargeAllOwed(later)).isZero();
-        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("attempts")).isEqualTo(2));
-        // A charge that has just failed is not tried again at once.
-        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusMinutes(10))).isZero();
-        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("attempts")).isEqualTo(2));
-
-        when(assignments.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(eq(hospitalA), anyList()))
-            .thenReturn(desk);
-        assertThat(countedCare.chargeAllOwed(later.plusHours(1))).isEqualTo(1);
-
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("charged_at")).isNotNull());
-        // Never twice: nothing is owed any more, and a charge asked again bills nothing.
-        assertThat(countedCare.chargeAllOwed(later.plusHours(3))).isZero();
-        assertThat(countedCare.chargeOwed(hospitalA, visit.getId())).isTrue();
-        assertThat(careBilledLive(visit)).hasSize(3);
-    }
-
-    @Test
-    @DisplayName("Review of #1949: the server stops between the credit note's commit and the charge: the sweep makes the charge; a draft the cashier then cancels is not brought back")
-    void aChargeThatNeverRanIsMadeByTheSweep() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        UUID paidLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-        // What the credit note's transaction leaves when nothing runs after its commit: the credit note and the row.
-        tx.executeWithoutResult(status -> {
-            com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(beside, hospitalA).orElseThrow();
-            adjustments.saveAndFlush(com.example.hms.model.InvoiceAdjustment.builder().invoice(invoice)
-                .invoiceItem(invoiceLines.findById(paidLine).orElseThrow())
-                .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
-                .amount(new BigDecimal("1500")).reason("r128").build());
-            recharges.saveAndFlush(com.example.hms.model.CountedCareRecharge.builder().hospitalId(hospitalA)
-                .encounterId(visit.getId()).invoiceItemId(paidLine).actsBefore(1).build());
-        });
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-
-        // Not before the charge that follows the commit has had its time.
-        assertThat(countedCare.chargeAllOwed(LocalDateTime.now())).isZero();
-        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusMinutes(10))).isEqualTo(1);
-
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-        assertThat(owed()).singleElement().satisfies(row -> {
-            assertThat(row.get("charged_at")).isNotNull();
-            assertThat(row.get("attempts")).isEqualTo(0);
-        });
-        // The cashier cancels the visit's draft: the charge was made, so no sweep bills the care again.
-        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE encounter_id = ?", visit.getId());
-        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusHours(2))).isZero();
-        assertThat(careBilledLive(visit)).isEmpty();
-    }
-
-    /** A corrected invoice naming no visit, issued as the service does it: locked, issued, then {@code CountedCare} asked. */
-    private UUID issueCorrected(Encounter visit, com.example.hms.service.billing.CountedCare countedCare) {
-        UUID corrected = paidBesideTheVisit(visit);
-        theOwnerOfTheLinesIsAUser();
-        tx.executeWithoutResult(status -> countedCare.afterIssued(
-            invoices.findLockedAtHospital(corrected, hospitalA).orElseThrow()));
-        return corrected;
-    }
-
-    private UUID countedFor(UUID invoiceId) {
-        return jdbc.queryForObject(
-            "SELECT counted_for_encounter_id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class,
-            invoiceId);
-    }
-
-    @Test
-    @DisplayName("Running-app check of #1949: a counted invoice is cancelled, then a corrected one is issued: the test leaves the visit's draft, the removal is kept and the draft names the corrected invoice; billed once")
-    void aCorrectedInvoiceIssuedAfterTheCancellationTakesTheCareOffTheDraft() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        theDoctorOrders(visit);
-        UUID draft = checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-        assertThat(cancelTelling(beside, countedCare)).as("the visit the cashier is told about")
-            .containsExactly(visit.getId());
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-
-        // What the invoice screen tells the cashier to do. Before the fix the test stayed on the draft as well.
-        UUID corrected = issueCorrected(visit, countedCare);
-
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-        assertThat(countedFor(corrected)).as("the corrected line is the visit's").isEqualTo(visit.getId());
-        String correctedNumber = jdbc.queryForObject(
-            "SELECT invoice_number FROM billing.billing_invoices WHERE id = ?", String.class, corrected);
-        assertThat(jdbc.queryForMap(
-            "SELECT status, total_amount, notes_code, notes FROM billing.billing_invoices WHERE id = ?", draft))
-            .containsEntry("status", "DRAFT").containsEntry("notes_code", "billing.checkout.furtherDraftNote")
-            .satisfies(row -> {
-                assertThat((BigDecimal) row.get("total_amount")).isEqualByComparingTo("9500");
-                assertThat((String) row.get("notes")).contains(correctedNumber);
-            });
-        assertThat(jdbc.queryForList(
-            "SELECT item_description, quantity, reason FROM billing.invoice_line_removals WHERE invoice_id = ?", draft))
-            .singleElement().satisfies(row -> {
-                assertThat(row.get("item_description")).isEqualTo("LAB-TDR (grille)");
-                assertThat(row.get("quantity")).isEqualTo(1);
-                assertThat((String) row.get("reason")).contains(correctedNumber);
-            });
-        assertThat(owed()).as("nothing left owed").allSatisfy(row -> assertThat(row.get("charged_at")).isNotNull());
-        // Never twice, and nothing comes back: said again, and the checkout delivered again, change nothing.
-        assertThat(inTx(() -> listener.takeOffDraftWhatIsBilledElsewhere(visit.getId(), hospitalA))).isZero();
-        assertThat(checkOut(visit, at)).isEmpty();
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-
-        // The corrected invoice is cancelled in its turn: it was counted, so the test goes back on the draft.
-        cancel(corrected, countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-    }
-
-    @Test
-    @DisplayName("Running-app check of #1949: the corrected invoice is issued first and the counted one cancelled after: the corrected one is counted, nothing goes on the visit's draft; billed once")
-    void aCorrectedInvoiceIssuedBeforeTheCancellationIsCounted() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-        UUID corrected = issueCorrected(visit, countedCare);
-        assertThat(countedFor(corrected)).as("written after the checkout: not yet the visit's").isNull();
-
-        // Before the fix the charge read only what was written before the checkout, and billed the test again.
-        cancel(beside, countedCare);
-
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-        assertThat(countedFor(corrected)).isEqualTo(visit.getId());
-        assertThat(owed()).allSatisfy(row -> assertThat(row.get("charged_at")).isNotNull());
-    }
-
-    @Test
-    @DisplayName("Running-app check of #1949: the counted line is credited, then a corrected invoice is issued; and the other order: the test is billed once either way")
-    void aCorrectedInvoiceAroundACreditNoteBillsTheCareOnce() {
-        grid();
-        Encounter visit = visitBeforeTheDoctor();
-        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
-        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
-        UUID beside = paidBesideTheVisit(visit);
-        UUID paidLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
-        theDoctorOrders(visit);
-        checkOut(visit, at).orElseThrow();
-        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
-
-        credit(beside, paidLine, "1500", countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
-        UUID corrected = issueCorrected(visit, countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-
-        // The other order, on the corrected invoice itself: a second corrected one issued, then the first credited.
-        UUID second = issueCorrected(visit, countedCare);
-        UUID correctedLine = jdbc.queryForObject(
-            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, corrected);
-        credit(corrected, correctedLine, "1500", countedCare);
-        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
-        assertThat(countedFor(second)).isEqualTo(visit.getId());
-    }
-
-    /** {@link #cancel}, answering the visits the service names to the cashier. */
-    private List<UUID> cancelTelling(UUID invoiceId, com.example.hms.service.billing.CountedCare countedCare) {
-        return tx.execute(status -> {
-            com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(invoiceId, hospitalA)
-                .orElseThrow();
-            invoice.setStatus(InvoiceStatus.CANCELLED);
-            return countedCare.afterCancelled(invoices.saveAndFlush(invoice));
-        });
-    }
-
-    /** The credit note as the service writes it: asked before, written, asked after, under the invoice's lock. */
-    private void credit(UUID invoiceId, UUID lineId, String amount, com.example.hms.service.billing.CountedCare countedCare) {
-        tx.executeWithoutResult(status -> {
-            com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(invoiceId, hospitalA)
-                .orElseThrow();
-            com.example.hms.model.InvoiceItem line = invoiceLines.findById(lineId).orElseThrow();
-            Integer before = countedCare.actsCounted(line);
-            adjustments.saveAndFlush(com.example.hms.model.InvoiceAdjustment.builder().invoice(invoice)
-                .invoiceItem(line).type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
-                .amount(new BigDecimal(amount)).reason("r128").build());
-            countedCare.afterCredited(invoice, line, before);
-        });
-    }
-
     @Test
     @DisplayName("QA r128: a checkout that adds to the draft the visit already has names the counted invoice in its note, as a new draft does")
     void anExistingDraftNamesTheInvoiceCountedAsANewDraftDoes() {
@@ -1010,6 +583,155 @@ class TariffCheckoutPostgresIT {
         assertThat(checkOut(visit, at)).contains(draft);
         assertThat(jdbc.queryForObject("SELECT notes FROM billing.billing_invoices WHERE id = ?", String.class, draft))
             .isEqualTo("A revoir");
+    }
+
+    /** QA r128: the warning as deployed, over the same sources as the checkout; the visit is read closed. */
+    private com.example.hms.service.billing.CountedCareWarning warningOnceClosed(Encounter visit, String code) {
+        visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
+        visit.setCheckoutTimestamp(LocalDateTime.of(2026, 11, 15, 12, 0));
+        visit.setCode(code);
+        jdbc.execute("ALTER TABLE billing.invoice_adjustments DISABLE TRIGGER ALL");
+        return new com.example.hms.service.billing.CountedCareWarning(invoiceLines, adjustments, encounters, invoices,
+            treatments, items, resolver, sources);
+    }
+
+    /** Every billing row, to show that asking for the warning wrote none. */
+    private List<List<Map<String, Object>>> everyBillingRow() {
+        return List.of(
+            jdbc.queryForList("SELECT * FROM billing.billing_invoices ORDER BY id"),
+            jdbc.queryForList("SELECT * FROM billing.invoice_items ORDER BY id"),
+            jdbc.queryForList("SELECT * FROM billing.invoice_adjustments ORDER BY id"));
+    }
+
+    /** The cancellation as the service leaves it (the status written), then the warning asked; it writes nothing. */
+    private List<String> cancelled(UUID invoiceId, com.example.hms.service.billing.CountedCareWarning warning) {
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", invoiceId);
+        List<List<Map<String, Object>>> before = everyBillingRow();
+        List<String> visits = inTx(() -> warning.afterCancelled(invoices.findById(invoiceId).orElseThrow()));
+        assertThat(everyBillingRow()).as("the warning writes nothing").isEqualTo(before);
+        return visits;
+    }
+
+    /** A credit note on the line as the service writes it: the acts asked before, the warning asked after. */
+    private List<String> credited(UUID lineId, String amount,
+                                  com.example.hms.service.billing.CountedCareWarning warning) {
+        return inTx(() -> {
+            com.example.hms.model.InvoiceItem line = invoiceLines.findById(lineId).orElseThrow();
+            Integer actsBefore = warning.actsCounted(line);
+            adjustments.saveAndFlush(com.example.hms.model.InvoiceAdjustment.builder().invoice(line.getBillingInvoice())
+                .invoiceItem(line).type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+                .amount(new BigDecimal(amount)).reason("r128").build());
+            List<List<Map<String, Object>>> before = everyBillingRow();
+            List<String> visits = warning.afterCredited(line.getBillingInvoice(), line, actsBefore);
+            invoices.flush();
+            assertThat(everyBillingRow()).as("the warning writes nothing").isEqualTo(before);
+            return visits;
+        });
+    }
+
+    /** A visit whose TDR its checkout counted as billed by a paid invoice naming no visit: {visit, invoice, line}. */
+    private Object[] aVisitWhoseTestWasCountedBeside() {
+        Encounter visit = visitBeforeTheDoctor();
+        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
+        UUID beside = paidBesideTheVisit(visit);
+        UUID paidLine = jdbc.queryForObject(
+            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
+        theDoctorOrders(visit);
+        UUID draft = checkOut(visit, LocalDateTime.of(2026, 11, 15, 12, 0)).orElseThrow();
+        assertThat(linesOf(draft)).extracting(row -> row.get("item_description"))
+            .containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
+        assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
+            UUID.class, paidLine)).isEqualTo(visit.getId());
+        return new Object[] {visit, beside, paidLine};
+    }
+
+    @Test
+    @DisplayName("QA r128: cancelling the invoice a closed visit's test was counted on names the visit to the cashier, and writes nothing")
+    void cancellingTheCountedInvoiceWarnsAndWritesNothing() {
+        grid();
+        Object[] counted = aVisitWhoseTestWasCountedBeside();
+        Encounter visit = (Encounter) counted[0];
+        com.example.hms.service.billing.CountedCareWarning warning = warningOnceClosed(visit, "ENC-R128-1");
+
+        // Before the fix nothing said the TDR was now billed nowhere.
+        assertThat(cancelled((UUID) counted[1], warning)).containsExactly("ENC-R128-1");
+
+        // The care is not billed again by the system: the visit's draft is as the checkout left it.
+        assertThat(invoicesOf(visit)).hasSize(1);
+        assertThat(linesOf((UUID) invoicesOf(visit).get(0).get("id"))).extracting(row -> row.get("item_description"))
+            .containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
+        // An invoice no visit counted has nobody to warn about.
+        assertThat(cancelled(paidBesideTheVisit(visit), warning)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA r128: no warning when a corrected invoice already bills the care, whether it names no visit or the visit")
+    void noWarningWhenACorrectedInvoiceBillsTheCare() {
+        grid();
+        Object[] counted = aVisitWhoseTestWasCountedBeside();
+        Encounter visit = (Encounter) counted[0];
+        com.example.hms.service.billing.CountedCareWarning warning = warningOnceClosed(visit, "ENC-R128-2");
+        // The cashier issues the corrected invoice first, then cancels the wrong one.
+        UUID corrected = paidBesideTheVisit(visit);
+
+        assertThat(cancelled((UUID) counted[1], warning)).isEmpty();
+
+        // The same when the corrected invoice names the visit.
+        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", visit.getId(), corrected);
+        assertThat(cancelled((UUID) counted[1], warning)).isEmpty();
+        // And it is that invoice's care that is left unbilled once it goes too.
+        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = NULL WHERE id = ?", corrected);
+        jdbc.update("UPDATE billing.invoice_items SET counted_for_encounter_id = ? WHERE billing_invoice_id = ?",
+            visit.getId(), corrected);
+        assertThat(cancelled(corrected, warning)).containsExactly("ENC-R128-2");
+    }
+
+    @Test
+    @DisplayName("QA r128: a credit note that takes the act off warns; one that lowers the price does not; an open visit is never named")
+    void aCreditNoteWarnsOnlyWhenItTakesTheActOff() {
+        grid();
+        Object[] counted = aVisitWhoseTestWasCountedBeside();
+        Encounter visit = (Encounter) counted[0];
+        UUID paidLine = (UUID) counted[2];
+        com.example.hms.service.billing.CountedCareWarning warning = warningOnceClosed(visit, "ENC-R128-3");
+
+        // 500 off a 1 500 test: the test is still billed.
+        assertThat(credited(paidLine, "500", warning)).isEmpty();
+        // A visit still open bills what is left at its own checkout.
+        visit.setStatus(com.example.hms.enums.EncounterStatus.IN_PROGRESS);
+        assertThat(inTx(() -> warning.afterCredited(invoices.findById((UUID) counted[1]).orElseThrow(),
+            invoiceLines.findById(paidLine).orElseThrow(), 2))).isEmpty();
+        visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
+        // The rest credited: the test is billed nowhere.
+        assertThat(credited(paidLine, "1000", warning)).containsExactly("ENC-R128-3");
+        // A line no visit counted is not asked about.
+        jdbc.update("UPDATE billing.invoice_items SET counted_for_encounter_id = NULL WHERE id = ?", paidLine);
+        assertThat(inTx(() -> warning.actsCounted(invoiceLines.findById(paidLine).orElseThrow()))).isNull();
+    }
+
+    @Test
+    @DisplayName("QA r128: an invoice counted by two visits names both, in order")
+    void twoVisitsAreNamedInOrder() {
+        grid();
+        Object[] first = aVisitWhoseTestWasCountedBeside();
+        Encounter visit = (Encounter) first[0];
+        // A second visit of the same patient, whose test is counted on a second line.
+        Encounter second = visitBeforeTheDoctor();
+        second.setPatient(visit.getPatient());
+        second.setEncounterDate(LocalDateTime.now().minusHours(1));
+        UUID otherBeside = paidBesideTheVisit(second);
+        theDoctorOrders(second);
+        checkOut(second, LocalDateTime.of(2026, 11, 15, 12, 0)).orElseThrow();
+        assertThat(jdbc.queryForObject(
+            "SELECT counted_for_encounter_id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class,
+            otherBeside)).isEqualTo(second.getId());
+        // Both lines are on the one invoice.
+        jdbc.update("UPDATE billing.invoice_items SET billing_invoice_id = ? WHERE billing_invoice_id = ?",
+            first[1], otherBeside);
+        warningOnceClosed(visit, "ENC-R128-B");
+        com.example.hms.service.billing.CountedCareWarning warning = warningOnceClosed(second, "ENC-R128-A");
+
+        assertThat(cancelled((UUID) first[1], warning)).containsExactly("ENC-R128-A", "ENC-R128-B");
     }
 
     /** The claim on a line naming no visit: first come, first served; given back only by the visit that holds it. */

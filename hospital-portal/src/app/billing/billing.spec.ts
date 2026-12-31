@@ -3535,7 +3535,8 @@ describe('BillingComponent', () => {
 
   describe('R128: care a checkout had counted stops being billed here', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
-    const NOTICE = 'BILLING.COUNTED_CARE_MOVED_NOTICE';
+    const NOTICE = 'BILLING.COUNTED_CARE_UNBILLED_NOTICE_ONE';
+    const NOTICE_MANY = 'BILLING.COUNTED_CARE_UNBILLED_NOTICE_OTHER';
     const issued = (over: Partial<BillingInvoiceResponse> = {}): BillingInvoiceResponse =>
       mockInvoice({ status: 'SENT', state: 'seen-invoice', ...over });
 
@@ -3566,12 +3567,17 @@ describe('BillingComponent', () => {
       cancel(issued({ status: 'CANCELLED', countedCareVisits: ['ENC-0001', 'ENC-0002'] }));
       expect(billingSpy.updateInvoice.calls.mostRecent().args[1].status).toBe('CANCELLED');
       expect(toastSpy.success).toHaveBeenCalledWith('BILLING.UPDATED');
-      expect(toastSpy.warning).toHaveBeenCalledOnceWith(NOTICE);
+      expect(toastSpy.warning).toHaveBeenCalledOnceWith(NOTICE_MANY);
       expect(component.countedCareNotices()).toEqual([
-        { invoiceId: 'inv-1', invoiceNumber: 'INV-0001', visits: 'ENC-0001, ENC-0002' },
+        {
+          invoiceId: 'inv-1',
+          invoiceNumber: 'INV-0001',
+          messageKey: NOTICE_MANY,
+          visits: 'ENC-0001, ENC-0002',
+        },
       ]);
       const notice = page().querySelector('[data-testid="counted-care-notice"]');
-      expect(notice?.textContent).toContain(NOTICE);
+      expect(notice?.textContent).toContain(NOTICE_MANY);
       expect(notice?.textContent).toContain('INV-0001');
       page().querySelector<HTMLButtonElement>('[data-testid="counted-care-notice-close"]')!.click();
       fixture.detectChanges();
@@ -3590,9 +3596,18 @@ describe('BillingComponent', () => {
       ).toContain(NOTICE);
     });
 
-    it('the sentence carries the visit codes in French', () => {
-      const catalog = frenchCatalog as { BILLING: Record<string, unknown> };
-      expect(catalog.BILLING['COUNTED_CARE_MOVED_NOTICE']).toContain('{{visits}}');
+    it('the sentence carries the visit codes in French, for one visit and for several, and promises no billing', () => {
+      const catalog = frenchCatalog as unknown as { BILLING: Record<string, string> };
+      const one = catalog.BILLING['COUNTED_CARE_UNBILLED_NOTICE_ONE'];
+      const many = catalog.BILLING['COUNTED_CARE_UNBILLED_NOTICE_OTHER'];
+      expect(one).toContain('de la consultation {{visits}}');
+      expect(many).toContain('des consultations {{visits}}');
+      for (const text of [one, many]) {
+        expect(text).toContain('ne sont plus facturés');
+        expect(text).toContain('Facturez-les de nouveau');
+        expect(text).not.toContain('brouillon');
+      }
+      expect(catalog.BILLING['COUNTED_CARE_MOVED_NOTICE']).toBeUndefined();
     });
 
     for (const [what, visits] of [
