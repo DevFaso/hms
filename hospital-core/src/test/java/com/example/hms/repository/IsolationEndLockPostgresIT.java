@@ -76,6 +76,7 @@ class IsolationEndLockPostgresIT {
     @Autowired private AdmissionRepository admissions;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
 
     private UUID precautionId;
     private UUID patientId;
@@ -320,6 +321,89 @@ class IsolationEndLockPostgresIT {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /**
+     * Running-app check of #1948: a request approved while its stay is discharged directly was a database
+     * deadlock in 10 rounds of 12. The closing stay holds its row lock and then closes the pending request
+     * ({@code DischargeRequestsAtStayEnd}); the approval wrote the request first and asked for the stay's lock
+     * afterwards. Every decision on a request now takes the stays' locks first
+     * ({@code DischargeApprovalServiceImpl#lockStaysOfDischarge}, then the request is read again): the approval
+     * waits for the discharge, finds the request closed and writes nothing. Shown on PostgreSQL, with the very
+     * locking code of both sides and the rows each then writes.
+     */
+    @Test
+    @DisplayName("approved while the stay is discharged directly: the approval waits, neither is a deadlock victim")
+    void anApprovalAndADirectDischargeTakeTheStayBeforeTheRequest() throws Exception {
+        UUID stay = aStay("ACTIVE", "now() - interval '2 days'");
+        UUID request = aPendingRequest();
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch dischargeHoldsTheStay = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> discharge = pool.submit(() -> tx.execute(status -> {
+                // What a direct discharge does: the stay's lock, then the request the stay leaves without an object.
+                admissions.lockStatusById(stay);
+                dischargeHoldsTheStay.countDown();
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return entityManager.createNativeQuery("""
+                    UPDATE clinical.discharge_approvals SET status = 'CANCELLED', resolved_at = now()
+                     WHERE id = :id AND status = 'PENDING'
+                    """).setParameter("id", request).executeUpdate();
+            }));
+            Future<Integer> approval = pool.submit(() -> {
+                awaitQuietly(dischargeHoldsTheStay);
+                return tx.execute(status -> {
+                    // What DischargeApprovalServiceImpl#approve does: the stays' locks, the request read again
+                    // (here: written only if still pending), and only then the request.
+                    com.example.hms.service.DischargeApprovalServiceImpl.lockStaysOfDischarge(admissions, patientId, hospitalId);
+                    return entityManager.createNativeQuery("""
+                        UPDATE clinical.discharge_approvals SET status = 'APPROVED', approved_at = now()
+                         WHERE id = :id AND status = 'PENDING'
+                        """).setParameter("id", request).executeUpdate();
+                });
+            });
+
+            assertThat(discharge.get(60, TimeUnit.SECONDS)).as("requests the closing stay closed").isOne();
+            assertThat(approval.get(60, TimeUnit.SECONDS)).as("requests the late approval wrote").isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM clinical.discharge_approvals WHERE id = ?", String.class, request))
+            .isEqualTo("CANCELLED");
+    }
+
+    /** One pending discharge request of the patient. Only its row and status matter: the rest is filler. */
+    private UUID aPendingRequest() {
+        jdbc.execute("ALTER TABLE clinical.discharge_approvals DISABLE TRIGGER ALL");
+        UUID request = UUID.randomUUID();
+        java.util.List<String> columns = new java.util.ArrayList<>(java.util.List.of("id", "status", "patient_id", "hospital_id"));
+        java.util.List<String> values = new java.util.ArrayList<>(java.util.List.of(
+            "'" + request + "'", "'PENDING'", "'" + patientId + "'", "'" + hospitalId + "'"));
+        for (Map<String, Object> column : jdbc.queryForList("""
+            SELECT column_name, data_type FROM information_schema.columns
+             WHERE table_schema = 'clinical' AND table_name = 'discharge_approvals'
+               AND is_nullable = 'NO' AND column_default IS NULL
+               AND column_name NOT IN ('id', 'status', 'patient_id', 'hospital_id')
+            """)) {
+            String type = String.valueOf(column.get("data_type"));
+            columns.add(String.valueOf(column.get("column_name")));
+            if (type.equals("uuid")) {
+                values.add("'" + UUID.randomUUID() + "'");
+            } else if (type.startsWith("timestamp") || type.equals("date")) {
+                values.add("now()");
+            } else if (type.equals("boolean")) {
+                values.add("false");
+            } else if (type.startsWith("character") || type.equals("text")) {
+                values.add("'x'");
+            } else {
+                values.add("0");
+            }
+        }
+        jdbc.execute("INSERT INTO clinical.discharge_approvals (" + String.join(", ", columns) + ") VALUES ("
+            + String.join(", ", values) + ")");
+        return request;
     }
 
     /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */

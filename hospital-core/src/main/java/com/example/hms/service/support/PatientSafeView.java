@@ -314,6 +314,8 @@ public final class PatientSafeView {
             .dischargingProviderName(staff.getDischargingProviderName())
             .dischargeDate(staff.getDischargeDate())
             .dischargeTime(staff.getDischargeTime())
+            // QA r127 A-18: the day the visit began, when it is not the day it was closed.
+            .visitStartDate(staff.getVisitStartDate())
             .disposition(staff.getDisposition())
             .dischargeDiagnosis(staff.getDischargeDiagnosis())
             .hospitalCourse(staff.getHospitalCourse())
