@@ -86,6 +86,9 @@ public class EncounterCheckoutChargeListener {
     static final String FURTHER_DRAFT_NOTE_CODE = "billing.checkout.furtherDraftNote";
     /** QA r127: the same, naming the latest {@link #INVOICES_NAMED} invoices and counting the others. */
     static final String FURTHER_DRAFT_NOTE_MORE_CODE = "billing.checkout.furtherDraftNoteMore";
+    /** The notes a checkout writes: the only ones it rewrites on a draft it adds lines to. */
+    static final java.util.Set<String> CHECKOUT_NOTE_CODES = java.util.Set.of(DRAFT_NOTE_CODE,
+        FURTHER_DRAFT_NOTE_CODE, FURTHER_DRAFT_NOTE_MORE_CODE);
     /** How many earlier invoices a further draft's note names before it counts the rest. */
     static final int INVOICES_NAMED = 10;
 
@@ -293,6 +296,12 @@ public class EncounterCheckoutChargeListener {
                 invoice = addLine(invoice, line);
             }
             invoice.setStatus(InvoiceStatus.DRAFT);
+            // QA r128: the draft's note is written as a new draft's would be: it names what is already invoiced,
+            // and the invoices naming no visit whose lines were counted as the visit's.
+            renoteExistingDraft(invoice, event.encounterCode() != null ? event.encounterCode() : encounter.getCode(),
+                java.util.stream.Stream
+                    .concat(live.stream().filter(existing -> !existing.isBesideTheVisitInvoice()), countedOn.stream())
+                    .toList());
             BillingInvoice saved = invoiceRepository.save(invoice);
             log.info("Visit {} checked out: {} line(s) added to its draft invoice {}", encounter.getId(),
                 lines.size(), saved.getId());
@@ -330,6 +339,26 @@ public class EncounterCheckoutChargeListener {
         log.info("Visit {} checked out: draft invoice {} with {} line(s)", encounter.getId(), saved.getId(),
             saved.getInvoiceItems() != null ? saved.getInvoiceItems().size() : 0);
         return Optional.of(saved);
+    }
+
+    /**
+     * QA r128: a checkout that adds its lines to a draft the visit already has left that draft's note as it was,
+     * so the invoice naming no visit whose lines were counted was named on a new draft and not on an existing one.
+     * The note is written again as a new draft's would be, from what stands now. Only a note a checkout wrote (or
+     * none) is replaced: a note a person typed, and the birth charge's, are theirs.
+     */
+    static void renoteExistingDraft(BillingInvoice draft, String visitCode, List<BillingInvoice> earlier) {
+        boolean blank = draft.getNotes() == null || draft.getNotes().isBlank();
+        boolean ours = draft.getNotesCode() != null && CHECKOUT_NOTE_CODES.contains(draft.getNotesCode());
+        if (!ours && !(blank && draft.getNotesCode() == null)) {
+            return;
+        }
+        BillingText note = draftNote(visitCode, earlier.stream()
+            .filter(invoice -> invoice != draft
+                && (invoice.getId() == null || !invoice.getId().equals(draft.getId()))).toList());
+        draft.setNotes(note.french());
+        draft.setNotesCode(note.code());
+        draft.setNotesArgs(note.argsJson());
     }
 
     /**

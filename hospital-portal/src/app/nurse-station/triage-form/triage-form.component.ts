@@ -125,11 +125,26 @@ export class TriageFormComponent {
         next: (p) => {
           if (this._encounter?.patientId === asked) {
             this.patientGender.set(p?.gender ?? null);
+            this.dropWhatIsNoLongerOffered();
           }
         },
         // Unknown sex keeps the field: the server refuses it for a male patient.
         error: () => undefined,
       });
+  }
+
+  /**
+   * QA r128: what was ticked or typed before the patient's sex was read does not stay behind a block
+   * the form then hides (it counted as an answer, and was sent). The save filters it again.
+   */
+  private dropWhatIsNoLongerOffered(): void {
+    if (!this.showMaternalConcerns()) this.maternalConcerns.set([]);
+    if (!this.showFundalHeight()) this.fundalHeightCm.set(null);
+  }
+
+  /** The maternal concerns the save sends: none from a block the form does not show. */
+  private offeredMaternalConcerns(): MaternalConcern[] {
+    return this.showMaternalConcerns() ? this.maternalConcerns() : [];
   }
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -381,7 +396,10 @@ export class TriageFormComponent {
       organDamageSymptoms: this.organDamageSymptoms().length
         ? this.organDamageSymptoms()
         : undefined,
-      maternalConcerns: this.maternalConcerns().length ? this.maternalConcerns() : undefined,
+      // QA r128: a concern ticked before the patient was read as male is hidden, so it is not sent.
+      maternalConcerns: this.offeredMaternalConcerns().length
+        ? this.offeredMaternalConcerns()
+        : undefined,
       fundalHeightCm: this.showFundalHeight() ? (this.fundalHeightCm() ?? undefined) : undefined,
       fallRisk: this.fallRisk() || undefined,
       fallRiskScore: this.fallRiskScore() ?? undefined,

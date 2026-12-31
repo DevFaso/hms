@@ -139,6 +139,15 @@ class MortalityServiceImplTest {
         when(deathRecordRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(patientRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patientId)).thenReturn(List.of());
+        // The ids of the stays still open once locked, as the database answers them: read off the stays each test
+        // puts on file.
+        when(admissionRepository.findIdsByPatientAtHospitalInStatuses(any(), any(), any())).thenAnswer(asked -> {
+            java.util.Collection<com.example.hms.enums.AdmissionStatus> statuses = asked.getArgument(2);
+            return admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(asked.getArgument(0)).stream()
+                .filter(stay -> stay.getHospital() == null || asked.getArgument(1).equals(stay.getHospital().getId()))
+                .filter(stay -> statuses.contains(stay.getStatus()))
+                .map(com.example.hms.model.Admission::getId).toList();
+        });
         when(encounterRepository.findByPatient_Id(patientId)).thenReturn(List.of());
         when(appointmentRepository.findByPatient_IdAndAppointmentDateAfter(any(), any())).thenReturn(List.of());
         when(recallRepository.findByPatient_IdAndStatusIn(any(), any())).thenReturn(List.of());

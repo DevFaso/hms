@@ -215,4 +215,12 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
     int releaseFromEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
                              @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
                              @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
+
+    /**
+     * QA r128: the lines of one invoice recorded as counted for a visit: the ones whose care a cancellation of
+     * the invoice may leave on no invoice ({@code CountedCareWarning}). Read only.
+     */
+    @Query("SELECT i FROM InvoiceItem i WHERE i.billingInvoice.id = :invoiceId AND i.countedForEncounterId IS NOT NULL")
+    List<InvoiceItem> findCountedLinesOfInvoice(
+        @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
 }

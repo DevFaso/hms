@@ -3435,6 +3435,8 @@
     "BALANCE_DUE": "Solde dû",
     "REFUND_DUE": "À rembourser au patient : {{amount}}",
     "REFUND_DUE_NOTICE": "Le ticket modérateur encaissé à l’arrivée dépasse cette consultation : plus rien n’est dû et {{amount}} sont à rembourser au patient.",
+    "COUNTED_CARE_CHECK_NOTICE_ONE": "Cette facture facturait des soins de la consultation {{visits}}. Vérifiez qu’ils sont toujours facturés ; facturez-les de nouveau s’ils sont dus et manquants.",
+    "COUNTED_CARE_CHECK_NOTICE_OTHER": "Cette facture facturait des soins des consultations {{visits}}. Vérifiez qu’ils sont toujours facturés ; facturez-les de nouveau s’ils sont dus et manquants.",
     "UNPRICED_LINES_CONFIRM": "Émettre avec des lignes à 0 F CFA ?",
     "AMOUNT_TOO_LARGE": "Ce montant est trop élevé : une facture ne peut pas dépasser 9 999 999 999 F CFA.",
     "CREATED": "Facture créée",

@@ -56,6 +56,51 @@ class DischargeDecisionLockOrderGuardTest {
         }
     }
 
+    /**
+     * QA r128: the request itself. It read the open stays without their locks, so a stay being discharged at the
+     * same moment was still open to it, the closer found no request to close, and the request saved afterwards
+     * stayed pending and blocked the patient's next stay. It now takes the same locks first, reads the stays and
+     * the registration under them, and only then writes.
+     */
+    @Test
+    void aRequestLocksTheStaysBeforeItReadsThemAndBeforeItWrites() throws IOException {
+        String source = SourceScan.stripComments(Files.readString(SERVICE, StandardCharsets.UTF_8));
+        int start = source.indexOf("public DischargeApprovalResponseDTO requestDischarge(");
+        assertThat(start).isPositive();
+        String body = source.substring(start, source.indexOf("\n    }", start));
+        int locks = body.indexOf("lockAndReadStaysToEnd(admissionRepository");
+        int readAgain = body.indexOf("requestUnderStayLocks(registration)");
+        assertThat(locks).as("a request takes the stays' locks").isPositive();
+        assertThat(readAgain).as("a request reads the registration again under them").isGreaterThan(locks);
+        assertThat(body).as("the open stays are read by the locking helper alone" + SourceScan.MANDATE)
+            .doesNotContain("findByPatient_IdAndHospital_IdAndStatusIn");
+        for (String check : List.of("registration.isActive()", "registration.getStayStatus()",
+                "ensureNoActiveRequest(", "staysToEnd.isEmpty()")) {
+            assertThat(body.indexOf(check)).as("« " + check + " » is judged under the stays' locks" + SourceScan.MANDATE)
+                .isGreaterThan(readAgain);
+        }
+        for (String write : List.of("registration.markReadyForDischarge(", "registrationRepository.save(",
+                "dischargeApprovalRepository.save(")) {
+            assertThat(body.indexOf(write)).as("a request writes « " + write + " » under the stays' locks"
+                + SourceScan.MANDATE).isGreaterThan(readAgain);
+        }
+        // The helper locks before it reads.
+        int helper = source.indexOf("lockAndReadStaysToEnd(\n");
+        assertThat(helper).isPositive();
+        String helperBody = source.substring(helper, source.indexOf("\n    }", helper));
+        assertThat(helperBody.indexOf("lockStaysOfDischarge(admissionRepository")).isPositive()
+            .isLessThan(helperBody.indexOf("findByPatient_IdAndHospital_IdAndStatusIn"));
+    }
+
+    /** QA r128: the closing stay is locked before its pending requests are read, whichever path closes it. */
+    @Test
+    void theClosingStayIsLockedBeforeItsRequestsAreRead() throws IOException {
+        String closer = SourceScan.stripComments(Files.readString(
+            Path.of("src/main/java/com/example/hms/service/DischargeRequestsAtStayEnd.java"), StandardCharsets.UTF_8));
+        int lock = closer.indexOf("lockClosingStay(admissions, closing)");
+        assertThat(lock).isPositive().isLessThan(closer.indexOf("approvals.findActiveForPatient("));
+    }
+
     @Test
     void theClosingStayClosesItsRequestWhereItsLockIsHeld() throws IOException {
         String bed = SourceScan.stripComments(Files.readString(
@@ -75,5 +120,26 @@ class DischargeDecisionLockOrderGuardTest {
                 .map(file -> file.getFileName().toString()).toList();
             assertThat(callers).containsExactly("BedAssignmentService.java");
         }
+    }
+
+    /**
+     * Running-app check of #1949: a death closed, as deceased, a stay a discharge had just closed, and the stay kept
+     * the discharge's disposition and summary. The death reads the stays it closes under the locks a discharge
+     * takes, and again once locked.
+     */
+    @Test
+    void aDeathReadsTheStaysItClosesUnderTheirLocks() throws IOException {
+        String mortality = SourceScan.stripComments(Files.readString(
+            Path.of("src/main/java/com/example/hms/service/impl/MortalityServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(mortality, "closeAdmissions"))
+            .as("the death closes only the stays read under their locks" + SourceScan.MANDATE)
+            .containsSubsequence("openStaysUnderTheirLocks(patient, hospitalId)",
+                "setStatus(AdmissionStatus.DECEASED)")
+            .doesNotContain("findByPatientIdOrderByAdmissionDateTimeDesc");
+        assertThat(SourceScan.methodBody(mortality, "openStayIdsUnderTheirLocks")).containsSubsequence(
+            "lockStaysOfDischarge(admissionRepository", "findIdsByPatientAtHospitalInStatuses(");
+        assertThat(SourceScan.methodBody(mortality, "openStaysUnderTheirLocks")).containsSubsequence(
+            "openStayIdsUnderTheirLocks(admissionRepository", "stillOpen.contains(admission.getId())",
+            "entityManager.refresh(admission)", "OPEN_ADMISSIONS.contains(admission.getStatus())");
     }
 }

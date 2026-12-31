@@ -7,6 +7,7 @@ import { test, expect } from './fixtures/test-fixtures';
 import { routedPages } from './helpers/routed-page-inventory';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { signInAs, TEST_ID } from './helpers/role-session';
+import { testWidths } from './helpers/suite-widths';
 import { registerStaffStateLayoutChecks } from './helpers/staff-state-layout';
 import { registerAdminScheduleLayoutChecks } from './helpers/admin-schedule-layout';
 import {
@@ -701,6 +702,108 @@ test.describe('layout overflow: admin tables with rows (D2320 / D2321)', () => {
       expect(found, formatOffenders(found)).toEqual([]);
     });
   }
+});
+
+/* ── Organisations with the menu open (QA r128) ───────────────────────────────
+   At 1024 px with the menu open (260 px) the list has 714 px, and every column was already at
+   its least width: an organisation code written as one token made the table 11 to 23 px wider
+   than its box, and the edge of « Actif » went under the pinned actions. The rows above did not
+   show it (their codes break at a hyphen). No heading is cut inside a word to make the room
+   (r127 A-20): the rule below reads every heading word by word. */
+
+const ORGANISATION_ROWS = [
+  {
+    name: 'Centre Hospitalier Universitaire Wend-Panga de Ouagadougou',
+    code: 'CHU-WP-OUAGA-2020',
+    type: 'ACADEMIC_MEDICAL_CENTER',
+  },
+  { name: 'Org Démo Wend-Panga — FICTIF', code: 'ORGDEMO2026', type: 'HOSPITAL_CHAIN' },
+  {
+    name: 'Réseau-de-santé-Wend-Panga-et-centres-associés-du-Kadiogo',
+    code: 'CHU-WP-OUAGA-2022',
+    type: 'RESEARCH_INSTITUTION',
+    lifecycleState: 'SUSPENDED',
+  },
+  { name: 'Clinique', code: 'TEST', type: 'HOSPITAL' },
+].map((org, i) => ({
+  lifecycleState: 'ACTIVE',
+  ...org,
+  id: `${RECORD_ID.slice(0, -1)}${i + 1}`,
+  description: 'demo-r128 — organisation de démonstration fictive du réseau Wend-Panga',
+  active: true,
+  createdAt: NOW,
+  updatedAt: NOW,
+  primaryContactEmail: 'direction.generale@wend-panga.example.invalid',
+  primaryContactPhone: '+226 70 00 00 00',
+  defaultTimezone: 'Africa/Ouagadougou',
+  onboardingNotes: '',
+  hospitals: Array.from({ length: i === 0 ? 12 : i }, (_, n) => ({ id: `h${n}` })),
+}));
+
+test.describe('layout overflow: organisations with the menu open (r128)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the list fits its box, « Actif » clear of the pinned actions, no heading cut in a word', async ({
+    page,
+  }, testInfo) => {
+    await page.route('**/api/organizations?**', (r) =>
+      r.fulfill({ json: page1(ORGANISATION_ROWS) }),
+    );
+    await open(page, testInfo.project.use.baseURL as string, 'ROLE_SUPER_ADMIN', '/organizations');
+    await expect(page.locator('tbody .org-name').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
+
+    const found: string[] = [];
+    for (const width of testWidths(TABLE_WIDTHS)) {
+      await page.setViewportSize({ width, height: heightFor(width) });
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+      const seen = await page.evaluate(() => {
+        const out: string[] = [];
+        const wrapper = document.querySelector<HTMLElement>('.table-wrapper')!;
+        const table = wrapper.querySelector<HTMLElement>('table')!;
+        const sidebar = document.querySelector<HTMLElement>('.sidebar')!.getBoundingClientRect();
+        const menuOpen = sidebar.left >= 0 && sidebar.width >= 240;
+        // A heading word is on one line: a word cut in two has boxes on two lines.
+        for (const th of table.querySelectorAll<HTMLElement>('thead th')) {
+          if (th.getBoundingClientRect().width === 0) continue; // card mode: no heading row
+          const walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(node, word.index);
+              range.setEnd(node, word.index + word[0].length);
+              const tops = new Set([...range.getClientRects()].map((box) => Math.round(box.top)));
+              if (tops.size > 1) out.push(`heading « ${word[0]} » is cut inside the word`);
+            }
+          }
+        }
+        return {
+          out,
+          menuOpen,
+          over: table.scrollWidth - wrapper.clientWidth,
+          covered: [...table.querySelectorAll<HTMLElement>('tbody tr')].flatMap((row) => {
+            const badge = row.querySelector<HTMLElement>('.status-badge')!.getBoundingClientRect();
+            const actions = row
+              .querySelector<HTMLElement>('td:last-child')!
+              .getBoundingClientRect();
+            const under = Math.round(badge.right - actions.left);
+            return under > 0 ? [under] : [];
+          }),
+        };
+      });
+      found.push(...seen.out.map((line) => `@${width}: ${line}`));
+      // Below the desktop width the list scrolls under its pinned column, then becomes cards.
+      if (width < 1024) continue;
+      if (!seen.menuOpen) found.push(`@${width}: the menu is not open`);
+      if (seen.over > 0) found.push(`@${width}: the table is ${seen.over} px wider than its box`);
+      if (seen.covered.length > 0)
+        found.push(`@${width}: the status is ${seen.covered[0]} px under the pinned actions`);
+    }
+    await shoot(page, 'organisations-menu-open', [1024]);
+    expect(found, found.join('\n')).toEqual([]);
+  });
 });
 
 /* ── Front desk and ward lists with rows (QA D2241 / D2242 / D2246, r63) ──── */

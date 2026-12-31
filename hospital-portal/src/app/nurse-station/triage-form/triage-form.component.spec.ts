@@ -9,7 +9,7 @@ import {
   TriageSubmissionResponse,
 } from '../../services/encounter.service';
 import { ToastService } from '../../core/toast.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PatientService, PatientResponse } from '../../services/patient.service';
 import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
@@ -326,6 +326,48 @@ describe('TriageFormComponent', () => {
       jasmine.stringMatching(/MATERNAL_EWS_PAGED.*Score 9: immediate review\./),
       jasmine.any(Number),
     );
+  });
+
+  // QA r128: the block is hidden once the patient is read as male; what was ticked first was still sent.
+  it('QA r128: a maternal concern ticked before the patient is read as male is cleared and never sent', () => {
+    const lookup = new Subject<PatientResponse>();
+    mockPatientService.getById.and.returnValue(lookup);
+    mockEncounterService.submitTriage.and.returnValue(of(sampleResponse));
+    component.encounter = { ...sampleEncounter, patientId: 'p-m' } as EncounterResponse;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maternal-concerns'))
+      .withContext('offered while the sex is not known')
+      .not.toBeNull();
+    component.maternalConcerns.set(['VAGINAL_BLEEDING']);
+    component.fundalHeightCm.set(28);
+
+    lookup.next({ id: 'p-m', gender: 'MALE' } as PatientResponse);
+    fixture.detectChanges();
+    expect(el.querySelector('app-maternal-concerns')).toBeNull();
+    expect(component.maternalConcerns()).withContext('nothing ticked behind the block').toEqual([]);
+    expect(component.fundalHeightCm()).toBeNull();
+
+    fillMinimum();
+    component.submit();
+    const sent = mockEncounterService.submitTriage.calls.mostRecent().args[1];
+    expect(sent.maternalConcerns).toBeUndefined();
+    expect(sent.fundalHeightCm).toBeUndefined();
+  });
+
+  it('QA r128: the save sends no maternal concern for a recorded male, whatever the form holds', () => {
+    mockPatientService.getById.and.returnValue(
+      of({ id: 'p-m', gender: 'Homme' } as PatientResponse),
+    );
+    mockEncounterService.submitTriage.and.returnValue(of(sampleResponse));
+    component.encounter = { ...sampleEncounter, patientId: 'p-m' } as EncounterResponse;
+    // Held by the form although the block is hidden: the save is the rule that must hold.
+    component.maternalConcerns.set(['STAFF_CONCERNED']);
+    fillMinimum();
+    component.submit();
+    expect(
+      mockEncounterService.submitTriage.calls.mostRecent().args[1].maternalConcerns,
+    ).toBeUndefined();
   });
 
   it('policy 2026-11-20: no ticked concern is sent as nothing', () => {

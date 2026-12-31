@@ -19,6 +19,47 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class CheckoutDraftNoteTest {
 
+    /**
+     * QA r128: a checkout that added its lines to a draft the visit already had left the draft's note alone, so an
+     * invoice counted beside the visit was named on a new draft and not on an existing one.
+     */
+    @Test
+    void anExistingDraftIsNotedAsANewOneWouldBe() {
+        List<BillingInvoice> earlier = invoices(2);
+        BillingInvoice draft = BillingInvoice.builder().invoiceNumber("TNM-2026-000900").build();
+        draft.setId(java.util.UUID.randomUUID());
+        BillingText plain = EncounterCheckoutChargeListener.draftNote("ENC-1", List.of());
+        draft.setNotes(plain.french());
+        draft.setNotesCode(plain.code());
+        draft.setNotesArgs(plain.argsJson());
+        List<BillingInvoice> withItself = new ArrayList<>(earlier);
+        withItself.add(draft);
+
+        EncounterCheckoutChargeListener.renoteExistingDraft(draft, "ENC-1", withItself);
+
+        BillingText asNew = EncounterCheckoutChargeListener.draftNote("ENC-1", earlier);
+        assertThat(draft.getNotesCode()).isEqualTo(EncounterCheckoutChargeListener.FURTHER_DRAFT_NOTE_CODE);
+        assertThat(draft.getNotes()).isEqualTo(asNew.french()).contains("TNM-2026-000001", "TNM-2026-000002")
+            .as("a draft does not name itself").doesNotContain("TNM-2026-000900");
+        assertThat(draft.getNotesArgs()).isEqualTo(asNew.argsJson());
+    }
+
+    @Test
+    void aDraftWithNoNoteGetsOneAndATypedOrForeignNoteIsKept() {
+        BillingInvoice blank = BillingInvoice.builder().build();
+        EncounterCheckoutChargeListener.renoteExistingDraft(blank, "ENC-1", invoices(1));
+        assertThat(blank.getNotesCode()).isEqualTo(EncounterCheckoutChargeListener.FURTHER_DRAFT_NOTE_CODE);
+
+        BillingInvoice typed = BillingInvoice.builder().notes("Typed at the till").build();
+        EncounterCheckoutChargeListener.renoteExistingDraft(typed, "ENC-1", invoices(1));
+        assertThat(typed.getNotes()).isEqualTo("Typed at the till");
+        assertThat(typed.getNotesCode()).isNull();
+
+        BillingInvoice birth = BillingInvoice.builder().notes("x").notesCode("billing.delivery.draftNote").build();
+        EncounterCheckoutChargeListener.renoteExistingDraft(birth, "ENC-1", invoices(1));
+        assertThat(birth.getNotesCode()).isEqualTo("billing.delivery.draftNote");
+    }
+
     /** {@code billing.billing_invoices.notes}. */
     private static final int NOTES_COLUMN = 2048;
 

@@ -3435,6 +3435,8 @@
     "BALANCE_DUE": "Saldo pendiente",
     "REFUND_DUE": "A devolver al paciente: {{amount}}",
     "REFUND_DUE_NOTICE": "El copago cobrado a la llegada supera esta visita: no se debe nada más y hay que devolver {{amount}} al paciente.",
+    "COUNTED_CARE_CHECK_NOTICE_ONE": "Esta factura facturaba atención de la visita {{visits}}. Compruebe que sigue facturada; factúrela de nuevo si se debe y falta.",
+    "COUNTED_CARE_CHECK_NOTICE_OTHER": "Esta factura facturaba atención de las visitas {{visits}}. Compruebe que sigue facturada; factúrela de nuevo si se debe y falta.",
     "UNPRICED_LINES_CONFIRM": "¿Emitir con líneas a 0 F CFA?",
     "AMOUNT_TOO_LARGE": "Este importe es demasiado alto: una factura no puede superar 9 999 999 999 F CFA.",
     "CREATED": "Factura creada",

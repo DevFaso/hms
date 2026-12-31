@@ -78,6 +78,19 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             .orElseThrow(() -> new ResourceNotFoundException("registration.notFound", request.getRegistrationId()));
         // QA r5 tenancy sweep: only the registration's own hospital requests its discharge.
         com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(registration.getHospital(), "registration.notFound", request.getRegistrationId());
+        // Review of #1944: the request's time is taken BEFORE the open stays are read. The approval acts only
+        // on stays recorded before it (Admission#recordedAfter); stamped after the read, a stay discharged and
+        // replaced between the two would have passed for the one this request was made for.
+        LocalDateTime requestedAt = LocalDateTime.now();
+        // QA r128: the stays' row locks first, as for a decision on a request, and everything the request is
+        // judged by is read under them. Read without them, a stay being discharged at the same moment was still
+        // open here, its closer found no pending request to close, and the request saved afterwards blocked the
+        // patient's next stay.
+        // QA D1065: a discharge ends a hospital stay. A walk-in who left without
+        // being seen, or any patient merely registered here, has none to end.
+        java.util.List<com.example.hms.model.Admission> staysToEnd = lockAndReadStaysToEnd(admissionRepository,
+            registration.getPatient().getId(), registration.getHospital().getId());
+        requestUnderStayLocks(registration);
         if (!registration.isActive()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "dischargeApproval.registrationInactive");
         }
@@ -85,14 +98,6 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "dischargeApproval.alreadyDischarged");
         }
         ensureNoActiveRequest(registration.getId());
-        // Review of #1944: the request's time is taken BEFORE the open stays are read. The approval acts only
-        // on stays recorded before it (Admission#recordedAfter); stamped after the read, a stay discharged and
-        // replaced between the two would have passed for the one this request was made for.
-        LocalDateTime requestedAt = LocalDateTime.now();
-        // QA D1065: a discharge ends a hospital stay. A walk-in who left without
-        // being seen, or any patient merely registered here, has none to end.
-        java.util.List<com.example.hms.model.Admission> staysToEnd = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
-            registration.getPatient().getId(), registration.getHospital().getId(), OPEN_ADMISSION_STATUSES);
         if (staysToEnd.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "discharge.request.notAdmitted");
         }
@@ -280,6 +285,31 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     public static void lockStaysOfDischarge(com.example.hms.repository.AdmissionRepository admissionRepository,
                                             UUID patientId, UUID hospitalId) {
         com.example.hms.service.impl.IsolationServiceImpl.lockStays(admissionRepository, patientId, hospitalId, null);
+    }
+
+    /**
+     * QA r128: the stays a discharge request is made for, read under their row locks ({@link #lockStaysOfDischarge},
+     * the locks a decision and a closing stay take). A stay being closed at the same moment is waited for and then
+     * read as closed; or its closer waits for this request and then closes it
+     * ({@code DischargeRequestsAtStayEnd}). Static and public so the PostgreSQL test runs this very code against
+     * a discharge in progress.
+     */
+    public static java.util.List<com.example.hms.model.Admission> lockAndReadStaysToEnd(
+            com.example.hms.repository.AdmissionRepository admissionRepository, UUID patientId, UUID hospitalId) {
+        lockStaysOfDischarge(admissionRepository, patientId, hospitalId);
+        java.util.List<com.example.hms.model.Admission> open = admissionRepository
+            .findByPatient_IdAndHospital_IdAndStatusIn(patientId, hospitalId, OPEN_ADMISSION_STATUSES);
+        return open != null ? open : java.util.List.of();
+    }
+
+    /**
+     * QA r128: the registration is read again once the stays are locked: the discharge this request waited for
+     * may have marked the patient discharged, and the request is then refused as it is at the door.
+     */
+    private void requestUnderStayLocks(PatientHospitalRegistration registration) {
+        if (entityManager != null) {
+            entityManager.refresh(registration);
+        }
     }
 
     /**

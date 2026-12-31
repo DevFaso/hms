@@ -1819,6 +1819,53 @@ describe('NurseStationComponent — two-tier polling', () => {
     );
   });
 
+  // QA r128: the block is hidden once the patient is read as male; what was ticked first was still sent.
+  it('QA r128: a maternal concern ticked before the patient is read as male is cleared and never sent', () => {
+    const lookup = new Subject<PatientResponse>();
+    spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(lookup);
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p-m', 'Patient Test');
+    expect(component.showVitalsMaternalConcerns())
+      .withContext('offered while the sex is not known')
+      .toBeTrue();
+    component.updateVitalsMaternalConcerns(['VAGINAL_BLEEDING']);
+    component.updateVitalsField('headCircumferenceCm', '56');
+
+    lookup.next({ id: 'p-m', gender: 'MALE', dateOfBirth: '1961-05-01' } as PatientResponse);
+    expect(component.showVitalsMaternalConcerns()).toBeFalse();
+    expect(component.vitalsForm().maternalConcerns)
+      .withContext('nothing ticked behind the block')
+      .toBeUndefined();
+    expect(component.vitalsForm().headCircumferenceCm).toBeUndefined();
+    expect(component.vitalsHasReading())
+      .withContext('a hidden head circumference is not a reading')
+      .toBeFalse();
+
+    component.updateVitalsField('heartRateBpm', '80');
+    component.submitVitals();
+    const sent = nurseServiceSpy.captureVitals.calls.mostRecent().args[1];
+    expect(sent.maternalConcerns).toBeUndefined();
+    expect(sent.headCircumferenceCm).toBeUndefined();
+  });
+
+  it('QA r128: the save sends nothing from a hidden block, whatever the form holds', () => {
+    spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(
+      of({ id: 'p-m', gender: 'Homme', dateOfBirth: '1961-05-01' } as PatientResponse),
+    );
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p-m', 'Patient Test');
+    // Held by the form although the blocks are hidden: the save is the rule that must hold.
+    component.updateVitalsMaternalConcerns(['STAFF_CONCERNED']);
+    component.updateVitalsField('headCircumferenceCm', '56');
+    expect(component.vitalsHasReading()).toBeFalse();
+    component.updateVitalsField('heartRateBpm', '80');
+    component.submitVitals();
+    const sent = nurseServiceSpy.captureVitals.calls.mostRecent().args[1];
+    expect(sent.maternalConcerns).toBeUndefined();
+    expect(sent.headCircumferenceCm).toBeUndefined();
+    expect(sent.heartRateBpm).toBe(80);
+  });
+
   it('policy 2026-11-20: no ticked concern is sent as nothing', () => {
     nurseServiceSpy.captureVitals.and.returnValue(of({}));
     component.recordVitals('p1', 'Awa');
