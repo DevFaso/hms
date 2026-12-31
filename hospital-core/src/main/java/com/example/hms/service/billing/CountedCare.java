@@ -1,15 +1,24 @@
 package com.example.hms.service.billing;
 
+import com.example.hms.exception.BusinessException;
 import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.CountedCareRecharge;
+import com.example.hms.model.InvoiceAdjustment;
 import com.example.hms.model.InvoiceItem;
+import com.example.hms.repository.CountedCareRechargeRepository;
 import com.example.hms.repository.InvoiceAdjustmentRepository;
 import com.example.hms.repository.InvoiceItemRepository;
 import com.example.hms.utility.TransactionCallbacks;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,19 +45,50 @@ import java.util.UUID;
  *
  * <p>After the commit and in its own transaction, as the checkout's own charge is: the charge takes the visit's
  * lock and then the invoices', the order of a checkout, which the cancelling transaction (it holds the invoice)
- * could not take without waiting on a checkout that waits on it. A charge that fails is logged as an error with
- * the ids; the cancellation or the credit note stands.
+ * could not take without waiting on a checkout that waits on it.
  *
- * <p>{@code CountedCareGuardTest} fails when an invoice is cancelled, or a credit note written, without asking.
+ * <p>Review of #1949: the charge owed is WRITTEN with the cancellation or the credit note
+ * ({@link CountedCareRecharge}, V830), and stamped in the transaction that charges the visit. A charge that fails,
+ * or a server that stops between the two commits, leaves the row owed: {@link #chargeOwed} makes the charge again
+ * ({@code CountedCareRechargeScheduler}), until it holds. It used to be a log line, and the care was billed
+ * nowhere. Never twice here either: whoever charges locks the visit's owed rows first, so a second charge waits,
+ * reads none and bills nothing; and the charge itself bills only what the visit has left.
+ *
+ * <p>A line that stopped counting does not start again. A cancelled invoice is never reissued; a credit note that
+ * took acts off a counted line is not reversed ({@link #requireReversalBillsNothingTwice}): the visit was charged
+ * for that care, or is owed the charge, and the line billing it again would bill it twice.
+ *
+ * <p>{@code CountedCareGuardTest} fails when an invoice is cancelled, a credit note written or an adjustment
+ * reversed without asking.
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class CountedCare {
+
+    /** A credit note that took care off a counted line is not reversed: the visit bills that care now. */
+    public static final String REVERSAL_REFUSED = "billing.adjustment.reversalCareRebilled";
+    /** The charge that follows the commit has had its time before the sweep makes it. */
+    static final Duration SETTLED_AFTER = Duration.ofMinutes(2);
+    /** A charge that failed is not tried again sooner. */
+    static final Duration RETRY_AFTER = Duration.ofMinutes(15);
 
     private final InvoiceItemRepository itemRepository;
     private final InvoiceAdjustmentRepository adjustmentRepository;
     private final EncounterCheckoutChargeListener checkoutCharge;
+    private final CountedCareRechargeRepository recharges;
+    /** The charge's own transaction, as a checkout's is. */
+    private final TransactionTemplate chargeTx;
+
+    public CountedCare(InvoiceItemRepository itemRepository, InvoiceAdjustmentRepository adjustmentRepository,
+                       EncounterCheckoutChargeListener checkoutCharge, CountedCareRechargeRepository recharges,
+                       PlatformTransactionManager transactionManager) {
+        this.itemRepository = itemRepository;
+        this.adjustmentRepository = adjustmentRepository;
+        this.checkoutCharge = checkoutCharge;
+        this.recharges = recharges;
+        this.chargeTx = new TransactionTemplate(transactionManager);
+        this.chargeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
 
     /**
      * The invoice is being cancelled (its lock is held): every line of it counted for a visit stops counting. The
@@ -103,13 +143,100 @@ public class CountedCare {
             Map.of(line.getCountedForEncounterId(), Map.of(line.getId(), actsBefore)));
     }
 
+    /**
+     * Review of #1949: a credit note is about to be reversed (its invoice's lock is held). Refused when the reversal
+     * would give a line counted for a visit acts back: when the credit note took them off, the visit was charged for
+     * that care (or is owed the charge), so the line and the visit's invoice would both bill it. The cashier
+     * leaves the credit note and bills on a new invoice what is really owed.
+     *
+     * <p>A credit note that took no act off (part of an act's price) is reversed as before, and so is one on a line
+     * no visit counted.
+     */
+    public void requireReversalBillsNothingTwice(InvoiceAdjustment creditNote) {
+        InvoiceItem line = creditNote == null ? null : creditNote.getInvoiceItem();
+        if (line == null || line.getId() == null || line.getCountedForEncounterId() == null) {
+            return;
+        }
+        Map<UUID, BigDecimal> byLine = adjustmentRepository.creditNotesByInvoiceItem(List.of(line.getId()));
+        BigDecimal credited = byLine == null || byLine.get(line.getId()) == null
+            ? BigDecimal.ZERO : byLine.get(line.getId());
+        BigDecimal givenBack = creditNote.getAmount() == null ? BigDecimal.ZERO : creditNote.getAmount();
+        int now = actsOf(line, credited);
+        int reversed = actsOf(line, credited.subtract(givenBack).max(BigDecimal.ZERO));
+        if (reversed > now) {
+            log.info("Credit note {} not reversed: line {} was counted for visit {}, which bills that care now",
+                creditNote.getId(), line.getId(), line.getCountedForEncounterId());
+            throw new BusinessException(REVERSAL_REFUSED);
+        }
+    }
+
+    /**
+     * The charge each visit is owed, written in this transaction (the cancellation's, the credit note's), then made
+     * once it commits.
+     */
     private void chargeOnceCommitted(UUID hospitalId, Map<UUID, Map<UUID, Integer>> byVisit) {
         byVisit.forEach((visitId, actsBefore) -> {
+            actsBefore.forEach((lineId, acts) -> recharges.save(CountedCareRecharge.builder()
+                .hospitalId(hospitalId).encounterId(visitId).invoiceItemId(lineId).actsBefore(acts).build()));
+            recharges.flush();
             log.info("Visit {}: {} line(s) counted for it stopped counting; the care is charged once this commits",
                 visitId, actsBefore.size());
-            TransactionCallbacks.afterCommit(
-                () -> checkoutCharge.chargeNoLongerCountedAfterCommit(visitId, hospitalId, actsBefore));
+            TransactionCallbacks.afterCommit(() -> chargeOwed(hospitalId, visitId));
         });
+    }
+
+    /**
+     * Charges one visit for what it is owed, in the charge's own transaction, and stamps the rows in that same
+     * transaction: both hold, or neither. Never thrown: a failure is logged (ids only) and counted on the rows,
+     * which stay owed.
+     *
+     * @return false when the charge failed
+     */
+    public boolean chargeOwed(UUID hospitalId, UUID visitId) {
+        try {
+            chargeTx.executeWithoutResult(status -> {
+                // The owed rows first, locked: a second charge of the visit waits here and then reads none.
+                List<CountedCareRecharge> owed = recharges.lockOwed(hospitalId, visitId);
+                if (owed.isEmpty()) {
+                    return;
+                }
+                // A line owed twice (two credit notes) is read as it stood before the first.
+                Map<UUID, Integer> actsBefore = new LinkedHashMap<>();
+                owed.forEach(row -> actsBefore.merge(row.getInvoiceItemId(), row.getActsBefore(), Math::max));
+                checkoutCharge.chargeNoLongerCounted(visitId, hospitalId, actsBefore);
+                LocalDateTime at = LocalDateTime.now(ZoneId.systemDefault());
+                owed.forEach(row -> row.setChargedAt(at));
+                recharges.saveAll(owed);
+            });
+            return true;
+        } catch (RuntimeException ex) {
+            log.error("Visit {} at hospital {}: care an invoice naming no visit stopped covering was NOT billed "
+                + "again; it stays owed and is charged again: {}", visitId, hospitalId, ex.getClass().getSimpleName());
+            try {
+                chargeTx.executeWithoutResult(status ->
+                    recharges.noteFailedAttempt(hospitalId, visitId, LocalDateTime.now(ZoneId.systemDefault())));
+            } catch (RuntimeException again) {
+                log.error("Visit {} at hospital {}: the failed charge could not be counted: {}", visitId, hospitalId,
+                    again.getClass().getSimpleName());
+            }
+            return false;
+        }
+    }
+
+    /**
+     * The sweep: every visit still owed a charge its own after-commit run did not make (it failed, or the server
+     * stopped before it ran) is charged, each on its own.
+     *
+     * @return how many visits were charged
+     */
+    public int chargeAllOwed(LocalDateTime now) {
+        int charged = 0;
+        for (Object[] visit : recharges.findVisitsOwed(now.minus(SETTLED_AFTER), now.minus(RETRY_AFTER))) {
+            if (chargeOwed((UUID) visit[0], (UUID) visit[1])) {
+                charged++;
+            }
+        }
+        return charged;
     }
 
     private static int actsOf(InvoiceItem line, BigDecimal credited) {

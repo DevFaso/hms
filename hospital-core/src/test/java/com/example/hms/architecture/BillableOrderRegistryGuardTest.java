@@ -51,6 +51,8 @@ class BillableOrderRegistryGuardTest {
     /** Entities linked to a visit that are not a charge, each with why. Shrink only. */
     private static final Map<String, String> NOT_BILLABLE = Map.ofEntries(
         Map.entry("BillingInvoice", "the bill itself"),
+        Map.entry("CountedCareRecharge", "QA r128: a charge the visit is owed for care billed elsewhere that stopped "
+            + "being billed there; bookkeeping of the checkout charge, which bills the care itself"),
         Map.entry("Consultation", "an in-house opinion between clinicians on the visit; a hospital that charges "
             + "for it records it as a service on the visit (EncounterTreatment, billed under CONSULTATION)"),
         Map.entry("DeathRecord", "a record, not a service"),

@@ -4906,4 +4906,9 @@
         <sqlFile path="V829__complete_appointments_of_closed_visits.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V830: QA r128, review of #1949. The charge a visit is owed when a line counted for it stops billing (its invoice cancelled, a credit note), written with the cancellation and stamped with the charge, so a failed charge is done again. New table, additive. -->
+    <changeSet id="V830-counted-care-recharges" author="hms-team" runOnChange="false">
+        <sqlFile path="V830__counted_care_recharges.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

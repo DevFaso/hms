@@ -118,6 +118,7 @@ class TariffCheckoutPostgresIT {
     @Autowired private PriceListPriceRepository prices;
     @Autowired private InvoiceItemRepository invoiceLines;
     @Autowired private InvoiceAdjustmentRepository adjustments;
+    @Autowired private com.example.hms.repository.CountedCareRechargeRepository recharges;
     @Autowired private BillingInvoiceRepository invoices;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
@@ -553,9 +554,11 @@ class TariffCheckoutPostgresIT {
         visit.setCheckoutTimestamp(closedAt);
         visit.setCode("ENC-" + closedAt.toLocalDate());
         jdbc.execute("ALTER TABLE billing.invoice_adjustments DISABLE TRIGGER ALL");
+        jdbc.execute("ALTER TABLE billing.counted_care_recharges DISABLE TRIGGER ALL");
         listener.setAdjustmentRepository(adjustments);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(listener, "setTransactionManager", transactions);
-        return new com.example.hms.service.billing.CountedCare(invoiceLines, adjustments, listener);
+        return new com.example.hms.service.billing.CountedCare(invoiceLines, adjustments, listener, recharges,
+            transactions);
     }
 
     /** The cancellation as the service does it: the invoice locked, its status written, then {@code CountedCare} asked. */
@@ -671,6 +674,156 @@ class TariffCheckoutPostgresIT {
         // The invoice, credited in full, is then cancelled: the care is on the visit's draft already.
         cancel(beside, countedCare);
         assertThat(careBilledLive(visit)).hasSize(3);
+    }
+
+    /** The reversal as the service does it: the invoice locked, {@code CountedCare} asked, then the credit note reversed. */
+    private void reverse(UUID invoiceId, String amount, com.example.hms.service.billing.CountedCare countedCare) {
+        tx.executeWithoutResult(status -> {
+            invoices.findLockedAtHospital(invoiceId, hospitalA).orElseThrow();
+            com.example.hms.model.InvoiceAdjustment creditNote = adjustments
+                .findByInvoice_IdOrderByCreatedAtAsc(invoiceId).stream()
+                .filter(a -> a.isLive() && a.getAmount().compareTo(new BigDecimal(amount)) == 0)
+                .findFirst().orElseThrow();
+            countedCare.requireReversalBillsNothingTwice(creditNote);
+            creditNote.setReversedAt(LocalDateTime.now());
+            adjustments.saveAndFlush(creditNote);
+        });
+    }
+
+    private BigDecimal creditedLive(UUID lineId) {
+        return adjustments.creditNotesByInvoiceItem(List.of(lineId)).getOrDefault(lineId, BigDecimal.ZERO);
+    }
+
+    @Test
+    @DisplayName("Review of #1949: a credit note that took the counted test off its line is not reversed once the visit bills it (both invoices would bill it); one that took no act off is reversed as before")
+    void aCreditNoteWhoseCareTheVisitBillsNowIsNotReversed() {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
+        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
+        UUID beside = paidBesideTheVisit(visit);
+        UUID paidLine = jdbc.queryForObject(
+            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
+        theDoctorOrders(visit);
+        checkOut(visit, at).orElseThrow();
+        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
+
+        // Part of the act's price: the act stayed billed there, so giving the amount back bills nothing twice.
+        credit(beside, paidLine, "500", countedCare);
+        reverse(beside, "500", countedCare);
+        assertThat(creditedLive(paidLine)).isEqualByComparingTo("0");
+
+        // The whole line: the act left it and the visit's draft took it.
+        credit(beside, paidLine, "1500", countedCare);
+        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
+
+        // Before the fix the reversal went through: the paid line and the visit's draft both billed the test.
+        assertThatThrownBy(() -> reverse(beside, "1500", countedCare))
+            .isInstanceOfSatisfying(com.example.hms.exception.BusinessException.class, refused ->
+                assertThat(refused.getMessageKey()).isEqualTo("billing.adjustment.reversalCareRebilled"))
+            .hasMessageContaining("avoir");
+        assertThat(creditedLive(paidLine)).as("the credit note stands").isEqualByComparingTo("1500");
+        assertThat(careBilledLive(visit)).as("the test is billed once, on the visit").hasSize(3);
+
+        // The visit's draft cancelled since does not change it: the cashier bills on a new invoice what is owed.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE encounter_id = ?", visit.getId());
+        assertThatThrownBy(() -> reverse(beside, "1500", countedCare))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+    }
+
+    private List<Map<String, Object>> owed() {
+        return jdbc.queryForList(
+            "SELECT charged_at, attempts, acts_before FROM billing.counted_care_recharges WHERE hospital_id = ?",
+            hospitalA);
+    }
+
+    @Test
+    @DisplayName("Review of #1949: the charge that follows a cancellation fails: it stays owed, and the sweep bills the test on the visit's draft, once")
+    void aFailedChargeStaysOwedAndIsMadeAgain() {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
+        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
+        UUID beside = paidBesideTheVisit(visit);
+        theDoctorOrders(visit);
+        checkOut(visit, at).orElseThrow();
+        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
+        Optional<UserRoleHospitalAssignment> desk = assignments
+            .findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(hospitalA, List.of());
+        // Nobody can own the lines when the charge runs: it fails after the cancellation has committed.
+        when(assignments.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(eq(hospitalA), anyList()))
+            .thenReturn(Optional.empty());
+
+        cancel(beside, countedCare);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, beside))
+            .as("the cancellation stands").isEqualTo("CANCELLED");
+        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
+        // Before the fix this was a log line: nothing recorded that the visit was owed the test.
+        assertThat(owed()).singleElement().satisfies(row -> {
+            assertThat(row.get("charged_at")).isNull();
+            assertThat(row.get("attempts")).isEqualTo(1);
+            assertThat(row.get("acts_before")).isEqualTo(1);
+        });
+
+        // Still failing: tried again, counted, and still owed.
+        LocalDateTime later = LocalDateTime.now().plusHours(1);
+        assertThat(countedCare.chargeAllOwed(later)).isZero();
+        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("attempts")).isEqualTo(2));
+        // A charge that has just failed is not tried again at once.
+        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusMinutes(10))).isZero();
+        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("attempts")).isEqualTo(2));
+
+        when(assignments.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(eq(hospitalA), anyList()))
+            .thenReturn(desk);
+        assertThat(countedCare.chargeAllOwed(later.plusHours(1))).isEqualTo(1);
+
+        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
+        assertThat(owed()).singleElement().satisfies(row -> assertThat(row.get("charged_at")).isNotNull());
+        // Never twice: nothing is owed any more, and a charge asked again bills nothing.
+        assertThat(countedCare.chargeAllOwed(later.plusHours(3))).isZero();
+        assertThat(countedCare.chargeOwed(hospitalA, visit.getId())).isTrue();
+        assertThat(careBilledLive(visit)).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("Review of #1949: the server stops between the credit note's commit and the charge: the sweep makes the charge; a draft the cashier then cancels is not brought back")
+    void aChargeThatNeverRanIsMadeByTheSweep() {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
+        LocalDateTime at = LocalDateTime.of(2026, 11, 15, 12, 0);
+        UUID beside = paidBesideTheVisit(visit);
+        UUID paidLine = jdbc.queryForObject(
+            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
+        theDoctorOrders(visit);
+        checkOut(visit, at).orElseThrow();
+        com.example.hms.service.billing.CountedCare countedCare = countedCareOf(visit, at);
+        // What the credit note's transaction leaves when nothing runs after its commit: the credit note and the row.
+        tx.executeWithoutResult(status -> {
+            com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(beside, hospitalA).orElseThrow();
+            adjustments.saveAndFlush(com.example.hms.model.InvoiceAdjustment.builder().invoice(invoice)
+                .invoiceItem(invoiceLines.findById(paidLine).orElseThrow())
+                .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+                .amount(new BigDecimal("1500")).reason("r128").build());
+            recharges.saveAndFlush(com.example.hms.model.CountedCareRecharge.builder().hospitalId(hospitalA)
+                .encounterId(visit.getId()).invoiceItemId(paidLine).actsBefore(1).build());
+        });
+        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "RX-THORAX (grille)");
+
+        // Not before the charge that follows the commit has had its time.
+        assertThat(countedCare.chargeAllOwed(LocalDateTime.now())).isZero();
+        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusMinutes(10))).isEqualTo(1);
+
+        assertThat(careBilledLive(visit)).containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
+        assertThat(owed()).singleElement().satisfies(row -> {
+            assertThat(row.get("charged_at")).isNotNull();
+            assertThat(row.get("attempts")).isEqualTo(0);
+        });
+        // The cashier cancels the visit's draft: the charge was made, so no sweep bills the care again.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE encounter_id = ?", visit.getId());
+        assertThat(countedCare.chargeAllOwed(LocalDateTime.now().plusHours(2))).isZero();
+        assertThat(careBilledLive(visit)).isEmpty();
     }
 
     /** The credit note as the service writes it: asked before, written, asked after, under the invoice's lock. */

@@ -247,22 +247,6 @@ public class EncounterCheckoutChargeListener {
         return charge(encounter, encounter.getCheckoutTimestamp(), encounter.getCode(), actsBefore);
     }
 
-    /** {@link #chargeNoLongerCounted} in the charge's own transaction, logged (ids only) and never thrown. */
-    public void chargeNoLongerCountedAfterCommit(UUID encounterId, UUID hospitalId,
-                                                 java.util.Map<UUID, Integer> actsBefore) {
-        try {
-            if (chargeTx == null) {
-                chargeNoLongerCounted(encounterId, hospitalId, actsBefore);
-            } else {
-                chargeTx.executeWithoutResult(status -> chargeNoLongerCounted(encounterId, hospitalId, actsBefore));
-            }
-        } catch (RuntimeException ex) {
-            log.error("Visit {} at hospital {}: care an invoice naming no visit stopped covering was NOT billed "
-                + "again ({} line(s)): {}", encounterId, hospitalId, actsBefore != null ? actsBefore.size() : 0,
-                ex.getClass().getSimpleName());
-        }
-    }
-
     /**
      * The charge of a visit: at its checkout ({@code actsBefore} null), or when lines counted for it stopped
      * counting ({@code actsBefore}: what each billed before).
@@ -287,6 +271,11 @@ public class EncounterCheckoutChargeListener {
         if (owner.isEmpty()) {
             log.warn("Visit {} at hospital {} was not billed: no active assignment can own the lines",
                 encounter.getId(), hospitalId);
+            if (actsBefore != null) {
+                // Review of #1949: the charge is owed (CountedCare keeps it and makes it again); "nothing to bill"
+                // would close it with the care billed nowhere.
+                throw new IllegalStateException();
+            }
             return Optional.empty();
         }
         VisitPriceList prices = new VisitPriceList(treatmentRepository.findByHospital_Id(hospitalId));

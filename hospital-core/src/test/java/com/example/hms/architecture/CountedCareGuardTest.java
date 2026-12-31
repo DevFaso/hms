@@ -76,11 +76,61 @@ class CountedCareGuardTest {
     }
 
     @Test
-    @DisplayName("the charge runs once the cancellation or the credit note has committed, in the order of a checkout's locks")
-    void theChargeRunsAfterTheCommit() throws IOException {
+    @DisplayName("the charge owed is written with the cancellation or the credit note, and stamped with the charge")
+    void theChargeOwedIsWrittenBeforeTheCommit() throws IOException {
         String countedCare = SourceScan.stripComments(Files.readString(
             MAIN.resolve("service/billing/CountedCare.java"), StandardCharsets.UTF_8));
-        assertThat(countedCare).contains("TransactionCallbacks.afterCommit(")
-            .contains("chargeNoLongerCountedAfterCommit(");
+        // Written in the caller's transaction, then charged once it commits: a charge that fails stays owed.
+        assertThat(SourceScan.methodBody(countedCare, "chargeOnceCommitted")).containsSubsequence(
+            "recharges.save(", "recharges.flush()", "TransactionCallbacks.afterCommit(", "chargeOwed(");
+        // The owed rows locked first, then the charge, then the stamp, in one transaction.
+        assertThat(SourceScan.methodBody(countedCare, "chargeOwed")).containsSubsequence(
+            "chargeTx.executeWithoutResult(", "recharges.lockOwed(", "checkoutCharge.chargeNoLongerCounted(",
+            "setChargedAt(", "catch (RuntimeException", "recharges.noteFailedAttempt(");
+        String sweep = SourceScan.stripComments(Files.readString(
+            MAIN.resolve("service/billing/CountedCareRechargeScheduler.java"), StandardCharsets.UTF_8));
+        assertThat(sweep).contains("@Scheduled(").contains("@SchedulerLock(").contains("countedCare.chargeAllOwed(");
+    }
+
+    /** Anything stamped reversed: an adjustment (a credit note is one) or a payment. */
+    private static final Pattern REVERSES = Pattern.compile("[.]setReversedAt\\(");
+
+    /** Where a row is stamped reversed, how many times, and what each reverses. */
+    private static final Map<String, Integer> KNOWN_REVERSALS = Map.of(
+        // The adjustment reversed (asks first) and a pending payment rejected (not an adjustment).
+        "service/BillingInvoiceServiceImpl.java", 2,
+        // A payment reversed by a refund (not an adjustment).
+        "service/billing/InvoiceRefundService.java", 1,
+        // An insurer's payment reversed (not an adjustment).
+        "service/billing/claim/InsurerClaimSettlementService.java", 1);
+
+    @Test
+    @DisplayName("a credit note is reversed in one place, which asks first: a line that stopped counting does not start again")
+    void aCreditNoteIsReversedInOnePlaceWhichAsks() throws IOException {
+        Map<String, Integer> found = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                Matcher match = REVERSES.matcher(SourceScan.stripComments(
+                    Files.readString(file, StandardCharsets.UTF_8)));
+                int count = 0;
+                while (match.find()) {
+                    count++;
+                }
+                if (count > 0) {
+                    found.put(MAIN.relativize(file).toString().replace('\\', '/'), count);
+                }
+            }
+        }
+        assertThat(found).as("a new place that reverses a credit note asks CountedCare first, then is counted here"
+            + SourceScan.MANDATE).isEqualTo(new TreeMap<>(KNOWN_REVERSALS));
+        String invoices = SourceScan.stripComments(Files.readString(
+            MAIN.resolve("service/BillingInvoiceServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(invoices, "reverseAdjustment")).containsSubsequence(
+            "loadInScopeForUpdate(", "countedCare.requireReversalBillsNothingTwice(adjustment)",
+            "adjustment.setReversedAt(");
+        // No statement reverses adjustments in bulk past it.
+        String adjustments = SourceScan.stripComments(Files.readString(
+            MAIN.resolve("repository/InvoiceAdjustmentRepository.java"), StandardCharsets.UTF_8));
+        assertThat(adjustments).doesNotContain("@Modifying");
     }
 }

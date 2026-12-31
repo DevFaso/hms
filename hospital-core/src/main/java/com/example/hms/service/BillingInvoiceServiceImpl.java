@@ -1001,6 +1001,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (!REVERSIBLE.contains(invoice.getStatus())) {
             throw new BusinessException("billing.adjustment.notReversible");
         }
+        if (adjustment.getType() == com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE && countedCare != null) {
+            // Review of #1949: care a visit was charged for when this credit note took it off is not billed here
+            // again.
+            countedCare.requireReversalBillsNothingTwice(adjustment);
+        }
         adjustment.setReversedAt(java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()));
         adjustment.setReversedBy(staffId);
         adjustment.setReversalReason(why);
