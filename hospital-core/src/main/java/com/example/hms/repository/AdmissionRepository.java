@@ -107,6 +107,16 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
                                                          @Param("hospitalId") UUID hospitalId);
 
     /**
+     * Review of #1944: the patient's stays at one hospital in the given statuses, by id alone, for a caller
+     * that locks each ({@link #lockStatusById}) before it reads anything of them.
+     */
+    @Query("SELECT a.id FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId"
+        + " AND a.status IN :statuses")
+    List<UUID> findIdsByPatientAtHospitalInStatuses(@Param("patientId") UUID patientId,
+                                                    @Param("hospitalId") UUID hospitalId,
+                                                    @Param("statuses") java.util.Collection<AdmissionStatus> statuses);
+
+    /**
      * The disposition of one stay of this hospital as the database has it now, not as a loaded entity
      * remembers it. Empty for a stay of another hospital, and for one with no disposition.
      */

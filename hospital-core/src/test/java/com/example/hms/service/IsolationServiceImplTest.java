@@ -216,6 +216,31 @@ class IsolationServiceImplTest {
         order.verify(precautionRepository).save(org.mockito.ArgumentMatchers.any());
     }
 
+    /**
+     * Review of #1944: the open stay is locked whatever its date. A readmission backdated before a cancelled
+     * stay is the open one and not the most recently dated; locking the latest alone left it unlocked.
+     */
+    @Test
+    void orderingAPrecautionLocksEveryOpenStayNotOnlyTheMostRecentlyDated() {
+        UUID cancelledLaterDated = UUID.randomUUID();
+        UUID openBackdated = UUID.randomUUID();
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(cancelledLaterDated, openBackdated));
+        when(admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            com.example.hms.enums.AdmissionStatus.OPEN)).thenReturn(List.of(openBackdated));
+        when(admissionRepository.lockStatusById(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of("ACTIVE"));
+
+        service.startPrecaution(base().admissionId(null).build());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, dischargedPatientGuard);
+        order.verify(admissionRepository, org.mockito.Mockito.times(2))
+            .lockStatusById(org.mockito.ArgumentMatchers.any());
+        order.verify(dischargedPatientGuard).requireNotDischargedWithoutVisit(patientId, hospitalId,
+            "isolation.precaution.patientDischarged");
+        org.mockito.Mockito.verify(admissionRepository).lockStatusById(openBackdated);
+        org.mockito.Mockito.verify(admissionRepository).lockStatusById(cancelledLaterDated);
+    }
+
     /** The stay was closed while this waited for its lock: the entity read earlier still says open. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"DISCHARGED", "CANCELLED", "DECEASED"})

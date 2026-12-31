@@ -175,7 +175,7 @@ class IsolationEndLockPostgresIT {
     @Test
     @DisplayName("ordered while the stay closes: the closure waits for the order and ends the new precaution too")
     void aPrecautionOrderedWhileTheStayClosesIsEndedWithIt() throws Exception {
-        UUID stay = anOpenStay();
+        UUID stay = aStay("ACTIVE", "now() - interval '2 days'");
         TransactionTemplate tx = new TransactionTemplate(transactions);
         IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
         CountDownLatch orderHoldsTheLock = new CountDownLatch(1);
@@ -221,19 +221,73 @@ class IsolationEndLockPostgresIT {
         assertThat(stillInForce).as("precautions that outlived the stay").isZero();
     }
 
-    /** One open stay of the patient. Only its lock and status matter, so its other required columns get filler. */
-    private UUID anOpenStay() {
+    /**
+     * Review of #1944: the patient has a cancelled stay dated later than the open one (a readmission backdated
+     * before it), and a precaution is ordered with no stay named. Ordering locked the most recently dated stay
+     * only, the cancelled one, so the closure of the open stay did not wait and the new precaution outlived
+     * it. The order runs the service's own locking ({@code IsolationServiceImpl.lockStays}).
+     */
+    @Test
+    @DisplayName("ordered with no stay named, a later-dated cancelled stay on file: the open stay is the one locked")
+    void anOrderWithNoStayNamedLocksTheOpenStayBehindALaterDatedCancelledOne() throws Exception {
+        UUID open = aStay("ACTIVE", "now() - interval '2 days'");
+        aStay("CANCELLED", "now() - interval '1 hour'");
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
+        CountDownLatch orderHoldsTheLock = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> order = pool.submit(() -> tx.execute(status -> {
+                com.example.hms.service.impl.IsolationServiceImpl.lockStays(admissions, patientId, hospitalId, null);
+                jdbc.update("""
+                    INSERT INTO clinical.isolation_precautions
+                        (id, hospital_id, patient_id, precaution_type, reason, started_at, created_at, updated_at)
+                    VALUES (?, ?, ?, 'CONTACT', 'x', now() - interval '1 day', now(), now())
+                    """, UUID.randomUUID(), hospitalId, patientId);
+                orderHoldsTheLock.countDown();
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return true;
+            }));
+            Future<Integer> closure = pool.submit(() -> {
+                awaitQuietly(orderHoldsTheLock);
+                return tx.execute(status -> {
+                    com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+                    hospital.setId(hospitalId);
+                    com.example.hms.model.Admission closing = new com.example.hms.model.Admission();
+                    closing.setId(open);
+                    closing.setPatient(patient());
+                    closing.setHospital(hospital);
+                    closing.setStatus(com.example.hms.enums.AdmissionStatus.DISCHARGED);
+                    return atStayEnd.end(closing);
+                });
+            });
+
+            assertThat(order.get(60, TimeUnit.SECONDS)).isTrue();
+            assertThat(closure.get(60, TimeUnit.SECONDS)).as("precautions the closing stay ended").isEqualTo(2);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Integer stillInForce = jdbc.queryForObject(
+            "SELECT count(*) FROM clinical.isolation_precautions WHERE patient_id = ? AND ended_at IS NULL",
+            Integer.class, patientId);
+        assertThat(stillInForce).as("precautions that outlived the stay").isZero();
+    }
+
+    /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */
+    private UUID aStay(String stayStatus, String admittedAt) {
         jdbc.execute("ALTER TABLE public.admissions DISABLE TRIGGER ALL");
         UUID stay = UUID.randomUUID();
         java.util.List<String> columns = new java.util.ArrayList<>(
-            java.util.List.of("id", "status", "patient_id", "hospital_id"));
+            java.util.List.of("id", "status", "patient_id", "hospital_id", "admission_date_time"));
         java.util.List<String> values = new java.util.ArrayList<>(java.util.List.of(
-            "'" + stay + "'", "'ACTIVE'", "'" + patientId + "'", "'" + hospitalId + "'"));
+            "'" + stay + "'", "'" + stayStatus + "'", "'" + patientId + "'", "'" + hospitalId + "'", admittedAt));
         for (Map<String, Object> column : jdbc.queryForList("""
             SELECT column_name, data_type FROM information_schema.columns
              WHERE table_schema = 'public' AND table_name = 'admissions'
                AND is_nullable = 'NO' AND column_default IS NULL
-               AND column_name NOT IN ('id', 'status', 'patient_id', 'hospital_id')
+               AND column_name NOT IN ('id', 'status', 'patient_id', 'hospital_id', 'admission_date_time')
             """)) {
             String name = String.valueOf(column.get("column_name"));
             String type = String.valueOf(column.get("data_type"));

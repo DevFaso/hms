@@ -64,7 +64,7 @@ public class IsolationServiceImpl implements IsolationService {
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
         // Review of #1944: before the patient is judged under care, and before the named stay is read.
-        String namedStayStatus = lockStays(patient.getId(), hospitalId, request.getAdmissionId());
+        String namedStayStatus = lockStays(admissionRepository, patient.getId(), hospitalId, request.getAdmissionId());
         // QA D1477: a precaution is for a patient under care here. Lifting one stays open.
         dischargedPatientGuard.requireNotDischargedWithoutVisit(patient.getId(), hospitalId,
             "isolation.precaution.patientDischarged");
@@ -172,14 +172,23 @@ public class IsolationServiceImpl implements IsolationService {
      * Review of #1944: a stay that closes ends the precautions in force ({@code IsolationAtStayEnd}), under the
      * stay's row lock. A precaution validated against an open stay and inserted after that read outlived the
      * stay, and blocked the same type from being raised again. Ordering one therefore takes the same lock
-     * first: the patient's most recent stay here and the stay named, in id order (the order an approved
-     * discharge takes several in). Held to the commit, so the closure waits and then reads this precaution; or
+     * first: every open stay of the patient here, the most recent one and the stay named, in id order (the
+     * order an approved discharge takes several in). Static and public so the PostgreSQL test runs this very
+     * code against a closing stay. Held to the commit, so the closure waits and then reads this precaution; or
      * this waits, and the checks that follow read the stay as the closure committed it. Answers the named
      * stay's status as the lock read it, which {@link #resolveAdmission} judges once the stay is known to be
      * this patient's here (a stay of another hospital is still a missing one, whatever its status).
      */
-    private String lockStays(UUID patientId, UUID hospitalId, UUID namedAdmissionId) {
+    public static String lockStays(AdmissionRepository admissionRepository, UUID patientId, UUID hospitalId,
+                                   UUID namedAdmissionId) {
         java.util.TreeSet<UUID> stays = new java.util.TreeSet<>();
+        // Every open stay, not only the most recently dated one: an admission time is stated, so a readmission
+        // backdated before a cancelled stay is the open one and is not the latest.
+        List<UUID> open = admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            com.example.hms.enums.AdmissionStatus.OPEN);
+        if (open != null) {
+            stays.addAll(open);
+        }
         List<UUID> here = admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId);
         if (here != null && !here.isEmpty()) {
             stays.add(here.get(0));
