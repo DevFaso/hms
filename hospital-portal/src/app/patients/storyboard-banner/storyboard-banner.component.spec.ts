@@ -96,6 +96,19 @@ describe('StoryboardBannerComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="storyboard-isolation"]')).toBeNull();
   });
 
+  it('QA r127 A-12: two precautions are listed with the comma against the first word', () => {
+    storyboardSpy.getStoryboard.and.returnValue(
+      of({ ...populatedSummary(), isolationPrecautions: ['CONTACT', 'DROPLET'] }),
+    );
+    setPatient('example-a');
+    const list = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="storyboard-isolation-list"]',
+    );
+    const text = (list?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(text).toMatch(/^\S.*\S, \S.*\S$/);
+    expect(text).not.toContain(' ,');
+  });
+
   it('QA r126 A-04: a precaution lifted from the banner re-reads what is in force', () => {
     const isolation = TestBed.inject(IsolationService) as jasmine.SpyObj<IsolationService>;
     isolation.getActiveForPatient.and.returnValue(

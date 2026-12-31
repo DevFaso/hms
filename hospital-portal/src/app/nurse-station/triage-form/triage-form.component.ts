@@ -40,7 +40,7 @@ import { RovingFocusDirective } from '../../shared/a11y/roving-focus.directive';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { escapeDiscardConfirmed } from '../../shared/a11y/escape-keeps-typed-text';
 import { PatientService } from '../../services/patient.service';
-import { offersFundalHeight } from '../../shared/patient-measures';
+import { offersFundalHeight, offersMaternalConcerns } from '../../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
@@ -108,6 +108,11 @@ export class TriageFormComponent {
    */
   readonly patientGender = signal<string | null>(null);
   readonly showFundalHeight = computed(() => offersFundalHeight(this.patientGender()));
+  /**
+   * The « Grossesse ou post-partum » block is offered unless the patient is recorded male; never
+   * hidden on age (the form does not know of a pregnancy or postpartum record: review of #1948).
+   */
+  readonly showMaternalConcerns = computed(() => offersMaternalConcerns(this.patientGender()));
 
   private loadPatientSex(value: EncounterResponse | null): void {
     this.patientGender.set(null);
@@ -118,7 +123,9 @@ export class TriageFormComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (p) => {
-          if (this._encounter?.patientId === asked) this.patientGender.set(p?.gender ?? null);
+          if (this._encounter?.patientId === asked) {
+            this.patientGender.set(p?.gender ?? null);
+          }
         },
         // Unknown sex keeps the field: the server refuses it for a male patient.
         error: () => undefined,

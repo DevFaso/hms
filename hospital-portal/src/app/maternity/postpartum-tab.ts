@@ -44,7 +44,11 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { NEW_TARGET, hasUrgentAlert, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusedFieldReasons } from '../shared/refusal-reason';
-import { VITAL_SIGN_LIMITS, bloodPressureReversed } from '../shared/vital-sign-limits';
+import {
+  VITAL_SIGN_LIMITS,
+  anyVitalEntered,
+  bloodPressureReversed,
+} from '../shared/vital-sign-limits';
 import { glucoseMmolToMgDl } from '../shared/glucose-units';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { hasClinicalContent } from '../shared/forms/clinical-content';
@@ -244,6 +248,16 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PostpartumTabComponent {
+  /** QA r127 A-15: whether a temperature, a pressure or a pulse was entered on this row. */
+  protected hasVitals(o: {
+    temperatureCelsius?: number | null;
+    systolicBpMmHg?: number | null;
+    diastolicBpMmHg?: number | null;
+    pulseBpm?: number | null;
+  }): boolean {
+    return anyVitalEntered(o.temperatureCelsius, o.systolicBpMmHg, o.diastolicBpMmHg, o.pulseBpm);
+  }
+
   /** QA R105-05: chips by kind, then every alert's sentence as text. */
   protected readonly alertChips = alertChips;
   protected readonly alertsToRead = alertsToRead;

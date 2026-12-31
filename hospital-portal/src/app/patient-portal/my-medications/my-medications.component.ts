@@ -1,6 +1,6 @@
 import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
-import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
+import { CountUnitPipe, UnitForCountPipe } from '../../shared/pipes/count-unit.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -42,6 +42,7 @@ import { TreatmentDurationPipe } from '../../shared/treatment-duration';
     PatientRegimenPipe,
     DateTimePipe,
     CountUnitPipe,
+    UnitForCountPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,

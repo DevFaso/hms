@@ -38,6 +38,7 @@ import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules
 import { showDate } from '../shared/forms/date-text';
 import { saveBlob } from '../shared/download-file';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { UnitForCountPipe } from '../shared/pipes/count-unit.pipe';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
@@ -73,6 +74,7 @@ function localIsoDate(d: Date): string {
     ServerTimePipe,
     DateTimePipe,
     EnumLabelPipe,
+    UnitForCountPipe,
   ],
   templateUrl: './controlled-register.html',
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -46,7 +46,7 @@ import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
-import { bloodPressureReversed } from '../shared/vital-sign-limits';
+import { anyVitalEntered, bloodPressureReversed } from '../shared/vital-sign-limits';
 import { PartographChartComponent } from './partograph-chart.component';
 import { labourNeedsReview } from '../shared/work-ageing';
 
@@ -1298,6 +1298,16 @@ export class LaborTabComponent {
   }
 
   /* ── Display helpers ───────────────────────────────────── */
+
+  /** QA r127 A-15: whether the mother's pressure, pulse or temperature was entered on this row. */
+  hasMaternalVitals(entry: PartographEntryResponse): boolean {
+    return anyVitalEntered(
+      entry.systolicBpMmHg,
+      entry.diastolicBpMmHg,
+      entry.pulseBpm,
+      entry.temperatureCelsius,
+    );
+  }
 
   entryAlertClass(entry: PartographEntryResponse): string {
     if (entry.alerts?.some((alert) => alert.severity === 'URGENT')) return 'labor-row-urgent';

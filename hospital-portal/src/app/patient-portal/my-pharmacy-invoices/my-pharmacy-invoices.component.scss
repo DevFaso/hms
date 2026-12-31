@@ -46,9 +46,20 @@
       font-weight: 600;
     }
 
+    /* QA r127 A-19: what was paid for and where, between the amount and the method. */
+    .row-what {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      margin-top: 0.35rem;
+      font-size: 0.95rem;
+      overflow-wrap: anywhere;
+    }
+
     .row-meta {
       display: flex;
-      gap: 1rem;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
       margin-top: 0.35rem;
       font-size: 0.9rem;
       color: var(--text-muted, #666);

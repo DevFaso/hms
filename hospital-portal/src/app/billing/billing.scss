@@ -370,6 +370,12 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+
+  // QA r127 B-05 (r126 B-03): the status badge is as wide as its text. A column's items are
+  // stretched to the column, so the badge filled the whole field, at 390 and at 1440 px.
+  > .status-badge {
+    align-self: flex-start;
+  }
 }
 
 .field-label {

@@ -62,6 +62,8 @@ public class PharmacyClaimExportService {
               .append(',').append(csv(c.getAmount() != null ? c.outstandingAmount() : null))
               .append(',').append(csv(c.getSubmittedAt() != null ? c.getSubmittedAt().format(ISO) : ""))
               .append(',').append(csvEscape(c.getNotes()))
+              // QA r127 B-04: a refused claim says why, as the screen does.
+              .append(',').append(csvEscape(c.getRejectionReason()))
               .append(',').append(csv(c.getId()))
               .append('\n');
         }
@@ -82,6 +84,7 @@ public class PharmacyClaimExportService {
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.netAmount"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.submittedAt"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.notes"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.rejectionReason"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.claimId"));
     }
 

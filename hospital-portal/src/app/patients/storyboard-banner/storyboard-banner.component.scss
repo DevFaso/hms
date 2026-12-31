@@ -269,6 +269,14 @@
 .storyboard__section-head {
   flex-wrap: wrap;
 }
+/* QA r127 A-12: a title longer than its card (« Statut de réanimation » in the narrow fourth
+   column) wraps beside its icon: it is never wider than the line less the icon (1rem) and the
+   gap. Sized as the whole title on one line, it was sent to a second line and the icon stood
+   alone on the first. */
+.storyboard__section-title {
+  min-width: 0;
+  max-width: calc(100% - 1.5rem);
+}
 .storyboard__allergy {
   display: flex;
   flex-direction: column;

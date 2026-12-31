@@ -1995,6 +1995,15 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
+    /** The signed-in user releasing the result; nobody for an analyzer's message (HL7), which has no session. */
+    private UUID releasingUserIdOrNull() {
+        try {
+            return authService.getCurrentUserId();
+        } catch (RuntimeException noSession) {
+            return null;
+        }
+    }
+
     private void announceRelease(LabResult labResult, LabResult superseded) {
         fileInOrderingClinicianInBasketAfterCommit(labResult, superseded);
         if (releaseNotifier == null) {
@@ -2003,6 +2012,11 @@ public class LabResultServiceImpl implements LabResultService {
         releaseNotifier.patientResultReleased(labResult);
         if (superseded != null && labResult.getCriticalNotifiedAt() == null) {
             releaseNotifier.correctionReleased(labResult, superseded);
+        }
+        // QA r127 A-05: an urgent or STAT order's result rings its prescriber's bell, unless it already paged
+        // as critical or is announced as a correction.
+        if (superseded == null && labResult.getCriticalNotifiedAt() == null) {
+            releaseNotifier.prescriberUrgentResultReleased(labResult, releasingUserIdOrNull());
         }
     }
 

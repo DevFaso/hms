@@ -48,12 +48,13 @@
           <strong>{{ 'BED_BOARD.ON_ISOLATION' | translate }}</strong>{{
             'COMMON.COLON' | translate
           }}
-          @for (precaution of s.isolationPrecautions; track precaution; let last = $last) {
-            {{ precaution | enumLabel: 'isolationPrecautionType' }}
-            @if (!last) {
-              ,
+          <!-- QA r127 A-12: « Contact, Gouttelettes »: the comma is written against its word (a comma
+               on a line of its own is shown after a space). -->
+          <span data-testid="storyboard-isolation-list">
+            @for (precaution of s.isolationPrecautions; track precaution; let last = $last) {
+              {{ precaution | enumLabel: 'isolationPrecautionType' }}{{ last ? '' : ',' }}
             }
-          }
+          </span>
           <!-- QA r126 A-04: lifted from the chart too, for a patient who holds no bed. -->
           <app-isolation-lift [patientId]="patientId()" (lifted)="reload()" />
         </div>

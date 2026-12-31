@@ -278,6 +278,8 @@ class CancelVoidReasonGuardTest {
         APPOINTMENT_STATUS_WRITERS.put("DevSyntheticDataSeeder.createAppointment",
             "NEVER DROPS: dev seed data, written COMPLETED");
         APPOINTMENT_STATUS_WRITERS.put("EncounterServiceImpl.checkOut", "NEVER DROPS: the check-out completes the appointment");
+        APPOINTMENT_STATUS_WRITERS.put("EncounterAutoCompletionService.completeAppointmentOf",
+            "NEVER DROPS: a visit closed with its stay completes the appointment the patient had arrived for (QA r127 A-18)");
         APPOINTMENT_STATUS_WRITERS.put("EncounterServiceImpl.createFollowUpAppointmentFromCheckout",
             "NEVER DROPS: the follow-up is booked PENDING");
         APPOINTMENT_STATUS_WRITERS.put("GeneralReferralServiceImpl.createAppointmentForReferral",

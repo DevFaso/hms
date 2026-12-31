@@ -87,6 +87,15 @@ public class BedAssignmentService {
         this.isolationAtStayEnd = isolationAtStayEnd;
     }
 
+    /** QA r127 A-03: a closing stay closes the discharge requests it leaves without an object. */
+    private org.springframework.beans.factory.ObjectProvider<DischargeRequestsAtStayEnd> dischargeRequestsAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDischargeRequestsAtStayEnd(
+            org.springframework.beans.factory.ObjectProvider<DischargeRequestsAtStayEnd> dischargeRequestsAtStayEnd) {
+        this.dischargeRequestsAtStayEnd = dischargeRequestsAtStayEnd;
+    }
+
     /**
      * Every way a stay stops holding a bed comes through here: a move, an unassignment, a
      * discharge. {@code movedTo} is the bed the stay takes instead, null when it takes none.
@@ -331,6 +340,10 @@ public class BedAssignmentService {
         // QA r126 A-04: and it stops holding the patient in isolation (see IsolationAtStayEnd for which rows).
         if (isolationAtStayEnd != null) {
             isolationAtStayEnd.ifAvailable(isolation -> isolation.end(admission));
+        }
+        // QA r127 A-03: and a discharge request still pending for it is closed, not left to be refused later.
+        if (dischargeRequestsAtStayEnd != null) {
+            dischargeRequestsAtStayEnd.ifAvailable(requests -> requests.closeOvertaken(admission));
         }
         // QA R101-04: the stay stops holding its bed (or its typed room) when it closes.
         closeBedStay(admission, closedAt(admission));

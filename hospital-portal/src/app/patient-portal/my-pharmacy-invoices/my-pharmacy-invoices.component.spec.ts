@@ -170,6 +170,35 @@ describe('MyPharmacyInvoicesComponent', () => {
     expect(shown?.textContent).not.toContain('180');
   });
 
+  it('QA r127 A-19: a payment names the medicine paid for and the hospital, when the server sends them', async () => {
+    await build(() =>
+      of({
+        success: true,
+        data: {
+          content: [
+            {
+              ...samplePayments[0],
+              medicationName: 'Paracétamol 500 mg',
+              hospitalName: 'Clinique Test',
+            },
+            samplePayments[1],
+          ],
+          totalElements: 2,
+          number: 0,
+          size: 50,
+        },
+      }),
+    );
+    fixture.detectChanges();
+
+    const what = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      '[data-testid="pharmacy-payment-what"]',
+    );
+    expect(what.length).toBe(1);
+    expect(what[0].textContent).toContain('Paracétamol 500 mg');
+    expect(what[0].textContent).toContain('Clinique Test');
+  });
+
   it('renders an empty state when the patient has no payments', async () => {
     await build(() =>
       of({ success: true, data: { content: [], totalElements: 0, number: 0, size: 50 } }),

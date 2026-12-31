@@ -22,6 +22,12 @@
   gap: 0.5rem;
 }
 
+// QA r127 B-08: on a phone the day field is the header's last line, and it touched the notice
+// of the tills left open under it.
+.cash-session-head {
+  margin-bottom: 0.75rem;
+}
+
 .session-card {
   margin-top: 1rem;
   padding-top: 0.75rem;

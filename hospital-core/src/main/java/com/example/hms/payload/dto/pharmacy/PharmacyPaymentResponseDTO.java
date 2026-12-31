@@ -52,4 +52,14 @@ public class PharmacyPaymentResponseDTO {
      * certified invoice » for the DGE and the DME). Set on a receipt read; null on a plain list row.
      */
     private com.example.hms.enums.TaxAttachment taxAttachment;
+
+    /**
+     * QA r126 A-12 / r127 A-19: what the payment was for and where (the patient's own list showed « amount and
+     * method only »): the medicine handed over, set on the patient's own list only (the staff lists sit beside
+     * the fill itself), and the hospital whose pharmacy took the money, named wherever its id is.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String medicationName;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String hospitalName;
 }

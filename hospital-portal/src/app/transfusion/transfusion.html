@@ -598,6 +598,23 @@
               <span class="field-label">{{ 'TRANSFUSION.REQUESTED_BY' | translate }}</span>
               <span class="field-value">{{ req.requestedByName || '—' }}</span>
             </div>
+            <!-- QA r126 A-11 / r127 A-21: when it was asked and how urgently, as the list says. -->
+            <div class="detail-field">
+              <span class="field-label">{{ 'TRANSFUSION.REQUESTED_AT' | translate }}</span>
+              <span class="field-value" data-testid="detail-requested-at">{{
+                req.requestedAt | serverTime | dateTime
+              }}</span>
+            </div>
+            <div class="detail-field">
+              <span class="field-label">{{ 'TRANSFUSION.URGENCY' | translate }}</span>
+              <span class="field-value">
+                <span
+                  class="urgency-badge {{ urgencyClass(req.urgency) }}"
+                  data-testid="detail-urgency"
+                  >{{ 'TRANSFUSION.URGENCY_' + req.urgency | translate }}</span
+                >
+              </span>
+            </div>
           </div>
 
           <div class="detail-notes">

@@ -207,7 +207,8 @@
                   <button class="btn-primary small" (click)="completeTransfer(t)">
                     {{ 'BED_BOARD.TRANSFER_COMPLETE' | translate }}
                   </button>
-                  <button class="btn-link danger" (click)="cancelTransfer(t)">
+                  <!-- QA r127 A-13: a button of the same size as « Effectué », not a bare red link. -->
+                  <button class="btn-secondary small" (click)="cancelTransfer(t)">
                     {{ 'BED_BOARD.TRANSFER_CANCEL' | translate }}
                   </button>
                 </div>

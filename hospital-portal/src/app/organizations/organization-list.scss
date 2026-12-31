@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common' as *;
+@use '../shared/styles/desktop-fit';
 
 .org-name-wrap {
   display: flex;
@@ -51,6 +52,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  /* QA r127 A-20: a heading is never cut inside a word, so « Hôpitaux » keeps its width. On a
+     1024-class laptop the description (already cut with an ellipsis; whole in the organisation's
+     page) gives that room back, and « Statut » stays out from under the pinned actions. */
+  @include desktop-fit.tight {
+    max-width: 170px;
+  }
 }
 
 /* QA D3057 (r68): an e-mail address breaks where it must, so the Status and

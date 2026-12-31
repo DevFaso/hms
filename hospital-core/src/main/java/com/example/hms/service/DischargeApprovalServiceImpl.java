@@ -91,8 +91,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         LocalDateTime requestedAt = LocalDateTime.now();
         // QA D1065: a discharge ends a hospital stay. A walk-in who left without
         // being seen, or any patient merely registered here, has none to end.
-        if (admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(registration.getPatient().getId(),
-                registration.getHospital().getId(), OPEN_ADMISSION_STATUSES).isEmpty()) {
+        java.util.List<com.example.hms.model.Admission> staysToEnd = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            registration.getPatient().getId(), registration.getHospital().getId(), OPEN_ADMISSION_STATUSES);
+        if (staysToEnd.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "discharge.request.notAdmitted");
         }
 
@@ -121,7 +122,19 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Nurse {} requested discharge for patient {} at hospital {}", nurse.getId(), registration.getPatient().getId(), registration.getHospital().getId());
+        // QA r127 A-04: the doctor of the stay is told a request awaits a decision.
+        if (notices != null) {
+            notices.requested(saved, staysToEnd);
+        }
         return mapper.toResponse(saved);
+    }
+
+    /** QA r127 A-04: the bell items of a request and of its answer; null in a hand-built unit test. */
+    private com.example.hms.service.notification.DischargeNotices notices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotices(com.example.hms.service.notification.DischargeNotices notices) {
+        this.notices = notices;
     }
 
     /** QA r126 A-04: an approved discharge ends the isolation precautions in force here. */
@@ -153,6 +166,11 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     public DischargeApprovalResponseDTO approve(UUID approvalId, DischargeApprovalDecisionDTO decision) {
         DischargeApproval approval = getApprovalOrThrow(approvalId);
         ensurePending(approval);
+        // The stays' row locks come first, before anything of the decision is written (see below, and
+        // decideUnderStayLocks): the request and the registration are changed only under them.
+        lockStaysOfDischarge(admissionRepository, approval.getRegistration().getPatient().getId(),
+            approval.getRegistration().getHospital().getId());
+        decideUnderStayLocks(approval);
 
         Staff doctor = staffRepository.findByIdAndActiveTrue(decision.getDoctorStaffId())
             .orElseThrow(() -> new ResourceNotFoundException("staff.doctor.notFoundOrInactive", decision.getDoctorStaffId()));
@@ -190,6 +208,13 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // other instead of crossing. Under the lock the status is the committed one, so a stay a
         // direct discharge (or a second approval) closed meanwhile is theirs, with their discharge
         // row; it is not closed, or audited, again here.
+        //
+        // QA r127: every stay this discharge will lock, in one pass and in id order, before any of them is
+        // held. Further down the precautions end under the lock of the most recently dated stay
+        // (IsolationAtStayEnd#endForPatientLeaving), which is not an open one when a readmission was backdated
+        // before a cancelled stay. Locking the open stays first and that one afterwards crossed a precaution
+        // being ordered, which takes the same rows in id order: each held the row the other waited for.
+        // That pass is the first thing this method does, before the request itself is changed.
         java.util.List<com.example.hms.model.Admission> openStays = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
                 registration.getPatient().getId(),
                 registration.getHospital().getId(),
@@ -240,7 +265,45 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} approved discharge request {}", doctor.getId(), approvalId);
+        if (notices != null) {
+            notices.approved(saved);
+        }
         return mapper.toResponse(saved);
+    }
+
+    /**
+     * The row locks an approved discharge takes on the patient's stays: the same set, in the same order, as a
+     * precaution being ordered ({@code IsolationServiceImpl.lockStays}: every open stay and the most recently
+     * dated one, by id), so the two wait for each other and never cross. Static and public so the PostgreSQL
+     * test runs this very code against an order in progress.
+     */
+    public static void lockStaysOfDischarge(com.example.hms.repository.AdmissionRepository admissionRepository,
+                                            UUID patientId, UUID hospitalId) {
+        com.example.hms.service.impl.IsolationServiceImpl.lockStays(admissionRepository, patientId, hospitalId, null);
+    }
+
+    /**
+     * Running-app check of #1948: a request approved while its stay was discharged directly ended in a database
+     * deadlock (10 rounds of 12). The direct discharge holds the stay's row lock and then closes the pending
+     * request ({@code DischargeRequestsAtStayEnd}); the approval wrote the request first and asked for the stay's
+     * lock afterwards, so each held the row the other waited for.
+     *
+     * <p>One order for every writer of a request and its registration: the stays' locks first
+     * ({@link #lockStaysOfDischarge}), the request and the registration after. Approve, refuse and withdraw
+     * take the locks before they change anything, then call this: the request and the registration are read
+     * again, because the closing stay may have closed the request or changed the registration while this
+     * transaction waited, and a request that is no longer pending is refused as it is at the door.
+     * Guarded by DischargeDecisionLockOrderGuardTest; the order itself is shown on PostgreSQL
+     * (IsolationEndLockPostgresIT).
+     */
+    private void decideUnderStayLocks(DischargeApproval approval) {
+        if (entityManager != null) {
+            entityManager.refresh(approval);
+            if (approval.getRegistration() != null) {
+                entityManager.refresh(approval.getRegistration());
+            }
+        }
+        ensurePending(approval);
     }
 
     /**
@@ -259,6 +322,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     public DischargeApprovalResponseDTO reject(UUID approvalId, DischargeApprovalDecisionDTO decision) {
         DischargeApproval approval = getApprovalOrThrow(approvalId);
         ensurePending(approval);
+        lockStaysOfDischarge(admissionRepository, approval.getRegistration().getPatient().getId(),
+            approval.getRegistration().getHospital().getId());
+        decideUnderStayLocks(approval);
         // QA D1160 class (round 21): a refused discharge says why, on the server.
         String rejectionReason = com.example.hms.service.support.CancelledOrders.requireReason(
             decision.getRejectionReason(), "rejectionReason", "dischargeApproval.reject.reasonRequired");
@@ -286,6 +352,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} rejected discharge request {}", doctor.getId(), approvalId);
+        if (notices != null) {
+            notices.rejected(saved);
+        }
         return mapper.toResponse(saved);
     }
 
@@ -294,6 +363,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     public DischargeApprovalResponseDTO cancel(UUID approvalId, UUID cancelledByStaffId, String reason) {
         DischargeApproval approval = getApprovalOrThrow(approvalId);
         ensurePending(approval);
+        lockStaysOfDischarge(admissionRepository, approval.getRegistration().getPatient().getId(),
+            approval.getRegistration().getHospital().getId());
+        decideUnderStayLocks(approval);
         // QA D1160 (round 21): a withdrawn discharge request says why; a blank
         // reason was accepted (200) and nothing recorded the decision.
         String cancelReason = com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, "reason");

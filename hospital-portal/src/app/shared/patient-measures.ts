@@ -25,6 +25,18 @@ export function offersFundalHeight(gender: string | null | undefined): boolean {
   return !isRecordedMale(gender);
 }
 
+/**
+ * The « Grossesse ou post-partum » block of the vitals and triage forms (the maternal warning
+ * signs the nurse ticks) is offered unless the patient is recorded male.
+ * QA r127 A-16 asked not to offer it for a woman of 59. It is NOT hidden on age: these forms do
+ * not know whether the patient has a pregnancy or a postpartum record, and a warning sign that
+ * cannot be ticked is a warning the server never reads. An age may hide the block only once the
+ * form is told the patient has no such record; until then it stays (review of #1948).
+ */
+export function offersMaternalConcerns(gender: string | null | undefined): boolean {
+  return !isRecordedMale(gender);
+}
+
 /** True when the date of birth puts the patient on the growth surface (under 20). */
 export function isGrowthAge(
   dateOfBirth: string | null | undefined,

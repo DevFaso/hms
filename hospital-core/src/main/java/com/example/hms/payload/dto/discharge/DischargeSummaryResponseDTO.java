@@ -52,6 +52,14 @@ public class DischargeSummaryResponseDTO {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate dischargeDate;
 
+    /**
+     * QA r127 A-18: the day the visit began. A visit left open for days is listed under that day in the
+     * patient's visit history and under its closing day here: the summary says both.
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private LocalDate visitStartDate;
+
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime dischargeTime;
 

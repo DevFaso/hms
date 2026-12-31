@@ -673,9 +673,16 @@
   gap: 8px;
 }
 
+/* QA r127 A-12: the health code and the record's buttons are one row under the name, at every
+   width. In a 360 px column beside the name they stood in uneven steps (one or two to a line,
+   pushed right) and left the middle of the card empty at 1440 px. */
+.detail-header {
+  flex-wrap: wrap;
+}
 .header-actions {
-  max-width: 360px;
-  justify-content: flex-end;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .patient-navigation {
@@ -791,18 +798,6 @@ a:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 3px;
-}
-
-@media (max-width: 1100px) {
-  .detail-header {
-    flex-wrap: wrap;
-  }
-
-  .header-actions {
-    max-width: none;
-    justify-content: flex-start;
-    flex-basis: 100%;
-  }
 }
 
 @media (max-width: 768px) {

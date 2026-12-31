@@ -144,7 +144,7 @@ import { CdsCard } from '../shared/cds-card/cds-card.model';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { CloseUnseenDialogComponent } from '../reception/close-unseen-dialog/close-unseen-dialog.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
-import { isRecordedMale, offersHeadCircumference } from '../shared/patient-measures';
+import { offersHeadCircumference, offersMaternalConcerns } from '../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -1708,9 +1708,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /**
    * QA r81 D4114: the pregnancy block was offered on a 66-year-old man's vitals. It is shown unless the
    * patient is recorded male (an unknown sex keeps it, as the triage form does).
+   * It is never hidden on age: the form does not know whether the patient has a pregnancy or a
+   * postpartum record (review of #1948).
    */
   readonly vitalsPatientGender = signal<string | null>(null);
-  readonly showVitalsMaternalConcerns = computed(() => !isRecordedMale(this.vitalsPatientGender()));
+  readonly showVitalsMaternalConcerns = computed(() =>
+    offersMaternalConcerns(this.vitalsPatientGender()),
+  );
 
   /**
    * QA D530: glucose is typed in the laboratory's unit; sent as mg/dL. QA D6100: the lab

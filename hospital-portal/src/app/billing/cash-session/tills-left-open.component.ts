@@ -76,6 +76,13 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
       .cash-left-open__list button {
         margin-left: 0.5rem;
       }
+      /* QA r127 B-08: on a phone the button takes the row's width (_page-common.scss); with its
+         left margin it ran past the list. It sits under its line there, flush with it. */
+      @media (max-width: 640px) {
+        .cash-left-open__list button {
+          margin: 0.25rem 0 0;
+        }
+      }
     `,
   ],
 })

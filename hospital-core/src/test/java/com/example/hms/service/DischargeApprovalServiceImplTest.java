@@ -1131,4 +1131,41 @@ class DischargeApprovalServiceImplTest {
             // QA D1111: a key, no longer an English sentence.
             .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("dischargeApproval.staffAssignmentMismatch");
     }
+
+    /**
+     * Running-app check of #1948: a decision waits for the stays' locks; the stay that closed meanwhile closed
+     * the request with it. Read again under the locks, the request is no longer pending: nothing is written.
+     */
+    @Test
+    void aDecisionReadsTheRequestAgainUnderTheStaysLocksAndRefusesOneClosedMeanwhile() {
+        UUID stay = UUID.randomUUID();
+        when(admissionRepository.findIdsByPatientAtHospitalInStatuses(eq(patientId), eq(hospitalId), any()))
+            .thenReturn(List.of(stay));
+        for (String decision : List.of("approve", "reject", "cancel")) {
+            DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+            when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+            // What the closing stay committed while this decision waited for its lock.
+            org.mockito.Mockito.doAnswer(inv -> {
+                approval.setStatus(DischargeStatus.CANCELLED);
+                return null;
+            }).when(entityManager).refresh(approval);
+
+            org.assertj.core.api.ThrowableAssert.ThrowingCallable call = switch (decision) {
+                case "approve" -> () -> service.approve(approvalId, buildDecision());
+                case "reject" -> () -> service.reject(approvalId, buildDecision());
+                default -> () -> service.cancel(approvalId, nurseStaffId, "erreur de patient");
+            };
+            org.assertj.core.api.Assertions.assertThatThrownBy(call).as(decision)
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("dischargeApproval.notPending");
+
+            assertThat(approval.getStatus()).as(decision).isEqualTo(DischargeStatus.CANCELLED);
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, entityManager);
+            order.verify(admissionRepository).lockStatusById(stay);
+            order.verify(entityManager).refresh(approval);
+            org.mockito.Mockito.clearInvocations(admissionRepository, entityManager);
+        }
+        verify(dischargeApprovalRepository, never()).save(any());
+        verify(registrationRepository, never()).save(any());
+    }
 }
