@@ -852,6 +852,33 @@ class PdfInvoiceServiceTest {
             Locale.FRENCH))).doesNotContain("pdf.invoice.lineShares");
     }
 
+    /** QA r125 (RT-B-03): a line's patient part is counted on what the line still bills after its credit notes. */
+    @Test
+    void aCreditedLinesPatientPartIsWhatItStillBills() throws Exception {
+        InvoiceItem ultrasounds = InvoiceItem.builder().itemDescription("Echographie")
+            .itemCategory(ItemCategory.SERVICE).quantity(2).unitPrice(new BigDecimal("12500.00"))
+            .totalPrice(new BigDecimal("25000.00")).payerShareAmount(new BigDecimal("10000.00")).build();
+        ultrasounds.setId(java.util.UUID.randomUUID());
+        invoice.setTotalAmount(new BigDecimal("12500.00"));
+        invoice.setPayerShareTotal(new BigDecimal("10000.00"));
+        com.example.hms.model.InvoiceAdjustment creditNote = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE).invoiceItem(ultrasounds)
+            .amount(new BigDecimal("12500.00")).reason("Un acte non fait").build();
+        // A reversed credit note and a discount take nothing off the line.
+        com.example.hms.model.InvoiceAdjustment reversed = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE).invoiceItem(ultrasounds)
+            .amount(new BigDecimal("1000.00")).reason("Erreur").reversedAt(java.time.LocalDateTime.now()).build();
+        com.example.hms.model.InvoiceAdjustment discount = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.DISCOUNT).amount(new BigDecimal("500.00"))
+            .reason("Remise").build();
+
+        String text = textOf(service.generateInvoicePdf(invoice, List.of(ultrasounds), List.of(),
+            List.of(creditNote, reversed, discount), List.of(), Locale.FRENCH)).replaceAll("[\\s\u00a0\u202f]", "");
+
+        // 25 000 - 12 500 credited - 10 000 insurer = 2 500, not 25 000 - 10 000 = 15 000.
+        assertThat(text).contains("pdf.invoice.lineShares10000FCFA2500FCFA");
+    }
+
     /** Billing-money plan PR 7: a receipt's balance is the patient's share then, less what was paid then. */
     @Test
     void aReceiptOfAnInsuredInvoiceShowsThePatientsBalanceThen_pr7() throws Exception {

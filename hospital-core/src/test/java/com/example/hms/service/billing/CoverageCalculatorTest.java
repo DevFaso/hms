@@ -122,6 +122,38 @@ class CoverageCalculatorTest {
     }
 
     @Test
+    @DisplayName("QA r125 (M-01): a credit note on capped acts leaves one ceiling per act still billed, never per "
+        + "act first billed")
+    void aCreditedLineIsCappedOnTheActsItStillBills() {
+        // 2 ultrasounds at 12 500, covered at 90 %, capped at 10 000 per act.
+        PayerPlanRule imaging = PayerPlanRule.builder().category(PriceListCategory.IMAGING).coveragePercent(90)
+            .perActCeiling(new BigDecimal("10000")).effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        BigDecimal billed = new BigDecimal("25000");
+        UUID line = UUID.randomUUID();
+
+        // Nothing credited: two acts, two ceilings.
+        assertThat(CoverageCalculator.actsStillBilled(billed, billed, 2)).isEqualTo(2);
+        // One of the two credited (12 500 left): one act, so 10 000 and not 90 % of 12 500 = 11 250.
+        BigDecimal oneLeft = new BigDecimal("12500");
+        int acts = CoverageCalculator.actsStillBilled(oneLeft, billed, 2);
+        assertThat(acts).isEqualTo(1);
+        assertThat(CoverageCalculator.compute(
+            List.of(new CoverageCalculator.Line(line, oneLeft, acts, PriceListCategory.IMAGING, null)),
+            terms(80, null, null), List.of(imaging), BigDecimal.ZERO).total()).isEqualByComparingTo("10000");
+        // A small credit (1 000) still bills two acts; more than one act's price credited bills one.
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("24000"), billed, 2)).isEqualTo(2);
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("12501"), billed, 2)).isEqualTo(2);
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("12000"), billed, 2)).isEqualTo(1);
+        // Three acts of 5 000: 15 000, 10 000 left is two acts, 1 left is one, nothing left is none.
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("10000"), new BigDecimal("15000"), 3)).isEqualTo(2);
+        assertThat(CoverageCalculator.actsStillBilled(BigDecimal.ONE, new BigDecimal("15000"), 3)).isEqualTo(1);
+        assertThat(CoverageCalculator.actsStillBilled(BigDecimal.ZERO, new BigDecimal("15000"), 3)).isZero();
+        // No usable total or quantity: the quantity billed, at least one.
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("500"), BigDecimal.ZERO, 0)).isEqualTo(1);
+        assertThat(CoverageCalculator.actsStillBilled(new BigDecimal("500"), null, 4)).isEqualTo(4);
+    }
+
+    @Test
     @DisplayName("a line credited to nothing gets no share")
     void aFullyCreditedLineGetsNothing() {
         UUID a = UUID.randomUUID();

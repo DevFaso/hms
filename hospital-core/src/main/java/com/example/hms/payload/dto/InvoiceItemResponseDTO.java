@@ -60,7 +60,13 @@ public class InvoiceItemResponseDTO {
      */
     private BigDecimal payerShareAmount;
 
-    /** QA D2434: the line total less the payer's part ("Part patient"), before payments. */
+    /** QA r125 (RT-B-03): what the line's credit notes in force took off it; null when none. */
+    private BigDecimal creditedAmount;
+
+    /**
+     * QA D2434: the line total less its credit notes in force and less the payer's part ("Part patient"), before
+     * payments.
+     */
     private BigDecimal patientShareAmount;
 
     /** QA D2437: the payer's part is an estimate (a draft): it is fixed only when the invoice is issued. */

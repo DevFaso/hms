@@ -192,7 +192,7 @@ public class PdfInvoiceService {
             coverageBlock(w, t, details.payerShares(), mailed, true);
             cancellationBlock(w, t, invoice, mailed);
 
-            invoiceLines(w, t, invoice, details.items(), mailed);
+            invoiceLines(w, t, invoice, details.items(), creditedByLine(details.adjustments()), mailed);
 
             for (var adjustment : details.adjustments()) {
                 w.down(16);
@@ -256,7 +256,7 @@ public class PdfInvoiceService {
     }
 
     private void invoiceLines(Writer w, PdfLabels t, BillingInvoice invoice, List<InvoiceItem> items,
-                              boolean mailed) throws IOException {
+                              Map<UUID, BigDecimal> credited, boolean mailed) throws IOException {
         w.rule();
         w.down(14);
         w.row(BOLD,
@@ -277,7 +277,7 @@ public class PdfInvoiceService {
                 it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
                 money(it.getUnitPrice(), t.locale()),
                 money(lineTotal(it), t.locale()));
-            lineShares(w, t, invoice, it);
+            lineShares(w, t, invoice, it, credited.get(it.getId()));
             linePreAuthorisation(w, t, it, mailed);
         }
     }
@@ -341,16 +341,39 @@ public class PdfInvoiceService {
      * QA D2434: under each line of an invoice a payer covers, the payer's part and the patient's part of that line,
      * so the claim can be checked act by act (a ceiling, an exclusion).
      */
-    private static void lineShares(Writer w, PdfLabels t, BillingInvoice invoice, InvoiceItem item)
-            throws IOException {
+    private static void lineShares(Writer w, PdfLabels t, BillingInvoice invoice, InvoiceItem item,
+                                   BigDecimal credited) throws IOException {
         if (com.example.hms.utility.InvoiceBalance.payerShareOf(invoice).signum() <= 0) {
             return;
         }
         BigDecimal payer = nz(item.getPayerShareAmount()).max(BigDecimal.ZERO);
-        BigDecimal patient = nz(lineTotal(item)).subtract(payer).max(BigDecimal.ZERO);
+        // QA r125 (RT-B-03): the patient's part is counted on what the line still bills after its credit notes.
+        BigDecimal patient = patientPartOf(lineTotal(item), credited, payer);
         w.ensureRoom(16);
         w.down(13);
         w.paragraph(BODY, 9, MARGIN + 12, t.get("pdf.invoice.lineShares", money(payer, t.locale()), money(patient, t.locale())));
+    }
+
+    /** The patient's part of a line: its total less its credit notes in force and the payer's part, never below 0. */
+    static BigDecimal patientPartOf(BigDecimal lineTotal, BigDecimal credited, BigDecimal payer) {
+        return nz(lineTotal).subtract(nz(credited).max(BigDecimal.ZERO)).subtract(nz(payer)).max(BigDecimal.ZERO);
+    }
+
+    /** QA r125 (RT-B-03): per invoice line, what the credit notes in force among {@code adjustments} took off it. */
+    static Map<UUID, BigDecimal> creditedByLine(List<com.example.hms.model.InvoiceAdjustment> adjustments) {
+        Map<UUID, BigDecimal> credited = new java.util.HashMap<>();
+        if (adjustments == null) {
+            return credited;
+        }
+        for (com.example.hms.model.InvoiceAdjustment adjustment : adjustments) {
+            if (adjustment == null || !adjustment.isLive() || adjustment.getInvoiceItem() == null
+                    || adjustment.getType() != com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE
+                    || adjustment.getAmount() == null) {
+                continue;
+            }
+            credited.merge(adjustment.getInvoiceItem().getId(), adjustment.getAmount(), BigDecimal::add);
+        }
+        return credited;
     }
 
     /**

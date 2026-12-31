@@ -22,7 +22,9 @@ import java.util.UUID;
  *       fraction the payer will cut; the patient pays the remainder). The line net is the line total less its credit
  *       notes still in force; a discount or a waiver lowers only the patient's share (D-6), so it is not taken off
  *       here.</li>
- *   <li>A per-act ceiling caps the line at {@code ceiling x quantity} (each unit is one act).</li>
+ *   <li>A per-act ceiling caps the line at {@code ceiling x acts} (each unit is one act). The acts are the ones the
+ *       line still bills: a credit note that takes one of two acts off leaves one ceiling, not two
+ *       ({@link #actsStillBilled}).</li>
  *   <li>The invoice's share is the sum of the lines, capped by the per-invoice ceiling, then by what is left of the
  *       annual ceiling per beneficiary ({@code annualUsed} is what this coverage's other live shares already used in
  *       the year, read under the coverage's row lock).</li>
@@ -44,7 +46,8 @@ public final class CoverageCalculator {
      *
      * @param id              the line's id
      * @param net             the line total less its live credit notes (whole francs)
-     * @param quantity        the number of acts on the line
+     * @param quantity        the number of acts the line still bills ({@link #actsStillBilled} once a credit note
+     *                        lowered it), never the quantity first billed
      * @param category        the price-list category of the line, or null when it has none
      * @param priceListItemId the price-list item the line was priced from, or null
      */
@@ -116,6 +119,29 @@ public final class CoverageCalculator {
             share = share.min(ceiling);
         }
         return share;
+    }
+
+    /**
+     * QA r125 (M-01): the acts a line still bills once credit notes lowered it to {@code net}: the fewest acts that,
+     * at the line's unit price ({@code lineTotal / quantity}), make up the net. A credit note names an amount, not a
+     * number of acts, so this is how the per-act ceiling and the insurer's statement count them: 2 acts of 12 500
+     * credited by 12 500 bill one act; credited by 1 000 they still bill two. Never above the quantity billed, never
+     * below one while something is billed, and zero when nothing is.
+     *
+     * @param net       the line total less its live credit notes
+     * @param lineTotal the line total as billed
+     * @param quantity  the quantity as billed
+     */
+    public static int actsStillBilled(BigDecimal net, BigDecimal lineTotal, int quantity) {
+        if (net == null || net.signum() <= 0) {
+            return 0;
+        }
+        int billed = Math.max(1, quantity);
+        if (lineTotal == null || lineTotal.signum() <= 0 || net.compareTo(lineTotal) >= 0) {
+            return billed;
+        }
+        int acts = net.multiply(BigDecimal.valueOf(billed)).divide(lineTotal, 0, RoundingMode.CEILING).intValue();
+        return Math.clamp(acts, 1, billed);
     }
 
     /** The most specific rule for the line: its item's, else its category's; none when neither applies. */

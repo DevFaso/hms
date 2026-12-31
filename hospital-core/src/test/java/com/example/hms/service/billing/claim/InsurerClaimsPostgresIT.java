@@ -6,6 +6,7 @@ import com.example.hms.enums.ClaimWriteOffReason;
 import com.example.hms.enums.InsurerClaimBatchStatus;
 import com.example.hms.enums.InsurerPaymentMethod;
 import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.enums.PayerShareStatus;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.exception.FieldBusinessException;
@@ -904,6 +905,128 @@ class InsurerClaimsPostgresIT {
         // The draft stores none of it: the patient would be billed what the payer is asked too.
         jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT', payer_share_total = 0 WHERE id = ?", invoice);
         assertThatThrownBy(() -> issueAgain(invoice)).hasMessageContaining("le brouillon ne peut pas être émis");
+    }
+
+    @Test
+    @DisplayName("QA r125 (M-01, M-02): one of two capped acts credited: the insurer is asked one ceiling, and the "
+        + "statement (screen, CSV, snapshot) lists the act left, with billed = patient + insurer")
+    void aCreditNoteShowsOnTheStatement() {
+        UUID payerC = payer(hospitalA, "Mutuelle R125");
+        UUID planC = plan(hospitalA, payerC);
+        // 80 %, consultations capped at 9 000 F per act. One line of 2 acts at 12 500 F, one act of 5 000 F.
+        jdbc.update("""
+            INSERT INTO billing.payer_plan_rules (hospital_id, plan_id, category, coverage_percent, per_act_ceiling,
+                effective_from)
+            VALUES (?, ?, 'CONSULTATION', 80, 9000, DATE '2026-01-01')
+            """, hospitalA, planC);
+        Issued issued = issued("Credite", planC, NOVEMBER, "25000", "5000");
+        UUID twoActs = jdbc.queryForObject("SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ? "
+            + "AND total_price = 25000", UUID.class, issued.invoice());
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(issued.invoice()).orElseThrow();
+            jdbc.update("UPDATE billing.invoice_items SET quantity = 2, unit_price = 12500 WHERE id = ?", twoActs);
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            issued.invoice())).as("2 x 9 000 + 4 000").isEqualByComparingTo("22000");
+
+        // One of the two acts is credited.
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(issued.invoice()).orElseThrow();
+            jdbc.update("""
+                INSERT INTO billing.invoice_adjustments (invoice_id, invoice_item_id, adjustment_type, amount, reason)
+                VALUES (?, ?, 'CREDIT_NOTE', 12500, 'Un acte non fait')
+                """, issued.invoice(), twoActs);
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            issued.invoice())).as("M-01: one ceiling (9 000), not 80 % of 12 500, + 4 000").isEqualByComparingTo("13000");
+
+        // The draft statement: the act left, what it bills, and columns that add up.
+        InsurerClaimBatchDTO draft = batches.get(draft(payerC).getId());
+        InsurerClaimLineDTO credited = draft.getLines().stream()
+            .filter(line -> twoActs.equals(line.getInvoiceItemId())).findFirst().orElseThrow();
+        assertThat(credited.getQuantity()).isEqualTo(1);
+        assertThat(credited.getGrossAmount()).isEqualByComparingTo("12500");
+        assertThat(credited.getClaimedAmount()).isEqualByComparingTo("9000");
+        assertThat(credited.getPatientAmount()).isEqualByComparingTo("3500");
+        assertThat(draft.getGrossTotal()).isEqualByComparingTo("17500");
+        assertThat(draft.getPatientTotal()).isEqualByComparingTo("4500");
+        assertThat(draft.getClaimedTotal()).isEqualByComparingTo("13000");
+        String csv = new String(reports.bordereauCsv(draft.getId(), Locale.FRENCH).content(), StandardCharsets.UTF_8);
+        assertThat(csv).contains(";1;12500;3500;9000;").contains(";17500;4500;13000;").doesNotContain(";25000;");
+
+        // Sent: the snapshot keeps those figures.
+        InsurerClaimBatchDTO submitted = batches.submit(draft.getId(),
+            InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(TODAY.minusDays(40)).build());
+        assertThat(submitted.getGrossTotal()).isEqualByComparingTo("17500");
+        assertThat(submitted.getPatientTotal()).isEqualByComparingTo("4500");
+        java.util.Map<String, Object> row = jdbc.queryForMap("SELECT quantity, gross_amount, patient_amount "
+            + "FROM billing.insurer_claim_lines WHERE batch_id = ? AND invoice_item_id = ?", draft.getId(), twoActs);
+        assertThat(row.get("quantity")).isEqualTo(1);
+        assertThat((BigDecimal) row.get("gross_amount")).isEqualByComparingTo("12500");
+        assertThat((BigDecimal) row.get("patient_amount")).isEqualByComparingTo("3500");
+    }
+
+    @Test
+    @DisplayName("review of #1942: a refused share keeps the lines it was refused on: a credit note made before the "
+        + "refusal is taken off them, one made after is not")
+    void aRefusedShareKeepsTheLinesItWasRefusedOn() {
+        UUID payerR = payer(hospitalA, "Mutuelle Refus");
+        UUID planR = plan(hospitalA, payerR);
+        Issued issued = issued("Refusee", planR, NOVEMBER, "10000", "5000");
+        UUID credited = jdbc.queryForObject("SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ? "
+            + "AND total_price = 10000", UUID.class, issued.invoice());
+        // Before the refusal: 2 000 off the first act; the open share follows (6 400 + 4 000).
+        creditNote(issued.invoice(), credited, "2000");
+        UUID open = jdbc.queryForObject("SELECT id FROM billing.invoice_payer_shares WHERE invoice_id = ? "
+            + "AND status = 'OPEN'", UUID.class, issued.invoice());
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE id = ?", open))
+            .isEqualByComparingTo("10400");
+
+        coverage.reject(issued.invoice(), open, "Droits non ouverts");
+        // After it: the act, the patient's again, is credited in full. No share is left to follow.
+        creditNote(issued.invoice(), credited, "8000");
+        // The test clock is fixed, the rows' own dates are not: each credit note is dated from the refusal, as
+        // stored, one hour before it and one hour after.
+        jdbc.update("""
+            UPDATE billing.invoice_adjustments a
+               SET created_at = s.decided_at + (CASE WHEN a.amount = 2000 THEN -1 ELSE 1 END) * INTERVAL '1 hour'
+              FROM billing.invoice_payer_shares s
+             WHERE s.id = ? AND a.invoice_item_id = ?
+            """, open, credited);
+
+        var page = coverage.searchAtHospital(new InvoiceCoverageService.ShareFilter(
+            java.util.EnumSet.of(PayerShareStatus.REJECTED), null, planR, null, null, null, null, null));
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(open);
+            assertThat(row.getAmount()).isEqualByComparingTo("10400");
+            assertThat(row.getLines()).hasSize(2);
+            var first = row.getLines().stream().filter(line -> credited.equals(line.getItemId())).findFirst()
+                .orElseThrow();
+            // What the share was refused on: 8 000 billed, 6 400 the insurer's. It read 0 act, 0 billed, 6 400.
+            assertThat(first.getQuantity()).isEqualTo(1);
+            assertThat(first.getGrossAmount()).isEqualByComparingTo("8000");
+            assertThat(first.getPayerShare()).isEqualByComparingTo("6400");
+            assertThat(first.getPatientShare()).isEqualByComparingTo("1600");
+            assertThat(row.getLines()).allSatisfy(line ->
+                assertThat(line.getGrossAmount()).isEqualByComparingTo(line.getPayerShare().add(line.getPatientShare())));
+        });
+    }
+
+    /** A credit note on one line, and the insurer's share computed again. */
+    private void creditNote(UUID invoice, UUID line, String amount) {
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(invoice).orElseThrow();
+            jdbc.update("""
+                INSERT INTO billing.invoice_adjustments (invoice_id, invoice_item_id, adjustment_type, amount, reason)
+                VALUES (?, ?, 'CREDIT_NOTE', ?, 'Acte non fait')
+                """, invoice, line, new BigDecimal(amount));
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
     }
 
     @Test

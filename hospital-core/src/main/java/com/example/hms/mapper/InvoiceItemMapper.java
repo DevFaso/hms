@@ -11,6 +11,27 @@ import org.springframework.stereotype.Component;
 @Component
 public class InvoiceItemMapper {
 
+    /**
+     * QA r125 (RT-B-03): the credit notes in force on a line, so its patient part is what the line still bills less
+     * the payer's part. Setter injected; a mapper built by hand in a unit test reads none.
+     */
+    private com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdjustmentRepository(com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository) {
+        this.adjustmentRepository = adjustmentRepository;
+    }
+
+    /** The line's live credit notes; null on a draft (a credit note lowers an issued invoice) or when none. */
+    private java.math.BigDecimal creditedOf(InvoiceItem item) {
+        if (adjustmentRepository == null || item.getId() == null || item.getBillingInvoice() == null
+                || item.getBillingInvoice().getStatus() == com.example.hms.enums.InvoiceStatus.DRAFT) {
+            return null;
+        }
+        java.math.BigDecimal credited = adjustmentRepository.sumCreditNotesByInvoiceItemId(item.getId());
+        return credited != null && credited.signum() > 0 ? credited : null;
+    }
+
     public InvoiceItem toInvoiceItem(InvoiceItemRequestDTO dto, BillingInvoice invoice) {
         return toInvoiceItem(dto, invoice, null, null);
     }
@@ -87,6 +108,8 @@ public class InvoiceItemMapper {
         dto.setState(com.example.hms.service.billing.InvoiceState.of(item));
         dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(item.getBillingInvoice()));
         // QA D2434: each line's split, as stored when the coverage was applied at issue.
+        // QA r125 (RT-B-03): the patient's part is counted on what the line still bills after its credit notes.
+        dto.setCreditedAmount(creditedOf(item));
         withShares(dto, item.getPayerShareAmount(), false);
         // Insurer claims plan PR 1 (QA D3984): the insurer's pre-authorisation number and the order the line bills.
         dto.setPreAuthorisationNumber(item.getPreAuthorisationNumber());
@@ -119,15 +142,17 @@ public class InvoiceItemMapper {
     }
 
     /**
-     * QA D2434 / D2437: the line's payer part and the patient's part (the line total less the payer's part, never
-     * below zero). {@code estimated}: a draft's preview, fixed only at issue.
+     * QA D2434 / D2437: the line's payer part and the patient's part (the line total less its credit notes in force
+     * and less the payer's part, never below zero). {@code estimated}: a draft's preview, fixed only at issue.
      */
     public static void withShares(InvoiceItemResponseDTO dto, java.math.BigDecimal payerShare, boolean estimated) {
         java.math.BigDecimal payer = payerShare != null ? payerShare.max(java.math.BigDecimal.ZERO)
             : java.math.BigDecimal.ZERO;
         java.math.BigDecimal total = dto.getTotalPrice() != null ? dto.getTotalPrice() : java.math.BigDecimal.ZERO;
         dto.setPayerShareAmount(payer);
-        dto.setPatientShareAmount(total.subtract(payer).max(java.math.BigDecimal.ZERO));
+        java.math.BigDecimal credited = dto.getCreditedAmount() != null
+            ? dto.getCreditedAmount().max(java.math.BigDecimal.ZERO) : java.math.BigDecimal.ZERO;
+        dto.setPatientShareAmount(total.subtract(credited).subtract(payer).max(java.math.BigDecimal.ZERO));
         dto.setPayerShareEstimated(estimated);
     }
 

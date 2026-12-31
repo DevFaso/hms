@@ -115,6 +115,38 @@ class PharmacyClaimExportServiceTest {
     }
 
     @Test
+    @DisplayName("QA r125 (M-04): a claim the payer paid or refused is owed nothing more; one still awaited is owed its net")
+    void aPaidOrRefusedClaimIsOwedNothing() {
+        claim.setAmount(new BigDecimal("270"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(any(), any())).thenReturn(List.of(claim));
+
+        for (PharmacyClaimStatus settled : List.of(PharmacyClaimStatus.PAID, PharmacyClaimStatus.REJECTED)) {
+            claim.setClaimStatus(settled);
+            String[] csv = new String(service.exportCsv(List.of(settled)), StandardCharsets.UTF_8).split("\n");
+            // Asked 270, nothing returned, nothing still owed.
+            assertThat(csv[1]).as(settled.name()).contains(",270,XOF,0,0,");
+        }
+        for (PharmacyClaimStatus awaited : List.of(PharmacyClaimStatus.DRAFT, PharmacyClaimStatus.SUBMITTED,
+                PharmacyClaimStatus.ACCEPTED)) {
+            claim.setClaimStatus(awaited);
+            String[] csv = new String(service.exportCsv(List.of(awaited)), StandardCharsets.UTF_8).split("\n");
+            assertThat(csv[1]).as(awaited.name()).contains(",270,XOF,0,270,");
+        }
+
+        // A return after the payer paid: still nothing owed by the payer (the credit due back is the hospital's).
+        claim.setClaimStatus(PharmacyClaimStatus.PAID);
+        claim.setReturnedAmount(new BigDecimal("70"));
+        assertThat(new String(service.exportCsv(List.of(PharmacyClaimStatus.PAID)), StandardCharsets.UTF_8)
+            .split("\n")[1]).contains(",270,XOF,70,0,");
+        assertThat(claim.outstandingAmount()).isEqualByComparingTo("0");
+        assertThat(claim.netAmount()).isEqualByComparingTo("200");
+        // The FHIR Claim's total is the cost claimed, not a balance.
+        assertThat(new String(service.exportFhirBundle(List.of(PharmacyClaimStatus.PAID)), StandardCharsets.UTF_8))
+            .contains("\"total\":{\"value\":200,");
+    }
+
+    @Test
     @DisplayName("FHIR export: produces a well-formed Claim bundle with currency + reference")
     void exportFhir() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);

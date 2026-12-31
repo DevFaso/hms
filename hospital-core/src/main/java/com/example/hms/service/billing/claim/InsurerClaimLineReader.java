@@ -67,8 +67,14 @@ public class InsurerClaimLineReader {
     private final PayerPlanRepository planRepository;
     private final PriceListItemRepository priceListItemRepository;
     private final AdmissionRepository admissionRepository;
+    private final com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository;
 
-    /** One act a share claims: the invoice line and what the share claims of it. */
+    /**
+     * One act a share claims: the invoice line and what the share claims of it. QA r125 (M-02): {@code quantity} and
+     * {@code grossAmount} are what the line still bills once its live credit notes are taken off
+     * ({@link com.example.hms.service.billing.LineAfterCredits}), so the statement lists the acts done and its
+     * columns add up to the invoice: billed = patient + payer.
+     */
     public record Act(UUID invoiceItemId, String actCode, String actLabel, String category, Integer quantity,
                       BigDecimal grossAmount, BigDecimal claimedAmount, String preAuthorisationNumber,
                       boolean authorisationExpected) {
@@ -153,6 +159,9 @@ public class InsurerClaimLineReader {
             : priceListItemRepository.findAllById(priceItemIds).stream()
                 .filter(item -> hospitalId.equals(item.getHospitalId()) && item.getCode() != null)
                 .collect(Collectors.toMap(PriceListItem::getId, PriceListItem::getCode, (a, b) -> a));
+        Map<UUID, BigDecimal> credited = adjustmentRepository.creditNotesByInvoiceItem(
+            itemsByInvoice.values().stream().flatMap(List::stream).map(InvoiceItem::getId).filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         Map<UUID, Optional<BillingInvoice>> invoices = new HashMap<>();
         Map<UUID, Optional<PatientInsurance>> coverages = new HashMap<>();
         Map<UUID, Optional<PayerPlan>> plans = new HashMap<>();
@@ -173,7 +182,7 @@ public class InsurerClaimLineReader {
                 patient != null ? patient.getMrnForHospital(hospitalId) : null,
                 coverage, plan, invoice.getInvoiceDate(), stay.dischargeDate(), stay.open(),
                 acts(itemsByInvoice.getOrDefault(invoice.getId(), List.of()), claimedByShare.get(share.getId()),
-                    actCodes, labelLocale)));
+                    actCodes, credited, labelLocale)));
         }
         return out;
     }
@@ -230,11 +239,11 @@ public class InsurerClaimLineReader {
      * live split on the invoice lines (a share written before V383).
      */
     private static List<Act> acts(List<InvoiceItem> items, Map<UUID, BigDecimal> own, Map<UUID, String> actCodes,
-                                  Locale labelLocale) {
+                                  Map<UUID, BigDecimal> credited, Locale labelLocale) {
         return items.stream()
             .sorted(Comparator.comparing(InvoiceItem::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(item -> String.valueOf(item.getId())))
-            .map(item -> act(item, claimedOf(item, own), actCodes, labelLocale))
+            .map(item -> act(item, claimedOf(item, own), actCodes, credited.get(item.getId()), labelLocale))
             .filter(act -> act.claimedAmount().signum() > 0)
             .toList();
     }
@@ -246,7 +255,10 @@ public class InsurerClaimLineReader {
         return item.getPayerShareAmount() != null ? item.getPayerShareAmount() : BigDecimal.ZERO;
     }
 
-    private static Act act(InvoiceItem item, BigDecimal claimed, Map<UUID, String> actCodes, Locale labelLocale) {
+    private static Act act(InvoiceItem item, BigDecimal claimed, Map<UUID, String> actCodes, BigDecimal credited,
+                           Locale labelLocale) {
+        com.example.hms.service.billing.LineAfterCredits now =
+            com.example.hms.service.billing.LineAfterCredits.of(item, credited);
         PriceListCategory coverageCategory = item.getCoverageCategory();
         String category;
         if (coverageCategory != null) {
@@ -258,8 +270,7 @@ public class InsurerClaimLineReader {
             item.getItemDescription());
         return new Act(item.getId(),
             item.getPriceListItemId() != null ? actCodes.get(item.getPriceListItemId()) : null,
-            label, category, item.getQuantity(),
-            item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO, claimed,
+            label, category, now.acts(), now.billed(), claimed,
             item.getPreAuthorisationNumber(),
             coverageCategory != null && AUTHORISATION_EXPECTED.contains(coverageCategory));
     }
