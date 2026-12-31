@@ -1099,14 +1099,17 @@ public class PdfInvoiceService {
      *
      * <p>Review of #1947: summed on what the lines still billed. The patient's part was counted on their totals
      * before credit notes (3 000 billed, 1 000 credited, 1 600 insured read « patient 1 400 » for 400). Their
-     * credit notes are summed on this same line, so they are not listed again below.
+     * credit notes are summed on this same line, named by their numbers as on a line of its own (second review of
+     * #1947: the numbers were lost), so they are not listed, nor taken off, again below.
      */
     private static String receiptMoreLine(PdfLabels t, List<ReceiptPart> summed) {
         BigDecimal gross = BigDecimal.ZERO;
         BigDecimal credited = BigDecimal.ZERO;
         BigDecimal payer = BigDecimal.ZERO;
         boolean split = false;
+        List<com.example.hms.model.InvoiceAdjustment> credits = new java.util.ArrayList<>();
         for (ReceiptPart part : summed) {
+            credits.addAll(part.credits());
             gross = gross.add(part.gross());
             credited = credited.add(part.credited());
             if (part.payer() != null) {
@@ -1120,9 +1123,10 @@ public class PdfInvoiceService {
         if (credited.signum() > 0) {
             return split
                 ? t.get("pdf.receipt.purposeMoreCreditedShared", more, money(gross, t.locale()),
-                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()), patient)
+                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()), patient,
+                    creditNoteLabel(t, credits))
                 : t.get("pdf.receipt.purposeMoreCredited", more, money(gross, t.locale()),
-                    money(credited, t.locale()), money(billed, t.locale()));
+                    money(credited, t.locale()), money(billed, t.locale()), creditNoteLabel(t, credits));
         }
         return split
             ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()), patient)

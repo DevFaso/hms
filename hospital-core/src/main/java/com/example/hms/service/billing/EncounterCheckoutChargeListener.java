@@ -373,10 +373,27 @@ public class EncounterCheckoutChargeListener {
         if (began == null) {
             return List.of();
         }
-        List<InvoiceItem> found = itemRepository.findIssuedLinesNamingNoVisit(encounter.getPatient().getId(),
-            hospitalId, encounter.getId(), began.toLocalDate().atStartOfDay(),
-            java.time.LocalDateTime.now(ZoneId.systemDefault()));
-        return found != null ? found : List.of();
+        UUID patientId = encounter.getPatient().getId();
+        java.time.LocalDateTime from = began.toLocalDate().atStartOfDay();
+        java.time.LocalDateTime until = java.time.LocalDateTime.now(ZoneId.systemDefault());
+        // Review of #1947: the invoices are locked, in the order of their ids, BEFORE their lines are read, with
+        // the lock a cancellation or a credit note takes, and held until this charge commits. An invoice cancelled
+        // or credited while the checkout was reading was otherwise still counted, and the care never billed. The
+        // lines are read only once locked, and only those of the invoices locked are kept.
+        List<UUID> invoiceIds = itemRepository.findInvoiceIdsOfIssuedLinesNamingNoVisit(patientId, hospitalId,
+            encounter.getId(), from, until);
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<UUID> locked = new java.util.HashSet<>();
+        for (UUID invoiceId : invoiceIds) {
+            invoiceRepository.findLockedAtHospital(invoiceId, hospitalId).ifPresent(invoice -> locked.add(invoiceId));
+        }
+        List<InvoiceItem> found = itemRepository.findIssuedLinesNamingNoVisit(patientId, hospitalId,
+            encounter.getId(), from, until);
+        return found == null ? List.of() : found.stream()
+            .filter(line -> line.getBillingInvoice() != null && locked.contains(line.getBillingInvoice().getId()))
+            .toList();
     }
 
     /** What the credit notes in force took off each of these lines; empty when none can be read. */

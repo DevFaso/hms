@@ -497,6 +497,53 @@ class TariffCheckoutPostgresIT {
         theClaimIsFirstComeAndGivenBackOnlyByItsVisit(paidLine, visit.getId(), second.getId());
     }
 
+    @Test
+    @DisplayName("Review of #1947: an invoice naming no visit that is being cancelled while the visit is closed is waited for, then not counted: the care is billed")
+    void anInvoiceCancelledWhileTheVisitIsClosedIsNotCounted() throws Exception {
+        grid();
+        Encounter visit = visitBeforeTheDoctor();
+        visit.setEncounterDate(LocalDateTime.now().minusHours(3));
+        UUID beside = paidBesideTheVisit(visit);
+        UUID paidLine = jdbc.queryForObject(
+            "SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?", UUID.class, beside);
+        theDoctorOrders(visit);
+
+        // The cancellation as the service does it: the invoice row locked, then its status written. It commits
+        // only after the checkout has begun.
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicLong cancelledAt = new java.util.concurrent.atomic.AtomicLong();
+        java.util.concurrent.ExecutorService cashier = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<?> cancellation = cashier.submit(() -> tx.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM billing.billing_invoices WHERE id = ? FOR UPDATE", beside);
+                jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", beside);
+                locked.countDown();
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                cancelledAt.set(System.nanoTime());
+            }));
+            assertThat(locked.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+            UUID draft = checkOut(visit, LocalDateTime.of(2026, 11, 15, 12, 0)).orElseThrow();
+            long chargedAt = System.nanoTime();
+            cancellation.get(20, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertThat(cancelledAt.get()).isPositive();
+            assertThat(chargedAt).as("the checkout waited for the cancellation").isGreaterThan(cancelledAt.get());
+            // Before the fix: the TDR was left out (its paid line still read as issued) and the invoice then
+            // cancelled, so nobody was billed for it.
+            assertThat(linesOf(draft)).extracting(row -> row.get("item_description"))
+                .containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
+            assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
+                UUID.class, paidLine)).isNull();
+        } finally {
+            cashier.shutdownNow();
+        }
+    }
+
     /** The claim on a line naming no visit: first come, first served; given back only by the visit that holds it. */
     private void theClaimIsFirstComeAndGivenBackOnlyByItsVisit(UUID paidLine, UUID holder, UUID other) {
         String claimed = "SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?";

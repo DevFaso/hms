@@ -139,14 +139,9 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
                                 @org.springframework.data.repository.query.Param("orderId") UUID orderId,
                                 @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
-    /**
-     * QA r127: the lines a checkout may count as already billing a visit's care although their invoice names no
-     * visit: lines of the same patient at the same hospital, on an invoice already issued (never a draft, whose
-     * lines can still be removed, nor a cancelled one), that is neither a check-in copay nor a birth charge, that
-     * name no order, written in the visit's own window, and not yet counted for another visit.
-     */
-    @Query("""
-           SELECT i FROM InvoiceItem i JOIN FETCH i.billingInvoice b
+    /** The lines of {@link #findIssuedLinesNamingNoVisit}, for it and for the lock taken before it. */
+    String ISSUED_NAMING_NO_VISIT = """
+
             WHERE b.patient.id = :patientId
               AND b.hospital.id = :hospitalId
               AND b.encounter IS NULL
@@ -159,7 +154,28 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
               AND i.createdAt >= :from
               AND i.createdAt <= :until
               AND (i.countedForEncounterId IS NULL OR i.countedForEncounterId = :encounterId)
-           """)
+           """;
+
+    /**
+     * Review of #1947: the invoices of {@link #findIssuedLinesNamingNoVisit}, by id, in the order they are locked
+     * in. Only the ids: the lines are read once their invoices are locked.
+     */
+    @Query("SELECT DISTINCT b.id FROM InvoiceItem i JOIN i.billingInvoice b" + ISSUED_NAMING_NO_VISIT
+        + " ORDER BY b.id")
+    List<UUID> findInvoiceIdsOfIssuedLinesNamingNoVisit(
+        @org.springframework.data.repository.query.Param("patientId") UUID patientId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("encounterId") UUID encounterId,
+        @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+        @org.springframework.data.repository.query.Param("until") java.time.LocalDateTime until);
+
+    /**
+     * QA r127: the lines a checkout may count as already billing a visit's care although their invoice names no
+     * visit: lines of the same patient at the same hospital, on an invoice already issued (never a draft, whose
+     * lines can still be removed, nor a cancelled one), that is neither a check-in copay nor a birth charge, that
+     * name no order, written in the visit's own window, and not yet counted for another visit.
+     */
+    @Query("SELECT i FROM InvoiceItem i JOIN FETCH i.billingInvoice b" + ISSUED_NAMING_NO_VISIT)
     List<InvoiceItem> findIssuedLinesNamingNoVisit(
         @org.springframework.data.repository.query.Param("patientId") UUID patientId,
         @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,

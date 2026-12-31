@@ -216,7 +216,7 @@ class BillingDocumentAmountsGuardTest {
         text = rest.toString();
 
         Matcher more = Pattern.compile("more line\\(s\\), listed on the invoice: " + M
-            + "(?:, credit notes: -" + M + ", still billed " + M + ")?"
+            + "(?:, Credit note[^:]*: -" + M + ", still billed " + M + ")?"
             + "(?:, insurer share " + M + ", patient share " + M + ")?").matcher(text);
         rest = new StringBuilder();
         while (more.find()) {
@@ -376,7 +376,7 @@ class BillingDocumentAmountsGuardTest {
         String text = receipt(payerByLine, Locale.ENGLISH);
         ReceiptRead read = readReceipt(text);
 
-        assertThat(text).contains("and 3 more line(s), listed on the invoice: 3,000 F CFA, credit notes: "
+        assertThat(text).contains("and 3 more line(s), listed on the invoice: 3,000 F CFA, Credit note no. TNM-AV-2026-000031: "
             + "-1,000 F CFA, still billed 2,000 F CFA, insurer share 1,600 F CFA, patient share 400 F CFA")
             .doesNotContain("patient share 1,400");
         // Summed with its lines, the credit note is not taken off a second time under them.
@@ -384,9 +384,9 @@ class BillingDocumentAmountsGuardTest {
         assertThat(read.linesPrinted()).isEqualTo(8);
         assertReceiptAddsUp(text, read);
         assertThat(receipt(payerByLine, Locale.FRENCH)).contains("et 3 autre(s) ligne(s), détaillée(s) sur la "
-            + "facture : 3 000 F CFA, avoirs : -1 000 F CFA, reste facturé 2 000 F CFA, part assureur 1 600 F CFA, "
+            + "facture : 3 000 F CFA, Avoir n° TNM-AV-2026-000031 : -1 000 F CFA, reste facturé 2 000 F CFA, part assureur 1 600 F CFA, "
             + "part patient 400 F CFA");
-        assertThat(receipt(payerByLine, Locale.forLanguageTag("es"))).contains("notas de crédito: -1.000 F CFA, "
+        assertThat(receipt(payerByLine, Locale.forLanguageTag("es"))).contains("Nota de crédito n.º TNM-AV-2026-000031: -1.000 F CFA, "
             + "queda facturado 2.000 F CFA, parte del seguro 1.600 F CFA, parte del paciente 400 F CFA");
     }
 
@@ -403,7 +403,7 @@ class BillingDocumentAmountsGuardTest {
         String text = receipt(payerByLine, Locale.ENGLISH);
         ReceiptRead read = readReceipt(text);
 
-        assertThat(text).contains("and 2 more line(s), listed on the invoice: 2,000 F CFA, credit notes: "
+        assertThat(text).contains("and 2 more line(s), listed on the invoice: 2,000 F CFA, Credit note no. TNM-AV-2026-000032: "
             + "-500 F CFA, still billed 1,500 F CFA", "Discount: -300 F CFA");
         assertThat(read.listedAdjustments()).isEqualTo(300);
         assertReceiptAddsUp(text, read);
@@ -413,7 +413,7 @@ class BillingDocumentAmountsGuardTest {
         totals();
         String plain = receipt(payerByLine, Locale.ENGLISH);
         assertThat(plain).contains("and 2 more line(s), listed on the invoice: 2,000 F CFA")
-            .doesNotContain("credit notes");
+            .doesNotContain("Credit note");
         assertReceiptAddsUp(plain, readReceipt(plain));
     }
 
