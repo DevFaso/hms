@@ -263,4 +263,16 @@ describe('MySummariesComponent', () => {
       'pending_actions Non finalisé — en attente de signature du praticien',
     ]);
   });
+
+  it('QA r127 A-18: a visit closed days after it began says both days; a same-day visit says nothing', () => {
+    portal.getAfterVisitSummaries.and.returnValue(
+      of([
+        summary({ id: 'long', encounterDate: '2026-12-31', visitStartDate: '2026-12-13' }),
+        summary({ id: 'short', encounterDate: '2026-12-31', visitStartDate: null }),
+      ]),
+    );
+    create();
+
+    expect(host().querySelectorAll('[data-testid="avs-visit-started"]').length).toBe(1);
+  });
 });

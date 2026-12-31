@@ -66,8 +66,17 @@ class StayEndIsolationGuardTest {
         assertThat(release).isPositive();
         String body = bed.substring(release, SourceScan.closingBrace(bed, bed.indexOf('{', release)));
         assertThat(body).contains("isolation.end(admission)");
+        // QA r127 A-03: and the discharge requests the closing stay leaves without an object are closed there too.
+        assertThat(body).contains("requests.closeOvertaken(admission)");
         String approval = SourceScan.stripComments(Files.readString(
             MAIN.resolve("service/DischargeApprovalServiceImpl.java"), StandardCharsets.UTF_8));
         assertThat(approval).contains("isolationAtStayEnd.endForPatientLeaving(");
+        // QA r127: the approval takes every stay's lock in one pass (the order a precaution being ordered takes
+        // them in) before it reads the open stays and before it ends the precautions, never one set after the other.
+        int approve = approval.indexOf("public DischargeApprovalResponseDTO approve(");
+        int locks = approval.indexOf("lockStaysOfDischarge(admissionRepository", approve);
+        assertThat(locks).as("the approval's single locking pass").isGreaterThan(approve);
+        assertThat(locks).isLessThan(approval.indexOf("findByPatient_IdAndHospital_IdAndStatusIn(", approve))
+            .isLessThan(approval.indexOf("isolationAtStayEnd.endForPatientLeaving("));
     }
 }

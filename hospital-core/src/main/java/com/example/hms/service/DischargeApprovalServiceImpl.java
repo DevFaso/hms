@@ -91,8 +91,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         LocalDateTime requestedAt = LocalDateTime.now();
         // QA D1065: a discharge ends a hospital stay. A walk-in who left without
         // being seen, or any patient merely registered here, has none to end.
-        if (admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(registration.getPatient().getId(),
-                registration.getHospital().getId(), OPEN_ADMISSION_STATUSES).isEmpty()) {
+        java.util.List<com.example.hms.model.Admission> staysToEnd = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            registration.getPatient().getId(), registration.getHospital().getId(), OPEN_ADMISSION_STATUSES);
+        if (staysToEnd.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "discharge.request.notAdmitted");
         }
 
@@ -121,7 +122,19 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Nurse {} requested discharge for patient {} at hospital {}", nurse.getId(), registration.getPatient().getId(), registration.getHospital().getId());
+        // QA r127 A-04: the doctor of the stay is told a request awaits a decision.
+        if (notices != null) {
+            notices.requested(saved, staysToEnd);
+        }
         return mapper.toResponse(saved);
+    }
+
+    /** QA r127 A-04: the bell items of a request and of its answer; null in a hand-built unit test. */
+    private com.example.hms.service.notification.DischargeNotices notices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotices(com.example.hms.service.notification.DischargeNotices notices) {
+        this.notices = notices;
     }
 
     /** QA r126 A-04: an approved discharge ends the isolation precautions in force here. */
@@ -190,6 +203,13 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // other instead of crossing. Under the lock the status is the committed one, so a stay a
         // direct discharge (or a second approval) closed meanwhile is theirs, with their discharge
         // row; it is not closed, or audited, again here.
+        //
+        // QA r127: every stay this discharge will lock, in one pass and in id order, before any of them is
+        // held. Further down the precautions end under the lock of the most recently dated stay
+        // (IsolationAtStayEnd#endForPatientLeaving), which is not an open one when a readmission was backdated
+        // before a cancelled stay. Locking the open stays first and that one afterwards crossed a precaution
+        // being ordered, which takes the same rows in id order: each held the row the other waited for.
+        lockStaysOfDischarge(admissionRepository, registration.getPatient().getId(), registration.getHospital().getId());
         java.util.List<com.example.hms.model.Admission> openStays = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
                 registration.getPatient().getId(),
                 registration.getHospital().getId(),
@@ -240,7 +260,21 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} approved discharge request {}", doctor.getId(), approvalId);
+        if (notices != null) {
+            notices.approved(saved);
+        }
         return mapper.toResponse(saved);
+    }
+
+    /**
+     * The row locks an approved discharge takes on the patient's stays: the same set, in the same order, as a
+     * precaution being ordered ({@code IsolationServiceImpl.lockStays}: every open stay and the most recently
+     * dated one, by id), so the two wait for each other and never cross. Static and public so the PostgreSQL
+     * test runs this very code against an order in progress.
+     */
+    public static void lockStaysOfDischarge(com.example.hms.repository.AdmissionRepository admissionRepository,
+                                            UUID patientId, UUID hospitalId) {
+        com.example.hms.service.impl.IsolationServiceImpl.lockStays(admissionRepository, patientId, hospitalId, null);
     }
 
     /**
@@ -286,6 +320,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} rejected discharge request {}", doctor.getId(), approvalId);
+        if (notices != null) {
+            notices.rejected(saved);
+        }
         return mapper.toResponse(saved);
     }
 

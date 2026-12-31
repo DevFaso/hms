@@ -205,6 +205,39 @@ class PharmacyClaimExportServiceTest {
     }
 
     @Test
+    @DisplayName("QA r127 B-04: a refused claim carries its reason in the CSV, in its own column before the id")
+    void r127_theCsvSaysWhyAClaimWasRefused() {
+        claim.setClaimStatus(PharmacyClaimStatus.REJECTED);
+        claim.setRejectionReason("Policy lapsed, see letter");
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(hospitalId, List.of(PharmacyClaimStatus.REJECTED)))
+                .thenReturn(List.of(claim));
+
+        String csv = new String(service.exportCsv(List.of(PharmacyClaimStatus.REJECTED)), StandardCharsets.UTF_8);
+
+        String[] lines = csv.split("\n");
+        assertThat(lines[0]).endsWith(",Notes,Rejection reason,Claim id");
+        assertThat(lines[1]).endsWith(",\"Policy lapsed, see letter\"," + claim.getId());
+    }
+
+    @Test
+    @DisplayName("QA r127 B-04: the file names a claim's status with the screen's own word, in French, English and Spanish")
+    void r127_theFileAndTheScreenNameAStatusAlike() throws java.io.IOException {
+        org.springframework.context.MessageSource server = com.example.hms.i18n.TestMessageSources.bundles();
+        for (String language : List.of("fr", "en", "es")) {
+            com.fasterxml.jackson.databind.JsonNode screen = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(java.nio.file.Paths.get("../hospital-portal/src/assets/i18n/" + language + ".json").toFile())
+                .path("PHARMACY_CLAIMS").path("STATUS");
+            for (PharmacyClaimStatus status : PharmacyClaimStatus.values()) {
+                assertThat(server.getMessage("pharmacy.claim.status." + status.name(), null,
+                        java.util.Locale.forLanguageTag(language)))
+                    .as("%s in %s: the CSV's word against the screen's", status, language)
+                    .isEqualTo(screen.path(status.name()).asText());
+            }
+        }
+    }
+
+    @Test
     @DisplayName("CSV export: emits header only when no claims are returned")
     void csvHeaderOnlyWhenEmpty() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);

@@ -8424,6 +8424,7 @@
     },
     "SUMMARIES": {
       "TITLE": "After-Visit Summaries",
+      "VISIT_STARTED": "Visit started on {{start}}, closed on {{end}}",
       "LOADING": "Loading summaries…",
       "EMPTY_TITLE": "No Visit Summaries Yet",
       "EMPTY_DESC": "After your visits are complete, discharge instructions and summaries will appear here.",
@@ -16031,7 +16032,7 @@
     "ADMIN_COMPLETE": "Complete the transfusion",
     "ADMIN_COMPLETE_TITLE": "Complete this transfusion?",
     "ADMIN_COMPLETE_MESSAGE": "Unit {{unit}} will be recorded as fully given. This cannot be undone.",
-    "CHART_MISSING_LAB_KNOWN": "Missing from chart, typed by the laboratory",
+    "CHART_MISSING_LAB_KNOWN": "Not recorded on the chart",
     "ADMIN_STOP": "Stop the transfusion",
     "ADMIN_STOP_TITLE": "Stop this transfusion?",
     "ADMIN_STOP_MESSAGE": "The unit cannot be used again and is discarded. If you suspect a reaction, cancel and use the suspected reaction button instead.",

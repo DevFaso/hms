@@ -4886,4 +4886,14 @@
         <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V828: QA r127 A-03. Pending discharge requests whose stay was closed otherwise are closed (CANCELLED, with a reason), as the application now does when a stay closes. Data only, idempotent. -->
+    <changeSet id="V828-close-discharge-requests-left-by-closed-stays" author="hms-team" runOnChange="false">
+        <sqlFile path="V828__close_discharge_requests_left_by_closed_stays.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V829: QA r127 A-18. Appointments the patient had arrived for whose visit is completed are completed, as the application now does when a visit closes with its stay. Data only, idempotent. -->
+    <changeSet id="V829-complete-appointments-of-closed-visits" author="hms-team" runOnChange="false">
+        <sqlFile path="V829__complete_appointments_of_closed_visits.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

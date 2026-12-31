@@ -8390,6 +8390,7 @@
     },
     "SUMMARIES": {
       "TITLE": "Résumés de visites",
+      "VISIT_STARTED": "Visite commencée le {{start}}, clôturée le {{end}}",
       "LOADING": "Chargement des résumés…",
       "EMPTY_TITLE": "Aucun résumé de visite",
       "EMPTY_DESC": "Après vos consultations, les instructions de sortie et résumés apparaîtront ici.",
@@ -16031,7 +16032,7 @@
     "ADMIN_COMPLETE": "Terminer la transfusion",
     "ADMIN_COMPLETE_TITLE": "Terminer cette transfusion ?",
     "ADMIN_COMPLETE_MESSAGE": "L’unité {{unit}} sera enregistrée comme entièrement transfusée. Cette action est définitive.",
-    "CHART_MISSING_LAB_KNOWN": "Non renseigné au dossier, déterminé au laboratoire",
+    "CHART_MISSING_LAB_KNOWN": "Non renseigné au dossier",
     "ADMIN_STOP": "Arrêter la transfusion",
     "ADMIN_STOP_TITLE": "Arrêter cette transfusion ?",
     "ADMIN_STOP_MESSAGE": "L’unité ne pourra plus être utilisée et sera détruite. Si vous suspectez une réaction, annulez et utilisez plutôt le bouton de réaction suspectée.",

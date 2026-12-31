@@ -895,6 +895,8 @@ export interface AfterVisitSummary {
   /** The visit the summary closed: its content sections are read from it (2026-11-12). */
   encounterId?: string | null;
   encounterDate: string;
+  /** QA r127 A-18: the day the visit began, when it is not the day it was closed (the date above). */
+  visitStartDate?: string | null;
   encounterType: string;
   providerName: string;
   hospitalName: string;
@@ -925,6 +927,7 @@ interface DischargeSummaryApiResponse {
   hospitalName: string;
   dischargingProviderName: string;
   dischargeDate: string;
+  visitStartDate?: string | null;
   dischargeTime: string;
   disposition: string;
   dischargeDiagnosis: string;
@@ -1845,6 +1848,8 @@ export class PatientPortalService {
             id: d.id,
             encounterId: d.encounterId ?? null,
             encounterDate: d.dischargeDate ?? '',
+            visitStartDate:
+              d.visitStartDate && d.visitStartDate !== d.dischargeDate ? d.visitStartDate : null,
             encounterType: d.encounterType ?? '',
             providerName: d.dischargingProviderName ?? '',
             hospitalName: d.hospitalName ?? '',

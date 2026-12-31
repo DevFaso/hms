@@ -1119,6 +1119,9 @@ export interface PharmacyPaymentResponse {
   receipt?: PharmacyReceiptDetails | null;
   /** QA D6204 (r94): the hospital's tax office, for the receipt's fiscal notice (absent: the soft notice). */
   taxAttachment?: TaxAttachment | null;
+  /** QA r127 A-19: on the patient's own list, the medicine paid for and the hospital whose pharmacy took it. */
+  medicationName?: string | null;
+  hospitalName?: string | null;
 }
 
 /** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */

@@ -68,6 +68,44 @@ public class EncounterAutoCompletionService {
         this.admissionRepository = admissionRepository;
     }
 
+    /**
+     * QA r127 A-18: a visit closed here (with its stay, or when the stay began) left its appointment
+     * « Arrivé(e) » for ever on the patient's portal: only the desk's checkout completed it. Setter-injected;
+     * null in hand-built unit tests.
+     */
+    private com.example.hms.repository.AppointmentRepository appointmentRepository;
+    private com.example.hms.service.scheduling.PatientRecallService recallService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAppointmentRepository(com.example.hms.repository.AppointmentRepository appointmentRepository) {
+        this.appointmentRepository = appointmentRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    void setRecallService(com.example.hms.service.scheduling.PatientRecallService recallService) {
+        this.recallService = recallService;
+    }
+
+    /**
+     * The appointment of a visit that just closed as COMPLETED: completed with it when the patient had arrived
+     * (CHECKED_IN, IN_PROGRESS), as the checkout does, and the recall it answered with it. An appointment in any
+     * other status is left as it is.
+     */
+    void completeAppointmentOf(Encounter visit) {
+        com.example.hms.model.Appointment appointment = visit == null ? null : visit.getAppointment();
+        if (appointment == null || appointmentRepository == null
+                || (appointment.getStatus() != com.example.hms.enums.AppointmentStatus.CHECKED_IN
+                    && appointment.getStatus() != com.example.hms.enums.AppointmentStatus.IN_PROGRESS)) {
+            return;
+        }
+        appointment.setStatus(com.example.hms.enums.AppointmentStatus.COMPLETED);
+        appointmentRepository.save(appointment);
+        if (recallService != null) {
+            recallService.completeRecallsOf(appointment.getId());
+        }
+    }
+
     @Transactional
     public void completeAdmissionEncounters(UUID admissionId) {
         if (admissionId == null) {
@@ -92,6 +130,7 @@ public class EncounterAutoCompletionService {
                     previousStatuses.get(i), EncounterStatus.COMPLETED.name());
             emitAudit(active.get(i), previousStatuses.get(i), admissionId);
             publishCompleted(active.get(i), now);
+            completeAppointmentOf(active.get(i));
             if (unsignedNotes != null) {
                 unsignedNotes.visitClosed(active.get(i));
             }
@@ -175,6 +214,7 @@ public class EncounterAutoCompletionService {
             emitAudit(open.get(i), previousStatuses.get(i),
                 "Encounter completed on admission " + admission.getId());
             publishCompleted(open.get(i), open.get(i).getCheckoutTimestamp());
+            completeAppointmentOf(open.get(i));
             if (unsignedNotes != null) {
                 unsignedNotes.visitClosed(open.get(i));
             }

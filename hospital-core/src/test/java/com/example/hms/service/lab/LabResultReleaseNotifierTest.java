@@ -219,6 +219,58 @@ class LabResultReleaseNotifierTest {
     }
 
     @Test
+    @DisplayName("QA r127 A-05 — an urgent or STAT result rings its prescriber's bell: test and patient, never the value")
+    void anUrgentResultTellsItsPrescriber() {
+        User doctor = new User();
+        doctor.setId(UUID.randomUUID());
+        doctor.setUsername("dr.sawadogo");
+        Staff staff = new Staff();
+        staff.setUser(doctor);
+        order.setOrderingStaff(staff);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+
+        for (String priority : java.util.List.of("URGENT", "stat")) {
+            order.setPriority(priority);
+            notifier.prescriberUrgentResultReleased(released("6.5", "g/dL"), UUID.randomUUID());
+        }
+
+        verify(notificationService, org.mockito.Mockito.times(2)).createNotification(
+            eq("lab.result.urgentReleased.notification"), args.capture(), eq("dr.sawadogo"), eq("LAB_RESULT"),
+            org.mockito.ArgumentMatchers.any(UUID.class));
+        assertThat(args.getValue()).containsExactly("Hémoglobine", "Awa Ouedraogo");
+        com.example.hms.service.i18n.NotificationLocalizer localizer = new com.example.hms.service.i18n.NotificationLocalizer(
+            com.example.hms.i18n.TestMessageSources.bundles());
+        java.util.List<Object> stored = com.example.hms.service.i18n.NotificationLocalizer.storable(args.getValue());
+        for (java.util.Locale locale : java.util.List.of(java.util.Locale.FRENCH, java.util.Locale.ENGLISH,
+                java.util.Locale.forLanguageTag("es"))) {
+            assertThat(localizer.render("lab.result.urgentReleased.notification", stored, locale))
+                .contains("Hémoglobine").contains("urgent").doesNotContain("6.5").doesNotContain("{");
+        }
+    }
+
+    @Test
+    @DisplayName("QA r127 A-05 — no bell for a routine order, an unreleased result, or the prescriber's own release")
+    void aRoutineOrOwnReleaseRingsNoBell() {
+        User doctor = new User();
+        doctor.setId(UUID.randomUUID());
+        doctor.setUsername("dr.sawadogo");
+        Staff staff = new Staff();
+        staff.setUser(doctor);
+        order.setOrderingStaff(staff);
+
+        order.setPriority("ROUTINE");
+        notifier.prescriberUrgentResultReleased(released("6.5", "g/dL"), UUID.randomUUID());
+        order.setPriority("STAT");
+        notifier.prescriberUrgentResultReleased(released("6.5", "g/dL"), doctor.getId());
+        LabResult draft = released("6.5", "g/dL");
+        draft.setReleased(false);
+        notifier.prescriberUrgentResultReleased(draft, UUID.randomUUID());
+        notifier.prescriberUrgentResultReleased(null, null);
+
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     @DisplayName("R116-P2-02 — a reflex order with no clinician account behind it tells nobody")
     void aReflexNoticeNeedsAClinicianAccount() {
         notifier.prescriberReflexOrderAdded(order);

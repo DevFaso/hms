@@ -275,10 +275,58 @@ class IsolationEndLockPostgresIT {
         assertThat(stillInForce).as("precautions that outlived the stay").isZero();
     }
 
+    /**
+     * QA r127: the same stays (an open one backdated before a later-dated cancelled one), a precaution ordered
+     * while a discharge request is approved. The approval locked the open stay, and only later, to end the
+     * precautions, the most recently dated one (the cancelled stay); the order takes both in id order. With the
+     * cancelled stay's id the lower, the order held it and waited for the open stay while the approval held the
+     * open stay and waited for the cancelled one: PostgreSQL ended one of them as a deadlock. The approval now
+     * takes the same rows in the same order before anything else ({@code lockStaysOfDischarge}), so the order
+     * waits for it at its first row and both finish.
+     */
+    @Test
+    @DisplayName("approved while a precaution is ordered, a later-dated cancelled stay on file: neither is a deadlock victim")
+    void anApprovalAndAnOrderTakeTheSameStaysInTheSameOrder() throws Exception {
+        // The cancelled stay sorts first: the order asks for it before the open one.
+        UUID cancelled = UUID.fromString("00000000-0000-4000-8000-" + String.format("%012x", System.nanoTime() & 0xffffffffffL));
+        UUID open = UUID.fromString("ffffffff-ffff-4fff-8fff-" + cancelled.toString().substring(24));
+        aStay(open, "ACTIVE", "now() - interval '2 days'");
+        aStay(cancelled, "CANCELLED", "now() - interval '1 hour'");
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        IsolationAtStayEnd atStayEnd = new IsolationAtStayEnd(precautions, admissions);
+        CountDownLatch approvalHoldsItsLocks = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> approval = pool.submit(() -> tx.execute(status -> {
+                // What DischargeApprovalServiceImpl#approve does: its stays' locks, then the precautions ended.
+                com.example.hms.service.DischargeApprovalServiceImpl.lockStaysOfDischarge(admissions, patientId, hospitalId);
+                approvalHoldsItsLocks.countDown();
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
+                return atStayEnd.endForPatientLeaving(patient(), hospitalId, null);
+            }));
+            Future<Boolean> order = pool.submit(() -> {
+                awaitQuietly(approvalHoldsItsLocks);
+                return tx.execute(status -> {
+                    com.example.hms.service.impl.IsolationServiceImpl.lockStays(admissions, patientId, hospitalId, null);
+                    return true;
+                });
+            });
+
+            assertThat(approval.get(60, TimeUnit.SECONDS)).as("precautions the approved discharge ended").isOne();
+            assertThat(order.get(60, TimeUnit.SECONDS)).as("the order got its locks once the approval committed").isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */
     private UUID aStay(String stayStatus, String admittedAt) {
+        return aStay(UUID.randomUUID(), stayStatus, admittedAt);
+    }
+
+    private UUID aStay(UUID stay, String stayStatus, String admittedAt) {
         jdbc.execute("ALTER TABLE public.admissions DISABLE TRIGGER ALL");
-        UUID stay = UUID.randomUUID();
         java.util.List<String> columns = new java.util.ArrayList<>(
             java.util.List.of("id", "status", "patient_id", "hospital_id", "admission_date_time"));
         java.util.List<String> values = new java.util.ArrayList<>(java.util.List.of(

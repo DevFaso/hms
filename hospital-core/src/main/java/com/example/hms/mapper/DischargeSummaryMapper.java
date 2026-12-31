@@ -39,6 +39,8 @@ public class DischargeSummaryMapper {
             .assignmentId(entity.getAssignment() != null ? entity.getAssignment().getId() : null)
             .approvalRecordId(entity.getApprovalRecord() != null ? entity.getApprovalRecord().getId() : null)
             .dischargeDate(entity.getDischargeDate())
+            .visitStartDate(entity.getEncounter() != null && entity.getEncounter().getEncounterDate() != null
+                ? entity.getEncounter().getEncounterDate().toLocalDate() : null)
             .dischargeTime(entity.getDischargeTime())
             .disposition(entity.getDisposition())
             .dischargeDiagnosis(entity.getDischargeDiagnosis())
