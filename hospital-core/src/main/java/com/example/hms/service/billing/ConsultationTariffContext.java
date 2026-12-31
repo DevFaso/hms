@@ -33,13 +33,17 @@ import java.util.stream.Stream;
  *
  * <p>Provisional (rule set CONSULTATION_FEE), in this order:
  * <ol>
- *   <li>An emergency visit (its type, or a visit of the emergency department) takes the emergency tariff; the night
+ *   <li>An emergency visit (its type, or a visit held in the emergency department) takes the emergency tariff; the night
  *       tariff when the patient arrived from {@link #NIGHT_FROM} to {@link #NIGHT_UNTIL} or on a Sunday, on the
  *       hospital's clock. Public holidays are not known to the system: the cashier picks that tariff.</li>
  *   <li>A follow-up visit takes the follow-up tariff.</li>
  *   <li>A visit of an antenatal, postnatal, paediatric, gynaecology-obstetrics, surgery or internal medicine
  *       department takes that department's tariff.</li>
  * </ol>
+ *
+ * <p>QA R127-A-01: "the department" is the one the consultation was held in
+ * ({@link Encounter#consultationDepartment()}). A stay's visit follows the patient from bed to bed; its consultation
+ * keeps its price, whichever way the patient moved.
  */
 @ProvisionalRule(ClinicalRuleSetKey.CONSULTATION_FEE)
 public final class ConsultationTariffContext {
@@ -94,7 +98,8 @@ public final class ConsultationTariffContext {
     static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime at, String bookingKind,
                                             PriceListSystemKey desk) {
         Appointment booking = visit.getAppointment();
-        Department department = visit.getDepartment();
+        // QA R127-A-01: where the consultation took place, not where a later transfer took the patient.
+        Department department = visit.consultationDepartment();
         List<PriceListSystemKey> keys = keysFor(visit.getEncounterType(), department == null ? null : department.getName(),
             department == null ? null : department.getCode(), at);
         if (keys.contains(PriceListSystemKey.CONSULTATION_EMERGENCY)

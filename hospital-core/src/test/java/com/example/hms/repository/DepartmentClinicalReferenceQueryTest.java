@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * QA D601: the department delete refuses on {@code existsByClinicalReference}
  * instead of a foreign key that several tables lack. Pinned against a real
- * database so the JPQL (19 EXISTS branches) is parsed and answers both ways.
+ * database so the JPQL (20 EXISTS branches) is parsed and answers both ways.
  */
 @TenantScopedDataJpaTest
 class DepartmentClinicalReferenceQueryTest {

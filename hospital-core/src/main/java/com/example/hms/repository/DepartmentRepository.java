@@ -128,6 +128,7 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID>, J
         + "OR EXISTS (SELECT 1 FROM StaffShift r16 WHERE r16.department.id = :departmentId) "
         + "OR EXISTS (SELECT 1 FROM Treatment r17 WHERE r17.department.id = :departmentId) "
         + "OR EXISTS (SELECT 1 FROM Ward r18 WHERE r18.department.id = :departmentId) "
+        + "OR EXISTS (SELECT 1 FROM Encounter r19 WHERE r19.originDepartment.id = :departmentId) "
         + ")")
     boolean existsByClinicalReference(@Param("departmentId") UUID departmentId);
 
