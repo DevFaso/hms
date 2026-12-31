@@ -67,6 +67,7 @@ describe('MaternityComponent — tabs', () => {
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
     ]);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
@@ -856,11 +857,13 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
       'messages',
     ]);
     referrals.messages.and.returnValue(of([]));
     referrals.summary.and.returnValue(of(null) as never);
     referrals.assignedTo.and.returnValue(of(emptyPage) as never);
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
     const auth = jasmine.createSpyObj<AuthService>('AuthService', [
@@ -957,13 +960,16 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
       'messages',
       'postMessage',
       'start',
+      'create',
     ]);
     referrals.messages.and.returnValue(of([]));
     referrals.summary.and.returnValue(of(null) as never);
     referrals.assignedTo.and.returnValue(of(emptyPage) as never);
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
     referrals.byHospital.and.returnValue(of(emptyPage) as never);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
@@ -999,6 +1005,55 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     });
     fixture = TestBed.createComponent(MaternityComponent);
     fixture.detectChanges();
+  });
+
+  /**
+   * QA r127 A-02: a priority or urgent obstetric referral was refused before it left the form, for
+   * want of an attachment the form cannot take; and a new referral was in nobody's list.
+   */
+  for (const urgency of ['PRIORITY', 'URGENT'] as const) {
+    it(`QA r127 A-02: a ${urgency} referral is sent, never refused for a missing attachment`, () => {
+      const cmp = fixture.componentInstance;
+      referrals.create.and.returnValue(of({ id: 'r-new', status: 'SUBMITTED' }) as never);
+      cmp.openCreateReferral();
+      cmp.referralForm.patientId = 'p-1';
+      cmp.referralForm.referralReason = 'Hémorragie';
+      cmp.referralForm.urgency = urgency;
+
+      cmp.submitReferral();
+
+      expect(referrals.create).toHaveBeenCalledTimes(1);
+      expect(referrals.create.calls.mostRecent().args[0].urgency).toBe(urgency);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(cmp.showReferralModal()).toBeFalse();
+    });
+  }
+
+  it('QA r127 A-02: a doctor opens on the referrals that await a doctor', () => {
+    const cmp = fixture.componentInstance;
+    referrals.awaiting.and.returnValue(of(pageOf(['r-1'])) as never);
+
+    cmp.setTab('referrals');
+
+    expect(cmp.referralMode()).toBe('awaiting');
+    expect(referrals.awaiting).toHaveBeenCalledWith(0);
+    expect(referrals.assignedTo).not.toHaveBeenCalled();
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-1']);
+  });
+
+  it('QA r127 A-09: the footer button pressed again keeps the open form and what was typed in it', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openReferral(referral('r-a'));
+    cmp.openReferralAction('acknowledge');
+    cmp.referralActionText = 'Vue ce matin';
+
+    cmp.openReferralAction('acknowledge');
+    expect(cmp.referralAction()).toBe('acknowledge');
+    expect(cmp.referralActionText).toBe('Vue ce matin');
+
+    // Another action is another form: it starts empty.
+    cmp.openReferralAction('cancel');
+    expect(cmp.referralActionText).toBe('');
   });
 
   for (const ending of ['saved', 'failed'] as const) {

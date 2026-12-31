@@ -212,18 +212,63 @@ class ObgynReferralServiceImplTest {
             .isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void createReferral_urgentNoAttachment_throws() {
-        ObgynReferralCreateRequestDTO req = new ObgynReferralCreateRequestDTO();
-        req.setPatientId(patientId); req.setHospitalId(hospitalId);
-        req.setUrgency(ObgynReferralUrgency.URGENT);
+    /**
+     * QA r127 A-02: a priority or urgent referral is sent without an attachment (no screen can attach one), and
+     * the doctors are told of it under the urgent wording.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ObgynReferralUrgency.class, names = {"PRIORITY", "URGENT"})
+    void qaR127A02_aPriorityOrUrgentReferralIsSentWithoutAnAttachmentAndTheDoctorsAreTold(ObgynReferralUrgency urgency)
+            throws Exception {
+        patient.setGender("FEMALE");
+        patient.setDateOfBirth(java.time.LocalDate.now().minusYears(27));
+        ObgynReferralCreateRequestDTO req = urgentReferral();
+        req.setUrgency(urgency);
         req.setAttachments(null);
 
-        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
-        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
-        when(userRepository.findByUsername("midwife1")).thenReturn(Optional.of(user));
+        ObgynReferralResponseDTO result = service.createReferral(req, "midwife1");
 
-        assertThatThrownBy(() -> service.createReferral(req, "midwife1"))
-            .isInstanceOf(BusinessException.class);
+        assertThat(result.getId()).isEqualTo(referralId);
+        org.mockito.ArgumentCaptor<ObgynReferral> saved = org.mockito.ArgumentCaptor.forClass(ObgynReferral.class);
+        org.mockito.Mockito.verify(referralRepository).save(saved.capture());
+        assertThat(saved.getValue().getUrgency()).isEqualTo(urgency);
+        assertThat(saved.getValue().getStatus()).isEqualTo(ObgynReferralStatus.SUBMITTED);
+        org.mockito.Mockito.verify(notices).obstetricSubmitted(hospitalId, referralId, false, "midwife1");
+    }
+
+    /** QA r127 A-02: a routine referral tells the doctors too; it told nobody. */
+    @Test void qaR127A02_aRoutineReferralTellsTheDoctors() throws Exception {
+        patient.setGender("FEMALE");
+        patient.setDateOfBirth(java.time.LocalDate.now().minusYears(27));
+        ObgynReferralCreateRequestDTO req = urgentReferral();
+        req.setUrgency(ObgynReferralUrgency.ROUTINE);
+        req.setAttachments(null);
+
+        service.createReferral(req, "midwife1");
+
+        org.mockito.Mockito.verify(notices).obstetricSubmitted(hospitalId, referralId, true, "midwife1");
+    }
+
+    /** QA r127 A-02: the doctor's queue is the acting hospital's referrals nobody has acknowledged. */
+    @Test void qaR127A02_theAwaitingListIsTheActingHospitalsSubmittedReferrals() {
+        Pageable pageable = PageRequest.of(0, 10);
+        // No request: no caller to confine, and no hospital queue either.
+        assertThat(service.getReferralsAwaitingObgyn(pageable).getContent()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(referralRepository);
+
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(userId)
+                .activeHospitalId(hospitalId)
+                .permittedHospitalIds(java.util.Set.of(hospitalId))
+                .superAdmin(false)
+                .build());
+        when(referralRepository.findByHospital_IdAndStatus(hospitalId, ObgynReferralStatus.SUBMITTED, pageable))
+            .thenReturn(new PageImpl<>(List.of(referral)));
+        when(referralMapper.toResponseDTO(referral)).thenReturn(ObgynReferralResponseDTO.builder().id(referralId).build());
+
+        assertThat(service.getReferralsAwaitingObgyn(pageable).getContent())
+            .extracting(ObgynReferralResponseDTO::getId).containsExactly(referralId);
     }
 
     @Test void getReferral_success() {

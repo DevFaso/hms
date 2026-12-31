@@ -88,6 +88,15 @@ public class ObgynReferralController {
         return ResponseEntity.ok(referralService.getReferralsForObgyn(obgynUserId, pageable));
     }
 
+    @GetMapping("/awaiting")
+    @PreAuthorize("hasAnyAuthority('ROLE_MIDWIFE','ROLE_DOCTOR','ROLE_SUPER_ADMIN')")
+    @Operation(summary = "List the acting hospital's referrals that no doctor has acknowledged yet")
+    public ResponseEntity<Page<ObgynReferralResponseDTO>> getReferralsAwaitingObgyn(
+        @PageableDefault(size = 20, sort = "slaDueAt") Pageable pageable
+    ) {
+        return ResponseEntity.ok(referralService.getReferralsAwaitingObgyn(pageable));
+    }
+
     @PostMapping("/{id}/acknowledge")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
     @Operation(summary = "Acknowledge referral")

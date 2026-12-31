@@ -63,7 +63,6 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     private static final String USER_NOT_FOUND_WITH_ID = "user.notFoundWithId";
     private static final String REFERRAL_NOT_FOUND_WITH_ID = "obgynReferral.notFoundWithId";
     private static final String REFERRAL_ALREADY_CLOSED = "obgynReferral.closed";
-    private static final String ATTACHMENT_REQUIRED_FOR_HIGH_URGENCY = "obgynReferral.attachment.requiredForHighUrgency";
 
     private final ObgynReferralRepository referralRepository;
     private final ObgynReferralMessageRepository messageRepository;
@@ -101,8 +100,9 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         boolean ruleSkipped = com.example.hms.utility.ObstetricEligibility.requireObstetricEligible(patient, "patientId",
             request.getUrgency() == com.example.hms.enums.ObgynReferralUrgency.URGENT);
         User midwife = resolveUserByUsername(username);
-
-        validateAttachmentsForUrgency(request);
+        // QA r127 A-02: the urgency never depends on an attachment. A priority or urgent referral was refused
+        // without one, and no screen can attach a file: the urgent obstetric referral could not be sent at all.
+        // The rule had no stated purpose; attachments stay optional at every urgency.
 
         ObgynReferral referral = ObgynReferral.builder()
             .patient(patient)
@@ -130,6 +130,12 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferral saved = referralRepository.save(referral);
         if (ruleSkipped) {
             skipRecorder.record(patient, String.valueOf(request.getUrgency()), com.example.hms.service.support.ObstetricRuleSkipRecorder.ENTITY_REFERRAL, saved.getId(), hospital.getId());
+        }
+        // QA r127 A-02: the doctors who can take it on are told, as the general referral's receiver is.
+        int told = notices.obstetricSubmitted(hospital.getId(), saved.getId(),
+            saved.getUrgency() == null || saved.getUrgency() == ObgynReferralUrgency.ROUTINE, username);
+        if (told == 0) {
+            log.warn("OB-GYN referral {} has nobody to notify at its hospital", saved.getId());
         }
         log.info("Created OB-GYN referral {} for patient {}", saved.getId(), patient.getId());
         return referralMapper.toResponseDTO(saved);
@@ -186,6 +192,20 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
             ? referralRepository.findByObgyn_Id(obgynUserId, pageable)
             : referralRepository.findByObgyn_IdAndHospital_Id(obgynUserId, actingHospitalId, pageable);
         return assigned.map(referralMapper::toResponseDTO);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ObgynReferralResponseDTO> getReferralsAwaitingObgyn(Pageable pageable) {
+        // QA r127 A-02: a referral names its obstetrician only once a doctor acknowledges it, so a new one was in
+        // nobody's "assigned to me" list. This is the acting hospital's queue of referrals no doctor has taken yet.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        if (actingHospitalId == null) {
+            // A global view has no hospital queue: the super-admin reads one hospital's referrals by hospital.
+            return Page.empty(pageable);
+        }
+        return referralRepository.findByHospital_IdAndStatus(actingHospitalId, ObgynReferralStatus.SUBMITTED, pageable)
+            .map(referralMapper::toResponseDTO);
     }
 
     @Override
@@ -341,16 +361,6 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         return actingHospitalId == null
             ? referralRepository.countByStatusAndSlaDueAtBefore(status, now)
             : referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(status, actingHospitalId, now);
-    }
-
-    private void validateAttachmentsForUrgency(ObgynReferralCreateRequestDTO request) {
-        if (request.getUrgency() == ObgynReferralUrgency.ROUTINE) {
-            return;
-        }
-
-        if (CollectionUtils.isEmpty(request.getAttachments())) {
-            throw new com.example.hms.exception.FieldBusinessException("attachments", ATTACHMENT_REQUIRED_FOR_HIGH_URGENCY);
-        }
     }
 
     private ObgynReferral findReferral(UUID referralId) {

@@ -181,7 +181,7 @@ function parityProblem(counts: ObstetricHistory): string | null {
 
 type BoardWorklist =
   'high-risk' | 'pending-review' | 'specialist-referral' | 'psychosocial' | 'all';
-type ReferralListMode = 'hospital' | 'assigned' | 'patient';
+type ReferralListMode = 'hospital' | 'awaiting' | 'assigned' | 'patient';
 type MaternityTab =
   'board' | 'referrals' | 'ultrasound' | 'birth-plans' | 'prenatal' | 'labor' | 'postpartum';
 
@@ -261,6 +261,12 @@ export class MaternityComponent implements OnInit {
   readonly canMessage = this.canCreateReferral;
   readonly canListHospitalReferrals = this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN']);
   readonly canListAssigned = this.canDecideReferral;
+  /**
+   * QA r127 A-02: a referral names its doctor only once one acknowledges it, so a new one was in
+   * nobody's "assigned to me". The hospital's referrals no doctor has taken yet: the doctor's first
+   * list, and where the midwife sees that hers still waits.
+   */
+  readonly canListAwaiting = this.roleContext.hasAnyActiveRole(['ROLE_MIDWIFE', 'ROLE_DOCTOR']);
 
   /* ── Tab visibility (effective backend role lists per domain) ── */
   readonly canSeeReferrals = this.roleContext.hasAnyActiveRole([
@@ -478,7 +484,13 @@ export class MaternityComponent implements OnInit {
       this.arrivalTab.set('labor');
     }
     this.referralMode.set(
-      this.canListHospitalReferrals ? 'hospital' : this.canListAssigned ? 'assigned' : 'patient',
+      this.canListHospitalReferrals
+        ? 'hospital'
+        : this.canListAssigned && this.canListAwaiting
+          ? 'awaiting'
+          : this.canListAssigned
+            ? 'assigned'
+            : 'patient',
     );
     if (this.canManageHistory) {
       this.loadPatientNames();
@@ -1054,6 +1066,9 @@ export class MaternityComponent implements OnInit {
     if (mode === 'hospital') {
       if (!this.hospitalId || !this.canListHospitalReferrals) return;
       source = this.referralService.byHospital(this.hospitalId, page);
+    } else if (mode === 'awaiting') {
+      if (!this.canListAwaiting) return;
+      source = this.referralService.awaiting(page);
     } else if (mode === 'assigned') {
       const userId = this.auth.getUserProfile()?.id;
       if (!userId || !this.canListAssigned) return;
@@ -1189,13 +1204,8 @@ export class MaternityComponent implements OnInit {
       );
       return;
     }
-    // The backend rejects PRIORITY/URGENT referrals without at least one
-    // attachment, and the create request has no attachments field — block
-    // client-side with an explanation until attachment upload ships.
-    if (form.urgency !== 'ROUTINE') {
-      this.toast.error(this.translate.instant('MATERNITY.URGENCY_ATTACHMENT_REQUIRED'));
-      return;
-    }
+    // QA r127 A-02: every urgency is sent. A priority or urgent referral was refused here for want
+    // of an attachment this form cannot take; the server no longer asks for one.
     form.hospitalId = this.hospitalId;
     form.referralReason = form.referralReason.trim();
     const settle = this.late.beginSave(this.referralSaving, this.referralScope, () =>
@@ -1298,12 +1308,23 @@ export class MaternityComponent implements OnInit {
   }
 
   openReferralAction(action: 'acknowledge' | 'complete' | 'cancel'): void {
-    this.referralAction.set(action);
-    this.referralActionText = '';
-    this.referralActionUpdateCareTeam = false;
-    this.actionScope.opened();
+    // QA r127 A-09: the footer button pressed again while its form is open did nothing visible (and
+    // emptied what was typed): the form is kept as it is and brought back into view.
+    if (this.referralAction() !== action) {
+      this.referralAction.set(action);
+      this.referralActionText = '';
+      this.referralActionUpdateCareTeam = false;
+      this.actionScope.opened();
+    }
     // QA D1144 sibling: the keyboard goes to the reason the action asks for.
     focusWhenRendered(this.hostEl.nativeElement, '#referral-action-text');
+    // QA r127 A-09: the form opens in the scrolling body of the dialog; its Confirm button was below
+    // the fold. The whole form is brought into view, button included.
+    setTimeout(() => {
+      (this.hostEl.nativeElement as HTMLElement)
+        .querySelector<HTMLElement>('.action-form .modal-actions')
+        ?.scrollIntoView?.({ block: 'nearest' });
+    }, 0);
   }
 
   /** QA D1081: an OB/GYN referral is cancelled by the midwife who sent it. */
