@@ -3925,6 +3925,7 @@
       "PATIENT_SHARE_ESTIMATED": "Part patient (estimation)",
       "ESTIMATE_NOTE": "Estimation selon la formule du patient : la part de l’assureur est fixée à l’émission de la facture."
     },
+    "LINE_CREDITED": "Avoir : −{{credited}} · Reste facturé : {{billed}}",
     "LINE_SHARES": "Assureur : {{payer}} · Patient : {{patient}}",
     "LINE_SHARES_ESTIMATED": "Estimation — Assureur : {{payer}} · Patient : {{patient}}",
     "PAYMENT_REVERSAL_REQUESTED": "Contre-passation demandée : un autre responsable doit l’approuver, puis remettez l’argent au patient depuis « Remboursements ». Le paiement reste compté jusque-là.",

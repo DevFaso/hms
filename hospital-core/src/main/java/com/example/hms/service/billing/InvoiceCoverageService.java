@@ -542,7 +542,7 @@ public class InvoiceCoverageService {
         private final Map<UUID, String> actCodes;
         /** QA r125 (M-02): per invoice line, its credit notes in force. */
         private final Map<UUID, BigDecimal> creditedByLine;
-        /** Review of #1942: per line of an invoice with a refused share on the page, its credit notes with their dates. */
+        /** Review of #1942: per line of an invoice with an ended share on the page, its credit notes with their dates. */
         private final Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> creditNotesByLine;
         /** Per share, what it claimed of each line (V383); empty for a share written before V383. */
         private final Map<UUID, Map<UUID, BigDecimal>> claimedByShare;
@@ -581,8 +581,9 @@ public class InvoiceCoverageService {
                 linesByInvoice.values().stream().flatMap(List::stream).map(InvoiceItem::getId)
                     .filter(Objects::nonNull).collect(Collectors.toSet()));
             this.creditedByLine = credits != null ? credits : Map.of();
+            // QA r127 (verify L-4): a cancelled share reads its lines at a moment too, as a refused one does.
             Set<UUID> refusedInvoices = shares.stream()
-                .filter(share -> share.getStatus() == PayerShareStatus.REJECTED)
+                .filter(share -> share.getStatus() != null && !share.getStatus().isLive())
                 .map(InvoicePayerShare::getInvoiceId).collect(Collectors.toSet());
             Set<UUID> refusedLines = refusedInvoices.stream()
                 .flatMap(invoiceId -> linesByInvoice.getOrDefault(invoiceId, List.of()).stream())
@@ -649,12 +650,14 @@ public class InvoiceCoverageService {
          * claimed, paid, written off) follows every credit note: it is recomputed, or the credit note is refused. A
          * share that ended keeps the amount it claimed, so it keeps the line it claimed it on: a refused share reads
          * the credit notes in force when it was refused (review of #1942: a later credit note left it claiming more
-         * than the line billed, on no act), a cancelled one the line as billed (the credit note that replaced it came
-         * after it). Null reads as none.
+         * than the line billed, on no act), a cancelled one those in force when it was written (QA r127: a share
+         * written after a first credit note, then replaced by a second, was listed on the full line; the credit note
+         * or the reversal that replaced it came after it and is not read). Null reads as none.
          */
         private BigDecimal creditedFor(InvoicePayerShare share, InvoiceItem line) {
             if (share.getStatus() == PayerShareStatus.CANCELLED) {
-                return null;
+                return LineAfterCredits.creditedAt(creditNotesByLine.getOrDefault(line.getId(), List.of()),
+                    share.getCreatedAt());
             }
             if (!share.getStatus().isLive()) {
                 return LineAfterCredits.creditedAt(creditNotesByLine.getOrDefault(line.getId(), List.of()),
@@ -759,14 +762,76 @@ public class InvoiceCoverageService {
         BigDecimal sum = BigDecimal.ZERO;
         for (InvoicePayerShare share : shareRepository.findByInvoiceIdAndHospitalIdOrderByCreatedAtAsc(
                 invoice.getId(), invoice.getHospital().getId())) {
-            boolean writtenBy = share.getCreatedAt() == null || !share.getCreatedAt().isAfter(at);
-            boolean endedBefore = !share.getStatus().isLive() && share.getDecidedAt() != null
-                && !share.getDecidedAt().isAfter(at);
-            if (writtenBy && !endedBefore) {
+            if (stoodAt(share, at)) {
                 sum = sum.add(share.getAmount()).subtract(rebilledBy(share, at));
             }
         }
         return sum;
+    }
+
+    /**
+     * QA r127 (B-01): what the payers covered of each line when a payment was received, for the lines of its
+     * receipt; null when no split is known that adds up to the share standing then ({@link #shareAt}), and the
+     * receipt then prints no per-line parts. Two readings are tried, the receipt's own moment first: what the
+     * shares standing then claimed of each line (their own rows, V383, kept when a share is replaced by a credit
+     * note made since), then what the lines carry today (a share written before V383; a part the payer refused and
+     * the patient was re-billed, which the share's rows do not follow). Empty when no payer covered anything then.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, BigDecimal> payerByLineAt(BillingInvoice invoice, LocalDateTime at,
+                                               Collection<InvoiceItem> lines) {
+        BigDecimal target = shareAt(invoice, at);
+        if (target == null || target.signum() <= 0) {
+            return Map.of();
+        }
+        Map<UUID, BigDecimal> then = claimedOfEachLineAt(invoice, at, lines);
+        if (sumOf(then).compareTo(target) == 0) {
+            return then;
+        }
+        Map<UUID, BigDecimal> today = new HashMap<>();
+        for (InvoiceItem line : lines == null ? List.<InvoiceItem>of() : lines) {
+            if (line.getId() != null && line.getPayerShareAmount() != null
+                    && line.getPayerShareAmount().signum() > 0) {
+                today.put(line.getId(), line.getPayerShareAmount());
+            }
+        }
+        return sumOf(today).compareTo(target) == 0 ? today : null;
+    }
+
+    /** What the shares standing at {@code at} claimed of each of {@code lines}, from their own rows (V383). */
+    private Map<UUID, BigDecimal> claimedOfEachLineAt(BillingInvoice invoice, LocalDateTime at,
+                                                      Collection<InvoiceItem> lines) {
+        Map<UUID, BigDecimal> then = new HashMap<>();
+        if (invoice == null || invoice.getId() == null || invoice.getHospital() == null || at == null
+                || shareLineRepository == null || lines == null) {
+            return then;
+        }
+        Set<UUID> lineIds = lines.stream().map(InvoiceItem::getId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        UUID hospitalId = invoice.getHospital().getId();
+        Set<UUID> standing = shareRepository
+            .findByInvoiceIdAndHospitalIdOrderByCreatedAtAsc(invoice.getId(), hospitalId).stream()
+            .filter(share -> stoodAt(share, at)).map(InvoicePayerShare::getId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        if (standing.isEmpty()) {
+            return then;
+        }
+        shareLineRepository.findByShareIdInAndHospitalId(standing, hospitalId).stream()
+            .filter(row -> lineIds.contains(row.getInvoiceItemId()))
+            .forEach(row -> then.merge(row.getInvoiceItemId(), nonNull(row.getAmount()), BigDecimal::add));
+        return then;
+    }
+
+    private static BigDecimal sumOf(Map<UUID, BigDecimal> amounts) {
+        return amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Whether {@code share} counted on its invoice at {@code at}: written by then, not rejected or cancelled yet. */
+    private static boolean stoodAt(InvoicePayerShare share, LocalDateTime at) {
+        boolean writtenBy = share.getCreatedAt() == null || !share.getCreatedAt().isAfter(at);
+        boolean endedBefore = !share.getStatus().isLive() && share.getDecidedAt() != null
+            && !share.getDecidedAt().isAfter(at);
+        return writtenBy && !endedBefore;
     }
 
     /**

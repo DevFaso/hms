@@ -221,7 +221,9 @@ export interface InvoiceItemResponse {
   quantityReason?: string | null;
   /** QA D2434: the payer's part of this line ("Part assureur"); 0 when no payer covers it. */
   payerShareAmount?: number;
-  /** QA D2434: the line total less the payer's part ("Part patient"). */
+  /** What the line's credit notes in force took off it; null when none. */
+  creditedAmount?: number | null;
+  /** QA D2434: the line total less its credit notes and the payer's part ("Part patient"). */
   patientShareAmount?: number;
   /** QA D2437: on a draft, the payer's part is an estimate, fixed when the invoice is issued. */
   payerShareEstimated?: boolean;

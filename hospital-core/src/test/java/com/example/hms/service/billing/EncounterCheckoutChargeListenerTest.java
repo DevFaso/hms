@@ -627,4 +627,27 @@ class EncounterCheckoutChargeListenerTest {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }
     }
+
+    /**
+     * Review of #1947: a line naming no visit that this checkout recorded as the visit's, and that the final sharing
+     * does not count, is given back; one the sharing does count, and one with no id, are left alone.
+     */
+    @Test
+    void aLineRecordedForTheVisitThatTheFinalSharingDoesNotCountIsReleased() {
+        com.example.hms.repository.InvoiceItemRepository lines =
+            mock(com.example.hms.repository.InvoiceItemRepository.class);
+        listener.setItemRepository(lines);
+        InvoiceItem kept = new InvoiceItem();
+        kept.setId(UUID.randomUUID());
+        InvoiceItem dropped = new InvoiceItem();
+        dropped.setId(UUID.randomUUID());
+        InvoiceItem unsaved = new InvoiceItem();
+
+        listener.releaseNoLongerCounted(List.of(kept, dropped, unsaved), List.of(kept), hospitalId,
+            encounter.getId());
+
+        verify(lines).releaseFromEncounter(dropped.getId(), hospitalId, encounter.getId());
+        verify(lines, never()).releaseFromEncounter(eq(kept.getId()), any(), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(lines);
+    }
 }

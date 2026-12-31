@@ -3925,6 +3925,7 @@
       "PATIENT_SHARE_ESTIMATED": "Patient's share (estimate)",
       "ESTIMATE_NOTE": "Estimate from the patient's plan: the insurer's share is fixed when the invoice is issued."
     },
+    "LINE_CREDITED": "Credit note: −{{credited}} · Still billed: {{billed}}",
     "LINE_SHARES": "Insurer: {{payer}} · Patient: {{patient}}",
     "LINE_SHARES_ESTIMATED": "Estimate — Insurer: {{payer}} · Patient: {{patient}}",
     "PAYMENT_REVERSAL_REQUESTED": "Reversal requested: another manager must approve it, then hand the money back from « Refunds ». The payment stays counted until then.",

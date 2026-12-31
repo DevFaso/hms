@@ -89,7 +89,7 @@ class FiscalNoticeCoverageTest {
         assertThat(methodBody(text, "private byte[] renderInvoice(")).contains("fiscalNotice(w, t, invoice)");
         assertThat(methodBody(text, "public byte[] generateReceiptPdf(BillingInvoice invoice, PaymentTransaction payment, String receiptNumber,\n"
             + "                                     BigDecimal paidAsOfPayment, BigDecimal totalOverride, BigDecimal payerShareThen,\n"
-            + "                                     boolean carriedOver, String receivedByName, List<InvoiceItem> paidFor,\n"
+            + "                                     boolean carriedOver, String receivedByName, ReceiptLines lines,\n"
             + "                                     List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen,"))
             .contains("fiscalNotice(w, t, invoice)");
         assertThat(methodBody(text, "String receiptNumber, String paidByName, ReversalDetails reversal,\n"
