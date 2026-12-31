@@ -20,7 +20,74 @@ class ReferralNoticesTest {
     private final NotificationService bell = mock(NotificationService.class);
     private final News2CareTeam teams = mock(News2CareTeam.class);
     private final StaffRepository staff = mock(StaffRepository.class);
-    private final ReferralNotices notices = new ReferralNotices(bell, staff, teams);
+    private final com.example.hms.repository.DepartmentRepository departments =
+        mock(com.example.hms.repository.DepartmentRepository.class);
+    private final ReferralNotices notices = new ReferralNotices(bell, staff, teams, departments);
+
+    private Department department(String name) {
+        Department department = new Department();
+        department.setId(UUID.randomUUID());
+        department.setName(name);
+        return department;
+    }
+
+    /** QA r127 A-02: a routine obstetric referral reaches the maternity department's doctors, never its sender. */
+    @Test
+    void qaR127A02_aRoutineObstetricReferralReachesTheObstetricDoctors() {
+        Department maternity = department("Maternité");
+        Department general = department("Médecine générale");
+        when(departments.findByHospitalId(site)).thenReturn(List.of(general, maternity));
+        when(staff.findActiveUsernamesByHospitalDepartmentAndRole(site, maternity.getId(), "ROLE_DOCTOR"))
+            .thenReturn(List.of("obstetrician", "sender"));
+        when(staff.findActiveUsernamesByHospitalDepartmentAndRole(site, general.getId(), "ROLE_DOCTOR"))
+            .thenReturn(List.of("generalist"));
+
+        int told = notices.obstetricSubmitted(site, id, true, "sender");
+
+        org.assertj.core.api.Assertions.assertThat(told).isEqualTo(1);
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceived", new Object[0], "obstetrician", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+        verifyNoInteractions(teams);
+    }
+
+    /** QA r127 A-02: one that is not routine also reaches the doctors on call, under its own wording. */
+    @Test
+    void qaR127A02_anUrgentObstetricReferralAlsoReachesTheDoctorsOnCall() {
+        Department maternity = department("Gynécologie-obstétrique");
+        when(departments.findByHospitalId(site)).thenReturn(List.of(maternity));
+        when(staff.findActiveUsernamesByHospitalDepartmentAndRole(site, maternity.getId(), "ROLE_DOCTOR"))
+            .thenReturn(List.of("obstetrician"));
+        when(teams.onCallDoctors(site)).thenReturn(Set.of("cover"));
+
+        notices.obstetricSubmitted(site, id, false, "midwife");
+
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceivedUrgent", new Object[0], "obstetrician", "ANNOUNCEMENT", id);
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceivedUrgent", new Object[0], "cover", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+    }
+
+    /** QA r127 A-02: no obstetric doctor: the doctors on call, else every doctor, else the administrators. */
+    @Test
+    void qaR127A02_anObstetricReferralAlwaysFindsAStandIn() {
+        when(departments.findByHospitalId(site)).thenReturn(List.of(department("Médecine générale")));
+        when(teams.onCallDoctors(site)).thenReturn(Set.of("cover"));
+        notices.obstetricSubmitted(site, id, true, "midwife");
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceived", new Object[0], "cover", "ANNOUNCEMENT", id);
+
+        when(teams.onCallDoctors(site)).thenReturn(Set.of());
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_PHYSICIAN")).thenReturn(List.of("doctor", "midwife"));
+        notices.obstetricSubmitted(site, id, true, "midwife");
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceived", new Object[0], "doctor", "ANNOUNCEMENT", id);
+
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_PHYSICIAN")).thenReturn(List.of());
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN")).thenReturn(List.of("admin"));
+        org.assertj.core.api.Assertions.assertThat(notices.obstetricSubmitted(site, id, false, "midwife")).isEqualTo(1);
+        verify(bell).createNotification("clinicalWork.referral.obstetricReceivedUrgent", new Object[0], "admin", "ANNOUNCEMENT", id);
+
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN")).thenReturn(List.of());
+        org.assertj.core.api.Assertions.assertThat(notices.obstetricSubmitted(site, id, true, "midwife")).isZero();
+        verifyNoMoreInteractions(bell);
+    }
     private final UUID site = UUID.randomUUID();
     private final UUID id = UUID.randomUUID();
 

@@ -191,6 +191,15 @@ public class InvoiceItem extends BaseEntity {
     private java.time.LocalDateTime sourceOrderCancelledAt;
 
     /**
+     * QA r127 (V826): the visit whose checkout counted this line as already billing its care, when the line stands
+     * on an invoice that names no visit (billed and paid at the till beside the visit). Written once, by that
+     * checkout: the line is then never counted for another visit, whose care would otherwise be left unbilled. Null
+     * for every other line. A plain id: nothing is loaded through it and no amount depends on it.
+     */
+    @Column(name = "counted_for_encounter_id")
+    private UUID countedForEncounterId;
+
+    /**
      * QA D72: this ran on update only, so a NEW line reached the insert with
      * no total and bean validation refused it ("totalPrice must not be null").
      */

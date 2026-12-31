@@ -36,6 +36,19 @@ describe('ObgynReferralService', () => {
     req.flush({ id: 'r1', status: 'SUBMITTED' });
   });
 
+  it('GETs the referrals that await a doctor at the acting hospital (QA r127 A-02)', () => {
+    service.awaiting(0, 20).subscribe((page) => expect(page.content.length).toBe(1));
+    const req = httpMock.expectOne('/referrals/obgyn/awaiting?page=0&size=20');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      content: [{ id: 'r1', status: 'SUBMITTED' }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 20,
+    });
+  });
+
   it('GETs referrals assigned to an OB/GYN user', () => {
     service.assignedTo('u1', 0, 20).subscribe((page) => expect(page.content.length).toBe(1));
     const req = httpMock.expectOne('/referrals/obgyn/assigned/u1?page=0&size=20');

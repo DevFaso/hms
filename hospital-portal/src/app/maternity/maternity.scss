@@ -486,6 +486,21 @@
   }
 }
 
+@media (max-width: 650px) {
+  // QA r127 A-10: on a phone the send button takes the full width, so the message box goes above
+  // it at the full width too instead of sharing its row.
+  .message-composer {
+    flex-direction: column;
+    align-items: stretch;
+
+    textarea {
+      flex: 0 0 auto;
+      width: 100%;
+      box-sizing: border-box;
+    }
+  }
+}
+
 .btn-sm {
   padding: 4px 10px;
   font-size: 0.8rem;

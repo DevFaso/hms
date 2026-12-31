@@ -26,6 +26,9 @@ public interface ObgynReferralService {
 
     Page<ObgynReferralResponseDTO> getReferralsForObgyn(UUID obgynUserId, Pageable pageable);
 
+    /** QA r127 A-02: the acting hospital's referrals that no doctor has acknowledged yet. */
+    Page<ObgynReferralResponseDTO> getReferralsAwaitingObgyn(Pageable pageable);
+
     ObgynReferralResponseDTO acknowledgeReferral(
         UUID referralId,
         ObgynReferralAcknowledgeRequestDTO request,

@@ -4891,6 +4891,11 @@
         <sqlFile path="V822__encounter_origin_department.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V826: checkout de-duplication. The visit a line on an invoice naming no visit was counted for, so one paid line is never counted for two visits. Additive, nullable. -->
+    <changeSet id="V826-invoice-item-counted-for-encounter" author="hms-team" runOnChange="false">
+        <sqlFile path="V826__invoice_item_counted_for_encounter.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V828: QA r127 A-03. Pending discharge requests whose stay was closed otherwise are closed (CANCELLED, with a reason), as the application now does when a stay closes. Data only, idempotent. -->
     <changeSet id="V828-close-discharge-requests-left-by-closed-stays" author="hms-team" runOnChange="false">
         <sqlFile path="V828__close_discharge_requests_left_by_closed_stays.sql" relativeToChangelogFile="true"

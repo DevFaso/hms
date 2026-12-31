@@ -186,6 +186,13 @@ describe('BillingComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('a credited line still bills its total less its credit notes, never below zero (QA r127 B-12)', () => {
+    expect(component.lineStillBilled({ totalPrice: 25000, creditedAmount: 12500 })).toBe(12500);
+    expect(component.lineStillBilled({ totalPrice: 4000, creditedAmount: 4000 })).toBe(0);
+    expect(component.lineStillBilled({ totalPrice: 4000, creditedAmount: 9000 })).toBe(0);
+    expect(component.lineStillBilled({ totalPrice: 4000, creditedAmount: null })).toBe(4000);
+  });
+
   it('keeps invoices readable while hiding money actions without the hospital capability', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();

@@ -20,6 +20,9 @@ public class ReferralNotices {
     private final NotificationService notifications;
     private final StaffRepository staff;
     private final News2CareTeam teams;
+    private final com.example.hms.repository.DepartmentRepository departments;
+
+    private static final java.util.List<String> DOCTOR_ROLES = java.util.List.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON");
 
     public void submitted(GeneralReferral referral) {
         var hospital = referral.getReceivingHospital();
@@ -94,6 +97,48 @@ public class ReferralNotices {
         addActive(readers, midwife, hospital);
         readers.removeIf(name -> name.equalsIgnoreCase(closedBy));
         send(readers, "clinicalWork.referral.obstetricClosed", referralId);
+    }
+
+    /**
+     * QA r127 A-02: a midwife's obstetric referral reached nobody. It names no receiver when it is written (the
+     * obstetrician is the doctor who acknowledges it), so the notice goes to the doctors who can take it on:
+     * the doctors of the hospital's maternity and obstetric departments ({@code ObstetricDepartments}); for a
+     * referral that is not routine, the doctors on call as well. The sender is left out before each stand-in is
+     * decided, so a referral written by the only obstetric doctor still reaches somebody: the doctors on call,
+     * else every doctor of the hospital, else its administrators (as {@link #submitted} ends).
+     *
+     * @return how many people were told; the caller logs a referral nobody could be told about
+     */
+    public int obstetricSubmitted(UUID hospital, UUID referralId, boolean routine, String sender) {
+        if (hospital == null) return 0;
+        var readers = new LinkedHashSet<String>();
+        for (var department : departments.findByHospitalId(hospital)) {
+            if (!com.example.hms.service.maternity.ObstetricDepartments.isObstetric(department)) continue;
+            for (String role : DOCTOR_ROLES) {
+                readers.addAll(staff.findActiveUsernamesByHospitalDepartmentAndRole(hospital, department.getId(), role));
+            }
+        }
+        if (!routine) readers.addAll(teams.onCallDoctors(hospital));
+        dropSender(readers, sender);
+        if (readers.isEmpty()) {
+            readers.addAll(teams.onCallDoctors(hospital));
+            dropSender(readers, sender);
+        }
+        if (readers.isEmpty()) {
+            for (String role : DOCTOR_ROLES) readers.addAll(staff.findActiveUsernamesByHospitalAndRole(hospital, role));
+            dropSender(readers, sender);
+        }
+        if (readers.isEmpty()) {
+            readers.addAll(staff.findActiveUsernamesByHospitalAndRole(hospital, "ROLE_HOSPITAL_ADMIN"));
+            dropSender(readers, sender);
+        }
+        send(readers, routine ? "clinicalWork.referral.obstetricReceived" : "clinicalWork.referral.obstetricReceivedUrgent",
+            referralId);
+        return readers.size();
+    }
+
+    private static void dropSender(Set<String> readers, String sender) {
+        readers.removeIf(name -> name == null || name.isBlank() || name.equalsIgnoreCase(sender));
     }
 
     private void toSender(GeneralReferral referral, String key) {

@@ -15,6 +15,14 @@ import java.util.UUID;
 @Repository
 public interface ConsultationRepository extends JpaRepository<Consultation, UUID> {
 
+    /**
+     * The consultation, with its row locked until the transaction ends: every transition reads it so before it
+     * checks the status, so two requests on the same consultation are served one after the other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM Consultation c WHERE c.id = :id")
+    java.util.Optional<Consultation> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") java.util.UUID id);
+
     org.springframework.data.domain.Page<Consultation> findByHospital_Id(
         UUID hospitalId, org.springframework.data.domain.Pageable pageable);
 

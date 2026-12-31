@@ -2435,14 +2435,14 @@ class BillingInvoiceServiceImplTest {
         when(paymentTransactionRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId()))
             .thenReturn(List.of(second, first));
         when(pdfInvoiceService.generateReceiptPdf(any(), any(), any(String.class), any(BigDecimal.class), any(), any(),
-            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any(), any()))
+            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any()))
             .thenReturn(new byte[] {1});
 
         InvoicePdfResponseDTO pdf = billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), first.getId(), Locale.FRENCH);
 
         assertEquals("GH-2026-000019-R1", pdf.suggestedFilename());
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(first), eq("GH-2026-000019-R1"),
-            eq(new BigDecimal("30")), any(), any(), eq(false), any(), any(), any(), any());
+            eq(new BigDecimal("30")), any(), any(), eq(false), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any());
     }
 
     @Test
@@ -2465,13 +2465,13 @@ class BillingInvoiceServiceImplTest {
         when(paymentTransactionRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId()))
             .thenReturn(List.of(reversed, later));
         when(pdfInvoiceService.generateReceiptPdf(any(), any(), any(String.class), any(BigDecimal.class), any(), any(),
-            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any(), any()))
+            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any()))
             .thenReturn(new byte[] {1});
 
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), later.getId(), Locale.FRENCH);
 
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(later), eq("GH-2026-000020-R2"),
-            eq(new BigDecimal("70")), any(), any(), eq(false), any(), any(), any(), any());
+            eq(new BigDecimal("70")), any(), any(), eq(false), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any());
     }
 
     @Test
@@ -2494,13 +2494,13 @@ class BillingInvoiceServiceImplTest {
         when(paymentTransactionRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId()))
             .thenReturn(List.of(reversed, later));
         when(pdfInvoiceService.generateReceiptPdf(any(), any(), any(String.class), any(BigDecimal.class), any(), any(),
-            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any(), any()))
+            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any()))
             .thenReturn(new byte[] {1});
 
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), later.getId(), Locale.FRENCH);
 
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(later), eq("GH-2026-000021-R2"),
-            eq(new BigDecimal("100")), any(), any(), eq(false), any(), any(), any(), any());
+            eq(new BigDecimal("100")), any(), any(), eq(false), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any());
     }
 
     @Test
@@ -3759,15 +3759,15 @@ class BillingInvoiceServiceImplTest {
         when(paymentTransactionRepository.findByIdAndInvoice_Id(rest.getId(), invoice.getId())).thenReturn(Optional.of(rest));
         when(paymentTransactionRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId())).thenReturn(List.of(copay, rest));
         when(pdfInvoiceService.generateReceiptPdf(any(), any(), any(String.class), any(BigDecimal.class), any(), any(),
-            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any(), any())).thenReturn(new byte[] {1});
+            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any())).thenReturn(new byte[] {1});
 
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), copay.getId(), Locale.FRENCH);
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), rest.getId(), Locale.FRENCH);
 
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(copay), eq("CHWF6646-2026-000066-R1"),
-            eq(new BigDecimal("2000")), eq(new BigDecimal("6500")), any(), eq(true), any(), any(), any(), any());
+            eq(new BigDecimal("2000")), eq(new BigDecimal("6500")), any(), eq(true), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any());
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(rest), eq("CHWF6646-2026-000066-R2"),
-            eq(new BigDecimal("5500")), eq(new BigDecimal("5500")), any(), eq(false), any(), any(), any(), any());
+            eq(new BigDecimal("5500")), eq(new BigDecimal("5500")), any(), eq(false), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any());
     }
 
     private static com.example.hms.model.InvoiceItem lineWrittenAt(String description, java.time.LocalDateTime at) {
@@ -3813,19 +3813,19 @@ class BillingInvoiceServiceImplTest {
         when(paymentTransactionRepository.findByIdAndInvoice_Id(desk.getId(), invoice.getId())).thenReturn(Optional.of(desk));
         when(paymentTransactionRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId())).thenReturn(List.of(copay, desk));
         when(pdfInvoiceService.generateReceiptPdf(any(), any(), any(String.class), any(BigDecimal.class), any(), any(),
-            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any(), any())).thenReturn(new byte[] {1});
+            org.mockito.ArgumentMatchers.anyBoolean(), any(), any(PdfInvoiceService.ReceiptLines.class), any(), any())).thenReturn(new byte[] {1});
 
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), copay.getId(), Locale.FRENCH);
         billingInvoiceService.getPaymentReceiptPdf(invoice.getId(), desk.getId(), Locale.FRENCH);
 
-        org.mockito.ArgumentCaptor<List<com.example.hms.model.InvoiceItem>> lines =
-            org.mockito.ArgumentCaptor.forClass(List.class);
+        org.mockito.ArgumentCaptor<PdfInvoiceService.ReceiptLines> lines =
+            org.mockito.ArgumentCaptor.forClass(PdfInvoiceService.ReceiptLines.class);
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(copay), any(String.class), any(BigDecimal.class),
             any(), any(), eq(true), any(), lines.capture(), any(), any());
-        assertEquals(List.of(copayLine), lines.getValue());
+        assertEquals(List.of(copayLine), lines.getValue().paidFor());
         verify(pdfInvoiceService).generateReceiptPdf(eq(invoice), eq(desk), any(String.class), any(BigDecimal.class),
             any(), any(), eq(false), any(), lines.capture(), any(), any());
-        assertEquals(List.of(consult), lines.getValue());
+        assertEquals(List.of(consult), lines.getValue().paidFor());
     }
 
     /** QA D1244: an adjustment in force then and reversed since is taken back off the total then. */
@@ -3850,6 +3850,29 @@ class BillingInvoiceServiceImplTest {
             .reversedAt(reversed).build();
         a.setCreatedAt(made);
         return a;
+    }
+
+    /**
+     * QA r127 (B-01): the receipt names the adjustments in force when its money was received: one made by then
+     * (reversed since or not), never one made later or already reversed by then. The same rule as the total then.
+     */
+    @Test
+    void theAdjustmentsOfAReceiptAreThoseInForceAtItsMoment_r127() {
+        BillingInvoice invoice = payableInvoice(UUID.randomUUID());
+        java.time.LocalDateTime paidAt = java.time.LocalDateTime.of(2026, 11, 2, 12, 0);
+        com.example.hms.model.InvoiceAdjustment inForce = adjustment("100", paidAt.minusHours(1), null);
+        com.example.hms.model.InvoiceAdjustment reversedSince = adjustment("200", paidAt.minusHours(1), paidAt.plusHours(1));
+        com.example.hms.model.InvoiceAdjustment reversedBefore = adjustment("300", paidAt.minusHours(2), paidAt.minusHours(1));
+        com.example.hms.model.InvoiceAdjustment madeLater = adjustment("400", paidAt.plusHours(1), null);
+        com.example.hms.repository.InvoiceAdjustmentRepository repo =
+            mock(com.example.hms.repository.InvoiceAdjustmentRepository.class);
+        when(repo.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId()))
+            .thenReturn(List.of(reversedBefore, inForce, reversedSince, madeLater));
+        billingInvoiceService.setAdjustmentRepository(repo);
+
+        assertEquals(List.of(inForce, reversedSince), billingInvoiceService.adjustmentsInForceAt(invoice, paidAt));
+        // With no moment known: those in force today.
+        assertEquals(List.of(inForce, madeLater), billingInvoiceService.adjustmentsInForceAt(invoice, null));
     }
 
     // ── QA D1466: a copay above the visit total ─────────────────────────

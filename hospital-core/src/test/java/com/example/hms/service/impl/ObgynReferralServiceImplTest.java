@@ -212,18 +212,157 @@ class ObgynReferralServiceImplTest {
             .isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test void createReferral_urgentNoAttachment_throws() {
-        ObgynReferralCreateRequestDTO req = new ObgynReferralCreateRequestDTO();
-        req.setPatientId(patientId); req.setHospitalId(hospitalId);
-        req.setUrgency(ObgynReferralUrgency.URGENT);
+    /**
+     * QA r127 A-02: a priority or urgent referral is sent without an attachment (no screen can attach one), and
+     * the doctors are told of it under the urgent wording.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ObgynReferralUrgency.class, names = {"PRIORITY", "URGENT"})
+    void qaR127A02_aPriorityOrUrgentReferralIsSentWithoutAnAttachmentAndTheDoctorsAreTold(ObgynReferralUrgency urgency)
+            throws Exception {
+        patient.setGender("FEMALE");
+        patient.setDateOfBirth(java.time.LocalDate.now().minusYears(27));
+        ObgynReferralCreateRequestDTO req = urgentReferral();
+        req.setUrgency(urgency);
         req.setAttachments(null);
 
-        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
-        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
-        when(userRepository.findByUsername("midwife1")).thenReturn(Optional.of(user));
+        ObgynReferralResponseDTO result = service.createReferral(req, "midwife1");
 
-        assertThatThrownBy(() -> service.createReferral(req, "midwife1"))
-            .isInstanceOf(BusinessException.class);
+        assertThat(result.getId()).isEqualTo(referralId);
+        org.mockito.ArgumentCaptor<ObgynReferral> saved = org.mockito.ArgumentCaptor.forClass(ObgynReferral.class);
+        org.mockito.Mockito.verify(referralRepository).save(saved.capture());
+        assertThat(saved.getValue().getUrgency()).isEqualTo(urgency);
+        assertThat(saved.getValue().getStatus()).isEqualTo(ObgynReferralStatus.SUBMITTED);
+        org.mockito.Mockito.verify(notices).obstetricSubmitted(hospitalId, referralId, false, "midwife1");
+    }
+
+    /** QA r127 A-02: a routine referral tells the doctors too; it told nobody. */
+    @Test void qaR127A02_aRoutineReferralTellsTheDoctors() throws Exception {
+        patient.setGender("FEMALE");
+        patient.setDateOfBirth(java.time.LocalDate.now().minusYears(27));
+        ObgynReferralCreateRequestDTO req = urgentReferral();
+        req.setUrgency(ObgynReferralUrgency.ROUTINE);
+        req.setAttachments(null);
+
+        service.createReferral(req, "midwife1");
+
+        org.mockito.Mockito.verify(notices).obstetricSubmitted(hospitalId, referralId, true, "midwife1");
+    }
+
+    private void actAt(String role) {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .activeHospitalId(hospitalId)
+            .permittedHospitalIds(Set.of(hospitalId))
+            .superAdmin(false)
+            .build());
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user, null,
+                role == null ? List.of()
+                    : List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(role))));
+    }
+
+    private static final Pageable QUEUE_ORDER = PageRequest.of(0, 10,
+        org.springframework.data.domain.Sort.by("slaDueAt").ascending().and(org.springframework.data.domain.Sort.by("id")));
+
+    /** QA r127 A-02: a doctor reads the acting hospital's referrals nobody has acknowledged, in the queue's order. */
+    @Test void qaR127A02_aDoctorReadsTheActingHospitalsQueue_inItsOwnOrderAndTrimmed() {
+        actAt("ROLE_DOCTOR");
+        when(referralRepository.findByHospital_IdAndStatus(hospitalId, ObgynReferralStatus.SUBMITTED, QUEUE_ORDER))
+            .thenReturn(new PageImpl<>(List.of(referral)));
+        when(referralMapper.toResponseDTO(referral)).thenReturn(ObgynReferralResponseDTO.builder().id(referralId)
+            .referralReason("reason")
+            .patient(com.example.hms.payload.dto.referral.ReferralPatientSummaryDTO.builder()
+                .id(patientId).firstName("Jane").dateOfBirth(java.time.LocalDate.of(1999, 1, 1)).build())
+            .messages(List.of(ObgynReferralMessageDTO.builder().body("thread").build()))
+            .letterStoragePath("letters/x.pdf")
+            .build());
+
+        // Whatever order and size the request asks for, the queue keeps its own.
+        Page<ObgynReferralResponseDTO> page = service.getReferralsAwaitingObgyn(
+            PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("historySummary")));
+
+        assertThat(page.getContent()).hasSize(1);
+        ObgynReferralResponseDTO row = page.getContent().get(0);
+        assertThat(row.getId()).isEqualTo(referralId);
+        assertThat(row.getReferralReason()).isEqualTo("reason");
+        assertThat(row.getPatient().getFirstName()).isEqualTo("Jane");
+        assertThat(row.getPatient().getDateOfBirth()).isNull();
+        assertThat(row.getMessages()).isEmpty();
+        assertThat(row.getAttachments()).isEmpty();
+        assertThat(row.getLetterStoragePath()).isNull();
+        verify(referralRepository, never()).findByHospital_IdAndStatusAndMidwife_Id(any(), any(), any(), any());
+    }
+
+    /** A page is capped. */
+    @Test void qaR127A02_theQueuePageIsCapped() {
+        actAt("ROLE_DOCTOR");
+        when(referralRepository.findByHospital_IdAndStatus(any(), any(), any())).thenReturn(Page.empty());
+
+        service.getReferralsAwaitingObgyn(PageRequest.of(0, 5000));
+
+        org.mockito.ArgumentCaptor<Pageable> asked = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(referralRepository).findByHospital_IdAndStatus(eq(hospitalId), eq(ObgynReferralStatus.SUBMITTED), asked.capture());
+        assertThat(asked.getValue().getPageSize()).isEqualTo(50);
+    }
+
+    /** A midwife reads the referrals she sent and still waits on, never her colleagues'. */
+    @Test void qaR127A02_aMidwifeReadsOnlyTheReferralsSheSent() {
+        actAt("ROLE_MIDWIFE");
+        when(referralRepository.findByHospital_IdAndStatusAndMidwife_Id(
+            hospitalId, ObgynReferralStatus.SUBMITTED, userId, QUEUE_ORDER)).thenReturn(new PageImpl<>(List.of(referral)));
+        when(referralMapper.toResponseDTO(referral)).thenReturn(ObgynReferralResponseDTO.builder().id(referralId).build());
+
+        assertThat(service.getReferralsAwaitingObgyn(PageRequest.of(0, 10)).getContent())
+            .extracting(ObgynReferralResponseDTO::getId).containsExactly(referralId);
+        verify(referralRepository, never()).findByHospital_IdAndStatus(any(), any(), any());
+    }
+
+    /** Any other role, and a view with no hospital, reads nothing. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_NURSE", "ROLE_RECEPTIONIST", "ROLE_HOSPITAL_ADMIN",
+        "ROLE_BILLING_SPECIALIST", "ROLE_SUPER_ADMIN", "none"})
+    void qaR127A02_nobodyElseReadsTheQueue(String role) {
+        actAt("none".equals(role) ? null : role);
+
+        assertThat(service.getReferralsAwaitingObgyn(PageRequest.of(0, 10)).getContent()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(referralRepository, referralMapper);
+    }
+
+    @Test void qaR127A02_withNoHospitalToActAtTheQueueIsEmpty() {
+        assertThat(service.getReferralsAwaitingObgyn(PageRequest.of(0, 10)).getContent()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(referralRepository);
+    }
+
+    /**
+     * Review of #1945: every transition locks the referral's row before it reads the status it checks, so two
+     * doctors acknowledging at once are served one after the other.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"acknowledge", "start", "complete", "cancel", "message"})
+    void everyTransitionLocksTheReferralBeforeItReadsIt(String transition) {
+        when(referralRepository.findById(referralId)).thenReturn(Optional.empty());
+        org.assertj.core.api.ThrowableAssert.ThrowingCallable call = switch (transition) {
+            case "acknowledge" -> () -> service.acknowledgeReferral(referralId, new ObgynReferralAcknowledgeRequestDTO(), "doc");
+            case "start" -> () -> service.startReferral(referralId, "doc");
+            case "complete" -> () -> service.completeReferral(referralId, new ObgynReferralCompletionRequestDTO(), "doc");
+            case "cancel" -> () -> service.cancelReferral(referralId, new ObgynReferralCancelRequestDTO(), "midwife1");
+            default -> () -> service.addMessage(referralId, new ObgynReferralMessageRequestDTO(), "midwife1");
+        };
+
+        assertThatThrownBy(call).isInstanceOf(ResourceNotFoundException.class);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(referralRepository);
+        order.verify(referralRepository).findByIdForUpdate(referralId);
+        order.verify(referralRepository).findById(referralId);
+    }
+
+    /** A read takes no lock. */
+    @Test void aReadTakesNoLock() {
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        service.getReferral(referralId);
+        service.getMessages(referralId);
+        verify(referralRepository, never()).findByIdForUpdate(any());
     }
 
     @Test void getReferral_success() {

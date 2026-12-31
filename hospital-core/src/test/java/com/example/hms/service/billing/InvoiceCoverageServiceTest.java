@@ -329,7 +329,8 @@ class InvoiceCoverageServiceTest {
 
     @Test
     @DisplayName("review of #1942: « Parts assureurs » reads a refused share on the lines as they stood when it was "
-        + "refused; a share the payer paid follows every credit note; a cancelled one keeps the line as billed")
+        + "refused; a share the payer paid follows every credit note; a cancelled one keeps the line as it stood "
+        + "when it was written (QA r127: one written after a credit note was listed on the full line)")
     void aShareThatEndedKeepsTheLineItClaimedOn() {
         com.example.hms.repository.InvoicePayerShareLineRepository shareLines =
             mock(com.example.hms.repository.InvoicePayerShareLineRepository.class);
@@ -358,8 +359,12 @@ class InvoiceCoverageServiceTest {
         InvoicePayerShare refused = endedShare(PayerShareStatus.REJECTED, refusedAt);
         InvoicePayerShare cancelled = endedShare(PayerShareStatus.CANCELLED, refusedAt);
         InvoicePayerShare paid = endedShare(PayerShareStatus.PAID, refusedAt);
+        // QA r127: written by the first credit note (after it), then replaced by the second.
+        cancelled.setCreatedAt(refusedAt.minusHours(2));
+        InvoicePayerShare replaced = endedShare(PayerShareStatus.CANCELLED, refusedAt.plusHours(1));
+        replaced.setCreatedAt(refusedAt.minusHours(1));
         List<com.example.hms.model.InvoicePayerShareLine> claimed = new ArrayList<>();
-        for (InvoicePayerShare share : List.of(refused, cancelled, paid)) {
+        for (InvoicePayerShare share : List.of(refused, cancelled, paid, replaced)) {
             claimed.add(com.example.hms.model.InvoicePayerShareLine.builder().hospitalId(HOSPITAL_A)
                 .shareId(share.getId()).invoiceItemId(acts.getId()).amount(new BigDecimal("4000")).build());
         }
@@ -368,22 +373,28 @@ class InvoiceCoverageServiceTest {
             .thenReturn(List.of(acts));
         when(shares.searchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(), eq(true),
                 any(), any()))
-            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(refused, cancelled, paid),
-                org.springframework.data.domain.PageRequest.of(0, 25), 3));
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(refused, cancelled, paid, replaced),
+                org.springframework.data.domain.PageRequest.of(0, 25), 4));
 
         List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> rows = service.searchAtHospital(null).getContent();
 
-        assertThat(rows).hasSize(3);
+        assertThat(rows).hasSize(4);
         // Refused: the act left when it was refused, 5 000 billed, 4 000 claimed. It read 0 act and 0 billed.
         com.example.hms.payload.dto.billing.PayerShareLineDTO onRefused = rows.get(0).getLines().get(0);
         assertThat(onRefused.getQuantity()).isEqualTo(1);
         assertThat(onRefused.getGrossAmount()).isEqualByComparingTo("5000");
         assertThat(onRefused.getPayerShare()).isEqualByComparingTo("4000");
         assertThat(onRefused.getPatientShare()).isEqualByComparingTo("1000");
-        // Cancelled: the line as billed, as before.
+        // Cancelled, written before any credit note: the line as billed, as before.
         com.example.hms.payload.dto.billing.PayerShareLineDTO onCancelled = rows.get(1).getLines().get(0);
         assertThat(onCancelled.getQuantity()).isEqualTo(2);
         assertThat(onCancelled.getGrossAmount()).isEqualByComparingTo("10000");
+        // QA r127: cancelled, written after the first credit note: the act left then. It read 2 acts and 10 000.
+        com.example.hms.payload.dto.billing.PayerShareLineDTO onReplaced = rows.get(3).getLines().get(0);
+        assertThat(onReplaced.getQuantity()).isEqualTo(1);
+        assertThat(onReplaced.getGrossAmount()).isEqualByComparingTo("5000");
+        assertThat(onReplaced.getPayerShare()).isEqualByComparingTo("4000");
+        assertThat(onReplaced.getPatientShare()).isEqualByComparingTo("1000");
         // Paid: still counted on the invoice, so it reads the credit notes in force today (QA r125, M-02). In life
         // a credit note that moves a paid share is refused; only the reading is checked here.
         com.example.hms.payload.dto.billing.PayerShareLineDTO onPaid = rows.get(2).getLines().get(0);
@@ -1042,6 +1053,54 @@ class InvoiceCoverageServiceTest {
         share.setDecidedAt(LocalDateTime.of(2026, 11, 17, 12, 0));
         assertThat(service.shareAt(invoice, LocalDateTime.of(2026, 11, 17, 11, 0))).isEqualByComparingTo("5600");
         assertThat(service.shareAt(invoice, LocalDateTime.of(2026, 11, 17, 13, 0))).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("QA r127 (B-01): the payers' part of each line when the money came in: the standing share's own "
+        + "rows first, the lines as they are today next, and no split at all rather than one that does not add up")
+    void thePayerPartOfEachLineAtAMoment() {
+        com.example.hms.repository.InvoicePayerShareLineRepository shareLines =
+            mock(com.example.hms.repository.InvoicePayerShareLineRepository.class);
+        service.setShareLineRepository(shareLines);
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare then = onlyShare();
+        then.setCreatedAt(LocalDateTime.of(2026, 11, 17, 10, 0));
+        LocalDateTime paidAt = LocalDateTime.of(2026, 11, 17, 11, 0);
+        // What the share claimed when it was written: 80 % of the consultation and of the X-ray, no lab test.
+        when(shareLines.findByShareIdInAndHospitalId(any(), eq(HOSPITAL_A))).thenReturn(List.of(
+            com.example.hms.model.InvoicePayerShareLine.builder().hospitalId(HOSPITAL_A).shareId(then.getId())
+                .invoiceItemId(consultation.getId()).amount(new BigDecimal("1600")).build(),
+            com.example.hms.model.InvoicePayerShareLine.builder().hospitalId(HOSPITAL_A).shareId(then.getId())
+                .invoiceItemId(xray.getId()).amount(new BigDecimal("4000")).build()));
+
+        // Nothing stood before the share was written.
+        assertThat(service.payerByLineAt(invoice, LocalDateTime.of(2026, 11, 17, 9, 0), lines)).isEmpty();
+        assertSplit(service.payerByLineAt(invoice, paidAt, lines));
+
+        // A credit note made since replaced the share and emptied the X-ray line: a receipt of the earlier payment
+        // still reads the split of its own moment, from the rows of the share that stood then.
+        then.setStatus(PayerShareStatus.CANCELLED);
+        then.setDecidedAt(LocalDateTime.of(2026, 11, 17, 12, 0));
+        xray.setPayerShareAmount(BigDecimal.ZERO);
+        assertSplit(service.payerByLineAt(invoice, paidAt, lines));
+
+        // A share with no rows of its own (written before they were kept): the lines as they are today, when they
+        // add up to the share standing then ...
+        then.setStatus(PayerShareStatus.OPEN);
+        then.setDecidedAt(null);
+        when(shareLines.findByShareIdInAndHospitalId(any(), eq(HOSPITAL_A))).thenReturn(List.of());
+        xray.setPayerShareAmount(new BigDecimal("4000"));
+        assertSplit(service.payerByLineAt(invoice, paidAt, lines));
+        // ... and no split when they do not: the receipt then prints none.
+        xray.setPayerShareAmount(new BigDecimal("1000"));
+        assertThat(service.payerByLineAt(invoice, paidAt, lines)).isNull();
+    }
+
+    /** 1 600 of the consultation, 4 000 of the X-ray, nothing else. */
+    private void assertSplit(Map<UUID, BigDecimal> split) {
+        assertThat(split).containsOnlyKeys(consultation.getId(), xray.getId());
+        assertThat(split.get(consultation.getId())).isEqualByComparingTo("1600");
+        assertThat(split.get(xray.getId())).isEqualByComparingTo("4000");
     }
 
     @Test
