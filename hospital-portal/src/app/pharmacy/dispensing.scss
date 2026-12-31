@@ -519,6 +519,32 @@ td.refill-cell > .cell-box {
   }
 }
 
+/* QA r127 A-20: a heading is never cut inside a word, so « Renouvellement » and « Prescripteur »
+   take their whole width. On a 1024-class laptop the queue's eight columns still fit the page:
+   the cells, the status badge and the action buttons give up part of their insets, and an action
+   shows its label without its decorative icon. No word is cut and no column is hidden. */
+@include desktop-fit.tight {
+  table.data-table.queue-table > :is(thead, tbody) > tr > :is(th, td) {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+
+  .queue-table .badge {
+    padding-left: 6px;
+    padding-right: 6px;
+    letter-spacing: 0.2px;
+  }
+
+  .queue-table .btn-action {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+
+    .material-symbols-outlined {
+      display: none;
+    }
+  }
+}
+
 /* QA DV-06: at 1440 the queue was 5 px wider than its frame once a route kept its word whole
    (« Intraveineuse », DV-03). The first screens past the compact band have the least room: the eight
    columns give 2 px a side there, and no word is cut to make room. */

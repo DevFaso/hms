@@ -1,4 +1,5 @@
 @use '../../shared/styles/diagnostics-header' as lane-header;
+@use '../../shared/styles/desktop-fit';
 .lab-outbox-container {
   padding: 1.5rem;
   max-width: 1200px;
@@ -182,6 +183,19 @@
   td.actions-cell > .cell-box {
     display: flex;
     gap: 0.25rem;
+  }
+
+  /* QA r127 B-07: a heading is never cut inside a word (« Ten-ta-tives », « Atten-te »), so the
+     headings take their words' width. On a 1024-class laptop the eight columns still fit the
+     page: the error and status columns (whose text wraps at its spaces) keep a narrower floor. */
+  @include desktop-fit.tight {
+    .error-cell {
+      min-width: 5rem;
+    }
+
+    .status-cell {
+      min-width: 6rem;
+    }
   }
 }
 
