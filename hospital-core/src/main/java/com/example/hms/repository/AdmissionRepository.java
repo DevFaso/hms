@@ -291,12 +291,13 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     long countActiveAdmissionsWithoutBedByHospital(@Param("hospitalId") UUID hospitalId);
 
     /**
-     * Count admissions by hospital and date range. QA r127 B-02: a stay that was cancelled or entered in
-     * error never happened, so it is not an admission of the day (« Admis aujourd'hui : 2 », one cancelled).
+     * Count admissions by hospital and date range. QA r127 B-02: a cancelled stay never happened, so it is
+     * not an admission of the day (« Admis aujourd'hui : 2 », one cancelled). A stay closed by a death since
+     * entered in error did happen and still counts.
      */
     @Query("SELECT COUNT(a) FROM Admission a WHERE a.hospital.id = :hospitalId " +
            "AND a.admissionDateTime BETWEEN :startDate AND :endDate " +
-           "AND a.status NOT IN ('CANCELLED', 'CLOSED_IN_ERROR')")
+           "AND a.status <> 'CANCELLED'")
     Long countAdmissionsByHospitalAndDateRange(
         @Param("hospitalId") UUID hospitalId,
         @Param("startDate") LocalDateTime startDate,

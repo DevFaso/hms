@@ -1023,13 +1023,6 @@ public class MortalityServiceImpl implements MortalityService {
             if (deathRecord.getEncounterId() == null) {
                 deathRecord.setEncounterId(encounter.getId());
             }
-            // QA r127 A-18: the appointment the patient had arrived for is attended history, not « arrived ».
-            com.example.hms.model.Appointment attended = encounter.getAppointment();
-            if (attended != null && (attended.getStatus() == AppointmentStatus.CHECKED_IN
-                    || attended.getStatus() == AppointmentStatus.IN_PROGRESS)) {
-                attended.setStatus(AppointmentStatus.COMPLETED);
-                appointmentRepository.save(attended);
-            }
             if (unsignedNotes != null) {
                 unsignedNotes.visitClosed(encounter);
             }

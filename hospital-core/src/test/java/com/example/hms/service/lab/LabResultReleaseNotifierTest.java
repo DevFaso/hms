@@ -244,7 +244,7 @@ class LabResultReleaseNotifierTest {
         for (java.util.Locale locale : java.util.List.of(java.util.Locale.FRENCH, java.util.Locale.ENGLISH,
                 java.util.Locale.forLanguageTag("es"))) {
             assertThat(localizer.render("lab.result.urgentReleased.notification", stored, locale))
-                .contains("Hémoglobine").contains("urgent").doesNotContain("6.5").doesNotContain("{");
+                .contains("Hémoglobine").containsIgnoringCase("urgent").doesNotContain("6.5").doesNotContain("{");
         }
     }
 

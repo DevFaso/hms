@@ -499,12 +499,11 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
             .map(com.example.hms.service.support.PatientSafeView::pharmacyPayment);
     }
 
-    /** QA r127 A-19: the patient's own row also says which medicine was paid for, and at which hospital. */
+    /** QA r127 A-19: the patient's own row also says which medicine was paid for (the mapper names the hospital). */
     private PharmacyPaymentResponseDTO toNamedResponse(PharmacyPayment payment) {
         PharmacyPaymentResponseDTO dto = toResponse(payment);
         if (dto != null) {
             dto.setMedicationName(payment.getDispense() != null ? payment.getDispense().getMedicationName() : null);
-            dto.setHospitalName(payment.getHospital() != null ? payment.getHospital().getName() : null);
         }
         return dto;
     }

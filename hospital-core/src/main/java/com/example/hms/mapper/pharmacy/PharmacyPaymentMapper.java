@@ -22,6 +22,7 @@ public class PharmacyPaymentMapper {
             .dispenseId(entity.getDispense() != null ? entity.getDispense().getId() : null)
             .patientId(entity.getPatient() != null ? entity.getPatient().getId() : null)
             .hospitalId(entity.getHospital() != null ? entity.getHospital().getId() : null)
+            .hospitalName(entity.getHospital() != null ? entity.getHospital().getName() : null)
             .paymentMethod(entity.getPaymentMethod() != null ? entity.getPaymentMethod().name() : null)
             .amount(entity.getAmount())
             .currency(entity.getCurrency())

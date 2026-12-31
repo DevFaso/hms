@@ -287,9 +287,11 @@ class IsolationEndLockPostgresIT {
     @Test
     @DisplayName("approved while a precaution is ordered, a later-dated cancelled stay on file: neither is a deadlock victim")
     void anApprovalAndAnOrderTakeTheSameStaysInTheSameOrder() throws Exception {
-        // The cancelled stay sorts first: the order asks for it before the open one.
-        UUID cancelled = UUID.fromString("00000000-0000-4000-8000-" + String.format("%012x", System.nanoTime() & 0xffffffffffL));
-        UUID open = UUID.fromString("ffffffff-ffff-4fff-8fff-" + cancelled.toString().substring(24));
+        // The cancelled stay sorts first, so the order asks for it before the open one. Java compares UUIDs as
+        // signed numbers (the order both paths sort in): 8000… is the lowest, 7fff… the highest.
+        UUID cancelled = UUID.fromString("80000000-0000-4000-8000-" + String.format("%012x", System.nanoTime() & 0xffffffffffL));
+        UUID open = UUID.fromString("7fffffff-ffff-4fff-8fff-" + cancelled.toString().substring(24));
+        assertThat(cancelled).as("the cancelled stay is locked first").isLessThan(open);
         aStay(open, "ACTIVE", "now() - interval '2 days'");
         aStay(cancelled, "CANCELLED", "now() - interval '1 hour'");
         TransactionTemplate tx = new TransactionTemplate(transactions);
