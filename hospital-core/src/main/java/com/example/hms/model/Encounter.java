@@ -146,7 +146,7 @@ public class Encounter extends WorkOfStaff {
      *
      * @return whether the visit moved
      */
-    public boolean transferTo(Department destination) {
+    public boolean transferredTo(Department destination) {
         if (destination == null
             || (department != null && Objects.equals(department.getId(), destination.getId()))) {
             return false;

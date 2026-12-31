@@ -711,7 +711,7 @@ public class EncounterServiceImpl implements EncounterService {
         EncounterStatus fallbackStatus = existing.getStatus() != null ? existing.getStatus() : EncounterStatus.ARRIVED;
         applyEncounterDefaults(merged, ctx.department(), fallbackDate, fallbackStatus);
         // QA R127-A-01: a department changed by hand on the visit is a correction of where it was held, not a
-        // transfer: the consultation is priced there. A transfer keeps the origin (Encounter#transferTo).
+        // transfer: the consultation is priced there. A transfer keeps the origin (Encounter#transferredTo).
         if (ctx.department() != null && !java.util.Objects.equals(departmentBefore, ctx.department().getId())) {
             merged.setOriginDepartment(null);
         }

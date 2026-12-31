@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * bed and the consultation tariff was read from that department.
  *
  * <p>The rule: a consultation is priced where and when it was held. A transfer moves the visit
- * ({@link Encounter#transferTo}) and never its price, in either direction; the line's cover and copay are read from
+ * ({@link Encounter#transferredTo}) and never its price, in either direction; the line's cover and copay are read from
  * the tariff, so they hold with it. Three guards:
  * <ol>
  *   <li>for every kind of visit and every pair of departments that price differently, any chain of transfers leaves
@@ -82,7 +82,7 @@ class TransferKeepsConsultationPriceGuardTest {
         Encounter stay = visit(EncounterType.INPATIENT, general);
         assertThat(ConsultationTariffContext.keysFor(stay, night)).containsExactly(PriceListSystemKey.CONSULTATION_DEFAULT);
 
-        assertThat(stay.transferTo(observation)).isTrue();
+        assertThat(stay.transferredTo(observation)).isTrue();
 
         assertThat(stay.getDepartment()).as("the worklists follow the patient").isSameAs(observation);
         assertThat(ConsultationTariffContext.keysFor(stay, night)).containsExactly(PriceListSystemKey.CONSULTATION_DEFAULT);
@@ -93,7 +93,7 @@ class TransferKeepsConsultationPriceGuardTest {
     void anEmergencyConsultationStaysOne() {
         Encounter stay = visit(EncounterType.INPATIENT, department(DEPARTMENTS.get(0)));
 
-        stay.transferTo(department(DEPARTMENTS.get(1)));
+        stay.transferredTo(department(DEPARTMENTS.get(1)));
 
         assertThat(ConsultationTariffContext.keysFor(stay, HOURS.get(1))).containsExactly(
             PriceListSystemKey.CONSULTATION_EMERGENCY_NIGHT, PriceListSystemKey.CONSULTATION_EMERGENCY,
@@ -113,11 +113,11 @@ class TransferKeepsConsultationPriceGuardTest {
                         seen.add(held);
                         String moved = type + ", " + from[0] + " -> " + to[0] + " at " + hour;
 
-                        visit.transferTo(department(to));
+                        visit.transferredTo(department(to));
                         assertThat(ConsultationTariffContext.keysFor(visit, hour)).as(moved).isEqualTo(held);
-                        visit.transferTo(department(DEPARTMENTS.get(8)));
+                        visit.transferredTo(department(DEPARTMENTS.get(8)));
                         assertThat(ConsultationTariffContext.keysFor(visit, hour)).as(moved + ", then on").isEqualTo(held);
-                        visit.transferTo(department(from));
+                        visit.transferredTo(department(from));
                         assertThat(ConsultationTariffContext.keysFor(visit, hour)).as(moved + ", then back").isEqualTo(held);
                         assertThat(visit.consultationDepartment().getId()).isEqualTo(department(from).getId());
                     }
@@ -133,13 +133,13 @@ class TransferKeepsConsultationPriceGuardTest {
     void theEdges() {
         Department general = department(DEPARTMENTS.get(1));
         Encounter visit = visit(EncounterType.INPATIENT, general);
-        assertThat(visit.transferTo(department(DEPARTMENTS.get(1)))).isFalse();
-        assertThat(visit.transferTo(null)).isFalse();
+        assertThat(visit.transferredTo(department(DEPARTMENTS.get(1)))).isFalse();
+        assertThat(visit.transferredTo(null)).isFalse();
         assertThat(visit.getOriginDepartment()).isNull();
 
         Encounter bare = visit(EncounterType.INPATIENT, null);
-        bare.transferTo(general);
-        bare.transferTo(department(DEPARTMENTS.get(0)));
+        bare.transferredTo(general);
+        bare.transferredTo(department(DEPARTMENTS.get(0)));
         assertThat(bare.consultationDepartment()).isSameAs(general);
     }
 
@@ -166,9 +166,9 @@ class TransferKeepsConsultationPriceGuardTest {
     @DisplayName("the stay's visit is moved as a transfer, never by writing its department")
     void theStayMovesItsVisitAsATransfer() throws IOException {
         String stay = Files.readString(MAIN.resolve("service/AdmissionStayEncounterService.java"));
-        assertThat(stay).contains(".transferTo(");
+        assertThat(stay).contains(".transferredTo(");
         // Opening the stay's visit names its department in the builder; nothing writes it afterwards.
         assertThat(Pattern.compile("\\.setDepartment\\(").matcher(stay).find())
-            .as("AdmissionStayEncounterService must move the visit with Encounter#transferTo").isFalse();
+            .as("AdmissionStayEncounterService must move the visit with Encounter#transferredTo").isFalse();
     }
 }

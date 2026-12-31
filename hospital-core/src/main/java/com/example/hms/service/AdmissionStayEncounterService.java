@@ -262,7 +262,7 @@ public class AdmissionStayEncounterService {
      * after-visit summary named the discharging one. Only an open stay
      * encounter moves here; the discharge carries the last move onto it.
      *
-     * <p>QA R127-A-01: the move is a transfer ({@link Encounter#transferTo}), so the
+     * <p>QA R127-A-01: the move is a transfer ({@link Encounter#transferredTo}), so the
      * encounter keeps the department its consultation was held in. A bed in the
      * observation ward used to re-price the stay's consultation at the emergency
      * tariff, and a move out of the emergency department to drop it.
@@ -280,7 +280,7 @@ public class AdmissionStayEncounterService {
 
     /** @return whether the encounter's department changed */
     private static boolean moveToStayDepartment(Encounter enc, Admission admission) {
-        return enc.transferTo(departmentOf(admission));
+        return enc.transferredTo(departmentOf(admission));
     }
 
     private void fillStayEncounter(Encounter enc, Admission admission, String dischargeDiagnosis) {
