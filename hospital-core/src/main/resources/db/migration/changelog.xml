@@ -4886,6 +4886,11 @@
         <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V822: QA R127-A-01. The department a visit was held in, kept when a transfer moves the visit. Additive, nullable. -->
+    <changeSet id="V822-encounter-origin-department" author="hms-team" runOnChange="false">
+        <sqlFile path="V822__encounter_origin_department.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V828: QA r127 A-03. Pending discharge requests whose stay was closed otherwise are closed (CANCELLED, with a reason), as the application now does when a stay closes. Data only, idempotent. -->
     <changeSet id="V828-close-discharge-requests-left-by-closed-stays" author="hms-team" runOnChange="false">
         <sqlFile path="V828__close_discharge_requests_left_by_closed_stays.sql" relativeToChangelogFile="true"

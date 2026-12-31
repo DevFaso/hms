@@ -89,7 +89,9 @@ class EncounterTest {
         LocalDateTime date = LocalDateTime.now();
         Encounter e = new Encounter(
                 patient, new HashSet<>(), null, staff, hospital,
-                EncounterType.EMERGENCY, null, null, null, date,
+                EncounterType.EMERGENCY, null, null, null,
+                null, // originDepartment (V822, QA R127-A-01)
+                date,
                 EncounterStatus.COMPLETED, "notes", null, null,
                 null, // deskChiefComplaint (V265)
                 null, null, null, null, null,

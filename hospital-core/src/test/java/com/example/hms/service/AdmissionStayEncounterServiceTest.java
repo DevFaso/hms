@@ -625,6 +625,26 @@ class AdmissionStayEncounterServiceTest {
     }
 
     @Test
+    void r127_aTransferKeepsTheDepartmentTheConsultationWasHeldIn_whicheverHookCarriesIt() {
+        Department admitting = department("Médecine générale", hospital);
+        Department observation = department("Urgences et observation", hospital);
+        Department cardiology = department("Cardiologie", hospital);
+        admission.setDepartment(admitting);
+        Encounter stay = openStayIn(admitting);
+
+        admission.setDepartment(observation);
+        service.followStayDepartment(admission);
+        assertThat(stay.getDepartment()).isSameAs(observation);
+        assertThat(stay.consultationDepartment()).isSameAs(admitting);
+
+        // a second move, carried by the discharge alone
+        admission.setDepartment(cardiology);
+        service.recordDischarge(admission, "J18.9 Pneumopathie, sans précision");
+        assertThat(stay.getDepartment()).isSameAs(cardiology);
+        assertThat(stay.consultationDepartment()).isSameAs(admitting);
+    }
+
+    @Test
     void d804_theDischargeAloneCarriesAMoveNoHookSaw() {
         Department admitting = department("Médecine générale", hospital);
         Department cardiology = department("Cardiologie", hospital);
