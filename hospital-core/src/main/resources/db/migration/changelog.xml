@@ -4886,6 +4886,12 @@
         <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V822: QA R127-A-01. The department a visit was held in, kept when a transfer moves the visit. Additive, nullable. -->
+    <changeSet id="V822-encounter-origin-department" author="hms-team" runOnChange="false">
+        <sqlFile path="V822__encounter_origin_department.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V826: checkout de-duplication. The visit a line on an invoice naming no visit was counted for, so one paid line is never counted for two visits. Additive, nullable. -->
     <changeSet id="V826-invoice-item-counted-for-encounter" author="hms-team" runOnChange="false">
         <sqlFile path="V826__invoice_item_counted_for_encounter.sql" relativeToChangelogFile="true"
