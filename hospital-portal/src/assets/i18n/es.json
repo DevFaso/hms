@@ -3925,6 +3925,7 @@
       "PATIENT_SHARE_ESTIMATED": "Parte del paciente (estimación)",
       "ESTIMATE_NOTE": "Estimación según el plan del paciente: la parte del asegurador se fija al emitir la factura."
     },
+    "LINE_CREDITED": "Nota de crédito: −{{credited}} · Queda facturado: {{billed}}",
     "LINE_SHARES": "Asegurador: {{payer}} · Paciente: {{patient}}",
     "LINE_SHARES_ESTIMATED": "Estimación — Asegurador: {{payer}} · Paciente: {{patient}}",
     "PAYMENT_REVERSAL_REQUESTED": "Reversal requested: another manager must approve it, then hand the money back from « Refunds ». The payment stays counted until then.",

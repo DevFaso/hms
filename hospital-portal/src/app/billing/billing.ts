@@ -1504,6 +1504,11 @@ export class BillingComponent implements OnInit {
       : 'BILLING.ADDED_LINE_REASON_VALUE';
   }
 
+  /** QA r127 (B-12): what a line still bills once its credit notes in force are taken off, never below 0. */
+  lineStillBilled(line: { totalPrice?: number | null; creditedAmount?: number | null }): number {
+    return Math.max(Number(line.totalPrice ?? 0) - Number(line.creditedAmount ?? 0), 0);
+  }
+
   /**
    * QA D4233 (r81): a pre-authorisation is offered only where an insurer is asked to pay the line and has not been
    * claimed: on a draft, when the coverage would pay part of it; once issued, when the line has an insurer share

@@ -37,17 +37,33 @@ import java.util.function.ToLongBiFunction;
  * line was looked at first.
  * A unit already billed is counted once: the line that covered it covers nothing else. What no line covers is
  * billed, on a draft the cashier checks before issuing: a doubt shows as a line to check, never as care left out.
+ *
+ * <p>QA r127: care billed and paid on an invoice that names no visit was billed again on the visit's draft. The
+ * lines of such invoices the caller hands in ({@link #alsoCountNamingNoVisit}) are shared out with the visit's own,
+ * under narrower rules, because nothing says they are the visit's: only the same item, the same service or the same
+ * words cover (never « one consultation fee »), only the units the line still bills after its credit notes, and
+ * the caller records each line used ({@link #usedNamingNoVisit}) so that it is never counted for another visit.
  */
 final class VisitAlreadyBilled {
 
     /** A live line of the visit that names no order, and the units of it nothing has been matched to yet. */
     private static final class Unlinked {
         private final InvoiceItem line;
+        /** QA r127: the line stands on an invoice that names no visit. */
+        private final boolean namesNoVisit;
         private int unitsFree;
+        private int unitsUsed;
 
         private Unlinked(InvoiceItem line) {
             this.line = line;
+            this.namesNoVisit = false;
             this.unitsFree = unitsOf(line);
+        }
+
+        private Unlinked(InvoiceItem line, int unitsStillBilled) {
+            this.line = line;
+            this.namesNoVisit = true;
+            this.unitsFree = Math.max(unitsStillBilled, 0);
         }
     }
 
@@ -78,6 +94,33 @@ final class VisitAlreadyBilled {
                 }
             }
         }
+    }
+
+    /**
+     * QA r127: also counts these lines, which stand on issued invoices of the same patient that name no visit. To be
+     * called before {@link #unitsLeft}. A line that names an order, a medicine line and a line its credit notes
+     * emptied bring nothing.
+     *
+     * @param lines    the candidate lines (the caller chose the patient, the hospital, the window and the status)
+     * @param credited what the credit notes in force took off a line, by line id; null or a missing id reads as none
+     */
+    VisitAlreadyBilled alsoCountNamingNoVisit(java.util.Collection<InvoiceItem> lines,
+                                              java.util.Map<UUID, java.math.BigDecimal> credited) {
+        for (InvoiceItem line : lines == null ? List.<InvoiceItem>of() : lines) {
+            if (line == null || line.getSourceOrderId() != null) {
+                continue;
+            }
+            java.math.BigDecimal off = credited != null && line.getId() != null ? credited.get(line.getId()) : null;
+            Integer still = LineAfterCredits.of(line, off).acts();
+            unlinked.add(new Unlinked(line, still != null ? still : unitsOf(line)));
+        }
+        return this;
+    }
+
+    /** QA r127: the lines naming no visit that {@link #unitsLeft} counted at least one unit of. */
+    List<InvoiceItem> usedNamingNoVisit() {
+        return unlinked.stream().filter(candidate -> candidate.namesNoVisit && candidate.unitsUsed > 0)
+            .map(candidate -> candidate.line).toList();
     }
 
     /** A line of the checkout, and the billable type whose source supplied it. */
@@ -128,7 +171,7 @@ final class VisitAlreadyBilled {
         long[][] worth = new long[count][free.length];
         for (int k = 0; k < count; k++) {
             for (int j = 0; j < free.length; j++) {
-                worth[k][j] = worthOf(coverOf(lines.get(j).line, checkout.get(charges.get(k))), step);
+                worth[k][j] = worthOf(coverOf(lines.get(j), checkout.get(charges.get(k))), step);
             }
         }
         long[][] covered = HeaviestCover.of(wanted, free, worth);
@@ -139,6 +182,7 @@ final class VisitAlreadyBilled {
             for (int j = 0; j < free.length; j++) {
                 left -= covered[k][j];
                 lines.get(j).unitsFree -= (int) covered[k][j];
+                lines.get(j).unitsUsed += (int) covered[k][j];
             }
             rest[charges.get(k)] = (int) Math.max(left, 0);
         }
@@ -193,9 +237,12 @@ final class VisitAlreadyBilled {
      *       line need not be the same consultation.</li>
      * </ul>
      */
-    private Cover coverOf(InvoiceItem line, Pending pending) {
+    private Cover coverOf(Unlinked candidate, Pending pending) {
+        InvoiceItem line = candidate.line;
         Cover same = sameCareAsFarAsKnown(line, pending) ? sameThing(line, pending.charge()) : Cover.NONE;
-        if (same != Cover.NONE) {
+        // QA r127: a line on an invoice that names no visit covers only the very same thing; « one consultation
+        // fee per episode » speaks of the visit's own invoices.
+        if (same != Cover.NONE || candidate.namesNoVisit) {
             return same;
         }
         boolean oneFee = pending.type() == BillableOrderType.CONSULTATION && isConsultation(pending.charge())

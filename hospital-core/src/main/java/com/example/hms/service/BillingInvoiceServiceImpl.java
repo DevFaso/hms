@@ -1730,10 +1730,37 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // Insurer claims plan PR 1 (QA D2712): who covered the bill then, under which plan and policy.
         List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen = coverageService != null
             ? coverageService.sharesStandingAt(invoice, receivedAt(row)) : List.of();
+        // QA r127 (B-01): the credit notes and the payers' part of each line at that same moment, so the receipt's
+        // lines add up to its totals. A folded copay's own line carries neither.
+        PdfInvoiceService.ReceiptLines lines = folded ? PdfInvoiceService.ReceiptLines.asToday(paidFor)
+            : new PdfInvoiceService.ReceiptLines(paidFor, adjustmentsInForceAt(invoice, receivedAt(row)),
+                coverageService != null ? coverageService.payerByLineAt(invoice, receivedAt(row), paidFor)
+                    : PdfInvoiceService.ReceiptLines.asToday(paidFor).payerByLineThen());
         byte[] pdf = pdfInvoiceService.generateReceiptPdf(invoice, row, receiptNumber, paidThen, totalThen,
-            payerShareThen, folded, receivedBy != null ? cashierName(receivedBy) : null, paidFor, sharesThen,
+            payerShareThen, folded, receivedBy != null ? cashierName(receivedBy) : null, lines, sharesThen,
             effectiveLocale);
         return new InvoicePdfResponseDTO(pdf, receiptNumber, invoice.getId());
+    }
+
+    /**
+     * QA r127 (B-01): the discounts, waivers and credit notes in force at {@code at}: made by then and not reversed
+     * by then (the rule {@link #totalWhenReceived} puts the total back by). With no moment, those in force today.
+     */
+    List<com.example.hms.model.InvoiceAdjustment> adjustmentsInForceAt(BillingInvoice invoice,
+                                                                      java.time.LocalDateTime at) {
+        if (adjustmentRepository == null || invoice.getId() == null) {
+            return List.of();
+        }
+        List<com.example.hms.model.InvoiceAdjustment> all =
+            adjustmentRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId());
+        if (all == null) {
+            return List.of();
+        }
+        return all.stream()
+            .filter(a -> at == null ? a.getReversedAt() == null
+                : !(a.getCreatedAt() != null && a.getCreatedAt().isAfter(at))
+                    && (a.getReversedAt() == null || a.getReversedAt().isAfter(at)))
+            .toList();
     }
 
     /**

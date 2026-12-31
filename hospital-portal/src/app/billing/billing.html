@@ -985,6 +985,23 @@
                         </td>
                         <td class="amount">
                           {{ formatCurrency(it.totalPrice) }}
+                          <!-- QA r127 (B-12): a credited line says so, with what it still bills, so the
+                               total beside it and the two parts under it add up. -->
+                          @if ((it.creditedAmount ?? 0) > 0) {
+                            <div
+                              class="cell-secondary"
+                              [attr.data-testid]="'line-credited-' + it.id"
+                            >
+                              {{
+                                'BILLING.LINE_CREDITED'
+                                  | translate
+                                    : {
+                                        credited: formatCurrency(it.creditedAmount ?? 0),
+                                        billed: formatCurrency(lineStillBilled(it)),
+                                      }
+                              }}
+                            </div>
+                          }
                           <!-- QA D2434 / D2437: each line's insurer and patient parts. -->
                           @if (lineSharesShown()) {
                             <div class="cell-secondary" [attr.data-testid]="'line-shares-' + it.id">
