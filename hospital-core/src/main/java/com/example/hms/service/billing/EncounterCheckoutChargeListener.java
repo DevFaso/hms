@@ -302,24 +302,8 @@ public class EncounterCheckoutChargeListener {
         java.util.function.ToLongBiFunction<String, UUID> elsewhere = (type, orderId) -> Math.max(
             itemRepository.sumLiveQuantityOfOrder(type, orderId, hospitalId) - unitsOnDraft(draft, type, orderId), 0);
         int[] without = new VisitAlreadyBilled(others, elsewhere, itemCategoryAt(hospitalId)).unitsLeft(checkout);
-        int[] with;
-        List<InvoiceItem> counted;
-        java.util.Set<InvoiceItem> recordedNow = new java.util.LinkedHashSet<>();
-        while (true) {
-            VisitAlreadyBilled alreadyBilled = new VisitAlreadyBilled(others, elsewhere, itemCategoryAt(hospitalId))
-                .alsoCountNamingNoVisit(namingNoVisit, creditedOf(namingNoVisit));
-            with = alreadyBilled.unitsLeft(checkout);
-            counted = alreadyBilled.usedNamingNoVisit();
-            List<InvoiceItem> taken = countForVisit(counted, hospitalId, encounter.getId());
-            counted.stream()
-                .filter(line -> !taken.contains(line) && line.getCountedForEncounterId() == null)
-                .forEach(recordedNow::add);
-            if (taken.isEmpty()) {
-                break;
-            }
-            namingNoVisit.removeAll(taken);
-        }
-        releaseNoLongerCounted(recordedNow, counted, hospitalId, encounter.getId());
+        List<InvoiceItem> counted = new java.util.ArrayList<>();
+        int[] with = leftWithNamingNoVisit(others, elsewhere, namingNoVisit, checkout, encounter, counted);
         List<BillingInvoice> countedOn = counted.stream().map(InvoiceItem::getBillingInvoice)
             .filter(java.util.Objects::nonNull).distinct().toList();
         String billedOn = countedOn.stream().map(BillingInvoice::getInvoiceNumber)
@@ -334,26 +318,7 @@ public class EncounterCheckoutChargeListener {
             // No more than the lines naming no visit account for: what the draft would bill without them, less
             // what it bills with them.
             long excess = Math.min(unitsOnDraft(draft, type, orderId), without[i]) - with[i];
-            for (InvoiceItem line : List.copyOf(draft.getInvoiceItems())) {
-                if (excess <= 0) {
-                    break;
-                }
-                if (!type.equals(line.getSourceOrderType()) || !orderId.equals(line.getSourceOrderId())) {
-                    continue;
-                }
-                int units = line.getQuantity() != null ? line.getQuantity() : 1;
-                int off = (int) Math.min(units, excess);
-                keepRemoval(draft, line, off, billedOn, encounter, hospitalId);
-                if (off == units) {
-                    draft.removeItem(line);
-                } else {
-                    line.setQuantity(units - off);
-                    line.setTotalPrice((line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO)
-                        .multiply(BigDecimal.valueOf(units - off)));
-                }
-                excess -= off;
-                takenOff += off;
-            }
+            takenOff += takeOff(draft, type, orderId, excess, billedOn, encounter);
         }
         if (takenOff == 0) {
             return 0;
@@ -368,6 +333,64 @@ public class EncounterCheckoutChargeListener {
         invoiceRepository.save(draft);
         log.info("Visit {}: {} unit(s) taken off its draft invoice {}: {} invoice(s) naming no visit bill them",
             encounter.getId(), takenOff, draft.getId(), countedOn.size());
+        return takenOff;
+    }
+
+    /**
+     * The units left to bill once the lines naming no visit are shared out as at a checkout: each line counted is
+     * recorded as this visit's (one another visit took meanwhile is dropped and the sharing done again), and added
+     * to {@code counted}.
+     */
+    private int[] leftWithNamingNoVisit(List<BillingInvoice> others,
+                                        java.util.function.ToLongBiFunction<String, UUID> elsewhere,
+                                        List<InvoiceItem> namingNoVisit, List<VisitAlreadyBilled.Pending> checkout,
+                                        Encounter encounter, List<InvoiceItem> counted) {
+        UUID hospitalId = encounter.getHospital().getId();
+        java.util.Set<InvoiceItem> recordedNow = new java.util.LinkedHashSet<>();
+        List<InvoiceItem> taken;
+        int[] left;
+        do {
+            VisitAlreadyBilled alreadyBilled = new VisitAlreadyBilled(others, elsewhere, itemCategoryAt(hospitalId))
+                .alsoCountNamingNoVisit(namingNoVisit, creditedOf(namingNoVisit));
+            left = alreadyBilled.unitsLeft(checkout);
+            counted.clear();
+            counted.addAll(alreadyBilled.usedNamingNoVisit());
+            List<InvoiceItem> notRecorded = countForVisit(counted, hospitalId, encounter.getId());
+            counted.stream()
+                .filter(line -> !notRecorded.contains(line) && line.getCountedForEncounterId() == null)
+                .forEach(recordedNow::add);
+            namingNoVisit.removeAll(notRecorded);
+            taken = notRecorded;
+        } while (!taken.isEmpty());
+        releaseNoLongerCounted(recordedNow, counted, hospitalId, encounter.getId());
+        return left;
+    }
+
+    /** Takes up to {@code excess} units of one order off the draft, whole lines first; each removal is kept. */
+    private int takeOff(BillingInvoice draft, String type, UUID orderId, long excess, String billedOn,
+                        Encounter encounter) {
+        int takenOff = 0;
+        List<InvoiceItem> ofTheOrder = draft.getInvoiceItems().stream()
+            .filter(line -> type.equals(line.getSourceOrderType()) && orderId.equals(line.getSourceOrderId()))
+            .toList();
+        for (InvoiceItem line : ofTheOrder) {
+            long left = excess - takenOff;
+            if (left <= 0) {
+                break;
+            }
+            int units = line.getQuantity() != null ? line.getQuantity() : 1;
+            int off = (int) Math.min(units, left);
+            keepRemoval(draft, line, off, billedOn, encounter, encounter.getHospital().getId());
+            if (off == units) {
+                draft.removeItem(line);
+            } else {
+                int kept = units - off;
+                line.setQuantity(kept);
+                line.setTotalPrice((line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO)
+                    .multiply(BigDecimal.valueOf((long) kept)));
+            }
+            takenOff += off;
+        }
         return takenOff;
     }
 

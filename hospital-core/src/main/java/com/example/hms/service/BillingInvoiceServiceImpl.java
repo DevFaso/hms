@@ -1188,7 +1188,6 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         return renderReceiptPdf(invoice, paymentId, locale);
     }
 
-    /** QA D421: the patient's invoice with what they already declared and staff have not confirmed. */
     /** Running-app check of #1949: the answer names the visits whose draft takes the care this invoice stopped billing. */
     private BillingInvoiceResponseDTO tellingWhereCountedCareWent(BillingInvoiceResponseDTO answer, List<UUID> visits) {
         if (answer == null || visits == null || visits.isEmpty()) {
@@ -1200,6 +1199,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         return answer;
     }
 
+    /** QA D421: the patient's invoice with what they already declared and staff have not confirmed. */
     private BillingInvoiceResponseDTO toPortalResponse(BillingInvoice invoice) {
         BillingInvoiceResponseDTO dto = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
         if (dto == null) {

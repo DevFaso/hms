@@ -516,7 +516,6 @@ class IsolationEndLockPostgresIT {
             + String.join(", ", values) + ")";
     }
 
-    /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */
     /**
      * Running-app check of #1949: a death recorded while the stay is discharged. The death had read the stay open,
      * waited for the discharge, and then closed it as deceased over the discharge's disposition and summary. It now
@@ -574,6 +573,7 @@ class IsolationEndLockPostgresIT {
             .containsEntry("discharge_summary", "r128");
     }
 
+    /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */
     private UUID aStay(String stayStatus, String admittedAt) {
         return aStay(UUID.randomUUID(), stayStatus, admittedAt);
     }
