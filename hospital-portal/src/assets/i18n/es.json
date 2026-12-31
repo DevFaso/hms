@@ -1724,6 +1724,8 @@
     "PATIENT_UNNAMED": "Paciente (sin nombre en el expediente)"
   },
   "STORYBOARD": {
+    "LIFT_ISOLATION": "Retirar el aislamiento",
+    "LIFT_ISOLATION_NONE_HERE": "No hay ninguna precaución vigente indicada en este hospital. La indicada en otro hospital se retira allí.",
     "EMPTY_HERE_WITHHELD": "No hay nada registrado en este hospital y los registros de otros hospitales no se muestran (el paciente rechazó compartirlos): pueden existir alergias, un grupo sanguíneo o medicamentos en otro lugar. No concluya que no los hay.",
     "ARIA_LABEL": "Banner de resumen del paciente",
     "LOADING": "Cargando resumen del paciente…",

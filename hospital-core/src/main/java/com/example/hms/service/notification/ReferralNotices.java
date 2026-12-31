@@ -58,10 +58,49 @@ public class ReferralNotices {
     }
 
     public void rejected(GeneralReferral referral) {
+        toSender(referral, "clinicalWork.referral.declined");
+    }
+
+    /** QA r126 A-05: the sender learns that the receiving side took the referral on. */
+    public void accepted(GeneralReferral referral) {
+        toSender(referral, "clinicalWork.referral.accepted");
+    }
+
+    /** QA r126 A-05: the sender learns that the report is ready; the report itself stays on the referral. */
+    public void completed(GeneralReferral referral) {
+        toSender(referral, "clinicalWork.referral.completed");
+    }
+
+    /** QA r126 A-05: nobody acted in time; the sender is the one who can send the patient elsewhere. */
+    public void expired(GeneralReferral referral) {
+        toSender(referral, "clinicalWork.referral.expired");
+    }
+
+    /** QA r126 A-05: the named receiver stops expecting a patient the sender withdrew. */
+    public void cancelled(GeneralReferral referral) {
+        if (referral.getSubmittedAt() == null) return;
+        var hospital = referral.getReceivingHospital() != null ? referral.getReceivingHospital() : referral.getHospital();
+        if (hospital == null) return;
+        var readers = new LinkedHashSet<String>();
+        addActive(readers, referral.getReceivingProvider(), hospital.getId());
+        var sender = referral.getReferringProvider();
+        if (sender != null && sender.getUser() != null) readers.remove(sender.getUser().getUsername());
+        send(readers, "clinicalWork.referral.cancelled", referral.getId());
+    }
+
+    /** QA r126 A-05, same class: the midwife who referred within the hospital learns the obstetrician closed it. */
+    public void obstetricClosed(Staff midwife, UUID hospital, UUID referralId, String closedBy) {
+        var readers = new LinkedHashSet<String>();
+        addActive(readers, midwife, hospital);
+        readers.removeIf(name -> name.equalsIgnoreCase(closedBy));
+        send(readers, "clinicalWork.referral.obstetricClosed", referralId);
+    }
+
+    private void toSender(GeneralReferral referral, String key) {
         if (referral.getHospital() == null) return;
         var readers = new LinkedHashSet<String>();
         addActive(readers, referral.getReferringProvider(), referral.getHospital().getId());
-        send(readers, "clinicalWork.referral.declined", referral.getId());
+        send(readers, key, referral.getId());
     }
 
     private void send(Set<String> readers, String key, UUID id) {

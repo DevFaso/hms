@@ -38,4 +38,10 @@ public class IsolationPrecautionResponseDTO {
     private boolean requiresIsolationWard;
 
     private String notes;
+
+    /**
+     * QA r126 A-04: true when the caller's acting hospital is the one the precaution was raised at, which is
+     * the only place it can be lifted. The chart offers the action on these rows only.
+     */
+    private boolean endableHere;
 }

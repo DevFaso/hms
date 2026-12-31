@@ -56,6 +56,68 @@ class ReferralNoticesTest {
 
 
     @Test
+    void qaR126A05_theSenderLearnsOfAcceptanceClosureAndExpiryAndTheReceiverOfAWithdrawal() {
+        Staff sender = reader();
+        Staff receiver = reader();
+        receiver.getUser().setUsername("receiver");
+        Hospital receiving = new Hospital();
+        receiving.setId(UUID.randomUUID());
+        receiver.setHospital(receiving);
+        var referral = new GeneralReferral();
+        referral.setId(id);
+        referral.setHospital(sender.getHospital());
+        referral.setReceivingHospital(receiving);
+        referral.setReferringProvider(sender);
+        referral.setReceivingProvider(receiver);
+        referral.setSubmittedAt(java.time.LocalDateTime.now());
+
+        notices.accepted(referral);
+        notices.completed(referral);
+        notices.expired(referral);
+        notices.cancelled(referral);
+
+        verify(bell).createNotification("clinicalWork.referral.accepted", new Object[0], "reader", "ANNOUNCEMENT", id);
+        verify(bell).createNotification("clinicalWork.referral.completed", new Object[0], "reader", "ANNOUNCEMENT", id);
+        verify(bell).createNotification("clinicalWork.referral.expired", new Object[0], "reader", "ANNOUNCEMENT", id);
+        verify(bell).createNotification("clinicalWork.referral.cancelled", new Object[0], "receiver", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+    }
+
+    @Test
+    void qaR126A05_aSenderWhoLeftAndANeverSentDraftTellNobody() {
+        Staff sender = reader();
+        sender.setActive(false);
+        Staff receiver = reader();
+        receiver.getUser().setUsername("receiver");
+        var referral = new GeneralReferral();
+        referral.setId(id);
+        referral.setHospital(sender.getHospital());
+        referral.setReferringProvider(sender);
+        referral.setReceivingProvider(receiver);
+
+        notices.accepted(referral);
+        notices.completed(referral);
+        notices.expired(referral);
+        // Cancelled as a draft: the receiver never heard of it.
+        notices.cancelled(referral);
+        referral.setHospital(null);
+        notices.completed(referral);
+        notices.cancelled(referral);
+
+        verifyNoInteractions(bell);
+    }
+
+    @Test
+    void qaR126A05_theMidwifeLearnsThatHerObstetricReferralWasClosedUnlessSheClosedIt() {
+        Staff midwife = reader();
+        notices.obstetricClosed(midwife, site, id, "obstetrician");
+        notices.obstetricClosed(midwife, site, id, "READER");
+        notices.obstetricClosed(midwife, UUID.randomUUID(), id, "obstetrician");
+        verify(bell).createNotification("clinicalWork.referral.obstetricClosed", new Object[0], "reader", "ANNOUNCEMENT", id);
+        verifyNoMoreInteractions(bell);
+    }
+
+    @Test
     void administratorReceivesUnnamedReferralWhenOnlySenderIsAvailable() {
         var referral = new GeneralReferral();
         referral.setHospital(reader().getHospital());

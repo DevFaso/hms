@@ -74,6 +74,7 @@ class ObgynReferralServiceImplTest {
     @Mock private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
 
     @Mock private com.example.hms.service.support.ObstetricRuleSkipRecorder skipRecorder;
+    @Mock private com.example.hms.service.notification.ReferralNotices notices;
     @InjectMocks private ObgynReferralServiceImpl service;
 
     private UUID patientId, hospitalId, referralId, userId;
@@ -375,8 +376,13 @@ class ObgynReferralServiceImplTest {
         req.setPlanSummary("Completed plan"); req.setUpdateCareTeam(true);
         when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
         when(referralMapper.toResponseDTO(any())).thenReturn(ObgynReferralResponseDTO.builder().id(referralId).status(ObgynReferralStatus.COMPLETED).build());
+        // QA r126 A-05: the midwife who sent it is told, through her staff record at the referral's hospital.
+        com.example.hms.model.Staff midwifeStaff = new com.example.hms.model.Staff();
+        when(staffRepository.findByUserIdAndHospitalId(referral.getMidwife().getId(), referral.getHospital().getId()))
+            .thenReturn(Optional.of(midwifeStaff));
         ObgynReferralResponseDTO result = service.completeReferral(referralId, req, "admin");
         assertThat(result.getStatus()).isEqualTo(ObgynReferralStatus.COMPLETED);
+        org.mockito.Mockito.verify(notices).obstetricClosed(midwifeStaff, referral.getHospital().getId(), referralId, "admin");
     }
 
     @Test void cancelReferral_success() {

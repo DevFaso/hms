@@ -2,7 +2,9 @@ package com.example.hms.repository;
 
 import com.example.hms.enums.IsolationPrecautionType;
 import com.example.hms.model.IsolationPrecaution;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,6 +25,27 @@ public interface IsolationPrecautionRepository extends JpaRepository<IsolationPr
         + "WHERE p.patient.id = :patientId AND p.endedAt IS NULL "
         + "ORDER BY p.startedAt DESC")
     List<IsolationPrecaution> findActiveForPatient(@Param("patientId") UUID patientId);
+
+    /**
+     * QA r126 A-04: what is in force for one patient at one hospital, for the stay that closes there. Review of
+     * #1944: each row under its row lock. A lift by hand takes the same lock ({@link #findByIdForUpdate}), so the
+     * two wait for each other: a row a clinician lifted while this waited is no longer in force when the lock is
+     * granted, and is not returned. In id order, so two closing stays of one patient take the locks in the same
+     * order.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM IsolationPrecaution p "
+        + "WHERE p.patient.id = :patientId AND p.hospital.id = :hospitalId AND p.endedAt IS NULL ORDER BY p.id")
+    List<IsolationPrecaution> findActiveForPatientAtHospitalForUpdate(@Param("patientId") UUID patientId,
+                                                                      @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Review of #1944: one precaution under its row lock, read as it is committed when the lock is granted. The
+     * lift by hand reads the row through here and nowhere before, so it sees an end a closing stay wrote first.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM IsolationPrecaution p WHERE p.id = :id")
+    Optional<IsolationPrecaution> findByIdForUpdate(@Param("id") UUID id);
 
     /** The full history for one patient, in force or not — what contact tracing asks for. */
     @Query("SELECT p FROM IsolationPrecaution p "

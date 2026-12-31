@@ -2044,6 +2044,16 @@
         </button>
       </div>
       <div class="modal-body">
+        <!-- QA r126 A-02 (class): whoever checks an order sees whose it is, the age and the dated weight. -->
+        <p data-testid="rx-verify-patient">
+          <strong>{{ 'PATIENT_SAFETY.NAME' | translate }}</strong>{{ 'COMMON.COLON' | translate }}
+          {{ verifyTarget()?.patientFullName }}
+        </p>
+        <app-patient-safety-header
+          [patientId]="verifyTarget()?.patientId"
+          [showName]="false"
+          [dispensePrescriptionId]="reviewReadsChart() ? null : verifyTarget()?.id"
+        />
         <p>
           {{ 'PRESCRIPTIONS.PHARMACIST_VERIFY_FOR' | translate }}{{ 'COMMON.COLON' | translate }}
           <strong>{{
@@ -2165,6 +2175,16 @@
         </button>
       </div>
       <div class="modal-body">
+        <!-- QA r126 A-02: a child's dose is judged against the child: name, age, dated weight (or none on file). -->
+        <p data-testid="rx-dose-review-patient">
+          <strong>{{ 'PATIENT_SAFETY.NAME' | translate }}</strong>{{ 'COMMON.COLON' | translate }}
+          {{ reviewRx.patientFullName }}
+        </p>
+        <app-patient-safety-header
+          [patientId]="reviewRx.patientId"
+          [showName]="false"
+          [dispensePrescriptionId]="reviewReadsChart() ? null : reviewRx.id"
+        />
         <p>
           <strong>{{ reviewRx.medicationDisplayName || reviewRx.medicationName }}</strong>
           — {{ reviewRx.dosage }} {{ reviewRx.frequency }}

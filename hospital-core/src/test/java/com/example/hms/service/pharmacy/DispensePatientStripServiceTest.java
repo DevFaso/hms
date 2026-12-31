@@ -104,6 +104,38 @@ class DispensePatientStripServiceTest {
 
     @ParameterizedTest
     @EnumSource(PrescriptionStatus.class)
+    @DisplayName("QA r126 A-02: an order awaiting its paediatric dose review opens the strip, until reviewed or withdrawn")
+    void anOrderAwaitingItsDoseReviewOpensTheStrip(PrescriptionStatus status) {
+        prescription.setStatus(status);
+        prescription.setPediatricDoseReviewRequired(true);
+        DispensePatientStripDTO strip =
+            new DispensePatientStripDTO(PATIENT, null, 4, "MALE", 16.5, null, null, List.of(), false);
+        when(storyboard.getDispenseStrip(PATIENT, HOSPITAL)).thenReturn(strip);
+
+        if (!status.isWithdrawn() || DispenseServiceImpl.WORK_QUEUE_STATUSES.contains(status)) {
+            assertThat(service.stripFor(PRESCRIPTION, PATIENT)).isSameAs(strip);
+        } else {
+            assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, PATIENT))
+                .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        // Reviewed: the order is judged by its queue again. Another hospital's or another patient's: never.
+        prescription.setPediatricDoseReviewedAt(java.time.LocalDateTime.now());
+        if (!DispenseServiceImpl.WORK_QUEUE_STATUSES.contains(status)) {
+            assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, PATIENT))
+                .isInstanceOf(ResourceNotFoundException.class);
+        }
+        prescription.setPediatricDoseReviewedAt(null);
+        UUID otherPatient = UUID.randomUUID();
+        assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, otherPatient))
+            .isInstanceOf(ResourceNotFoundException.class);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+        assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, PATIENT))
+            .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PrescriptionStatus.class)
     @DisplayName("only an order still on the queue opens the strip")
     void onlyAnOrderOnTheQueue(PrescriptionStatus status) {
         prescription.setStatus(status);

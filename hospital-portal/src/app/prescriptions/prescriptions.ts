@@ -2013,6 +2013,19 @@ export class PrescriptionsComponent implements OnInit {
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
   }
 
+  /**
+   * QA r126 A-02: the reviewer's patient band. A pharmacist or a physician reads the chart's safety header; the
+   * pharmacy verifier is refused that read and gets the order's strip (age, sex, weight, allergies), as on the
+   * dispense form.
+   */
+  reviewReadsChart(): boolean {
+    return this.roleContext.hasAnyActiveRole([
+      'ROLE_PHARMACIST',
+      'ROLE_DOCTOR',
+      'ROLE_SUPER_ADMIN',
+    ]);
+  }
+
   openDoseReview(p: PrescriptionResponse): void {
     this.doseReviewTarget.set(p);
     this.doseReviewReason = '';

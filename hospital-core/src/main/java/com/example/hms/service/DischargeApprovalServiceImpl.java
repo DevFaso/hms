@@ -85,6 +85,10 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REGISTRATION_ID, "dischargeApproval.alreadyDischarged");
         }
         ensureNoActiveRequest(registration.getId());
+        // Review of #1944: the request's time is taken BEFORE the open stays are read. The approval acts only
+        // on stays recorded before it (Admission#recordedAfter); stamped after the read, a stay discharged and
+        // replaced between the two would have passed for the one this request was made for.
+        LocalDateTime requestedAt = LocalDateTime.now();
         // QA D1065: a discharge ends a hospital stay. A walk-in who left without
         // being seen, or any patient merely registered here, has none to end.
         if (admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(registration.getPatient().getId(),
@@ -112,12 +116,20 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             .nurseAssignment(nurseAssignment)
             .status(DischargeStatus.PENDING)
             .nurseSummary(trim(request.getNurseSummary()))
-            .requestedAt(LocalDateTime.now())
+            .requestedAt(requestedAt)
             .build();
 
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Nurse {} requested discharge for patient {} at hospital {}", nurse.getId(), registration.getPatient().getId(), registration.getHospital().getId());
         return mapper.toResponse(saved);
+    }
+
+    /** QA r126 A-04: an approved discharge ends the isolation precautions in force here. */
+    private IsolationAtStayEnd isolationAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setIsolationAtStayEnd(IsolationAtStayEnd isolationAtStayEnd) {
+        this.isolationAtStayEnd = isolationAtStayEnd;
     }
 
     /** QA R117: the open urgent alerts of the patient, confirmed at the discharge; null in a hand-built unit test. */
@@ -189,11 +201,27 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // The stays were read before their locks were held: each is read again now, so what another
         // writer (an HL7 transfer) committed meanwhile is kept and not overwritten by an earlier copy.
         openStays.forEach(entityManager::refresh);
+        // Review of #1944: a request is made for a patient with an open stay (requestDischarge), and can outlive
+        // it: a direct discharge, an ADT discharge, a cancellation or a death closes the stay and leaves the
+        // request pending. Approving it then would discharge nothing and still mark the patient discharged and
+        // lift the isolation precautions, after a death included; and after a readmission it would discharge
+        // the new stay, which nobody asked to end, and lift its precautions. An approval acts on the stays
+        // that were open when it was requested: with none left, or with one recorded since, it is refused,
+        // under the stays' locks.
+        LocalDateTime requestedAt = approval.getRequestedAt();
+        if (openStays.isEmpty() || openStays.stream().anyMatch(stay -> stay.recordedAfter(requestedAt))) {
+            throw new com.example.hms.exception.ConflictException("dischargeApproval.stayAlreadyClosed");
+        }
         List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(registration.getPatient().getId(),
             registration.getHospital().getId(), decision.getConfirmedOpenAlerts());
 
         registration.markDischarged();
         registrationRepository.save(registration);
+        // QA r126 A-04: the patient leaves the hospital, and isolation with them.
+        if (isolationAtStayEnd != null) {
+            isolationAtStayEnd.endForPatientLeaving(registration.getPatient(),
+                registration.getHospital().getId(), doctor);
+        }
 
         bedAssignmentService.releaseBedsForPatient(
                 registration.getPatient().getId(),

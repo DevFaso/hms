@@ -28,6 +28,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood-group-status.component';
 import { isChartRestricted } from '../chart-restricted';
+import { IsolationLiftComponent } from '../isolation-lift/isolation-lift.component';
 import { hasBloodSafetyFlag } from '../../shared/blood-group-status/blood-group-status';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error' | 'restricted';
@@ -58,6 +59,7 @@ const SEVERE_SEVERITIES: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE
     TranslatePipe,
     EnumLabelPipe,
     RestrictedRowsComponent,
+    IsolationLiftComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './storyboard-banner.component.html',
@@ -137,6 +139,12 @@ export class StoryboardBannerComponent implements OnChanges, OnDestroy {
     this.cancelInFlight();
     this.destroyed$.next();
     this.destroyed$.complete();
+  }
+
+  /** QA r126 A-04: a precaution was lifted from the banner; what is in force is read again. */
+  protected reload(): void {
+    const id = this.patientId();
+    if (id) this.load(id, this.hospitalId() ?? undefined, true);
   }
 
   protected isHighSeverity(severity?: AllergySeverity | null): boolean {

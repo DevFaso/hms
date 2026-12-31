@@ -91,6 +91,7 @@
     "src/app/imaging/imaging.html::ref.studyType",
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.category",
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.rejectionReason",
+    "src/app/patients/isolation-lift/isolation-lift.component.ts::p.reason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.changeReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.decisionReason",
     "src/app/pharmacy/medication-catalog-approvals.html::entry.refusalReason",

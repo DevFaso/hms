@@ -238,6 +238,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.ACKNOWLEDGE, before, notes);
         auditStep(referral, "ACKNOWLEDGE", before);
+        if (workNotices != null) workNotices.accepted(referral);
         return toResponse(referral);
     }
 
@@ -408,6 +409,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.COMPLETE, before, summary);
         auditStep(referral, "COMPLETE", before);
+        if (workNotices != null) workNotices.completed(referral);
         return toResponse(referral);
     }
 
@@ -441,6 +443,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.CANCEL, before, cancelReason);
         auditStep(referral, "CANCEL", before);
+        if (workNotices != null) workNotices.cancelled(referral);
     }
 
     @Override

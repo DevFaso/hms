@@ -126,7 +126,7 @@ class IsolationServiceImplTest {
             .startedAt(LocalDateTime.now().minusDays(1))
             .build();
         precaution.setId(UUID.randomUUID());
-        when(precautionRepository.findById(precaution.getId())).thenReturn(Optional.of(precaution));
+        when(precautionRepository.findByIdForUpdate(precaution.getId())).thenReturn(Optional.of(precaution));
         return precaution;
     }
 
@@ -194,6 +194,73 @@ class IsolationServiceImplTest {
 
         assertThat(result.getAdmissionId()).isNull();
         assertThat(result.isActive()).isTrue();
+    }
+
+    /**
+     * Review of #1944: ordering a precaution takes the row lock of the patient's stay before it judges the
+     * patient under care or reads the stay, the lock a closing stay holds while it ends the precautions.
+     */
+    @Test
+    void orderingAPrecautionLocksThePatientsStayBeforeItChecksAndSaves() {
+        UUID lastStay = UUID.randomUUID();
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(lastStay, UUID.randomUUID()));
+        when(admissionRepository.lockStatusById(lastStay)).thenReturn(Optional.of("ACTIVE"));
+
+        service.startPrecaution(base().admissionId(null).build());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, dischargedPatientGuard, precautionRepository);
+        order.verify(admissionRepository).lockStatusById(lastStay);
+        order.verify(dischargedPatientGuard).requireNotDischargedWithoutVisit(patientId, hospitalId,
+            "isolation.precaution.patientDischarged");
+        order.verify(precautionRepository).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    /**
+     * Review of #1944: the open stay is locked whatever its date. A readmission backdated before a cancelled
+     * stay is the open one and not the most recently dated; locking the latest alone left it unlocked.
+     */
+    @Test
+    void orderingAPrecautionLocksEveryOpenStayNotOnlyTheMostRecentlyDated() {
+        UUID cancelledLaterDated = UUID.randomUUID();
+        UUID openBackdated = UUID.randomUUID();
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(cancelledLaterDated, openBackdated));
+        when(admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            com.example.hms.enums.AdmissionStatus.OPEN)).thenReturn(List.of(openBackdated));
+        when(admissionRepository.lockStatusById(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of("ACTIVE"));
+
+        service.startPrecaution(base().admissionId(null).build());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, dischargedPatientGuard);
+        order.verify(admissionRepository, org.mockito.Mockito.times(2))
+            .lockStatusById(org.mockito.ArgumentMatchers.any());
+        order.verify(dischargedPatientGuard).requireNotDischargedWithoutVisit(patientId, hospitalId,
+            "isolation.precaution.patientDischarged");
+        org.mockito.Mockito.verify(admissionRepository).lockStatusById(openBackdated);
+        org.mockito.Mockito.verify(admissionRepository).lockStatusById(cancelledLaterDated);
+    }
+
+    /** The stay was closed while this waited for its lock: the entity read earlier still says open. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"DISCHARGED", "CANCELLED", "DECEASED"})
+    void aPrecautionIsNotOrderedOnAStayFoundClosedUnderItsLock(String committedStatus) {
+        Admission stay = new Admission();
+        stay.setId(UUID.randomUUID());
+        stay.setHospital(hospital);
+        stay.setPatient(patient);
+        stay.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        when(admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId))
+            .thenReturn(List.of(stay.getId()));
+        when(admissionRepository.lockStatusById(stay.getId())).thenReturn(Optional.of(committedStatus));
+        when(admissionRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
+        IsolationPrecautionRequestDTO request = base().admissionId(stay.getId()).build();
+
+        assertThatThrownBy(() -> service.startPrecaution(request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        org.mockito.Mockito.verify(precautionRepository, org.mockito.Mockito.never())
+            .save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -337,6 +404,25 @@ class IsolationServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r126 A-04: only a precaution raised at the acting hospital is offered for lifting")
+    void onlyAPrecautionRaisedHereIsEndableHere() {
+        IsolationPrecaution here = persisted(IsolationPrecautionType.DROPLET);
+        IsolationPrecaution elsewhere = persisted(IsolationPrecautionType.CONTACT);
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        elsewhere.setHospital(other);
+        IsolationPrecaution liftedHere = persisted(IsolationPrecautionType.AIRBORNE);
+        liftedHere.setEndedAt(LocalDateTime.now().minusHours(1));
+        when(precautionRepository.findActiveForPatient(patientId)).thenReturn(List.of(here, elsewhere));
+        when(precautionRepository.findAllForPatient(patientId)).thenReturn(List.of(here, elsewhere, liftedHere));
+
+        assertThat(service.getActiveForPatient(patientId))
+            .extracting(IsolationPrecautionResponseDTO::isEndableHere).containsExactly(true, false);
+        assertThat(service.getHistoryForPatient(patientId))
+            .extracting(IsolationPrecautionResponseDTO::isEndableHere).containsExactly(true, false, false);
+    }
+
+    @Test
     void theHistoryIncludesPrecautionsAlreadyLifted() {
         IsolationPrecaution lifted = persisted(IsolationPrecautionType.DROPLET);
         lifted.setEndedAt(LocalDateTime.now().minusHours(2));
@@ -355,7 +441,7 @@ class IsolationServiceImplTest {
         IsolationPrecaution foreign = IsolationPrecaution.builder().hospital(other).build();
         UUID id = UUID.randomUUID();
         foreign.setId(id);
-        when(precautionRepository.findById(id)).thenReturn(Optional.of(foreign));
+        when(precautionRepository.findByIdForUpdate(id)).thenReturn(Optional.of(foreign));
         DiscontinuePrecautionRequestDTO request =
             DiscontinuePrecautionRequestDTO.builder().discontinuationReason("Not mine").build();
 

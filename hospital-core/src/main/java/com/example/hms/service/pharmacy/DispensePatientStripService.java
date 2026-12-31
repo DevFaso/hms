@@ -17,6 +17,10 @@ import java.util.UUID;
  * R116-RT1-M1: the patient strip of the dispense form. It opens from a prescription on the caller's own work
  * queue, never from a patient id alone: the order must belong to the active hospital, still be on the queue (a
  * ward order leaves it when its stay ends, QA D757), and be that patient's.
+ *
+ * <p>QA r126 A-02: it also opens from an order of the active hospital that waits for its paediatric dose review.
+ * That order is not signed yet, so it is on no queue, and the reviewer judged a child's dose without the age
+ * or the weight. Same roles, same hospital, same patient check; once reviewed or withdrawn it closes again.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,9 +42,14 @@ public class DispensePatientStripService {
         Prescription prescription = prescriptionRepository.findById(prescriptionId)
             .filter(rx -> rx.getHospital() != null && hospitalId.equals(rx.getHospital().getId()))
             .filter(rx -> rx.getPatient() != null && rx.getPatient().getId().equals(patientId))
-            .filter(rx -> DispenseServiceImpl.WORK_QUEUE_STATUSES.contains(rx.getStatus()))
+            .filter(rx -> awaitsDoseReview(rx) || DispenseServiceImpl.WORK_QUEUE_STATUSES.contains(rx.getStatus()))
             .filter(rx -> !InpatientOrderEnd.endedWithItsStay(rx))
             .orElseThrow(() -> new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND));
         return patientStoryboardService.getDispenseStrip(prescription.getPatient().getId(), hospitalId);
+    }
+
+    private static boolean awaitsDoseReview(Prescription rx) {
+        return rx.isPediatricDoseReviewRequired() && rx.getPediatricDoseReviewedAt() == null
+            && (rx.getStatus() == null || !rx.getStatus().isWithdrawn());
     }
 }

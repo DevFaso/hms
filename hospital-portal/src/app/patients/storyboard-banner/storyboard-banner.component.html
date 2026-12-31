@@ -44,7 +44,7 @@
       }
     } @else if (summary(); as s) {
       @if (s.isolationPrecautions?.length) {
-        <p class="storyboard__blood" data-testid="storyboard-isolation">
+        <div class="storyboard__blood" data-testid="storyboard-isolation">
           <strong>{{ 'BED_BOARD.ON_ISOLATION' | translate }}</strong>{{
             'COMMON.COLON' | translate
           }}
@@ -54,7 +54,9 @@
               ,
             }
           }
-        </p>
+          <!-- QA r126 A-04: lifted from the chart too, for a patient who holds no bed. -->
+          <app-isolation-lift [patientId]="patientId()" (lifted)="reload()" />
+        </div>
       }
       @if (s.recordsWithheld) {
         <p class="storyboard__empty" role="note" data-testid="storyboard-records-withheld">
