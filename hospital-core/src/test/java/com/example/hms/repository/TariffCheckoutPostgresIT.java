@@ -519,7 +519,9 @@ class TariffCheckoutPostgresIT {
                 jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", beside);
                 locked.countDown();
                 try {
-                    Thread.sleep(1500);
+                    // Held open for a moment: nothing ever counts this latch down.
+                    assertThat(new java.util.concurrent.CountDownLatch(1)
+                        .await(1500, java.util.concurrent.TimeUnit.MILLISECONDS)).isFalse();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 }
