@@ -273,7 +273,7 @@ describe('global design layer (QA r65)', () => {
 
     // QA r127 A-20 / B-07: the desktop-fit hyphenation of r64 cut « Attente » into « Atten-te »
     // at 1024 px. A heading is never broken at an arbitrary letter, at any width; on a laptop
-    // only a word of ten letters or more may be hyphenated, four letters on each side at least.
+    // only a word of eight letters or more may be hyphenated, three letters on each side at least.
     it('never cuts a column heading, and hyphenates only a long word on a laptop', async () => {
       for (const width of [390, 768, 1024, 1200, 1366, 1440]) {
         const doc = await screen(width);
@@ -282,14 +282,14 @@ describe('global design layer (QA r65)', () => {
         header.style.overflowWrap = 'anywhere';
         const style = doc.defaultView!.getComputedStyle(header);
         const limited =
-          width >= 1024 && width < 1440 && CSS.supports('hyphenate-limit-chars', '10 4 4');
+          width >= 1024 && width < 1440 && CSS.supports('hyphenate-limit-chars', '8 3 3');
         expect(style.hyphens)
           .withContext(`hyphens at ${width}`)
           .toBe(limited ? 'auto' : 'manual');
         if (limited) {
           expect(style.getPropertyValue('hyphenate-limit-chars'))
             .withContext(`limit at ${width}`)
-            .toBe('10 4 4');
+            .toBe('8 3 3');
         }
         expect(style.overflowWrap).withContext(`overflow-wrap at ${width}`).toBe('normal');
         expect(style.wordBreak).withContext(`word-break at ${width}`).toBe('normal');
@@ -313,7 +313,7 @@ describe('global design layer (QA r65)', () => {
         // hyphenated there, and only where the browser can limit it (r127).
         expect(view.getComputedStyle(header).hyphens)
           .withContext(`header at ${width}`)
-          .toBe(compact && CSS.supports('hyphenate-limit-chars', '10 4 4') ? 'auto' : 'manual');
+          .toBe(compact && CSS.supports('hyphenate-limit-chars', '8 3 3') ? 'auto' : 'manual');
         expect(view.getComputedStyle(cell).paddingLeft === '6px')
           .withContext(`cell padding at ${width}`)
           .toBe(compact);

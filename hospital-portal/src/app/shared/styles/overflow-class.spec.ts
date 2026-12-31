@@ -256,13 +256,13 @@ describe('global overflow class (D2230 / D2231)', () => {
     }
 
     it('never cuts a column heading inside a word, whatever its page asks for', () => {
-      // Words under ten letters: no browser, at any window width, may cut them (a longer one
+      // Words of seven letters or fewer: no browser, at any window width, may cut them (a longer one
       // may be hyphenated on a laptop, see design-layer.spec.ts).
       box.style.width = '90px';
       box.lang = 'fr';
       box.innerHTML = `<div style="overflow-x:auto"><table style="width:100%"><thead><tr>
           <th style="overflow-wrap:anywhere;word-break:break-all;hyphens:auto">Attente</th>
-          <th style="overflow-wrap:anywhere">Quantité</th><th>Actions</th>
+          <th style="overflow-wrap:anywhere">Demandé</th><th>Actions</th>
         </tr></thead><tbody><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table></div>`;
       for (const header of Array.from(box.querySelectorAll<HTMLElement>('th'))) {
         const style = getComputedStyle(header);
@@ -270,7 +270,7 @@ describe('global overflow class (D2230 / D2231)', () => {
         expect(style.wordBreak).toBe('normal');
         if (style.hyphens !== 'manual') {
           expect(style.hyphens).toBe('auto');
-          expect(style.getPropertyValue('hyphenate-limit-chars')).toBe('10 4 4');
+          expect(style.getPropertyValue('hyphenate-limit-chars')).toBe('8 3 3');
         }
         const range = document.createRange();
         range.selectNodeContents(header);

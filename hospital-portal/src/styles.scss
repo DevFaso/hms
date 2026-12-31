@@ -706,11 +706,14 @@ textarea {
      for that scrolls in its own box (D2798). !important: it outranks a page's own
      `overflow-wrap` on its cells.
    - In the compact layout only (1024 to 1439 px, where every column of a list must stay on
-     screen: D2462), a LONG word may still be hyphenated at a syllable, in the page's language:
-     ten letters or more, with at least four on each side of the hyphen (« Renouvel-lement »,
-     « Prescrip-teur »). Without it the dispensing queue and the lab outbox no longer fit a
-     1024 px laptop (e2e/layout-overflow.spec.ts, `hidden-columns`). A browser that cannot
-     limit hyphenation this way does not hyphenate at all.
+     screen: D2462), a LONG word may still be hyphenated at a syllable, in the page's language,
+     and only when the list has no room otherwise: eight letters or more, with at least three on
+     each side of the hyphen (« Renouvel-lement », « Prescrip-teur », « Hôpi-taux »); a word of
+     seven letters or fewer (« Attente », « Région », « Demandé », « Actions », « Statut ») is
+     never cut. Without it the dispensing queue, the lab outbox and the organisations list no
+     longer fit a 1024 px laptop (e2e/layout-overflow.spec.ts, `hidden-columns`; ten letters
+     was not enough with the CI's fonts). A browser that cannot limit hyphenation this way
+     does not hyphenate at all.
    FullCalendar's and the date picker's layout tables are left alone. Guarded by
    shared/styles/overflow-class.spec.ts and shared/styles/design-layer.spec.ts. */
 table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
@@ -718,11 +721,11 @@ table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
   overflow-wrap: normal !important;
   word-break: normal !important;
 }
-@supports (hyphenate-limit-chars: 10 4 4) {
+@supports (hyphenate-limit-chars: 8 3 3) {
   @media screen and (min-width: 1024px) and (max-width: desktop-fit.$compact-max) {
     table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
       hyphens: auto !important;
-      hyphenate-limit-chars: 10 4 4;
+      hyphenate-limit-chars: 8 3 3;
     }
   }
 }
