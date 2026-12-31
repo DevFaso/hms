@@ -90,13 +90,20 @@ public class EncounterAutoCompletionService {
     /**
      * The appointment of a visit that just closed as COMPLETED: completed with it when the patient had arrived
      * (CHECKED_IN, IN_PROGRESS), as the checkout does, and the recall it answered with it. An appointment in any
-     * other status is left as it is.
+     * other status is left as it is, and so is one that has another visit still open (review of #1948, the
+     * same rule as V829): the patient is still being seen for it, and its recall is not answered yet.
      */
     void completeAppointmentOf(Encounter visit) {
         com.example.hms.model.Appointment appointment = visit == null ? null : visit.getAppointment();
         if (appointment == null || appointmentRepository == null
                 || (appointment.getStatus() != com.example.hms.enums.AppointmentStatus.CHECKED_IN
                     && appointment.getStatus() != com.example.hms.enums.AppointmentStatus.IN_PROGRESS)) {
+            return;
+        }
+        boolean anotherVisitOpen = encounterRepository.findByAppointmentIdIn(List.of(appointment.getId())).stream()
+            .anyMatch(other -> !java.util.Objects.equals(other.getId(), visit.getId())
+                && other.getStatus() != null && !other.getStatus().isClosed());
+        if (anotherVisitOpen) {
             return;
         }
         appointment.setStatus(com.example.hms.enums.AppointmentStatus.COMPLETED);

@@ -172,6 +172,16 @@ public class PatientHospitalRegistration extends BaseEntity {
     }
 
     /**
+     * The discharge request that marked the patient ready was closed with its stay (review of #1948): the
+     * nurse who asked and her note go with it, so the next stay does not show them as its own. The stay
+     * status is left to whatever closed the stay.
+     */
+    public void forgetDischargeReadiness() {
+        this.readyByStaffId = null;
+        this.readyForDischargeNote = null;
+    }
+
+    /**
      * Ends the stay, never the registration. QA D1014: this used to clear
      * {@code active} too, and every patient list, search and picker reads
      * active registrations only, so an approved discharge made the patient

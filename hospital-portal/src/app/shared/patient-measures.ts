@@ -26,32 +26,15 @@ export function offersFundalHeight(gender: string | null | undefined): boolean {
 }
 
 /**
- * QA r127 A-16: the « Grossesse ou post-partum » block of the vitals and triage forms was offered
- * for a woman of 59. It is offered unless the patient is recorded male or is known to be outside
- * the ages at which a pregnancy is plausible. The two ends are the server's own: the youngest age
- * at which it accepts an obstetric record (ObstetricEligibility.MIN_OBSTETRIC_AGE_YEARS) and the
- * last age of its childbearing band (ChildbearingPotential.EXEMPT_FROM_AGE - 1,
- * PregnancyRevealingStudyRule.FAIL_CLOSED_MAX_AGE), both ends included. Display only: the server
- * reads these concerns for a pregnant or postpartum woman, whatever the form showed.
- * A patient whose sex or date of birth is not known keeps the block.
+ * The « Grossesse ou post-partum » block of the vitals and triage forms (the maternal warning
+ * signs the nurse ticks) is offered unless the patient is recorded male.
+ * QA r127 A-16 asked not to offer it for a woman of 59. It is NOT hidden on age: these forms do
+ * not know whether the patient has a pregnancy or a postpartum record, and a warning sign that
+ * cannot be ticked is a warning the server never reads. An age may hide the block only once the
+ * form is told the patient has no such record; until then it stays (review of #1948).
  */
-export const MATERNAL_MIN_AGE_YEARS = 8;
-export const MATERNAL_MAX_AGE_YEARS = 55;
-
-export function offersMaternalConcerns(
-  gender: string | null | undefined,
-  dateOfBirth: string | null | undefined,
-  today: Date = new Date(),
-): boolean {
-  if (isRecordedMale(gender)) return false;
-  const born = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateOfBirth ?? '');
-  if (!born) return true;
-  const [year, month, day] = [Number(born[1]), Number(born[2]), Number(born[3])];
-  const hadBirthday =
-    today.getMonth() + 1 > month || (today.getMonth() + 1 === month && today.getDate() >= day);
-  const age = today.getFullYear() - year - (hadBirthday ? 0 : 1);
-  if (age < 0) return true;
-  return age >= MATERNAL_MIN_AGE_YEARS && age <= MATERNAL_MAX_AGE_YEARS;
+export function offersMaternalConcerns(gender: string | null | undefined): boolean {
+  return !isRecordedMale(gender);
 }
 
 /** True when the date of birth puts the patient on the growth surface (under 20). */

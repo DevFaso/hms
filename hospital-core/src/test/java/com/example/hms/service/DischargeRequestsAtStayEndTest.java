@@ -6,8 +6,10 @@ import com.example.hms.model.Admission;
 import com.example.hms.model.DischargeApproval;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
+import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.DischargeApprovalRepository;
+import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.service.notification.DischargeNotices;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +39,7 @@ class DischargeRequestsAtStayEndTest {
     @Mock private DischargeApprovalRepository approvals;
     @Mock private AdmissionRepository admissions;
     @Mock private DischargeNotices notices;
+    @Mock private PatientHospitalRegistrationRepository registrations;
 
     private DischargeRequestsAtStayEnd atStayEnd;
     private Patient patient;
@@ -45,7 +48,7 @@ class DischargeRequestsAtStayEndTest {
 
     @BeforeEach
     void setUp() {
-        atStayEnd = new DischargeRequestsAtStayEnd(approvals, admissions, notices);
+        atStayEnd = new DischargeRequestsAtStayEnd(approvals, admissions, notices, registrations);
         patient = new Patient();
         patient.setId(UUID.randomUUID());
         hospital = new Hospital();
@@ -69,6 +72,10 @@ class DischargeRequestsAtStayEndTest {
         request.setHospital(at);
         request.setStatus(DischargeStatus.PENDING);
         request.setRequestedAt(requestedAt);
+        PatientHospitalRegistration registration = new PatientHospitalRegistration();
+        registration.setId(UUID.randomUUID());
+        registration.markReadyForDischarge(UUID.randomUUID(), "pansement refait, peut sortir");
+        request.setRegistration(registration);
         return request;
     }
 
@@ -88,6 +95,10 @@ class DischargeRequestsAtStayEndTest {
         assertThat(request.getRejectionReason()).isNotBlank();
         verify(approvals).save(request);
         verify(notices).closedWithStay(request);
+        // Review of #1948: the nurse who asked and her note do not stay on the registration.
+        assertThat(request.getRegistration().getReadyByStaffId()).isNull();
+        assertThat(request.getRegistration().getReadyForDischargeNote()).isNull();
+        verify(registrations).save(request.getRegistration());
     }
 
     @Test
@@ -120,6 +131,9 @@ class DischargeRequestsAtStayEndTest {
 
         assertThat(atStayEnd.closeOvertaken(closing)).isZero();
         assertThat(request.getStatus()).isEqualTo(DischargeStatus.PENDING);
+        assertThat(request.getRegistration().getReadyByStaffId()).isNotNull();
+        assertThat(request.getRegistration().getReadyForDischargeNote()).isNotBlank();
+        verifyNoInteractions(registrations);
     }
 
     @Test

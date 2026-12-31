@@ -109,17 +109,13 @@ export class TriageFormComponent {
   readonly patientGender = signal<string | null>(null);
   readonly showFundalHeight = computed(() => offersFundalHeight(this.patientGender()));
   /**
-   * QA r127 A-16: the « Grossesse ou post-partum » block is not offered for a woman of 59 either:
-   * a known age outside the childbearing band hides it (an unknown date of birth keeps it).
+   * The « Grossesse ou post-partum » block is offered unless the patient is recorded male; never
+   * hidden on age (the form does not know of a pregnancy or postpartum record: review of #1948).
    */
-  readonly patientDateOfBirth = signal<string | null>(null);
-  readonly showMaternalConcerns = computed(() =>
-    offersMaternalConcerns(this.patientGender(), this.patientDateOfBirth()),
-  );
+  readonly showMaternalConcerns = computed(() => offersMaternalConcerns(this.patientGender()));
 
   private loadPatientSex(value: EncounterResponse | null): void {
     this.patientGender.set(null);
-    this.patientDateOfBirth.set(null);
     if (!value?.patientId) return;
     const asked = value.patientId;
     this.patientService
@@ -129,7 +125,6 @@ export class TriageFormComponent {
         next: (p) => {
           if (this._encounter?.patientId === asked) {
             this.patientGender.set(p?.gender ?? null);
-            this.patientDateOfBirth.set(p?.dateOfBirth ?? null);
           }
         },
         // Unknown sex keeps the field: the server refuses it for a male patient.

@@ -1708,12 +1708,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /**
    * QA r81 D4114: the pregnancy block was offered on a 66-year-old man's vitals. It is shown unless the
    * patient is recorded male (an unknown sex keeps it, as the triage form does).
-   * QA r127 A-16: nor for a woman of 59: a known age outside the childbearing band hides it too
-   * (an unknown date of birth keeps it).
+   * It is never hidden on age: the form does not know whether the patient has a pregnancy or a
+   * postpartum record (review of #1948).
    */
   readonly vitalsPatientGender = signal<string | null>(null);
   readonly showVitalsMaternalConcerns = computed(() =>
-    offersMaternalConcerns(this.vitalsPatientGender(), this.vitalsPatientDob()),
+    offersMaternalConcerns(this.vitalsPatientGender()),
   );
 
   /**

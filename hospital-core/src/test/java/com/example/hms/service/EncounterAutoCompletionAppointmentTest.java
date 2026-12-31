@@ -49,8 +49,35 @@ class EncounterAutoCompletionAppointmentTest {
         appointment.setId(UUID.randomUUID());
         appointment.setStatus(status);
         Encounter visit = new Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
         visit.setAppointment(appointment);
         return visit;
+    }
+
+    @Test
+    @DisplayName("another visit of the appointment is still open: the appointment and its recall wait for it")
+    void anAppointmentWithAnotherOpenVisitWaits() {
+        Encounter visit = visitWith(AppointmentStatus.CHECKED_IN);
+        Encounter stillOpen = new Encounter();
+        stillOpen.setId(UUID.randomUUID());
+        stillOpen.setStatus(com.example.hms.enums.EncounterStatus.IN_PROGRESS);
+        stillOpen.setAppointment(visit.getAppointment());
+        org.mockito.Mockito.when(encounters.findByAppointmentIdIn(java.util.List.of(visit.getAppointment().getId())))
+            .thenReturn(java.util.List.of(visit, stillOpen));
+
+        service.completeAppointmentOf(visit);
+
+        assertThat(visit.getAppointment().getStatus()).isEqualTo(AppointmentStatus.CHECKED_IN);
+        verify(appointments, never()).save(any());
+        verify(recalls, never()).completeRecallsOf(any());
+
+        // Once that visit is closed too (cancelled, left unseen or completed), the appointment follows.
+        stillOpen.setStatus(com.example.hms.enums.EncounterStatus.CANCELLED);
+        service.completeAppointmentOf(visit);
+
+        assertThat(visit.getAppointment().getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+        verify(recalls).completeRecallsOf(visit.getAppointment().getId());
     }
 
     @Test

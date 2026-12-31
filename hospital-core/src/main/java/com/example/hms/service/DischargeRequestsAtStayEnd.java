@@ -4,8 +4,10 @@ import com.example.hms.enums.AdmissionStatus;
 import com.example.hms.enums.DischargeStatus;
 import com.example.hms.model.Admission;
 import com.example.hms.model.DischargeApproval;
+import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.DischargeApprovalRepository;
+import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.service.notification.DischargeNotices;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,8 @@ import java.util.UUID;
  * {@link IsolationAtStayEnd} is. A pending request is closed when the approval would refuse it
  * ({@code DischargeApprovalServiceImpl#approve}): no stay recorded before the request is still open. It is
  * kept as history, {@link DischargeStatus#CANCELLED} with a stated reason, and the nurse who asked is told.
+ * The registration forgets who marked the patient ready and the note, as a refusal makes it do, unless another
+ * request on it still waits.
  * The approved discharge hands the beds back while its stays are still open, so nothing is closed here for it.
  */
 @Slf4j
@@ -41,6 +45,7 @@ public class DischargeRequestsAtStayEnd {
     private final DischargeApprovalRepository approvals;
     private final AdmissionRepository admissions;
     private final DischargeNotices notices;
+    private final PatientHospitalRegistrationRepository registrations;
 
     @Transactional
     public int closeOvertaken(Admission closing) {
@@ -71,6 +76,7 @@ public class DischargeRequestsAtStayEnd {
             request.setResolvedAt(LocalDateTime.now());
             request.setRejectionReason(MessageUtil.resolveOrRaw(REASON_KEY));
             approvals.save(request);
+            forgetReadiness(request, pending);
             notices.closedWithStay(request);
             closed++;
         }
@@ -78,5 +84,22 @@ public class DischargeRequestsAtStayEnd {
             log.info("{} pending discharge request(s) closed with admission {}", closed, closing.getId());
         }
         return closed;
+    }
+
+    /** The nurse's name and note leave the registration with the request, unless another request on it still waits. */
+    private void forgetReadiness(DischargeApproval closedRequest, List<DischargeApproval> pending) {
+        PatientHospitalRegistration registration = closedRequest.getRegistration();
+        if (registration == null) {
+            return;
+        }
+        boolean anotherWaits = pending.stream().anyMatch(other -> other != closedRequest
+            && other.getStatus() == DischargeStatus.PENDING
+            && other.getRegistration() != null
+            && Objects.equals(other.getRegistration().getId(), registration.getId()));
+        if (anotherWaits) {
+            return;
+        }
+        registration.forgetDischargeReadiness();
+        registrations.save(registration);
     }
 }
