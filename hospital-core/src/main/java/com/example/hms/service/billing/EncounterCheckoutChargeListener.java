@@ -68,6 +68,14 @@ import java.util.UUID;
  * {@link #INVOICES_NAMED} invoices and counts the others: the list of every earlier invoice of a long stay used to
  * be written whole into a column of 2 048 characters.
  *
+ * <p>QA r128: a line so counted can stop counting AFTER the checkout: its invoice is cancelled, or a credit note
+ * takes acts off it. The care it covered was then on no invoice and on no list. Whoever cancels or credits asks
+ * {@link CountedCare}, which calls {@link #chargeNoLongerCounted} once that write commits: the visit is shared out
+ * again as it stands now and as it stood before the line stopped counting, and only the difference is billed, on
+ * the visit's draft or on a further one whose note names the invoice that no longer covers it. And a checkout
+ * that adds to a draft the visit already has now writes that draft's note as it would a new one's
+ * ({@link #renoteExistingDraft}).
+ *
  * <p>Owner decision 2026-12-15: ONE patient invoice per delivery episode. A stay whose birth charge is still a
  * draft ({@link EpisodeInvoice}) gets its lines on that draft, which then becomes the visit invoice
  * ({@code deliveryCharge} FALSE: opened by the birth, taken over at checkout), instead of a second invoice. A birth
@@ -86,6 +94,11 @@ public class EncounterCheckoutChargeListener {
     static final String FURTHER_DRAFT_NOTE_CODE = "billing.checkout.furtherDraftNote";
     /** QA r127: the same, naming the latest {@link #INVOICES_NAMED} invoices and counting the others. */
     static final String FURTHER_DRAFT_NOTE_MORE_CODE = "billing.checkout.furtherDraftNoteMore";
+    /** QA r128: a draft opened for care an invoice naming no visit no longer covers; names the visit and that invoice. */
+    static final String NO_LONGER_COVERED_NOTE_CODE = "billing.checkout.noLongerCoveredDraftNote";
+    /** The notes a checkout writes: the only ones it rewrites on a draft it adds lines to. */
+    static final java.util.Set<String> CHECKOUT_NOTE_CODES = java.util.Set.of(DRAFT_NOTE_CODE,
+        FURTHER_DRAFT_NOTE_CODE, FURTHER_DRAFT_NOTE_MORE_CODE, NO_LONGER_COVERED_NOTE_CODE);
     /** How many earlier invoices a further draft's note names before it counts the rest. */
     static final int INVOICES_NAMED = 10;
 
@@ -197,6 +210,65 @@ public class EncounterCheckoutChargeListener {
         if (encounter == null || encounter.getPatient() == null || encounter.getHospital() == null) {
             return Optional.empty();
         }
+        java.time.LocalDateTime checkedOutAt = event.checkedOutAt() != null
+            ? event.checkedOutAt() : encounter.getCheckoutTimestamp();
+        String visitCode = event.encounterCode() != null ? event.encounterCode() : encounter.getCode();
+        return charge(encounter, checkedOutAt, visitCode, null);
+    }
+
+    /**
+     * QA r128: lines of invoices naming no visit that a checkout had counted as this visit's have stopped counting
+     * (their invoice was cancelled, or a credit note took acts off them). Bills the care they no longer cover, and
+     * nothing else: what the visit has left to bill now, less what it would have had left with those lines as they
+     * stood. Care the visit's other invoices stopped billing for another reason (a cashier who cancelled the
+     * visit's own invoice) is not brought back here.
+     *
+     * <p>Runs after the cancellation or the credit note commits, in its own transaction, with the locks of a
+     * checkout in a checkout's order. Never twice: said again for the same lines, the visit's draft already bills
+     * the care and nothing is left.
+     *
+     * @param actsBefore the acts each such line billed before it stopped counting, by line id
+     * @return the draft that took the care, or empty when nothing was left to bill
+     */
+    public Optional<BillingInvoice> chargeNoLongerCounted(UUID encounterId, UUID hospitalId,
+                                                          java.util.Map<UUID, Integer> actsBefore) {
+        if (encounterId == null || hospitalId == null || actsBefore == null || actsBefore.isEmpty()
+                || itemRepository == null) {
+            return Optional.empty();
+        }
+        Encounter encounter = encounterRepository.findByIdAndHospital_Id(encounterId, hospitalId).orElse(null);
+        if (encounter == null || encounter.getPatient() == null || encounter.getHospital() == null) {
+            return Optional.empty();
+        }
+        // A visit still open bills what is left at its own checkout, which reads the lines as they then stand.
+        if (encounter.getStatus() == null || !encounter.getStatus().isClosed()) {
+            return Optional.empty();
+        }
+        return charge(encounter, encounter.getCheckoutTimestamp(), encounter.getCode(), actsBefore);
+    }
+
+    /** {@link #chargeNoLongerCounted} in the charge's own transaction, logged (ids only) and never thrown. */
+    public void chargeNoLongerCountedAfterCommit(UUID encounterId, UUID hospitalId,
+                                                 java.util.Map<UUID, Integer> actsBefore) {
+        try {
+            if (chargeTx == null) {
+                chargeNoLongerCounted(encounterId, hospitalId, actsBefore);
+            } else {
+                chargeTx.executeWithoutResult(status -> chargeNoLongerCounted(encounterId, hospitalId, actsBefore));
+            }
+        } catch (RuntimeException ex) {
+            log.error("Visit {} at hospital {}: care an invoice naming no visit stopped covering was NOT billed "
+                + "again ({} line(s)): {}", encounterId, hospitalId, actsBefore != null ? actsBefore.size() : 0,
+                ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The charge of a visit: at its checkout ({@code actsBefore} null), or when lines counted for it stopped
+     * counting ({@code actsBefore}: what each billed before).
+     */
+    private Optional<BillingInvoice> charge(Encounter encounter, java.time.LocalDateTime checkedOutAt,
+                                            String visitCode, java.util.Map<UUID, Integer> actsBefore) {
         // Owner decision 2026-12-15: the visit is locked before its invoices are read, and held until this charge
         // commits, so a birth charge posted at the same moment cannot open a second invoice beside this one.
         episodeInvoice.lockEpisode(encounter);
@@ -205,10 +277,12 @@ public class EncounterCheckoutChargeListener {
         // visit used to be left alone as soon as it had an invoice other than its copay.
         List<BillingInvoice> live = invoiceRepository
             .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED);
-        java.time.LocalDateTime checkedOutAt = event.checkedOutAt() != null
-            ? event.checkedOutAt() : encounter.getCheckoutTimestamp();
         // QA r127: what the patient was billed in the visit's window on issued invoices that name no visit.
-        List<InvoiceItem> namingNoVisit = new java.util.ArrayList<>(linesNamingNoVisit(encounter, hospitalId));
+        // QA r128: said again after the checkout, the window closes where the checkout closed it (a line written
+        // since bills something else), and the lines already counted for the visit are read whenever written.
+        List<InvoiceItem> namingNoVisit = new java.util.ArrayList<>(
+            linesNamingNoVisit(encounter, hospitalId, actsBefore != null ? checkedOutAt : null, actsBefore != null));
+        List<InvoiceItem> candidates = List.copyOf(namingNoVisit);
         Optional<UserRoleHospitalAssignment> owner = ownerOf(encounter, hospitalId);
         if (owner.isEmpty()) {
             log.warn("Visit {} at hospital {} was not billed: no active assignment can own the lines",
@@ -261,6 +335,21 @@ public class EncounterCheckoutChargeListener {
             namingNoVisit.removeAll(taken);
         }
         releaseNoLongerCounted(recordedNow, counted, hospitalId, encounter.getId());
+        // QA r128: only the care the lines stopped covering. What was left before they stopped is not this call's.
+        List<BillingInvoice> stoppedOn = List.of();
+        if (actsBefore != null) {
+            java.util.Map<InvoiceItem, Integer> before = asTheyStood(candidates, actsBefore, hospitalId,
+                encounter.getId());
+            stoppedOn = before.keySet().stream().filter(line -> actsBefore.containsKey(line.getId()))
+                .map(InvoiceItem::getBillingInvoice).filter(java.util.Objects::nonNull).distinct().toList();
+            int[] leftBefore = new VisitAlreadyBilled(live,
+                (type, orderId) -> itemRepository.sumLiveQuantityOfOrder(type, orderId, hospitalId),
+                itemCategoryAt(hospitalId))
+                .alsoCountNamingNoVisitBilling(before).unitsLeft(checkout);
+            for (int i = 0; i < unitsLeft.length; i++) {
+                unitsLeft[i] = Math.max(unitsLeft[i] - leftBefore[i], 0);
+            }
+        }
         List<BillingInvoice> countedOn = counted.stream().map(InvoiceItem::getBillingInvoice)
             .filter(java.util.Objects::nonNull).distinct().toList();
         List<InvoiceItem> lines = new java.util.ArrayList<>();
@@ -273,10 +362,15 @@ public class EncounterCheckoutChargeListener {
             }
         }
         if (lines.isEmpty()) {
-            log.info("Visit {} checked out with nothing left to bill; no invoice opened ({} invoice(s) naming no "
-                + "visit counted)", encounter.getId(), countedOn.size());
+            log.info("Visit {}: nothing left to bill; no invoice opened ({} invoice(s) naming no visit counted)",
+                encounter.getId(), countedOn.size());
             return Optional.empty();
         }
+        // QA r126 A-01: beside what is already invoiced, the draft says so and names those invoices.
+        // QA r127: and the invoices naming no visit whose lines were counted as the visit's.
+        List<BillingInvoice> earlier = java.util.stream.Stream
+            .concat(live.stream().filter(existing -> !existing.isBesideTheVisitInvoice()), countedOn.stream())
+            .toList();
 
         // Owner decision 2026-12-15: the stay of a birth whose charge is still a draft is billed on that draft.
         // QA r126 A-01: so is what is left of a visit on its own draft that can still take a line; an issued,
@@ -293,8 +387,9 @@ public class EncounterCheckoutChargeListener {
                 invoice = addLine(invoice, line);
             }
             invoice.setStatus(InvoiceStatus.DRAFT);
+            renoteExistingDraft(invoice, visitCode, earlier);
             BillingInvoice saved = invoiceRepository.save(invoice);
-            log.info("Visit {} checked out: {} line(s) added to its draft invoice {}", encounter.getId(),
+            log.info("Visit {}: {} line(s) added to its draft invoice {}", encounter.getId(),
                 lines.size(), saved.getId());
             return Optional.of(saved);
         }
@@ -302,13 +397,9 @@ public class EncounterCheckoutChargeListener {
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         // QA D1901: the note is kept as its code and the visit's code, shown
         // in each reader's language; notes holds the French copy.
-        String visitCode = event.encounterCode() != null ? event.encounterCode() : encounter.getCode();
-        // QA r126 A-01: beside what is already invoiced, the draft says so and names those invoices.
-        // QA r127: and the invoices naming no visit whose lines were counted as the visit's.
-        List<BillingInvoice> earlier = java.util.stream.Stream
-            .concat(live.stream().filter(existing -> !existing.isBesideTheVisitInvoice()), countedOn.stream())
-            .toList();
-        BillingText note = draftNote(visitCode, earlier);
+        // QA r128: care a line stopped covering names the invoice that no longer covers it.
+        BillingText note = stoppedOn.isEmpty() ? draftNote(visitCode, earlier)
+            : noLongerCoveredNote(visitCode, stoppedOn);
         BillingInvoice invoice = BillingInvoice.builder()
             .patient(encounter.getPatient())
             .hospital(encounter.getHospital())
@@ -327,7 +418,7 @@ public class EncounterCheckoutChargeListener {
         // addItem keeps a priced draft a DRAFT; the cashier issues it.
         invoice.setStatus(InvoiceStatus.DRAFT);
         BillingInvoice saved = invoiceRepository.save(invoice);
-        log.info("Visit {} checked out: draft invoice {} with {} line(s)", encounter.getId(), saved.getId(),
+        log.info("Visit {}: draft invoice {} with {} line(s)", encounter.getId(), saved.getId(),
             saved.getInvoiceItems() != null ? saved.getInvoiceItems().size() : 0);
         return Optional.of(saved);
     }
@@ -358,11 +449,70 @@ public class EncounterCheckoutChargeListener {
     }
 
     /**
+     * QA r128: a checkout that adds its lines to a draft the visit already has left that draft's note as it was,
+     * so the invoice naming no visit whose lines were counted was named on a new draft and not on an existing one.
+     * The note is written again as a new draft's would be, from what stands now. Only a note a checkout wrote (or
+     * none) is replaced: a note a person typed, and the birth charge's, are theirs.
+     */
+    static void renoteExistingDraft(BillingInvoice draft, String visitCode, List<BillingInvoice> earlier) {
+        boolean blank = draft.getNotes() == null || draft.getNotes().isBlank();
+        boolean ours = draft.getNotesCode() != null && CHECKOUT_NOTE_CODES.contains(draft.getNotesCode());
+        if (!ours && !(blank && draft.getNotesCode() == null)) {
+            return;
+        }
+        BillingText note = draftNote(visitCode, earlier.stream()
+            .filter(invoice -> invoice != draft
+                && (invoice.getId() == null || !invoice.getId().equals(draft.getId()))).toList());
+        draft.setNotes(note.french());
+        draft.setNotesCode(note.code());
+        draft.setNotesArgs(note.argsJson());
+    }
+
+    /** QA r128: the note of a draft opened for care these invoices, naming no visit, no longer cover. */
+    static BillingText noLongerCoveredNote(String visitCode, List<BillingInvoice> stoppedOn) {
+        List<String> numbers = stoppedOn.stream().map(BillingInvoice::getInvoiceNumber)
+            .filter(java.util.Objects::nonNull).sorted().limit(INVOICES_NAMED).toList();
+        return BillingText.of(NO_LONGER_COVERED_NOTE_CODE, BillingText.value(visitCode),
+            BillingText.value(numbers.isEmpty() ? "—" : String.join(", ", numbers)));
+    }
+
+    /**
+     * QA r128: the lines naming no visit as they stood before some stopped counting: every candidate of today
+     * with the acts it bills today, and each line that stopped (still this visit's, at this hospital, on an
+     * invoice naming no visit) with the acts it billed before.
+     */
+    private java.util.Map<InvoiceItem, Integer> asTheyStood(List<InvoiceItem> candidates,
+                                                             java.util.Map<UUID, Integer> actsBefore,
+                                                             UUID hospitalId, UUID encounterId) {
+        java.util.Map<UUID, InvoiceItem> lines = new java.util.LinkedHashMap<>();
+        candidates.forEach(line -> lines.put(line.getId(), line));
+        java.util.Set<UUID> stopped = new java.util.HashSet<>();
+        for (InvoiceItem line : itemRepository.findAllById(actsBefore.keySet())) {
+            BillingInvoice on = line.getBillingInvoice();
+            if (encounterId.equals(line.getCountedForEncounterId()) && on != null && on.getEncounter() == null
+                    && on.getHospital() != null && hospitalId.equals(on.getHospital().getId())) {
+                lines.put(line.getId(), line);
+                stopped.add(line.getId());
+            }
+        }
+        java.util.Map<UUID, BigDecimal> credited = creditedOf(List.copyOf(lines.values()));
+        java.util.Map<InvoiceItem, Integer> stood = new java.util.LinkedHashMap<>();
+        lines.forEach((id, line) -> {
+            Integer today = LineAfterCredits.of(line, credited.get(id)).acts();
+            Integer was = stopped.contains(id) ? actsBefore.get(id) : null;
+            // Never fewer than it bills today: a line said to have stopped that did not brings nothing back.
+            stood.put(line, was != null && (today == null || was > today) ? was : today);
+        });
+        return stood;
+    }
+
+    /**
      * QA r127: the lines the patient was billed at this hospital, in the visit's window, on issued invoices that
      * name no visit. The window opens with the day the visit began (care paid at the till before the patient was
      * registered at the desk) and closes now. Empty in a hand-built unit test.
      */
-    private List<InvoiceItem> linesNamingNoVisit(Encounter encounter, UUID hospitalId) {
+    private List<InvoiceItem> linesNamingNoVisit(Encounter encounter, UUID hospitalId,
+                                                 java.time.LocalDateTime closedAt, boolean alsoAlreadyCounted) {
         if (itemRepository == null || encounter.getId() == null || encounter.getPatient().getId() == null) {
             return List.of();
         }
@@ -375,25 +525,44 @@ public class EncounterCheckoutChargeListener {
         }
         UUID patientId = encounter.getPatient().getId();
         java.time.LocalDateTime from = began.toLocalDate().atStartOfDay();
-        java.time.LocalDateTime until = java.time.LocalDateTime.now(ZoneId.systemDefault());
+        java.time.LocalDateTime until = closedAt != null ? closedAt
+            : java.time.LocalDateTime.now(ZoneId.systemDefault());
         // Review of #1947: the invoices are locked, in the order of their ids, BEFORE their lines are read, with
         // the lock a cancellation or a credit note takes, and held until this charge commits. An invoice cancelled
         // or credited while the checkout was reading was otherwise still counted, and the care never billed. The
         // lines are read only once locked, and only those of the invoices locked are kept.
-        List<UUID> invoiceIds = itemRepository.findInvoiceIdsOfIssuedLinesNamingNoVisit(patientId, hospitalId,
-            encounter.getId(), from, until);
-        if (invoiceIds == null || invoiceIds.isEmpty()) {
+        java.util.TreeSet<UUID> invoiceIds = new java.util.TreeSet<>();
+        addAll(invoiceIds, itemRepository.findInvoiceIdsOfIssuedLinesNamingNoVisit(patientId, hospitalId,
+            encounter.getId(), from, until));
+        if (alsoAlreadyCounted) {
+            addAll(invoiceIds, itemRepository.findInvoiceIdsOfIssuedLinesCountedFor(hospitalId, encounter.getId()));
+        }
+        if (invoiceIds.isEmpty()) {
             return List.of();
         }
         java.util.Set<UUID> locked = new java.util.HashSet<>();
         for (UUID invoiceId : invoiceIds) {
             invoiceRepository.findLockedAtHospital(invoiceId, hospitalId).ifPresent(invoice -> locked.add(invoiceId));
         }
-        List<InvoiceItem> found = itemRepository.findIssuedLinesNamingNoVisit(patientId, hospitalId,
+        java.util.Map<UUID, InvoiceItem> found = new java.util.LinkedHashMap<>();
+        List<InvoiceItem> inWindow = itemRepository.findIssuedLinesNamingNoVisit(patientId, hospitalId,
             encounter.getId(), from, until);
-        return found == null ? List.of() : found.stream()
-            .filter(line -> line.getBillingInvoice() != null && locked.contains(line.getBillingInvoice().getId()))
-            .toList();
+        List<InvoiceItem> counted = alsoAlreadyCounted
+            ? itemRepository.findIssuedLinesCountedFor(hospitalId, encounter.getId()) : null;
+        for (List<InvoiceItem> read : java.util.Arrays.asList(inWindow, counted)) {
+            for (InvoiceItem line : read == null ? List.<InvoiceItem>of() : read) {
+                if (line.getBillingInvoice() != null && locked.contains(line.getBillingInvoice().getId())) {
+                    found.putIfAbsent(line.getId(), line);
+                }
+            }
+        }
+        return List.copyOf(found.values());
+    }
+
+    private static void addAll(java.util.Set<UUID> into, List<UUID> ids) {
+        if (ids != null) {
+            into.addAll(ids);
+        }
     }
 
     /** What the credit notes in force took off each of these lines; empty when none can be read. */

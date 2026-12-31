@@ -119,6 +119,22 @@ final class VisitAlreadyBilled {
         return this;
     }
 
+    /**
+     * QA r128: the same lines, each with the units it billed at a moment the caller names (before its invoice
+     * was cancelled, or before a credit note took acts off it): what the visit would still have to bill had the
+     * line not stopped counting. To be called before {@link #unitsLeft}.
+     */
+    VisitAlreadyBilled alsoCountNamingNoVisitBilling(java.util.Map<InvoiceItem, Integer> unitsByLine) {
+        if (unitsByLine != null) {
+            unitsByLine.forEach((line, units) -> {
+                if (line != null && line.getSourceOrderId() == null) {
+                    unlinked.add(new Unlinked(line, units != null ? units : unitsOf(line)));
+                }
+            });
+        }
+        return this;
+    }
+
     /** QA r127: the lines naming no visit that {@link #unitsLeft} counted at least one unit of. */
     List<InvoiceItem> usedNamingNoVisit() {
         return unlinked.stream().filter(candidate -> candidate.namesNoVisit && candidate.unitsUsed > 0)

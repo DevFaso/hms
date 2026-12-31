@@ -55,6 +55,7 @@ public class DischargeRequestsAtStayEnd {
         }
         UUID patientId = closing.getPatient().getId();
         UUID hospitalId = closing.getHospital().getId();
+        lockClosingStay(admissions, closing);
         List<DischargeApproval> pending = approvals.findActiveForPatient(patientId, EnumSet.of(DischargeStatus.PENDING))
             .stream()
             .filter(request -> request.getHospital() != null && Objects.equals(request.getHospital().getId(), hospitalId))
@@ -84,6 +85,18 @@ public class DischargeRequestsAtStayEnd {
             log.info("{} pending discharge request(s) closed with admission {}", closed, closing.getId());
         }
         return closed;
+    }
+
+    /**
+     * QA r128: the closing stay's row lock, held before the pending requests are read, whichever path closes the
+     * stay (a death takes none of its own). A request being made takes the same lock first
+     * ({@code DischargeApprovalServiceImpl#lockAndReadStaysToEnd}): it is either committed, and closed here, or
+     * it waits and then finds the stay closed. Static and public so the PostgreSQL test runs this very code.
+     */
+    public static void lockClosingStay(AdmissionRepository admissions, Admission closing) {
+        if (closing != null && closing.getId() != null) {
+            admissions.lockStatusById(closing.getId());
+        }
     }
 
     /** The nurse's name and note leave the registration with the request, unless another request on it still waits. */
