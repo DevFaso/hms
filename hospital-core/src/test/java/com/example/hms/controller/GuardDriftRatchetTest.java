@@ -276,6 +276,9 @@ class GuardDriftRatchetTest {
         listed.put("ObgynReferralController.completeReferral", OBGYNREFERRALCONTROLLER_REASON);
         listed.put("ObgynReferralController.createReferral", OBGYNREFERRALCONTROLLER_REASON);
         listed.put("ObgynReferralController.getReferralsForObgyn", OBGYNREFERRALCONTROLLER_REASON);
+        // QA r127 A-02: the queue of referrals no doctor has taken yet is the doctors' worklist (and the referring
+        // midwife's view of it); a nurse reads a referral by patient, as before.
+        listed.put("ObgynReferralController.getReferralsAwaitingObgyn", OBGYNREFERRALCONTROLLER_REASON);
         listed.put("ObgynReferralController.startReferral", OBGYNREFERRALCONTROLLER_REASON);
         listed.put("PatientController.createPatientDiagnosis", PATIENTCONTROLLER_REASON);
         listed.put("PatientController.getDoctorRecord", PATIENTCONTROLLER_REASON);
