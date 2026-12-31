@@ -1072,24 +1072,11 @@ public class PdfInvoiceService {
             named.addAll(part.credits());
         }
         if (parts.size() > shown) {
-            // Review of #1947: summed on what the lines still billed. The patient's part was counted on their
-            // totals before credit notes (3 000 billed, 1 000 credited, 1 600 insured read « patient 1 400 »
-            // for 400). Their credit notes are summed on this same line, so they are not listed again below.
-            BigDecimal gross = BigDecimal.ZERO;
-            BigDecimal credited = BigDecimal.ZERO;
-            BigDecimal payer = BigDecimal.ZERO;
-            boolean split = false;
-            for (ReceiptPart part : parts.subList(shown, parts.size())) {
-                gross = gross.add(part.gross());
-                credited = credited.add(part.credited());
-                payer = payer.add(part.payer() != null ? part.payer() : BigDecimal.ZERO);
-                split = split || part.payer() != null;
-                named.addAll(part.credits());
-            }
+            List<ReceiptPart> summed = parts.subList(shown, parts.size());
+            summed.forEach(part -> named.addAll(part.credits()));
             w.ensureRoom(16);
             w.down(15);
-            w.paragraph(BODY, 10, MARGIN + 12,
-                receiptMoreLine(t, parts.size() - shown, gross, credited, split ? payer : null));
+            w.paragraph(BODY, 10, MARGIN + 12, receiptMoreLine(t, summed));
         }
         for (com.example.hms.model.InvoiceAdjustment adjustment : lines.adjustmentsThen() == null
                 ? List.<com.example.hms.model.InvoiceAdjustment>of() : lines.adjustmentsThen()) {
@@ -1108,23 +1095,37 @@ public class PdfInvoiceService {
 
     /**
      * The lines a receipt does not name, on one line: their total, then their credit notes and what they still
-     * billed, then the two parts counted on that ({@code payer} null: no parts are printed).
+     * billed, then the two parts counted on that (none when the split of that moment is not known).
+     *
+     * <p>Review of #1947: summed on what the lines still billed. The patient's part was counted on their totals
+     * before credit notes (3 000 billed, 1 000 credited, 1 600 insured read « patient 1 400 » for 400). Their
+     * credit notes are summed on this same line, so they are not listed again below.
      */
-    private static String receiptMoreLine(PdfLabels t, int count, BigDecimal gross, BigDecimal credited,
-                                          BigDecimal payer) {
-        String more = String.valueOf(count);
+    private static String receiptMoreLine(PdfLabels t, List<ReceiptPart> summed) {
+        BigDecimal gross = BigDecimal.ZERO;
+        BigDecimal credited = BigDecimal.ZERO;
+        BigDecimal payer = BigDecimal.ZERO;
+        boolean split = false;
+        for (ReceiptPart part : summed) {
+            gross = gross.add(part.gross());
+            credited = credited.add(part.credited());
+            if (part.payer() != null) {
+                payer = payer.add(part.payer());
+                split = true;
+            }
+        }
+        String more = String.valueOf(summed.size());
         BigDecimal billed = gross.subtract(credited);
+        String patient = money(billed.subtract(payer), t.locale());
         if (credited.signum() > 0) {
-            return payer != null
+            return split
                 ? t.get("pdf.receipt.purposeMoreCreditedShared", more, money(gross, t.locale()),
-                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()),
-                    money(billed.subtract(payer), t.locale()))
+                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()), patient)
                 : t.get("pdf.receipt.purposeMoreCredited", more, money(gross, t.locale()),
                     money(credited, t.locale()), money(billed, t.locale()));
         }
-        return payer != null
-            ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()),
-                money(gross.subtract(payer), t.locale()))
+        return split
+            ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()), patient)
             : t.get("pdf.receipt.purposeMoreAmount", more, money(gross, t.locale()));
     }
 

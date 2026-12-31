@@ -184,20 +184,10 @@ final class VisitAlreadyBilled {
             free[j] = lines.get(j).unitsFree;
         }
         long step = Math.min(wantedInAll, MOST_UNITS_RANKED) + 1;
-        // Review of #1947: among sharings worth the same by their reasons, the one that takes the fewest units from
-        // lines naming no visit. Such a line taken is recorded as this visit's and is lost to every other visit, so
-        // it is taken only when no line of the visit's own invoices covers as surely; a second visit that needed it
-        // was otherwise billed again. Every worth is scaled by more than all the units there are, and a unit of the
-        // visit's own line adds one: the reasons still decide first, and alone.
-        long ownFirst = wantedInAll <= MOST_UNITS_OWN_PREFERRED ? wantedInAll + 1 : 0;
         long[][] worth = new long[count][free.length];
         for (int k = 0; k < count; k++) {
             for (int j = 0; j < free.length; j++) {
-                long byReason = worthOf(coverOf(lines.get(j), checkout.get(charges.get(k))), step);
-                if (byReason > 0 && ownFirst > 0) {
-                    byReason = byReason * ownFirst + (lines.get(j).namesNoVisit ? 0 : 1);
-                }
-                worth[k][j] = byReason;
+                worth[k][j] = worthOf(lines.get(j), checkout.get(charges.get(k)), step, wantedInAll);
             }
         }
         long[][] covered = HeaviestCover.of(wanted, free, worth);
@@ -236,6 +226,23 @@ final class VisitAlreadyBilled {
         return linked.stream()
             .filter(line -> type.equals(line.getSourceOrderType()) && orderId.equals(line.getSourceOrderId()))
             .mapToLong(VisitAlreadyBilled::unitsOf).sum();
+    }
+
+    /**
+     * What a unit of {@code line} is worth to {@code asked}; zero when it does not cover it.
+     *
+     * <p>Review of #1947: among sharings worth the same by their reasons, the one that takes the fewest units from
+     * lines naming no visit. Such a line taken is recorded as this visit's and is lost to every other visit, so it
+     * is taken only when no line of the visit's own invoices covers as surely; a second visit that needed it was
+     * otherwise billed again. Every worth is scaled by more than all the units there are, and a unit of the
+     * visit's own line adds one: the reasons still decide first, and alone.
+     */
+    private long worthOf(Unlinked line, Pending asked, long step, long wantedInAll) {
+        long byReason = worthOf(coverOf(line, asked), step);
+        if (byReason == 0 || wantedInAll > MOST_UNITS_OWN_PREFERRED) {
+            return byReason;
+        }
+        return byReason * (wantedInAll + 1) + (line.namesNoVisit ? 0 : 1);
     }
 
     /** What a unit covered for this reason is worth: one of a surer reason outweighs every unit of a weaker one. */

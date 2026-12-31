@@ -646,9 +646,8 @@ class EncounterCheckoutChargeListenerTest {
         listener.releaseNoLongerCounted(List.of(kept, dropped, unsaved), List.of(kept), hospitalId,
             encounter.getId());
 
-        org.mockito.Mockito.verify(lines).releaseFromEncounter(dropped.getId(), hospitalId, encounter.getId());
-        org.mockito.Mockito.verify(lines, org.mockito.Mockito.never())
-            .releaseFromEncounter(eq(kept.getId()), any(), any());
+        verify(lines).releaseFromEncounter(dropped.getId(), hospitalId, encounter.getId());
+        verify(lines, never()).releaseFromEncounter(eq(kept.getId()), any(), any());
         org.mockito.Mockito.verifyNoMoreInteractions(lines);
     }
 }

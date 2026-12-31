@@ -1732,10 +1732,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             ? coverageService.sharesStandingAt(invoice, receivedAt(row)) : List.of();
         // QA r127 (B-01): the credit notes and the payers' part of each line at that same moment, so the receipt's
         // lines add up to its totals. A folded copay's own line carries neither.
-        PdfInvoiceService.ReceiptLines lines = folded ? PdfInvoiceService.ReceiptLines.asToday(paidFor)
-            : new PdfInvoiceService.ReceiptLines(paidFor, adjustmentsInForceAt(invoice, receivedAt(row)),
+        PdfInvoiceService.ReceiptLines lines = PdfInvoiceService.ReceiptLines.asToday(paidFor);
+        if (!folded) {
+            lines = new PdfInvoiceService.ReceiptLines(paidFor, adjustmentsInForceAt(invoice, receivedAt(row)),
                 coverageService != null ? coverageService.payerByLineAt(invoice, receivedAt(row), paidFor)
-                    : PdfInvoiceService.ReceiptLines.asToday(paidFor).payerByLineThen());
+                    : lines.payerByLineThen());
+        }
         byte[] pdf = pdfInvoiceService.generateReceiptPdf(invoice, row, receiptNumber, paidThen, totalThen,
             payerShareThen, folded, receivedBy != null ? cashierName(receivedBy) : null, lines, sharesThen,
             effectiveLocale);

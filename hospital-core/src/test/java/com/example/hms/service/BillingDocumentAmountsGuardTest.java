@@ -294,11 +294,11 @@ class BillingDocumentAmountsGuardTest {
         ReceiptRead read = readReceipt(text);
 
         assertThat(text).contains("Echographie (x2): 25,000 F CFA, Credit note no. TNM-AV-2026-000012: "
-            + "-12,500 F CFA, still billed 12,500 F CFA, insurer share 7,000 F CFA, patient share 5,500 F CFA");
-        // What the receipt used to print as the patient's part of that act: its total less the insurer's part.
-        assertThat(text).doesNotContain("18,000");
-        // The typed reason stays off the paper the patient keeps.
-        assertThat(text).doesNotContain("Motif saisi au guichet");
+            + "-12,500 F CFA, still billed 12,500 F CFA, insurer share 7,000 F CFA, patient share 5,500 F CFA")
+            // What the receipt used to print as the patient's part of that act: its total less the insurer's part.
+            .doesNotContain("18,000")
+            // The typed reason stays off the paper the patient keeps.
+            .doesNotContain("Motif saisi au guichet");
         assertThat(read.linesCredited()).isEqualTo(1);
         assertThat(read.linesWithParts()).isEqualTo(3);
         assertReceiptAddsUp(text, read);

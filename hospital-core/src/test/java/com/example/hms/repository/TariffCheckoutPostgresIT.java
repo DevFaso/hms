@@ -494,20 +494,23 @@ class TariffCheckoutPostgresIT {
             .containsExactly("CS-GEN (grille)", "LAB-TDR (grille)", "RX-THORAX (grille)");
         assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
             UUID.class, paidLine)).isEqualTo(visit.getId());
-        // And the claim itself is first come, first served.
-        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, second.getId()))).isZero();
-        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, visit.getId()))).isEqualTo(1);
-        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalB, visit.getId()))).isZero();
-        // Review of #1947: it is given back only by the visit that holds it, in its own hospital; then it can be
-        // counted for the other visit.
-        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, second.getId()))).isZero();
-        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalB, visit.getId()))).isZero();
-        assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
-            UUID.class, paidLine)).isEqualTo(visit.getId());
-        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, visit.getId()))).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
-            UUID.class, paidLine)).isNull();
-        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, second.getId()))).isEqualTo(1);
+        theClaimIsFirstComeAndGivenBackOnlyByItsVisit(paidLine, visit.getId(), second.getId());
+    }
+
+    /** The claim on a line naming no visit: first come, first served; given back only by the visit that holds it. */
+    private void theClaimIsFirstComeAndGivenBackOnlyByItsVisit(UUID paidLine, UUID holder, UUID other) {
+        String claimed = "SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?";
+        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, other))).isZero();
+        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, holder))).isEqualTo(1);
+        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalB, holder))).isZero();
+        // Review of #1947: given back only by the visit that holds it, in its own hospital; then it can be counted
+        // for the other visit.
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, other))).isZero();
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalB, holder))).isZero();
+        assertThat(jdbc.queryForObject(claimed, UUID.class, paidLine)).isEqualTo(holder);
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, holder))).isEqualTo(1);
+        assertThat(jdbc.queryForObject(claimed, UUID.class, paidLine)).isNull();
+        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, other))).isEqualTo(1);
     }
 
     @Test

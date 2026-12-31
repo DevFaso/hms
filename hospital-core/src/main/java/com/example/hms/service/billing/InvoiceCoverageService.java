@@ -784,27 +784,9 @@ public class InvoiceCoverageService {
         if (target == null || target.signum() <= 0) {
             return Map.of();
         }
-        Set<UUID> lineIds = lines == null ? Set.of() : lines.stream().map(InvoiceItem::getId)
-            .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (invoice != null && invoice.getId() != null && invoice.getHospital() != null && at != null
-                && shareLineRepository != null) {
-            UUID hospitalId = invoice.getHospital().getId();
-            Set<UUID> standing = shareRepository
-                .findByInvoiceIdAndHospitalIdOrderByCreatedAtAsc(invoice.getId(), hospitalId).stream()
-                .filter(share -> stoodAt(share, at)).map(InvoicePayerShare::getId).filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-            Map<UUID, BigDecimal> then = new HashMap<>();
-            if (!standing.isEmpty()) {
-                for (com.example.hms.model.InvoicePayerShareLine row
-                        : shareLineRepository.findByShareIdInAndHospitalId(standing, hospitalId)) {
-                    if (lineIds.contains(row.getInvoiceItemId())) {
-                        then.merge(row.getInvoiceItemId(), nonNull(row.getAmount()), BigDecimal::add);
-                    }
-                }
-            }
-            if (sumOf(then).compareTo(target) == 0) {
-                return then;
-            }
+        Map<UUID, BigDecimal> then = claimedOfEachLineAt(invoice, at, lines);
+        if (sumOf(then).compareTo(target) == 0) {
+            return then;
         }
         Map<UUID, BigDecimal> today = new HashMap<>();
         for (InvoiceItem line : lines == null ? List.<InvoiceItem>of() : lines) {
@@ -814,6 +796,30 @@ public class InvoiceCoverageService {
             }
         }
         return sumOf(today).compareTo(target) == 0 ? today : null;
+    }
+
+    /** What the shares standing at {@code at} claimed of each of {@code lines}, from their own rows (V383). */
+    private Map<UUID, BigDecimal> claimedOfEachLineAt(BillingInvoice invoice, LocalDateTime at,
+                                                      Collection<InvoiceItem> lines) {
+        Map<UUID, BigDecimal> then = new HashMap<>();
+        if (invoice == null || invoice.getId() == null || invoice.getHospital() == null || at == null
+                || shareLineRepository == null || lines == null) {
+            return then;
+        }
+        Set<UUID> lineIds = lines.stream().map(InvoiceItem::getId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        UUID hospitalId = invoice.getHospital().getId();
+        Set<UUID> standing = shareRepository
+            .findByInvoiceIdAndHospitalIdOrderByCreatedAtAsc(invoice.getId(), hospitalId).stream()
+            .filter(share -> stoodAt(share, at)).map(InvoicePayerShare::getId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        if (standing.isEmpty()) {
+            return then;
+        }
+        shareLineRepository.findByShareIdInAndHospitalId(standing, hospitalId).stream()
+            .filter(row -> lineIds.contains(row.getInvoiceItemId()))
+            .forEach(row -> then.merge(row.getInvoiceItemId(), nonNull(row.getAmount()), BigDecimal::add));
+        return then;
     }
 
     private static BigDecimal sumOf(Map<UUID, BigDecimal> amounts) {
