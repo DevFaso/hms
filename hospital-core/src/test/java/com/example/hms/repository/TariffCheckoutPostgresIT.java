@@ -498,6 +498,16 @@ class TariffCheckoutPostgresIT {
         assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, second.getId()))).isZero();
         assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, visit.getId()))).isEqualTo(1);
         assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalB, visit.getId()))).isZero();
+        // Review of #1947: it is given back only by the visit that holds it, in its own hospital; then it can be
+        // counted for the other visit.
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, second.getId()))).isZero();
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalB, visit.getId()))).isZero();
+        assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
+            UUID.class, paidLine)).isEqualTo(visit.getId());
+        assertThat(inTx(() -> invoiceLines.releaseFromEncounter(paidLine, hospitalA, visit.getId()))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT counted_for_encounter_id FROM billing.invoice_items WHERE id = ?",
+            UUID.class, paidLine)).isNull();
+        assertThat(inTx(() -> invoiceLines.countForEncounter(paidLine, hospitalA, second.getId()))).isEqualTo(1);
     }
 
     @Test

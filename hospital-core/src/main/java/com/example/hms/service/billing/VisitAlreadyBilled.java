@@ -43,6 +43,8 @@ import java.util.function.ToLongBiFunction;
  * under narrower rules, because nothing says they are the visit's: only the same item, the same service or the same
  * words cover (never « one consultation fee »), only the units the line still bills after its credit notes, and
  * the caller records each line used ({@link #usedNamingNoVisit}) so that it is never counted for another visit.
+ * Because a line so recorded is lost to every other visit, a line of the visit's own invoices that covers for the
+ * same reason is always taken first (review of #1947).
  */
 final class VisitAlreadyBilled {
 
@@ -123,6 +125,12 @@ final class VisitAlreadyBilled {
             .map(candidate -> candidate.line).toList();
     }
 
+    /** QA r127: the units of lines naming no visit that {@link #unitsLeft} counted, in all. */
+    int unitsUsedNamingNoVisit() {
+        return unlinked.stream().filter(candidate -> candidate.namesNoVisit).mapToInt(candidate -> candidate.unitsUsed)
+            .sum();
+    }
+
     /** A line of the checkout, and the billable type whose source supplied it. */
     record Pending(VisitChargeSource.VisitCharge charge, BillableOrderType type) {
     }
@@ -134,6 +142,14 @@ final class VisitAlreadyBilled {
 
     /** Above this many units to cover, the surest reasons are still preferred, but no longer strictly. */
     private static final long MOST_UNITS_RANKED = 100_000;
+
+    /**
+     * Review of #1947: up to this many units to cover, a line of the visit's own invoices is preferred to a line
+     * naming no visit that would cover for the same reason. Above it (no visit comes near), the two weigh the same:
+     * the worths, and their sums along a path of {@link HeaviestCover}, must stay well within a long (here a unit
+     * is worth at most 1 001 to the power 4).
+     */
+    private static final long MOST_UNITS_OWN_PREFERRED = 1_000;
 
     /**
      * The units of each line of the checkout no live invoice bills yet, in the order given; zero when a line is
@@ -168,10 +184,20 @@ final class VisitAlreadyBilled {
             free[j] = lines.get(j).unitsFree;
         }
         long step = Math.min(wantedInAll, MOST_UNITS_RANKED) + 1;
+        // Review of #1947: among sharings worth the same by their reasons, the one that takes the fewest units from
+        // lines naming no visit. Such a line taken is recorded as this visit's and is lost to every other visit, so
+        // it is taken only when no line of the visit's own invoices covers as surely; a second visit that needed it
+        // was otherwise billed again. Every worth is scaled by more than all the units there are, and a unit of the
+        // visit's own line adds one: the reasons still decide first, and alone.
+        long ownFirst = wantedInAll <= MOST_UNITS_OWN_PREFERRED ? wantedInAll + 1 : 0;
         long[][] worth = new long[count][free.length];
         for (int k = 0; k < count; k++) {
             for (int j = 0; j < free.length; j++) {
-                worth[k][j] = worthOf(coverOf(lines.get(j), checkout.get(charges.get(k))), step);
+                long byReason = worthOf(coverOf(lines.get(j), checkout.get(charges.get(k))), step);
+                if (byReason > 0 && ownFirst > 0) {
+                    byReason = byReason * ownFirst + (lines.get(j).namesNoVisit ? 0 : 1);
+                }
+                worth[k][j] = byReason;
             }
         }
         long[][] covered = HeaviestCover.of(wanted, free, worth);

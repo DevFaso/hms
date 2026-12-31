@@ -183,4 +183,20 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
     int countForEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
                           @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
                           @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
+
+    /**
+     * Review of #1947: takes back {@link #countForEncounter} for one line of one hospital, only while it is still
+     * recorded for that visit. Returns the number of lines released.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("""
+           UPDATE InvoiceItem i
+              SET i.countedForEncounterId = NULL
+            WHERE i.id = :id
+              AND i.countedForEncounterId = :encounterId
+              AND i.billingInvoice.id IN (SELECT b.id FROM BillingInvoice b WHERE b.hospital.id = :hospitalId)
+           """)
+    int releaseFromEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
+                             @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                             @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
 }

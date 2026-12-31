@@ -1050,9 +1050,9 @@ public class PdfInvoiceService {
      *
      * <p>QA r127 (B-01): a line a credit note lowered names the credit note, what it took off and what the line
      * still billed; the payers' and the patient's parts are counted on that. The lines past the first
-     * {@link #RECEIPT_PURPOSE_LINES} are summed on one line, and every adjustment not already named on a printed
-     * line (a discount, a waiver, the credit note of a summed line) follows, so what is printed here adds up to the
-     * total, the payers' share and the patient's share printed below.
+     * {@link #RECEIPT_PURPOSE_LINES} are summed on one line the same way (their credit notes summed with them), and
+     * every adjustment not on a line (a discount, a waiver) follows, so what is printed here adds up to the total,
+     * the payers' share and the patient's share printed below.
      */
     private static void receiptPurpose(Writer w, PdfLabels t, ReceiptLines lines, BigDecimal payerShareThen)
             throws IOException {
@@ -1072,22 +1072,24 @@ public class PdfInvoiceService {
             named.addAll(part.credits());
         }
         if (parts.size() > shown) {
-            // Summed as billed: their credit notes are named just below, with the other adjustments.
+            // Review of #1947: summed on what the lines still billed. The patient's part was counted on their
+            // totals before credit notes (3 000 billed, 1 000 credited, 1 600 insured read « patient 1 400 »
+            // for 400). Their credit notes are summed on this same line, so they are not listed again below.
             BigDecimal gross = BigDecimal.ZERO;
+            BigDecimal credited = BigDecimal.ZERO;
             BigDecimal payer = BigDecimal.ZERO;
             boolean split = false;
             for (ReceiptPart part : parts.subList(shown, parts.size())) {
                 gross = gross.add(part.gross());
+                credited = credited.add(part.credited());
                 payer = payer.add(part.payer() != null ? part.payer() : BigDecimal.ZERO);
                 split = split || part.payer() != null;
+                named.addAll(part.credits());
             }
             w.ensureRoom(16);
             w.down(15);
-            String more = String.valueOf(parts.size() - shown);
-            w.paragraph(BODY, 10, MARGIN + 12, split
-                ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()),
-                    money(gross.subtract(payer), t.locale()))
-                : t.get("pdf.receipt.purposeMoreAmount", more, money(gross, t.locale())));
+            w.paragraph(BODY, 10, MARGIN + 12,
+                receiptMoreLine(t, parts.size() - shown, gross, credited, split ? payer : null));
         }
         for (com.example.hms.model.InvoiceAdjustment adjustment : lines.adjustmentsThen() == null
                 ? List.<com.example.hms.model.InvoiceAdjustment>of() : lines.adjustmentsThen()) {
@@ -1102,6 +1104,28 @@ public class PdfInvoiceService {
             w.paragraph(BODY, 10, MARGIN + 12,
                 t.get("pdf.invoice.adjustmentLineNoReason", kind, money(adjustment.getAmount(), t.locale())));
         }
+    }
+
+    /**
+     * The lines a receipt does not name, on one line: their total, then their credit notes and what they still
+     * billed, then the two parts counted on that ({@code payer} null: no parts are printed).
+     */
+    private static String receiptMoreLine(PdfLabels t, int count, BigDecimal gross, BigDecimal credited,
+                                          BigDecimal payer) {
+        String more = String.valueOf(count);
+        BigDecimal billed = gross.subtract(credited);
+        if (credited.signum() > 0) {
+            return payer != null
+                ? t.get("pdf.receipt.purposeMoreCreditedShared", more, money(gross, t.locale()),
+                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()),
+                    money(billed.subtract(payer), t.locale()))
+                : t.get("pdf.receipt.purposeMoreCredited", more, money(gross, t.locale()),
+                    money(credited, t.locale()), money(billed, t.locale()));
+        }
+        return payer != null
+            ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()),
+                money(gross.subtract(payer), t.locale()))
+            : t.get("pdf.receipt.purposeMoreAmount", more, money(gross, t.locale()));
     }
 
     /** One receipt line: its total, then its credit note and what it still billed, then the two parts. */

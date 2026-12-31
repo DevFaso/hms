@@ -240,6 +240,9 @@ public class EncounterCheckoutChargeListener {
         // would have covered is billed here rather than left out.
         int[] unitsLeft;
         List<InvoiceItem> counted;
+        // Review of #1947: the lines this checkout itself recorded (not those an earlier delivery of the event
+        // already had), so that one the final sharing no longer counts is given back.
+        java.util.Set<InvoiceItem> recordedNow = new java.util.LinkedHashSet<>();
         while (true) {
             VisitAlreadyBilled alreadyBilled = new VisitAlreadyBilled(live,
                 itemRepository == null ? null
@@ -249,11 +252,15 @@ public class EncounterCheckoutChargeListener {
             unitsLeft = alreadyBilled.unitsLeft(checkout);
             counted = alreadyBilled.usedNamingNoVisit();
             List<InvoiceItem> taken = countForVisit(counted, hospitalId, encounter.getId());
+            counted.stream()
+                .filter(line -> !taken.contains(line) && line.getCountedForEncounterId() == null)
+                .forEach(recordedNow::add);
             if (taken.isEmpty()) {
                 break;
             }
             namingNoVisit.removeAll(taken);
         }
+        releaseNoLongerCounted(recordedNow, counted, hospitalId, encounter.getId());
         List<BillingInvoice> countedOn = counted.stream().map(InvoiceItem::getBillingInvoice)
             .filter(java.util.Objects::nonNull).distinct().toList();
         List<InvoiceItem> lines = new java.util.ArrayList<>();
@@ -395,6 +402,19 @@ public class EncounterCheckoutChargeListener {
             }
         }
         return taken;
+    }
+
+    /**
+     * Review of #1947: a line recorded for this visit while the sharing was being settled, which the final sharing
+     * does not count, is released: left recorded, it could never be counted for the visit it does belong to.
+     */
+    void releaseNoLongerCounted(java.util.Collection<InvoiceItem> recordedNow, List<InvoiceItem> counted,
+                                UUID hospitalId, UUID encounterId) {
+        for (InvoiceItem line : recordedNow) {
+            if (itemRepository != null && line.getId() != null && !counted.contains(line)) {
+                itemRepository.releaseFromEncounter(line.getId(), hospitalId, encounterId);
+            }
+        }
     }
 
     /** The category of a price-list item of this hospital; null for an unknown item or another hospital's. */

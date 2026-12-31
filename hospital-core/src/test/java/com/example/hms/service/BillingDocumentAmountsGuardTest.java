@@ -216,17 +216,24 @@ class BillingDocumentAmountsGuardTest {
         text = rest.toString();
 
         Matcher more = Pattern.compile("more line\\(s\\), listed on the invoice: " + M
+            + "(?:, credit notes: -" + M + ", still billed " + M + ")?"
             + "(?:, insurer share " + M + ", patient share " + M + ")?").matcher(text);
         rest = new StringBuilder();
         while (more.find()) {
-            long gross = money(more.group(1));
-            billed += gross;
+            long still = money(more.group(1));
             if (more.group(2) != null) {
-                assertThat(money(more.group(2)) + money(more.group(3))).isEqualTo(gross);
-                insurer += money(more.group(2));
-                patient += money(more.group(3));
+                still = money(more.group(3));
+                assertThat(money(more.group(1)) - money(more.group(2)))
+                    .as("the summed lines' total less their credit notes is what they still bill").isEqualTo(still);
+            }
+            billed += still;
+            if (more.group(4) != null) {
+                assertThat(money(more.group(4)) + money(more.group(5)))
+                    .as("the two parts of the summed lines are what they still bill").isEqualTo(still);
+                insurer += money(more.group(4));
+                patient += money(more.group(5));
             } else {
-                patient += gross;
+                patient += still;
             }
             more.appendReplacement(rest, "#");
         }
@@ -350,9 +357,13 @@ class BillingDocumentAmountsGuardTest {
         assertReceiptAddsUp(text, read);
     }
 
-    /** Past the lines a receipt names, the rest is summed, and its credit notes are listed: still the total. */
+    /**
+     * Past the lines a receipt names, the rest is summed on what those lines still bill. Review of #1947: the
+     * summed patient part was counted before their credit notes (3 000 billed, 1 000 credited, 1 600 insured
+     * printed « patient 1 400 » for 400).
+     */
     @Test
-    void aLongReceiptSumsTheLinesItDoesNotNameAndStillAddsUp() throws Exception {
+    void aLongReceiptSumsTheLinesItDoesNotNameOnWhatTheyStillBill() throws Exception {
         for (int i = 1; i <= 11; i++) {
             line("Acte " + i, 1, "1000", "800");
         }
@@ -365,10 +376,45 @@ class BillingDocumentAmountsGuardTest {
         String text = receipt(payerByLine, Locale.ENGLISH);
         ReceiptRead read = readReceipt(text);
 
-        assertThat(text).contains("and 3 more line(s), listed on the invoice: 3,000 F CFA, insurer share "
-            + "1,600 F CFA, patient share 1,400 F CFA", "Credit note no. TNM-AV-2026-000031: -1,000 F CFA");
+        assertThat(text).contains("and 3 more line(s), listed on the invoice: 3,000 F CFA, credit notes: "
+            + "-1,000 F CFA, still billed 2,000 F CFA, insurer share 1,600 F CFA, patient share 400 F CFA")
+            .doesNotContain("patient share 1,400");
+        // Summed with its lines, the credit note is not taken off a second time under them.
+        assertThat(read.listedAdjustments()).isZero();
         assertThat(read.linesPrinted()).isEqualTo(8);
         assertReceiptAddsUp(text, read);
+        assertThat(receipt(payerByLine, Locale.FRENCH)).contains("et 3 autre(s) ligne(s), détaillée(s) sur la "
+            + "facture : 3 000 F CFA, avoirs : -1 000 F CFA, reste facturé 2 000 F CFA, part assureur 1 600 F CFA, "
+            + "part patient 400 F CFA");
+        assertThat(receipt(payerByLine, Locale.forLanguageTag("es"))).contains("notas de crédito: -1.000 F CFA, "
+            + "queda facturado 2.000 F CFA, parte del seguro 1.600 F CFA, parte del paciente 400 F CFA");
+    }
+
+    /** The same with no insurer, and with no credit note among the summed lines, plus a discount. */
+    @Test
+    void aLongReceiptAddsUpWithNoInsurerAndWithADiscount() throws Exception {
+        for (int i = 1; i <= 10; i++) {
+            line("Acte " + i, 2, "500", "0");
+        }
+        adjustment(InvoiceAdjustmentType.CREDIT_NOTE, lines.get(9), "500", "TNM-AV-2026-000032");
+        adjustment(InvoiceAdjustmentType.DISCOUNT, null, "300", null);
+        totals();
+
+        String text = receipt(payerByLine, Locale.ENGLISH);
+        ReceiptRead read = readReceipt(text);
+
+        assertThat(text).contains("and 2 more line(s), listed on the invoice: 2,000 F CFA, credit notes: "
+            + "-500 F CFA, still billed 1,500 F CFA", "Discount: -300 F CFA");
+        assertThat(read.listedAdjustments()).isEqualTo(300);
+        assertReceiptAddsUp(text, read);
+        assertThat(printed(text, "Grand Total:")).isEqualTo(9_200);
+
+        adjustments.remove(0);
+        totals();
+        String plain = receipt(payerByLine, Locale.ENGLISH);
+        assertThat(plain).contains("and 2 more line(s), listed on the invoice: 2,000 F CFA")
+            .doesNotContain("credit notes");
+        assertReceiptAddsUp(plain, readReceipt(plain));
     }
 
     /**
