@@ -3535,8 +3535,8 @@ describe('BillingComponent', () => {
 
   describe('R128: care a checkout had counted stops being billed here', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
-    const NOTICE = 'BILLING.COUNTED_CARE_UNBILLED_NOTICE_ONE';
-    const NOTICE_MANY = 'BILLING.COUNTED_CARE_UNBILLED_NOTICE_OTHER';
+    const NOTICE = 'BILLING.COUNTED_CARE_CHECK_NOTICE_ONE';
+    const NOTICE_MANY = 'BILLING.COUNTED_CARE_CHECK_NOTICE_OTHER';
     const issued = (over: Partial<BillingInvoiceResponse> = {}): BillingInvoiceResponse =>
       mockInvoice({ status: 'SENT', state: 'seen-invoice', ...over });
 
@@ -3572,6 +3572,7 @@ describe('BillingComponent', () => {
         {
           invoiceId: 'inv-1',
           invoiceNumber: 'INV-0001',
+          codes: ['ENC-0001', 'ENC-0002'],
           messageKey: NOTICE_MANY,
           visits: 'ENC-0001, ENC-0002',
         },
@@ -3596,18 +3597,41 @@ describe('BillingComponent', () => {
       ).toContain(NOTICE);
     });
 
-    it('the sentence carries the visit codes in French, for one visit and for several, and promises no billing', () => {
+    it('a second answer about the same invoice adds its visits to the notice: none is replaced', () => {
+      fixture.detectChanges();
+      creditNote(issued({ countedCareVisits: ['ENC-0003'] }));
+      creditNote(issued({ countedCareVisits: ['ENC-0004', 'ENC-0003'] }));
+      expect(component.countedCareNotices()).toEqual([
+        {
+          invoiceId: 'inv-1',
+          invoiceNumber: 'INV-0001',
+          codes: ['ENC-0003', 'ENC-0004'],
+          messageKey: NOTICE_MANY,
+          visits: 'ENC-0003, ENC-0004',
+        },
+      ]);
+      expect(toastSpy.warning.calls.allArgs()).toEqual([[NOTICE], [NOTICE_MANY]]);
+      // Closed, the notice starts again from what the next answer names.
+      component.dismissCountedCareNotice('inv-1');
+      creditNote(issued({ countedCareVisits: ['ENC-0005'] }));
+      expect(component.countedCareNotices()[0].codes).toEqual(['ENC-0005']);
+      expect(component.countedCareNotices()[0].messageKey).toBe(NOTICE);
+    });
+
+    it('the French sentence names the visits, for one and for several, and asserts nothing it has not checked', () => {
       const catalog = frenchCatalog as unknown as { BILLING: Record<string, string> };
-      const one = catalog.BILLING['COUNTED_CARE_UNBILLED_NOTICE_ONE'];
-      const many = catalog.BILLING['COUNTED_CARE_UNBILLED_NOTICE_OTHER'];
+      const one = catalog.BILLING['COUNTED_CARE_CHECK_NOTICE_ONE'];
+      const many = catalog.BILLING['COUNTED_CARE_CHECK_NOTICE_OTHER'];
       expect(one).toContain('de la consultation {{visits}}');
       expect(many).toContain('des consultations {{visits}}');
       for (const text of [one, many]) {
-        expect(text).toContain('ne sont plus facturés');
-        expect(text).toContain('Facturez-les de nouveau');
+        expect(text).toContain('Vérifiez qu’ils sont toujours facturés');
+        expect(text).not.toContain('ne sont plus facturés');
+        expect(text).not.toContain('nulle part');
         expect(text).not.toContain('brouillon');
       }
       expect(catalog.BILLING['COUNTED_CARE_MOVED_NOTICE']).toBeUndefined();
+      expect(catalog.BILLING['COUNTED_CARE_UNBILLED_NOTICE_ONE']).toBeUndefined();
     });
 
     for (const [what, visits] of [

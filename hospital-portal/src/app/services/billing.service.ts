@@ -79,9 +79,9 @@ export interface BillingInvoiceResponse {
   /** QA D936: a copay taken at check-in; credited to the visit invoice once one is issued. */
   checkInCopay?: boolean;
   /**
-   * R128: the codes of the closed visits whose checkout had counted care billed on this invoice, and whose care
-   * is billed nowhere now. Only in the answer of the cancellation or the credit note that left it so; absent or
-   * empty otherwise. A warning only: the care is not billed again by the system.
+   * R128: the codes of the closed visits whose checkout had counted care billed on this invoice. Only in the
+   * answer of a cancellation, or of a credit note that takes acts off that care; absent or empty otherwise. A
+   * warning to check only: the system does not look whether the care is billed elsewhere, and bills nothing.
    */
   countedCareVisits?: string[];
 }

@@ -68,7 +68,7 @@
     <app-refund-queue (openInvoice)="openInvoiceById($event)" />
   }
   @for (notice of countedCareNotices(); track notice.invoiceId) {
-    <!-- R128: care a visit's checkout had counted is billed nowhere now; the warning stays until closed. -->
+    <!-- R128: this invoice billed care a visit's checkout had counted; the warning to check stays until closed. -->
     <section
       class="notes-section cancelled-order-notice"
       data-testid="counted-care-notice"

@@ -107,9 +107,9 @@ public class BillingInvoiceResponseDTO {
     private String cancelledAt;
 
     /**
-     * QA r128: set only on the answer to the cancellation or the credit note that left care a checkout had counted
-     * for a closed visit billed nowhere: the codes of those visits. The screen warns the cashier to bill the care
-     * again if it is owed; the system bills nothing. Absent when another invoice or line still bills the care.
+     * QA r128: set only on the answer to a cancellation, or to a credit note that takes acts off, of care a
+     * checkout had counted for a closed visit: the codes of those visits. The screen tells the cashier to check
+     * that the care is still billed; the system checks nothing more and bills nothing.
      */
     private java.util.List<String> countedCareVisits;
 

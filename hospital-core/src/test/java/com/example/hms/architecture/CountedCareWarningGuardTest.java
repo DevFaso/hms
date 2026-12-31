@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * QA r128. The class this guards: care a checkout counted as already billed on an invoice that names no visit
  * ({@code InvoiceItem.countedForEncounterId}) and that the invoice then stops billing. A counted line stops
  * billing when its invoice is cancelled or when a credit note takes acts off it; every place that does either is
- * counted here and asks {@code CountedCareWarning}, so the cashier is told. The warning only reads: it bills
- * nothing itself.
+ * counted here and asks {@code CountedCareWarning}, so the cashier is told to check. The warning only reads the
+ * counted lines and the visits' codes: it bills nothing and decides nothing about other invoices.
  */
 @DisplayName("The cashier is warned when care counted on an invoice naming no visit stops being billed (r128)")
 class CountedCareWarningGuardTest {
@@ -34,8 +34,12 @@ class CountedCareWarningGuardTest {
     /** Anything that writes, locks, claims a line or defers work: none of it belongs in a warning. */
     private static final Pattern WRITES = Pattern.compile(
         "[.]save\\w*\\(|[.]delete\\w*\\(|[.]persist\\(|[.]merge\\(|[.]remove\\(|[.]flush\\(|findLocked|[.]lock\\w*\\("
-            + "|countForEncounter|releaseFromEncounter|TransactionCallbacks|TransactionTemplate|@Modifying"
+            + "|countForEncounter|releaseFromEncounter|TransactionCallbacks|@Modifying"
             + "|@Transactional|@Scheduled|[.]set[A-Z]\\w*\\(");
+    /** Nor does it replay a checkout to decide whether the care is billed elsewhere: it says what it read. */
+    private static final Pattern DECIDES = Pattern.compile(
+        "VisitAlreadyBilled|VisitChargeSource|TariffResolver|BillingInvoiceRepository|findIssuedLinesNamingNoVisit"
+            + "|unitsLeft");
 
     /** Where an invoice is cancelled or an adjustment built, how many times, and why each is in order. */
     private static final Map<String, Integer> KNOWN = Map.of(
@@ -82,13 +86,21 @@ class CountedCareWarningGuardTest {
             "setCountedCareVisits(", "countedCareWarning.afterCancelled(saved)");
         assertThat(SourceScan.methodBody(invoices, "addAdjustment")).containsSubsequence(
             "countedCareWarning.actsCounted(line)", "adjustmentRepository.save(", "invoiceRepository.save(invoice)",
-            "setCountedCareVisits(", "countedCareWarning.afterCredited(saved, line, actsCountedBefore)");
+            "setCountedCareVisits(", "countedCareWarning.afterCredited(saved, line, actsCountedBefore, amount)");
     }
 
     @Test
     @DisplayName("the warning writes nothing, locks nothing and bills nothing")
     void theWarningOnlyReads() throws IOException {
-        String warning = read("service/billing/CountedCareWarning.java");
+        String whole = read("service/billing/CountedCareWarning.java");
+        // Its reads run in a read-only transaction of their own, so a read that fails cannot fail the
+        // cancellation or the credit note, nor mark their transaction for rollback.
+        assertThat(whole).contains("template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);",
+            "template.setReadOnly(true);", "catch (RuntimeException failure)");
+        String warning = whole.replace("template.setPropagationBehavior(", "").replace("template.setReadOnly(", "");
+        assertThat(DECIDES.matcher(warning).find())
+            .as("CountedCareWarning does not decide whether other invoices bill the care" + SourceScan.MANDATE)
+            .isFalse();
         Matcher match = WRITES.matcher(warning);
         assertThat(match.find() ? match.group() : null)
             .as("CountedCareWarning only reads: the care is not billed again by the system" + SourceScan.MANDATE)

@@ -141,7 +141,6 @@ class TariffCheckoutPostgresIT {
     private PriceListService service;
     private TariffResolver resolver;
     private EncounterCheckoutChargeListener listener;
-    private List<com.example.hms.service.billing.VisitChargeSource> sources;
     private TransactionTemplate tx;
     private UUID hospitalA;
     private UUID hospitalB;
@@ -164,14 +163,12 @@ class TariffCheckoutPostgresIT {
         service = new PriceListService(items, prices, new PriceListLinks(labTests, treatments), invoiceLines, labTests,
             treatments, mock(UserRepository.class), mock(com.example.hms.repository.HospitalRepository.class), roles, scope, audit, CLOCK, "Africa/Ouagadougou");
         resolver = new TariffResolver(items, prices, CLOCK, "Africa/Ouagadougou");
-        sources =
+        listener = new EncounterCheckoutChargeListener(encounters, invoices, treatments, assignments, numbers, resolver,
             List.of(new ConsultationChargeSource(given,
                 new com.example.hms.service.billing.ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
                 new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
                 new TransfusionChargeSource(transfusions, units,
-                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay()));
-        listener = new EncounterCheckoutChargeListener(encounters, invoices, treatments, assignments, numbers, resolver,
-            sources);
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
         when(scope.requirePinned()).thenReturn(hospitalA);
         when(roles.requireActiveHospitalId()).thenReturn(hospitalA);
         when(roles.getCurrentUserId()).thenReturn(actor);
@@ -585,14 +582,14 @@ class TariffCheckoutPostgresIT {
             .isEqualTo("A revoir");
     }
 
-    /** QA r128: the warning as deployed, over the same sources as the checkout; the visit is read closed. */
+    /** QA r128: the warning as deployed; the visit is read closed. */
     private com.example.hms.service.billing.CountedCareWarning warningOnceClosed(Encounter visit, String code) {
         visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
         visit.setCheckoutTimestamp(LocalDateTime.of(2026, 11, 15, 12, 0));
         visit.setCode(code);
         jdbc.execute("ALTER TABLE billing.invoice_adjustments DISABLE TRIGGER ALL");
-        return new com.example.hms.service.billing.CountedCareWarning(invoiceLines, adjustments, encounters, invoices,
-            treatments, items, resolver, sources);
+        return new com.example.hms.service.billing.CountedCareWarning(invoiceLines, adjustments, encounters,
+            transactions);
     }
 
     /** Every billing row, to show that asking for the warning wrote none. */
@@ -612,7 +609,7 @@ class TariffCheckoutPostgresIT {
         return visits;
     }
 
-    /** A credit note on the line as the service writes it: the acts asked before, the warning asked after. */
+    /** A credit note on the line as the service writes it: the acts asked before, the warning asked before the commit. */
     private List<String> credited(UUID lineId, String amount,
                                   com.example.hms.service.billing.CountedCareWarning warning) {
         return inTx(() -> {
@@ -622,7 +619,7 @@ class TariffCheckoutPostgresIT {
                 .invoiceItem(line).type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
                 .amount(new BigDecimal(amount)).reason("r128").build());
             List<List<Map<String, Object>>> before = everyBillingRow();
-            List<String> visits = warning.afterCredited(line.getBillingInvoice(), line, actsBefore);
+            List<String> visits = warning.afterCredited(line.getBillingInvoice(), line, actsBefore, new BigDecimal(amount));
             invoices.flush();
             assertThat(everyBillingRow()).as("the warning writes nothing").isEqualTo(before);
             return visits;
@@ -665,25 +662,49 @@ class TariffCheckoutPostgresIT {
     }
 
     @Test
-    @DisplayName("QA r128: no warning when a corrected invoice already bills the care, whether it names no visit or the visit")
-    void noWarningWhenACorrectedInvoiceBillsTheCare() {
+    @DisplayName("QA r128: the warning does not decide whether another invoice bills the care: it is given beside a corrected invoice too")
+    void theWarningIsGivenBesideACorrectedInvoiceToo() {
         grid();
         Object[] counted = aVisitWhoseTestWasCountedBeside();
         Encounter visit = (Encounter) counted[0];
         com.example.hms.service.billing.CountedCareWarning warning = warningOnceClosed(visit, "ENC-R128-2");
-        // The cashier issues the corrected invoice first, then cancels the wrong one.
-        UUID corrected = paidBesideTheVisit(visit);
+        // The cashier issues the corrected invoice first, then cancels the wrong one: the cashier checks, not the system.
+        paidBesideTheVisit(visit);
 
-        assertThat(cancelled((UUID) counted[1], warning)).isEmpty();
+        assertThat(cancelled((UUID) counted[1], warning)).containsExactly("ENC-R128-2");
 
-        // The same when the corrected invoice names the visit.
-        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", visit.getId(), corrected);
+        // A line with no act left to bill (credited in full earlier) has nothing left to stop billing.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'PAID' WHERE id = ?", counted[1]);
+        assertThat(credited((UUID) counted[2], "1500", warning)).containsExactly("ENC-R128-2");
         assertThat(cancelled((UUID) counted[1], warning)).isEmpty();
-        // And it is that invoice's care that is left unbilled once it goes too.
-        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = NULL WHERE id = ?", corrected);
-        jdbc.update("UPDATE billing.invoice_items SET counted_for_encounter_id = ? WHERE billing_invoice_id = ?",
-            visit.getId(), corrected);
-        assertThat(cancelled(corrected, warning)).containsExactly("ENC-R128-2");
+    }
+
+    @Test
+    @DisplayName("QA r128: a warning that cannot be read never fails the cancellation, nor marks its transaction for rollback")
+    void aWarningThatCannotBeReadNeverFailsTheCancellation() {
+        grid();
+        Object[] counted = aVisitWhoseTestWasCountedBeside();
+        UUID beside = (UUID) counted[1];
+        com.example.hms.service.billing.CountedCareWarning warning =
+            warningOnceClosed((Encounter) counted[0], "ENC-R128-5");
+        // The read fails in the database itself, through the repository as deployed.
+        jdbc.execute("ALTER TABLE billing.invoice_items RENAME COLUMN counted_for_encounter_id TO counted_r128");
+        try {
+            List<String> visits = tx.execute(status -> {
+                com.example.hms.model.BillingInvoice invoice = invoices.findLockedAtHospital(beside, hospitalA)
+                    .orElseThrow();
+                jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", beside);
+                List<String> named = warning.afterCancelled(invoice);
+                assertThat(status.isRollbackOnly()).isFalse();
+                return named;
+            });
+            assertThat(visits).isEmpty();
+        } finally {
+            jdbc.execute("ALTER TABLE billing.invoice_items RENAME COLUMN counted_r128 TO counted_for_encounter_id");
+        }
+        // The cancellation is committed.
+        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, beside))
+            .isEqualTo("CANCELLED");
     }
 
     @Test
@@ -700,9 +721,9 @@ class TariffCheckoutPostgresIT {
         // A visit still open bills what is left at its own checkout.
         visit.setStatus(com.example.hms.enums.EncounterStatus.IN_PROGRESS);
         assertThat(inTx(() -> warning.afterCredited(invoices.findById((UUID) counted[1]).orElseThrow(),
-            invoiceLines.findById(paidLine).orElseThrow(), 2))).isEmpty();
+            invoiceLines.findById(paidLine).orElseThrow(), 1, new BigDecimal("1000")))).isEmpty();
         visit.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
-        // The rest credited: the test is billed nowhere.
+        // The rest credited: the act is off the line.
         assertThat(credited(paidLine, "1000", warning)).containsExactly("ENC-R128-3");
         // A line no visit counted is not asked about.
         jdbc.update("UPDATE billing.invoice_items SET counted_for_encounter_id = NULL WHERE id = ?", paidLine);

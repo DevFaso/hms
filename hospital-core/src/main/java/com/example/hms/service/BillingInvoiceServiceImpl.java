@@ -179,7 +179,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     }
 
     /**
-     * QA r128: names, to the cashier who cancels or credits, the visits whose care is no longer billed. Read-only.
+     * QA r128: names, to the cashier who cancels or credits, the visits whose care this invoice billed. Read-only.
      * Optional like the above.
      */
     private com.example.hms.service.billing.CountedCareWarning countedCareWarning;
@@ -876,8 +876,8 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         auditAdjustmentAfterCommit(staffId, saved, request.getType());
         BillingInvoiceResponseDTO answer = toPortalResponse(saved);
         if (answer != null && creditNote && countedCareWarning != null) {
-            // QA r128: the visits whose care this credit note leaves billed nowhere; the screen warns the cashier.
-            answer.setCountedCareVisits(warned(countedCareWarning.afterCredited(saved, line, actsCountedBefore)));
+            // QA r128: the closed visit this line was counted for, when acts came off; the screen warns the cashier.
+            answer.setCountedCareVisits(warned(countedCareWarning.afterCredited(saved, line, actsCountedBefore, amount)));
         }
         return answer;
     }
@@ -1362,7 +1362,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         creditCheckInCopays(saved);
         BillingInvoiceResponseDTO answer = invoiceMapper.toBillingInvoiceResponseDTO(saved);
         if (answer != null && cancelling && countedCareWarning != null) {
-            // QA r128: the visits whose care this cancellation leaves billed nowhere; the screen warns the cashier.
+            // QA r128: the closed visits this invoice's lines were counted for; the screen warns the cashier.
             answer.setCountedCareVisits(warned(countedCareWarning.afterCancelled(saved)));
         }
         return answer;
