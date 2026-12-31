@@ -432,6 +432,16 @@
             {{ 'MATERNITY.MODE_HOSPITAL' | translate }}
           </button>
         }
+        @if (canListAwaiting) {
+          <button
+            class="tab-btn"
+            [class.active]="referralMode() === 'awaiting'"
+            [attr.aria-pressed]="referralMode() === 'awaiting'"
+            (click)="setReferralMode('awaiting')"
+          >
+            {{ 'MATERNITY.MODE_AWAITING' | translate }}
+          </button>
+        }
         @if (canListAssigned) {
           <button
             class="tab-btn"
@@ -527,7 +537,9 @@
           {{
             (referralMode() === 'patient' && !referralPatient()
               ? 'MATERNITY.PICK_PATIENT_HINT'
-              : 'MATERNITY.NO_REFERRALS_HINT'
+              : referralMode() === 'awaiting' && !referrals().length
+                ? 'MATERNITY.NO_REFERRALS_AWAITING_HINT'
+                : 'MATERNITY.NO_REFERRALS_HINT'
             ) | translate
           }}
         </p>
@@ -1233,11 +1245,6 @@
                 <option [value]="u">{{ 'MATERNITY.URGENCY_' + u | translate }}</option>
               }
             </select>
-            @if (referralForm.urgency !== 'ROUTINE') {
-              <p class="field-warning">
-                {{ 'MATERNITY.URGENCY_ATTACHMENT_REQUIRED' | translate }}
-              </p>
-            }
           </div>
         </div>
         <div class="form-row">

@@ -16,7 +16,18 @@ import static org.mockito.Mockito.*;
 class ConsultationNoticesTest {
     private final NotificationService bell = mock(NotificationService.class);
     private final News2CareTeam teams = mock(News2CareTeam.class);
-    private final ConsultationNotices notices = new ConsultationNotices(bell, teams);
+    private final com.example.hms.repository.StaffRepository staff = mock(com.example.hms.repository.StaffRepository.class);
+    private final ConsultationNotices notices = new ConsultationNotices(bell, teams, staff);
+
+    @Test
+    void qaR127A02_anUrgentRequestNobodyCoversReachesTheAdministrators() {
+        when(teams.onCallDoctors(site)).thenReturn(Set.of());
+        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN"))
+            .thenReturn(java.util.List.of("admin", "requester"));
+        notices.requested(ConsultationUrgency.URGENT, null, site, id, "requester");
+        verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "admin", "CONSULTATION_UPDATE", id);
+        verifyNoMoreInteractions(bell);
+    }
     private final UUID site = UUID.randomUUID();
     private final UUID id = UUID.randomUUID();
 

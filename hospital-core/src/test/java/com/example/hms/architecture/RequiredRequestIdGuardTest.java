@@ -556,7 +556,6 @@ class RequiredRequestIdGuardTest {
             "only when a birth marked born before arrival precedes the continued episode's start (QA r46)"),
         Map.entry("DeathRecordRequestDTO.maternalDeathTiming", "only when the death is a maternal death"),
         Map.entry("DeathRecordRequestDTO.perinatalType", "only when the death is a perinatal death"),
-        Map.entry("ObgynReferralCreateRequestDTO.attachments", "only for an urgent referral"),
         Map.entry("TransferOrderRequestDTO.isolationOverrideReason", "only when the destination breaks isolation"),
         Map.entry("PatientBloodGroupRequestDTO.correctionReason", "only when a recorded group is corrected"),
         Map.entry("LabTestDefinitionApprovalRequestDTO.rejectionReason", "only to reject"),
