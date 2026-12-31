@@ -136,6 +136,14 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 }
 
 /** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
+/** R128: the visits whose counted care an invoice no longer bills, as the cashier is told. */
+interface CountedCareNotice {
+  invoiceId: string;
+  invoiceNumber: string;
+  /** The visit codes, joined for the sentence. */
+  visits: string;
+}
+
 const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
 
 /** A write refused because what it was made from is no longer there: changed (409) or gone (404). */
@@ -736,6 +744,28 @@ export class BillingComponent implements OnInit {
     return false;
   }
 
+  /**
+   * R128: care a visit's checkout had counted as billed stopped being billed by a cancellation or a credit
+   * note. Each stays on the page and on its invoice's detail until the cashier closes it: a toast alone is
+   * gone before the draft it points to is opened.
+   */
+  countedCareNotices = signal<CountedCareNotice[]>([]);
+
+  private noticeCountedCare(saved: BillingInvoiceResponse | null | undefined): void {
+    const codes = (saved?.countedCareVisits ?? []).filter((code) => !!code?.trim());
+    if (!saved || codes.length === 0) return;
+    const visits = codes.join(', ');
+    this.countedCareNotices.update((list) => [
+      ...list.filter((n) => n.invoiceId !== saved.id),
+      { invoiceId: saved.id, invoiceNumber: saved.invoiceNumber, visits },
+    ]);
+    this.toast.warning(this.translate.instant('BILLING.COUNTED_CARE_MOVED_NOTICE', { visits }));
+  }
+
+  dismissCountedCareNotice(invoiceId: string): void {
+    this.countedCareNotices.update((list) => list.filter((n) => n.invoiceId !== invoiceId));
+  }
+
   submitAdjustment(): void {
     const inv = this.selectedInvoice();
     if (!inv || this.adjustmentSaving()) return;
@@ -773,6 +803,7 @@ export class BillingComponent implements OnInit {
           this.adjustmentSaving.set(false);
           this.resetAdjustment();
           this.toast.success(this.translate.instant('BILLING.ADJUSTMENT_SAVED'));
+          this.noticeCountedCare(updated);
           this.loadAdjustments(updated.id);
           this.applyUpdated(updated);
           // QA R116-P2-01: a credit note on a cancelled order's line takes it off the list to settle.
@@ -1061,6 +1092,7 @@ export class BillingComponent implements OnInit {
         this.toast.success(
           this.translate.instant(this.editing() ? 'BILLING.UPDATED' : 'BILLING.CREATED'),
         );
+        this.noticeCountedCare(saved);
         // QA D1466: the copay taken at check-in was above this visit: say so at issue.
         if (Number(saved?.refundDue ?? 0) > 0) {
           this.toast.info(

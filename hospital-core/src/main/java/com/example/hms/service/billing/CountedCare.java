@@ -1,5 +1,6 @@
 package com.example.hms.service.billing;
 
+import com.example.hms.enums.CountedCareRechargeReason;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.CountedCareRecharge;
@@ -94,13 +95,13 @@ public class CountedCare {
      * The invoice is being cancelled (its lock is held): every line of it counted for a visit stops counting. The
      * check-in copay and an invoice of a visit carry no such line.
      */
-    public void afterCancelled(BillingInvoice invoice) {
+    public List<UUID> afterCancelled(BillingInvoice invoice) {
         if (invoice == null || invoice.getId() == null || invoice.getHospital() == null) {
-            return;
+            return List.of();
         }
         List<InvoiceItem> counted = itemRepository.findCountedLinesOfInvoice(invoice.getId());
         if (counted == null || counted.isEmpty()) {
-            return;
+            return List.of();
         }
         Map<UUID, BigDecimal> credited = adjustmentRepository.creditNotesByInvoiceItem(
             counted.stream().map(InvoiceItem::getId).toList());
@@ -113,6 +114,7 @@ public class CountedCare {
             }
         }
         chargeOnceCommitted(invoice.getHospital().getId(), byVisit);
+        return List.copyOf(byVisit.keySet());
     }
 
     /**
@@ -131,16 +133,46 @@ public class CountedCare {
      * The credit note is written (and flushed): when the line bills fewer acts than {@code actsBefore}
      * ({@link #actsCounted}), the visit it was counted for is charged for the difference.
      */
-    public void afterCredited(BillingInvoice invoice, InvoiceItem line, Integer actsBefore) {
+    public List<UUID> afterCredited(BillingInvoice invoice, InvoiceItem line, Integer actsBefore) {
         if (actsBefore == null || invoice == null || invoice.getHospital() == null || line == null) {
-            return;
+            return List.of();
         }
         Integer now = actsCounted(line);
         if (now == null || now >= actsBefore) {
-            return;
+            return List.of();
         }
         chargeOnceCommitted(invoice.getHospital().getId(),
             Map.of(line.getCountedForEncounterId(), Map.of(line.getId(), actsBefore)));
+        return List.of(line.getCountedForEncounterId());
+    }
+
+    /**
+     * Running-app check of #1949: an invoice naming no visit has just been issued (its lock is held). When the
+     * patient has a visit that was charged for care a counted line stopped billing, this invoice may be the
+     * corrected one the cashier issues after the cancellation: what it bills must not stay billable on the
+     * visit's draft too. The work is written here, with the issue, and done once it commits
+     * ({@link EncounterCheckoutChargeListener#takeOffDraftWhatIsBilledElsewhere}); like a charge owed, it is done
+     * again until it holds. Issued BEFORE the cancellation, the corrected invoice is counted by the charge itself.
+     */
+    public void afterIssued(BillingInvoice invoice) {
+        if (invoice == null || invoice.getId() == null || invoice.getHospital() == null
+                || invoice.getPatient() == null || invoice.getEncounter() != null || invoice.isCheckInCopay()
+                || Boolean.TRUE.equals(invoice.getDeliveryCharge()) || invoice.getInvoiceItems() == null) {
+            return;
+        }
+        UUID line = invoice.getInvoiceItems().stream()
+            .filter(item -> item.getId() != null && item.getSourceOrderId() == null)
+            .map(InvoiceItem::getId).sorted().findFirst().orElse(null);
+        if (line == null) {
+            return;
+        }
+        UUID hospitalId = invoice.getHospital().getId();
+        for (UUID visitId : recharges.findVisitsChargedOfPatient(hospitalId, invoice.getPatient().getId())) {
+            recharges.save(CountedCareRecharge.builder().hospitalId(hospitalId).encounterId(visitId)
+                .invoiceItemId(line).actsBefore(0).reason(CountedCareRechargeReason.BILLED_ELSEWHERE).build());
+            recharges.flush();
+            TransactionCallbacks.afterCommit(() -> chargeOwed(hospitalId, visitId));
+        }
     }
 
     /**
@@ -202,8 +234,15 @@ public class CountedCare {
                 }
                 // A line owed twice (two credit notes) is read as it stood before the first.
                 Map<UUID, Integer> actsBefore = new LinkedHashMap<>();
-                owed.forEach(row -> actsBefore.merge(row.getInvoiceItemId(), row.getActsBefore(), Math::max));
-                checkoutCharge.chargeNoLongerCounted(visitId, hospitalId, actsBefore);
+                owed.stream().filter(row -> row.getReason() == CountedCareRechargeReason.STOPPED)
+                    .forEach(row -> actsBefore.merge(row.getInvoiceItemId(), row.getActsBefore(), Math::max));
+                if (!actsBefore.isEmpty()) {
+                    checkoutCharge.chargeNoLongerCounted(visitId, hospitalId, actsBefore);
+                }
+                // An invoice naming no visit issued since: what it bills leaves the visit's draft.
+                if (owed.stream().anyMatch(row -> row.getReason() == CountedCareRechargeReason.BILLED_ELSEWHERE)) {
+                    checkoutCharge.takeOffDraftWhatIsBilledElsewhere(visitId, hospitalId);
+                }
                 LocalDateTime at = LocalDateTime.now(ZoneId.systemDefault());
                 owed.forEach(row -> row.setChargedAt(at));
                 recharges.saveAll(owed);

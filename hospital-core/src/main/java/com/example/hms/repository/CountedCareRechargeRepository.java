@@ -49,5 +49,18 @@ public interface CountedCareRechargeRepository extends JpaRepository<CountedCare
     int noteFailedAttempt(@Param("hospitalId") UUID hospitalId, @Param("encounterId") UUID encounterId,
                           @Param("at") LocalDateTime at);
 
+    /**
+     * Running-app check of #1949: the visits of one patient at one hospital that were ever charged for care a
+     * counted line stopped billing (a line of an invoice of the patient's): the ones whose draft may hold care an
+     * invoice issued since bills.
+     */
+    @Query("""
+           SELECT DISTINCT r.encounterId FROM CountedCareRecharge r
+            WHERE r.hospitalId = :hospitalId
+              AND r.reason = com.example.hms.enums.CountedCareRechargeReason.STOPPED
+              AND r.invoiceItemId IN (SELECT i.id FROM InvoiceItem i WHERE i.billingInvoice.patient.id = :patientId)
+           """)
+    List<UUID> findVisitsChargedOfPatient(@Param("hospitalId") UUID hospitalId, @Param("patientId") UUID patientId);
+
     long countByChargedAtIsNull();
 }

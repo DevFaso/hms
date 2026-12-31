@@ -1,7 +1,10 @@
 package com.example.hms.model;
 
+import com.example.hms.enums.CountedCareRechargeReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -34,11 +37,17 @@ public class CountedCareRecharge extends BaseEntity {
     @Column(name = "encounter_id", nullable = false, updatable = false)
     private UUID encounterId;
 
-    /** The line that stopped counting. */
+    /** V831: why the visit's billing is looked at again. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reason", nullable = false, updatable = false, length = 30)
+    @Builder.Default
+    private CountedCareRechargeReason reason = CountedCareRechargeReason.STOPPED;
+
+    /** The line that stopped counting; for {@code BILLED_ELSEWHERE}, a line of the invoice issued. */
     @Column(name = "invoice_item_id", nullable = false, updatable = false)
     private UUID invoiceItemId;
 
-    /** The acts the line billed before it stopped counting. */
+    /** The acts the line billed before it stopped counting; 0 for {@code BILLED_ELSEWHERE}. */
     @Column(name = "acts_before", nullable = false, updatable = false)
     private int actsBefore;
 

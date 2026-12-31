@@ -517,6 +517,63 @@ class IsolationEndLockPostgresIT {
     }
 
     /** One stay of the patient. Only its lock, status and date matter, so its other required columns get filler. */
+    /**
+     * Running-app check of #1949: a death recorded while the stay is discharged. The death had read the stay open,
+     * waited for the discharge, and then closed it as deceased over the discharge's disposition and summary. It now
+     * runs {@code MortalityServiceImpl#openStaysUnderTheirLocks}: it waits for the discharge, reads the stay again
+     * and finds it closed, so the discharge stands as when the death is recorded the day after.
+     */
+    @Test
+    @DisplayName("a death recorded while the stay is discharged: the death waits, reads the stay again and leaves the discharge as it is")
+    void aDeathRecordedWhileTheStayIsDischargedLeavesTheDischarge() throws Exception {
+        UUID stay = aStay("ACTIVE", "now() - interval '2 days'");
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch deathReadTheStay = new CountDownLatch(1);
+        CountDownLatch dischargeHoldsTheStay = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> death = pool.submit(() -> tx.execute(status -> {
+                // The death's transaction has begun, and sees the stay open, before the discharge commits.
+                assertThat(jdbc.queryForObject("SELECT status FROM public.admissions WHERE id = ?", String.class,
+                    stay)).isEqualTo("ACTIVE");
+                deathReadTheStay.countDown();
+                awaitQuietly(dischargeHoldsTheStay);
+                // What MortalityServiceImpl#closeAdmissions does: only the stays this returns are closed as deceased.
+                java.util.List<UUID> toClose = com.example.hms.service.impl.MortalityServiceImpl
+                    .openStayIdsUnderTheirLocks(admissions, patientId, hospitalId);
+                for (UUID open : toClose) {
+                    entityManager.createNativeQuery("UPDATE public.admissions SET status = 'DECEASED' WHERE id = :id")
+                        .setParameter("id", open).executeUpdate();
+                }
+                return toClose.size();
+            }));
+            Future<Integer> discharge = pool.submit(() -> {
+                awaitQuietly(deathReadTheStay);
+                return tx.execute(status -> {
+                    admissions.lockStatusById(stay);
+                    int closed = entityManager.createNativeQuery("""
+                        UPDATE public.admissions SET status = 'DISCHARGED', discharge_disposition = 'HOME',
+                               discharge_summary = 'r128' WHERE id = :id
+                        """).setParameter("id", stay).executeUpdate();
+                    dischargeHoldsTheStay.countDown();
+                    org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                        .until(() -> waitingForARowLock() > 0);
+                    return closed;
+                });
+            });
+
+            assertThat(discharge.get(60, TimeUnit.SECONDS)).isOne();
+            assertThat(death.get(60, TimeUnit.SECONDS)).as("stays the death still found open").isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForMap(
+            "SELECT status, discharge_disposition, discharge_summary FROM public.admissions WHERE id = ?", stay))
+            .as("one outcome, the discharge's: never deceased with a discharge home")
+            .containsEntry("status", "DISCHARGED").containsEntry("discharge_disposition", "HOME")
+            .containsEntry("discharge_summary", "r128");
+    }
+
     private UUID aStay(String stayStatus, String admittedAt) {
         return aStay(UUID.randomUUID(), stayStatus, admittedAt);
     }

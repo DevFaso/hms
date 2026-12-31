@@ -3533,6 +3533,92 @@ describe('BillingComponent', () => {
     expect(toastSpy.info).not.toHaveBeenCalled();
   });
 
+  describe('R128: care a checkout had counted stops being billed here', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const NOTICE = 'BILLING.COUNTED_CARE_MOVED_NOTICE';
+    const issued = (over: Partial<BillingInvoiceResponse> = {}): BillingInvoiceResponse =>
+      mockInvoice({ status: 'SENT', state: 'seen-invoice', ...over });
+
+    function cancel(answer: BillingInvoiceResponse): void {
+      billingSpy.updateInvoice.and.returnValue(of(answer));
+      openEdit(issued());
+      component.form.status = 'CANCELLED';
+      component.form.cancelReason = 'Facture en double';
+      component.submitForm();
+      fixture.detectChanges();
+    }
+
+    function creditNote(answer: BillingInvoiceResponse): void {
+      billingSpy.getInvoice.and.returnValue(of(issued()));
+      component.viewInvoice(issued());
+      component.toggleAdjustmentForm(issued());
+      component.adjustmentType.set('CREDIT_NOTE');
+      component.adjustmentLineId.set('line-1');
+      component.adjustmentReason.set('Acte non réalisé');
+      billingSpy.addAdjustment.and.returnValue(of(answer));
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment).toHaveBeenCalled();
+      fixture.detectChanges();
+    }
+
+    it('a cancellation names the visits, in a warning and on the page until it is closed', () => {
+      fixture.detectChanges();
+      cancel(issued({ status: 'CANCELLED', countedCareVisits: ['ENC-0001', 'ENC-0002'] }));
+      expect(billingSpy.updateInvoice.calls.mostRecent().args[1].status).toBe('CANCELLED');
+      expect(toastSpy.success).toHaveBeenCalledWith('BILLING.UPDATED');
+      expect(toastSpy.warning).toHaveBeenCalledOnceWith(NOTICE);
+      expect(component.countedCareNotices()).toEqual([
+        { invoiceId: 'inv-1', invoiceNumber: 'INV-0001', visits: 'ENC-0001, ENC-0002' },
+      ]);
+      const notice = page().querySelector('[data-testid="counted-care-notice"]');
+      expect(notice?.textContent).toContain(NOTICE);
+      expect(notice?.textContent).toContain('INV-0001');
+      page().querySelector<HTMLButtonElement>('[data-testid="counted-care-notice-close"]')!.click();
+      fixture.detectChanges();
+      expect(page().querySelector('[data-testid="counted-care-notice"]')).toBeNull();
+    });
+
+    it('a credit note names the visit, on the detail of its invoice too', () => {
+      fixture.detectChanges();
+      creditNote(issued({ countedCareVisits: ['ENC-0003'] }));
+      expect(toastSpy.success).toHaveBeenCalledWith('BILLING.ADJUSTMENT_SAVED');
+      expect(toastSpy.warning).toHaveBeenCalledOnceWith(NOTICE);
+      expect(component.countedCareNotices()[0].visits).toBe('ENC-0003');
+      expect(page().querySelector('[data-testid="counted-care-notice"]')).not.toBeNull();
+      expect(
+        page().querySelector('[data-testid="counted-care-notice-detail"]')?.textContent,
+      ).toContain(NOTICE);
+    });
+
+    it('the sentence carries the visit codes in French', () => {
+      const catalog = frenchCatalog as { BILLING: Record<string, unknown> };
+      expect(catalog.BILLING['COUNTED_CARE_MOVED_NOTICE']).toContain('{{visits}}');
+    });
+
+    for (const [what, visits] of [
+      ['absent', undefined],
+      ['empty', []],
+    ] as const) {
+      it(`nothing is said after a cancellation when the visits are ${what}`, () => {
+        fixture.detectChanges();
+        cancel(issued({ status: 'CANCELLED', countedCareVisits: visits as string[] | undefined }));
+        expect(toastSpy.success).toHaveBeenCalledWith('BILLING.UPDATED');
+        expect(toastSpy.warning).not.toHaveBeenCalled();
+        expect(component.countedCareNotices()).toEqual([]);
+        expect(page().querySelector('[data-testid="counted-care-notice"]')).toBeNull();
+      });
+
+      it(`nothing is said after a credit note when the visits are ${what}`, () => {
+        fixture.detectChanges();
+        creditNote(issued({ countedCareVisits: visits as string[] | undefined }));
+        expect(toastSpy.success).toHaveBeenCalledWith('BILLING.ADJUSTMENT_SAVED');
+        expect(toastSpy.warning).not.toHaveBeenCalled();
+        expect(page().querySelector('[data-testid="counted-care-notice"]')).toBeNull();
+        expect(page().querySelector('[data-testid="counted-care-notice-detail"]')).toBeNull();
+      });
+    }
+  });
+
   describe('QA R116-P2-01: a cancelled order on an invoice', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
 

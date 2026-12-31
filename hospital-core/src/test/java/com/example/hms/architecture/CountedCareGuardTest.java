@@ -69,7 +69,7 @@ class CountedCareGuardTest {
             MAIN.resolve("service/BillingInvoiceServiceImpl.java"), StandardCharsets.UTF_8));
         assertThat(SourceScan.methodBody(invoices, "updateInvoice")).containsSubsequence(
             "recordCancellation(", "invoice.setStatus(nextStatus)", "invoiceRepository.save(invoice)",
-            "countedCare.afterCancelled(");
+            "countedCare.afterCancelled(", "countedCare.afterIssued(saved)");
         assertThat(SourceScan.methodBody(invoices, "addAdjustment")).containsSubsequence(
             "countedCare.actsCounted(line)", "adjustmentRepository.save(", "invoiceRepository.save(invoice)",
             "countedCare.afterCredited(");
@@ -132,5 +132,28 @@ class CountedCareGuardTest {
         String adjustments = SourceScan.stripComments(Files.readString(
             MAIN.resolve("repository/InvoiceAdjustmentRepository.java"), StandardCharsets.UTF_8));
         assertThat(adjustments).doesNotContain("@Modifying");
+    }
+
+    /**
+     * Running-app check of #1949: the refusal told the cashier to bill the care on a new invoice while the visit's
+     * draft already held it, and said the care had been billed again when it may not have been.
+     */
+    @Test
+    @DisplayName("the refusal to reverse a credit note sends the cashier to the visit's invoices, and asserts nothing was billed")
+    void theRefusalDoesNotLeadToASecondBill() throws IOException {
+        Map<String, java.util.List<String>> never = Map.of(
+            "", java.util.List.of("new invoice", "billed again"),
+            "_en", java.util.List.of("new invoice", "billed again"),
+            "_fr", java.util.List.of("nouvelle facture", "refactur"),
+            "_es", java.util.List.of("factura nueva", "nueva factura", "se volvi"));
+        Map<String, String> visit = Map.of("", "visit", "_en", "visit", "_fr", "consultation", "_es", "consulta");
+        for (Map.Entry<String, java.util.List<String>> bundle : never.entrySet()) {
+            String text = Files.readAllLines(Path.of("src/main/resources/i18n/messages-billing" + bundle.getKey()
+                + ".properties"), StandardCharsets.UTF_8).stream()
+                .filter(line -> line.startsWith("billing.adjustment.reversalCareRebilled=")).findFirst().orElseThrow()
+                .toLowerCase(java.util.Locale.ROOT);
+            assertThat(text).as("bundle '" + bundle.getKey() + "'").contains(visit.get(bundle.getKey()))
+                .doesNotContain(bundle.getValue());
+        }
     }
 }

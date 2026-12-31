@@ -973,13 +973,53 @@ public class MortalityServiceImpl implements MortalityService {
         return closed.computeIfAbsent(kind, k -> new java.util.ArrayList<>());
     }
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    /**
+     * Running-app check of #1949: a death recorded at the same moment as a discharge read the stay before the
+     * discharge committed, waited for it (the pending requests of a closing stay are read under its lock), and then
+     * wrote DECEASED over a stay already discharged, which kept the discharge's disposition and summary.
+     *
+     * <p>The stays the death closes are now read under their row locks, the ones a discharge takes
+     * ({@code DischargeApprovalServiceImpl#lockStaysOfDischarge}), and read again once locked: whichever of the two
+     * commits first wins. A stay the discharge closed stays discharged, as when the death is recorded the day
+     * after; a stay the death closed is refused to the discharge, which reads it closed under the same lock.
+     * Static and public so the PostgreSQL test runs this very code against a discharge in progress: the ids of
+     * the stays still open once their locks are held.
+     */
+    public static List<UUID> openStayIdsUnderTheirLocks(AdmissionRepository admissionRepository, UUID patientId,
+                                                        UUID hospitalId) {
+        com.example.hms.service.DischargeApprovalServiceImpl.lockStaysOfDischarge(admissionRepository, patientId,
+            hospitalId);
+        List<UUID> open = admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            OPEN_ADMISSIONS);
+        return open != null ? open : List.of();
+    }
+
+    /** The stays of {@link #openStayIdsUnderTheirLocks}, each read again as committed now that it is locked. */
+    private List<Admission> openStaysUnderTheirLocks(Patient patient, UUID hospitalId) {
+        List<UUID> stillOpen = openStayIdsUnderTheirLocks(admissionRepository, patient.getId(), hospitalId);
+        List<Admission> open = new java.util.ArrayList<>();
+        for (Admission admission : admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patient.getId())) {
+            if (!stillOpen.contains(admission.getId())) {
+                continue;
+            }
+            if (entityManager != null) {
+                // The instance this transaction loaded before it waited is read again as committed.
+                entityManager.refresh(admission);
+            }
+            if (OPEN_ADMISSIONS.contains(admission.getStatus())) {
+                open.add(admission);
+            }
+        }
+        return open;
+    }
+
     /** An open admission holds a bed and keeps the patient on the ward board. */
     private int closeAdmissions(Patient patient, UUID hospitalId, DeathRecord deathRecord, List<String> closedIds) {
         int closed = 0;
-        for (Admission admission : admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patient.getId())) {
-            if (!inScope(admission.getHospital(), hospitalId) || !OPEN_ADMISSIONS.contains(admission.getStatus())) {
-                continue;
-            }
+        for (Admission admission : openStaysUnderTheirLocks(patient, hospitalId)) {
             // AdmissionStatus.DECEASED has existed since V1 and nothing has ever
             // written it — the MLLP visit projection only reads it as an
             // exclusion. This is its first writer.

@@ -869,15 +869,14 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         BillingInvoice saved = invoiceRepository.save(invoice);
         // QA r128: the acts this credit note took off a line counted for a visit are charged to that visit.
-        if (creditNote && countedCare != null) {
-            countedCare.afterCredited(saved, line, actsCountedBefore);
-        }
+        List<UUID> countedCareVisits = creditNote && countedCare != null
+            ? countedCare.afterCredited(saved, line, actsCountedBefore) : List.of();
         // QA D936: like a payment (D272), an adjustment is a moment the copay paid at
         // check-in after the invoice was issued is taken, when it still fits what is owed
         // beside the payments the patient declared and the cashier has not confirmed (D724).
         creditCheckInCopays(saved, pending);
         auditAdjustmentAfterCommit(staffId, saved, request.getType());
-        return toPortalResponse(saved);
+        return tellingWhereCountedCareWent(toPortalResponse(saved), countedCareVisits);
     }
 
     private static BigDecimal nz(BigDecimal value) {
@@ -1190,6 +1189,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     }
 
     /** QA D421: the patient's invoice with what they already declared and staff have not confirmed. */
+    /** Running-app check of #1949: the answer names the visits whose draft takes the care this invoice stopped billing. */
+    private BillingInvoiceResponseDTO tellingWhereCountedCareWent(BillingInvoiceResponseDTO answer, List<UUID> visits) {
+        if (answer == null || visits == null || visits.isEmpty()) {
+            return answer;
+        }
+        List<String> codes = encounterRepository.findAllById(visits).stream()
+            .map(Encounter::getCode).filter(java.util.Objects::nonNull).sorted().toList();
+        answer.setCountedCareVisits(codes.isEmpty() ? null : codes);
+        return answer;
+    }
+
     private BillingInvoiceResponseDTO toPortalResponse(BillingInvoice invoice) {
         BillingInvoiceResponseDTO dto = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
         if (dto == null) {
@@ -1353,16 +1363,21 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
 
         BillingInvoice saved = invoiceRepository.save(invoice);
+        List<UUID> countedCareVisits = List.of();
         if (cancelling) {
             auditCancellationAfterCommit(saved.getCancelledBy(), saved);
             // QA r128: the care a checkout counted as billed here is charged to its visit.
             if (countedCare != null) {
-                countedCare.afterCancelled(saved);
+                countedCareVisits = countedCare.afterCancelled(saved);
             }
+        }
+        if (issuing && countedCare != null) {
+            // Running-app check of #1949: care a visit's draft took that this invoice now bills leaves the draft.
+            countedCare.afterIssued(saved);
         }
         // QA D210: issuing the visit invoice takes over the check-in copay.
         creditCheckInCopays(saved);
-        return invoiceMapper.toBillingInvoiceResponseDTO(saved);
+        return tellingWhereCountedCareWent(invoiceMapper.toBillingInvoiceResponseDTO(saved), countedCareVisits);
     }
 
     /**

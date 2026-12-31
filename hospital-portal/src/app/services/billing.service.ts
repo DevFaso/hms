@@ -78,6 +78,11 @@ export interface BillingInvoiceResponse {
   creditedToInvoiceNumber?: string | null;
   /** QA D936: a copay taken at check-in; credited to the visit invoice once one is issued. */
   checkInCopay?: boolean;
+  /**
+   * R128: the codes of the visits whose checkout had counted care billed on this invoice. Only in the answer of
+   * the cancellation or the credit note that made that care stop being billed here; absent or empty otherwise.
+   */
+  countedCareVisits?: string[];
 }
 
 /** Billing-money plan PR 7: the life of a payer's share of an invoice. */

@@ -121,4 +121,25 @@ class DischargeDecisionLockOrderGuardTest {
             assertThat(callers).containsExactly("BedAssignmentService.java");
         }
     }
+
+    /**
+     * Running-app check of #1949: a death closed, as deceased, a stay a discharge had just closed, and the stay kept
+     * the discharge's disposition and summary. The death reads the stays it closes under the locks a discharge
+     * takes, and again once locked.
+     */
+    @Test
+    void aDeathReadsTheStaysItClosesUnderTheirLocks() throws IOException {
+        String mortality = SourceScan.stripComments(Files.readString(
+            Path.of("src/main/java/com/example/hms/service/impl/MortalityServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(mortality, "closeAdmissions"))
+            .as("the death closes only the stays read under their locks" + SourceScan.MANDATE)
+            .containsSubsequence("openStaysUnderTheirLocks(patient, hospitalId)",
+                "setStatus(AdmissionStatus.DECEASED)")
+            .doesNotContain("findByPatientIdOrderByAdmissionDateTimeDesc");
+        assertThat(SourceScan.methodBody(mortality, "openStayIdsUnderTheirLocks")).containsSubsequence(
+            "lockStaysOfDischarge(admissionRepository", "findIdsByPatientAtHospitalInStatuses(");
+        assertThat(SourceScan.methodBody(mortality, "openStaysUnderTheirLocks")).containsSubsequence(
+            "openStayIdsUnderTheirLocks(admissionRepository", "stillOpen.contains(admission.getId())",
+            "entityManager.refresh(admission)", "OPEN_ADMISSIONS.contains(admission.getStatus())");
+    }
 }

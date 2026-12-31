@@ -3435,6 +3435,7 @@
     "BALANCE_DUE": "Balance Due",
     "REFUND_DUE": "To refund to the patient: {{amount}}",
     "REFUND_DUE_NOTICE": "The copay taken at check-in is above this visit: nothing further is owed and {{amount}} is to be refunded to the patient.",
+    "COUNTED_CARE_MOVED_NOTICE": "Care on this invoice had been counted for visit {{visits}}. It is moved to that visit's draft invoice, unless another invoice already bills it. Check that draft before billing this care anywhere else.",
     "UNPRICED_LINES_CONFIRM": "Issue with lines at 0 F CFA?",
     "AMOUNT_TOO_LARGE": "This amount is too large: the most an invoice can hold is 9 999 999 999 F CFA.",
     "CREATED": "Invoice created",

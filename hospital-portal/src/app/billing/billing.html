@@ -67,6 +67,28 @@
   @if (showRefundQueue()) {
     <app-refund-queue (openInvoice)="openInvoiceById($event)" />
   }
+  @for (notice of countedCareNotices(); track notice.invoiceId) {
+    <!-- R128: care a visit's checkout had counted stopped being billed here; where it went, until closed. -->
+    <section
+      class="notes-section cancelled-order-notice"
+      data-testid="counted-care-notice"
+      role="status"
+    >
+      <span class="field-label">
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        {{ 'BILLING.INVOICE' | translate }} {{ notice.invoiceNumber }}
+      </span>
+      <p>{{ 'BILLING.COUNTED_CARE_MOVED_NOTICE' | translate: { visits: notice.visits } }}</p>
+      <button
+        type="button"
+        class="btn-secondary"
+        data-testid="counted-care-notice-close"
+        (click)="dismissCountedCareNotice(notice.invoiceId)"
+      >
+        {{ 'COMMON.CLOSE' | translate }}
+      </button>
+    </section>
+  }
   @if (cancelledOrderLinesToCredit().length > 0) {
     <!-- QA R116-P2-01: issued lines of orders cancelled afterwards, until a credit note settles each. -->
     <section
@@ -563,6 +585,28 @@
             <p class="field-hint" role="note" data-testid="read-only-notice">
               {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
             </p>
+          }
+          @for (notice of countedCareNotices(); track notice.invoiceId) {
+            @if (notice.invoiceId === inv.id) {
+              <!-- R128: the same notice on the invoice it is about: the detail covers the page. -->
+              <div
+                class="notes-section cancelled-order-notice"
+                data-testid="counted-care-notice-detail"
+                role="status"
+              >
+                <p>
+                  {{ 'BILLING.COUNTED_CARE_MOVED_NOTICE' | translate: { visits: notice.visits } }}
+                </p>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="counted-care-notice-detail-close"
+                  (click)="dismissCountedCareNotice(notice.invoiceId)"
+                >
+                  {{ 'COMMON.CLOSE' | translate }}
+                </button>
+              </div>
+            }
           }
           @if (canEdit && inv.status === 'DRAFT') {
             <button

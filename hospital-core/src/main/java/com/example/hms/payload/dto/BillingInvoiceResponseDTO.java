@@ -106,6 +106,13 @@ public class BillingInvoiceResponseDTO {
     private String cancelReason;
     private String cancelledAt;
 
+    /**
+     * Running-app check of #1949: set only on the answer to the cancellation or the credit note that made this
+     * invoice stop billing care a checkout had counted for a visit: the codes of those visits, whose draft takes
+     * the care (unless another invoice bills it). The screen tells the cashier.
+     */
+    private java.util.List<String> countedCareVisits;
+
     // Optional alias
     private String patientName;
 }
