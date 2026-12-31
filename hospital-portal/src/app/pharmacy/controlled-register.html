@@ -188,7 +188,8 @@
                       <td>{{ e.movementType | enumLabel: 'stockTransactionType' }}</td>
                       <td [class.qty-in]="e.quantity > 0" [class.qty-out]="e.quantity < 0">
                         @if (e.movementType === 'ADMINISTRATION_WASTE') {
-                          {{ e.quantity | number }} {{ e.unitSnapshot ?? drug.unit }}
+                          {{ e.quantity | number }}
+                          {{ e.quantity | unitForCount: e.unitSnapshot ?? drug.unit }}
                         } @else {
                           {{ signed(e.quantity) }}
                         }

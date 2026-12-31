@@ -98,7 +98,8 @@
                 <div>
                   <dt>{{ 'PORTAL_RX_DOC.QUANTITY' | translate }}</dt>
                   <dd [attr.data-testid]="'rx-doc-quantity-' + item.id">
-                    {{ item.quantity | number: '1.0-2' }} {{ item.quantityUnit ?? '' }}
+                    {{ item.quantity | number: '1.0-2' }}
+                    {{ item.quantity | unitForCount: item.quantityUnit }}
                   </dd>
                 </div>
               }

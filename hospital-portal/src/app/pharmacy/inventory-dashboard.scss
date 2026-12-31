@@ -297,7 +297,10 @@ tr.expiring-soon td {
   font-variant-numeric: tabular-nums;
 }
 
-.price-edit {
+/* QA r127 B-09: every icon button of the price cell stands 4 px clear of the price and on the
+   same line as its neighbour. Only the pencil did: the crossed-out coin (« Déclarer gratuit »)
+   touched the price and sat higher than the pencil beside it. */
+.price-cell > .btn-icon {
   margin-left: 4px;
   vertical-align: middle;
 }

@@ -40,11 +40,25 @@ export function countUnit(
 ): string {
   const shown =
     quantity === null || quantity === undefined || quantity === '' ? '' : String(quantity);
+  return `${shown} ${unitForCount(quantity, unit, locale)}`.trim();
+}
+
+/**
+ * QA r127 A-16: the unit alone, in the number its count asks for, for a figure a page formats
+ * itself (`{{ quantity | number }} {{ quantity | unitForCount: unit }}`). A page that wrote the
+ * stored unit after its figure read « 5 comprimé » beside « 5 comprimés » on the same card.
+ * Empty when there is no unit to show.
+ */
+export function unitForCount(
+  quantity: number | string | null | undefined,
+  unit: string | null | undefined,
+  locale: string = currentLocale(),
+): string {
   const word = (unit ?? '').trim();
-  if (!word || word === 'UNIT') return shown;
+  if (!word || word === 'UNIT') return '';
   const n = Number(quantity);
   const plural = Number.isFinite(n) && new Intl.PluralRules(locale).select(Math.abs(n)) !== 'one';
-  return `${shown} ${plural ? pluralUnit(word) : word}`.trim();
+  return plural ? pluralUnit(word) : word;
 }
 
 /** A pack named with what it holds: « boîte de 12 gélules », « plaquette de 10 comprimés », "box of 12". */
@@ -68,6 +82,13 @@ function pluralWords(unit: string): string {
     return unit;
   }
   return words.map((w) => (/[sxz]$/i.test(w) ? w : `${w}s`)).join(' ');
+}
+
+@Pipe({ name: 'unitForCount', standalone: true })
+export class UnitForCountPipe implements PipeTransform {
+  transform(quantity: number | string | null | undefined, unit: string | null | undefined): string {
+    return unitForCount(quantity, unit);
+  }
 }
 
 @Pipe({ name: 'countUnit', standalone: true })

@@ -387,6 +387,12 @@ fieldset {
   max-width: 100%;
 }
 
+/* QA r127 A-16: a one-line field cannot wrap its hint; one too long for a phone ends in « … »
+   instead of being cut in the middle of a letter. */
+:where(input:placeholder-shown) {
+  text-overflow: ellipsis;
+}
+
 /* 3. A page header's toolbar wraps onto a second line instead of overlapping. */
 :where(.page-actions, .header-actions, .page-header-actions, .toolbar-actions, .hero-actions) {
   flex-wrap: wrap;
@@ -686,11 +692,38 @@ textarea {
     padding-left: 0.375rem !important;
     padding-right: 0.375rem !important;
   }
-  /* A one-word header (« RENOUVELLEMENT ») hyphenates in the page's language
-     rather than setting its column's width. */
+  /* A header of several words wraps at its spaces rather than setting its column's width. */
   table:not(.fc table, .fc) > thead > tr > th {
     white-space: normal !important;
-    hyphens: auto;
+  }
+}
+/* QA r127 A-20 / B-06 / B-07: a column heading is not cut inside a short word, at any width.
+   The compact rule above hyphenated every one-word heading (r64) and a few lists let a heading
+   break anywhere: « Atten-te », « Ré-gion », « Deman-dé », « Ac-tions », « Dis-pensé » at
+   1024 px, « Préautorisatio / n » at 1440 px.
+   - A heading wraps at its spaces and is never broken anywhere (`overflow-wrap`, `word-break`):
+     a column is at least as wide as its heading's longest word, and a list that has no room
+     for that scrolls in its own box (D2798). !important: it outranks a page's own
+     `overflow-wrap` on its cells.
+   - In the compact layout only (1024 to 1439 px, where every column of a list must stay on
+     screen: D2462), a LONG word may still be hyphenated at a syllable, in the page's language:
+     ten letters or more, with at least four on each side of the hyphen (« Renouvel-lement »,
+     « Prescrip-teur »). Without it the dispensing queue and the lab outbox no longer fit a
+     1024 px laptop (e2e/layout-overflow.spec.ts, `hidden-columns`). A browser that cannot
+     limit hyphenation this way does not hyphenate at all.
+   FullCalendar's and the date picker's layout tables are left alone. Guarded by
+   shared/styles/overflow-class.spec.ts and shared/styles/design-layer.spec.ts. */
+table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
+  hyphens: manual !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+@supports (hyphenate-limit-chars: 10 4 4) {
+  @media screen and (min-width: 1024px) and (max-width: desktop-fit.$compact-max) {
+    table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
+      hyphens: auto !important;
+      hyphenate-limit-chars: 10 4 4;
+    }
   }
 }
 
@@ -821,6 +854,31 @@ textarea {
   > :where(button, a, .btn-primary, .btn-secondary, .btn-danger) {
   max-width: 100%;
   white-space: normal;
+}
+/* QA r127 A-13: on a phone each button of a dialog's action row takes the row's width, whatever
+   its class. The shared primary and secondary buttons already did (_page-common.scss); beside
+   them a red confirm button (« Lever ») or a page's own button (« Enregistrer les signes
+   vitaux », « Enregistrer la transmission ») stood at its text's width. Zero specificity: a
+   button a page sizes on purpose keeps its size; icon and link buttons are not stretched. */
+@media (max-width: 640px) {
+  :where(
+      .modal,
+      .modal-content,
+      .modal-panel,
+      .modal-card,
+      .modal-box,
+      .dialog-box,
+      .dialog-panel,
+      [role='dialog']
+    )
+    :where(.modal-actions, .modal-footer, .dialog-actions, .dialog-footer)
+    > :where(button, a[class*='btn']):where(
+      :not(.btn-icon, .btn-close, .btn-link, .icon-btn, .modal-close)
+    ) {
+    box-sizing: border-box;
+    width: 100%;
+    justify-content: center;
+  }
 }
 /* A select's automatic minimum is its longest option (« M1-04 · Médecine
    interne B · chambre 12 »): in a dialog it shrinks to the dialog instead
@@ -999,6 +1057,16 @@ textarea {
     right: 1rem;
     left: 1rem;
   }
+}
+/* QA r127 A-14: the same for the notices that are fixed to the bottom of the screen (« Pas de
+   connexion Internet / Réessayer », a blocked PDF). Offline, the toast « gardés sur cet
+   appareil » covered the connection notice and its retry button, at 390 and at 1440 px. While
+   one of them is shown the toasts sit at the top, on the right where the screen is wide. */
+:root:has(:is(app-connectivity-banner .connectivity-banner, app-blocked-pdf-offer .blocked-pdf))
+  .toast-container {
+  top: 1rem;
+  bottom: auto;
+  flex-direction: column;
 }
 /* A composite field (a date and time pair) that carries .filter-input on its host is a group of
    fields, each with its own border: the group itself draws none (r104: /audit-logs « Date de début »

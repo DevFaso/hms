@@ -1312,10 +1312,15 @@
                 —
               }
             </td>
-            <td>
-              {{ entry.systolicBpMmHg ?? '—' }}/{{ entry.diastolicBpMmHg ?? '—' }} ·
-              {{ entry.pulseBpm | measure: 'bpm' }} ·
-              {{ entry.temperatureCelsius | measure: '°C' }}
+            <!-- QA r127 A-15: no vital sign on this row is one dash, not « —/— · — · — ». -->
+            <td data-testid="partograph-entry-vitals">
+              @if (hasMaternalVitals(entry)) {
+                {{ entry.systolicBpMmHg ?? '—' }}/{{ entry.diastolicBpMmHg ?? '—' }} ·
+                {{ entry.pulseBpm | measure: 'bpm' }} ·
+                {{ entry.temperatureCelsius | measure: '°C' }}
+              } @else {
+                —
+              }
             </td>
             <!-- QA R105-05: one chip per kind of alert, then each alert's own sentence as text
                  (two crossed lines read as two identical « Progression » chips, the why in a tooltip). -->

@@ -271,11 +271,29 @@ describe('global design layer (QA r65)', () => {
       expect(doc.documentElement.scrollWidth).toBeLessThanOrEqual(769);
     });
 
-    it('keeps the desktop-fit hyphenation of headers between 1024 and 1279', async () => {
-      const doc = await screen(1200);
-      doc.body.innerHTML = SQUEEZED;
-      const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
-      expect(doc.defaultView!.getComputedStyle(header).hyphens).toBe('auto');
+    // QA r127 A-20 / B-07: the desktop-fit hyphenation of r64 cut « Attente » into « Atten-te »
+    // at 1024 px. A heading is never broken at an arbitrary letter, at any width; on a laptop
+    // only a word of ten letters or more may be hyphenated, four letters on each side at least.
+    it('never cuts a column heading, and hyphenates only a long word on a laptop', async () => {
+      for (const width of [390, 768, 1024, 1200, 1366, 1440]) {
+        const doc = await screen(width);
+        doc.body.innerHTML = SQUEEZED;
+        const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
+        header.style.overflowWrap = 'anywhere';
+        const style = doc.defaultView!.getComputedStyle(header);
+        const limited =
+          width >= 1024 && width < 1440 && CSS.supports('hyphenate-limit-chars', '10 4 4');
+        expect(style.hyphens)
+          .withContext(`hyphens at ${width}`)
+          .toBe(limited ? 'auto' : 'manual');
+        if (limited) {
+          expect(style.getPropertyValue('hyphenate-limit-chars'))
+            .withContext(`limit at ${width}`)
+            .toBe('10 4 4');
+        }
+        expect(style.overflowWrap).withContext(`overflow-wrap at ${width}`).toBe('normal');
+        expect(style.wordBreak).withContext(`word-break at ${width}`).toBe('normal');
+      }
     });
 
     // QA r117 (RT-G defect 5, RT-H Low 5): the compact layout stopped one pixel short of the
@@ -291,9 +309,11 @@ describe('global design layer (QA r65)', () => {
         const view = doc.defaultView!;
         const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
         const cell = doc.querySelector<HTMLElement>('tbody td')!;
-        expect(view.getComputedStyle(header).hyphens === 'auto')
+        // The heading wraps at its spaces in the compact layout; only a long word may be
+        // hyphenated there, and only where the browser can limit it (r127).
+        expect(view.getComputedStyle(header).hyphens)
           .withContext(`header at ${width}`)
-          .toBe(compact);
+          .toBe(compact && CSS.supports('hyphenate-limit-chars', '10 4 4') ? 'auto' : 'manual');
         expect(view.getComputedStyle(cell).paddingLeft === '6px')
           .withContext(`cell padding at ${width}`)
           .toBe(compact);

@@ -40,7 +40,7 @@ import { RovingFocusDirective } from '../../shared/a11y/roving-focus.directive';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { escapeDiscardConfirmed } from '../../shared/a11y/escape-keeps-typed-text';
 import { PatientService } from '../../services/patient.service';
-import { offersFundalHeight } from '../../shared/patient-measures';
+import { offersFundalHeight, offersMaternalConcerns } from '../../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
@@ -108,9 +108,18 @@ export class TriageFormComponent {
    */
   readonly patientGender = signal<string | null>(null);
   readonly showFundalHeight = computed(() => offersFundalHeight(this.patientGender()));
+  /**
+   * QA r127 A-16: the « Grossesse ou post-partum » block is not offered for a woman of 59 either:
+   * a known age outside the childbearing band hides it (an unknown date of birth keeps it).
+   */
+  readonly patientDateOfBirth = signal<string | null>(null);
+  readonly showMaternalConcerns = computed(() =>
+    offersMaternalConcerns(this.patientGender(), this.patientDateOfBirth()),
+  );
 
   private loadPatientSex(value: EncounterResponse | null): void {
     this.patientGender.set(null);
+    this.patientDateOfBirth.set(null);
     if (!value?.patientId) return;
     const asked = value.patientId;
     this.patientService
@@ -118,7 +127,10 @@ export class TriageFormComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (p) => {
-          if (this._encounter?.patientId === asked) this.patientGender.set(p?.gender ?? null);
+          if (this._encounter?.patientId === asked) {
+            this.patientGender.set(p?.gender ?? null);
+            this.patientDateOfBirth.set(p?.dateOfBirth ?? null);
+          }
         },
         // Unknown sex keeps the field: the server refuses it for a male patient.
         error: () => undefined,

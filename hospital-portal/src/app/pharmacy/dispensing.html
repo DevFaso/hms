@@ -670,9 +670,9 @@
         <strong data-testid="ready-product">{{ preparedProduct(action.rx) }}</strong>
         @if (action.rx.readyForCollection?.quantity; as qty) {
           {{ ' '
-          }}<span class="rx-meta" data-testid="ready-quantity"
-            >{{ qty }} {{ action.rx.readyForCollection?.unit ?? '' }}</span
-          >
+          }}<span class="rx-meta" data-testid="ready-quantity">{{
+            qty | countUnit: action.rx.readyForCollection?.unit
+          }}</span>
         }
         {{ ' '
         }}<span class="rx-meta">

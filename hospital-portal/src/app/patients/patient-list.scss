@@ -424,6 +424,11 @@ select:focus-visible {
   .active-chips {
     padding: 0 16px;
   }
+  /* QA r127 B-10: « Trier par » and its button are inset like the filters above them; they
+     touched the edges of the card. */
+  app-card-sort {
+    padding: 0 16px;
+  }
   .page-actions {
     width: auto;
   }

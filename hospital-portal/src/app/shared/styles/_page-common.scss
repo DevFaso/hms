@@ -608,7 +608,17 @@ div.data-table {
   flex-direction: column;
   gap: 16px;
   max-height: 60vh;
+  /* QA r127 A-13: 60 % of the screen hid the last field of a short dialog (the reason of the
+     dose review) although the screen had the room. The body takes what the screen leaves once
+     the title bar, the action row and the dialog's gutters (17rem, a phone's stacked buttons
+     included) are counted, and never less than before. */
+  max-height: max(60vh, calc(100dvh - 17rem));
   overflow-y: auto;
+}
+/* The gap above separates the lines of a dialog; a paragraph's own margins came on top of it
+   (48 px between two lines of text). Zero specificity: a page that sets a margin keeps it. */
+:where(.modal-body) > :where(p) {
+  margin: 0;
 }
 
 .form-row {
@@ -864,8 +874,11 @@ div.data-table {
     }
   }
 
+  /* QA r127 A-13: the danger button with the two others (« Lever » stood at its text's width
+     under a full-width « Annuler »). */
   .btn-primary,
-  .btn-secondary {
+  .btn-secondary,
+  .btn-danger {
     width: 100%;
     justify-content: center;
   }
@@ -873,7 +886,8 @@ div.data-table {
   /* Not a row's buttons: three full-width buttons made one actions cell
      ~500px wide on a phone (QA D2241, r63: /registrations). */
   td .btn-primary,
-  td .btn-secondary {
+  td .btn-secondary,
+  td .btn-danger {
     width: auto;
   }
 
@@ -883,7 +897,8 @@ div.data-table {
      641 px a row usually stacks, and a stacked row's button stays full width. */
   @media (min-width: 641px) {
     li > .btn-primary,
-    li > .btn-secondary {
+    li > .btn-secondary,
+    li > .btn-danger {
       width: auto;
     }
   }

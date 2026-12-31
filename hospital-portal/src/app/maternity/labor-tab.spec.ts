@@ -1012,6 +1012,41 @@ describe('LaborTabComponent', () => {
       'Antécédent de césarienne',
     );
   });
+  it('QA r127 A-15: a row with no vital sign shows one dash, a row with one shows its figures', () => {
+    useFrench();
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    laborSpy.entries.and.returnValue(
+      of([
+        {
+          ...entry('pe1'),
+          systolicBpMmHg: null,
+          diastolicBpMmHg: null,
+          pulseBpm: null,
+          temperatureCelsius: null,
+        },
+        {
+          ...entry('pe2'),
+          systolicBpMmHg: 118,
+          diastolicBpMmHg: 76,
+          pulseBpm: null,
+          temperatureCelsius: null,
+        },
+      ]),
+    );
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    fixture.componentInstance.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+
+    const cells = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid="partograph-entry-vitals"]',
+      ),
+    ).map((cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(cells.length).toBe(2);
+    expect(cells).toContain('—');
+    expect(cells.some((cell) => cell.includes('118/76'))).toBeTrue();
+    expect(cells.some((cell) => cell.includes('—/—'))).toBeFalse();
+  });
   it('QA R105-05: two progress alerts read as one chip and two sentences, with no tooltip', () => {
     useFrench();
     laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));

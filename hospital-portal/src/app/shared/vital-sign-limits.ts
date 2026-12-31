@@ -61,3 +61,12 @@ export function bloodPressureReversed(
   if (diastolic === null || diastolic === undefined || diastolic === '') return false;
   return Number(diastolic) >= Number(systolic);
 }
+
+/**
+ * QA r127 A-15: a row of observations with no vital sign entered showed « —/— · — · — » (one dash
+ * per missing figure). When none of a row's vital signs was entered the cell shows one dash; this
+ * says whether at least one was. A zero is a figure, an empty text is not.
+ */
+export function anyVitalEntered(...values: (number | string | null | undefined)[]): boolean {
+  return values.some((value) => value !== null && value !== undefined && value !== '');
+}

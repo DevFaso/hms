@@ -1,4 +1,4 @@
-import { firstImplausibleVital, VITAL_SIGN_LIMITS } from './vital-sign-limits';
+import { anyVitalEntered, firstImplausibleVital, VITAL_SIGN_LIMITS } from './vital-sign-limits';
 
 describe('firstImplausibleVital', () => {
   it('flags the values the QA run saved (45 °C, HR 400, SpO2 150)', () => {
@@ -24,5 +24,18 @@ describe('firstImplausibleVital', () => {
 
   it('treats NaN as implausible', () => {
     expect(firstImplausibleVital({ heightCm: Number.NaN })).toBe(VITAL_SIGN_LIMITS.heightCm);
+  });
+});
+
+describe('anyVitalEntered (QA r127 A-15)', () => {
+  it('is false when no figure of the row was entered', () => {
+    expect(anyVitalEntered()).toBeFalse();
+    expect(anyVitalEntered(null, undefined, '')).toBeFalse();
+  });
+
+  it('is true as soon as one figure was entered, a zero included', () => {
+    expect(anyVitalEntered(null, 78, null)).toBeTrue();
+    expect(anyVitalEntered(undefined, 0)).toBeTrue();
+    expect(anyVitalEntered('', '36.8')).toBeTrue();
   });
 });

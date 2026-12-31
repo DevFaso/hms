@@ -2183,7 +2183,7 @@
     "TAKE_HOME_HINT": "Les prescriptions signées marquées « Traitement de sortie » figurent dans le compte rendu de sortie, y compris celles rédigées dans les 24 h suivant la sortie.",
     "FOLLOW_UP_DATE": "Rendez-vous de suivi",
     "FOLLOW_UP_PURPOSE": "Motif du suivi",
-    "FOLLOW_UP_PURPOSE_PLACEHOLDER": "ex. contrôle, pansement, bilan biologique",
+    "FOLLOW_UP_PURPOSE_PLACEHOLDER": "ex. contrôle, pansement",
     "TAKE_HOME_UNSIGNED_TITLE": "Rédigées, pas encore signées",
     "TAKE_HOME_UNSIGNED_HINT": "Ces prescriptions de sortie ne sont remises au patient, et ne figurent dans le compte rendu de sortie, qu’une fois signées. Signez-les depuis la page des prescriptions, avant la sortie ou dans les 24 h qui suivent.",
     "CANCEL_ACTION": "Annuler l’admission",
@@ -13610,6 +13610,8 @@
       "TOTAL_EVENTS": "Total d’événements",
       "FAILED": "Échoués",
       "FAILURE_RATE": "Taux d’échec",
+      "NOT_EVALUABLE": "Non évaluables",
+      "FAILURE_RATE_NOTE": "Le taux d’échec est calculé sur les contrôles qui ont pu être jugés. Un contrôle enregistré sans cible est « non évaluable » : il compte dans le total, pas dans le taux.",
       "LAST_EVENT": "Dernier événement"
     },
     "CHART": {

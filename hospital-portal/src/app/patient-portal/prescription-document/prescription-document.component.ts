@@ -18,6 +18,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { MedicationRoutePipe } from '../../shared/pipes/medication-route.pipe';
 import { printOnly } from '../../shared/print/print-only';
 import { TreatmentDurationPipe } from '../../shared/treatment-duration';
+import { UnitForCountPipe } from '../../shared/pipes/count-unit.pipe';
 
 /**
  * QA D2353 (r63): the prescription as a document the patient can show at an
@@ -38,6 +39,7 @@ import { TreatmentDurationPipe } from '../../shared/treatment-duration';
     MedicationRoutePipe,
     TranslatePipe,
     DialogA11yDirective,
+    UnitForCountPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './prescription-document.component.html',
