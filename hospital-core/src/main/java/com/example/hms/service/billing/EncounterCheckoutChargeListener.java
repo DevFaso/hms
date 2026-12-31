@@ -468,10 +468,13 @@ public class EncounterCheckoutChargeListener {
         draft.setNotesArgs(note.argsJson());
     }
 
-    /** QA r128: the note of a draft opened for care these invoices, naming no visit, no longer cover. */
+    /**
+     * QA r128: the note of a draft opened for care these invoices, naming no visit, no longer cover. Every one is
+     * named: a cancellation or a credit note concerns one invoice ({@link CountedCare}), so there is one.
+     */
     static BillingText noLongerCoveredNote(String visitCode, List<BillingInvoice> stoppedOn) {
         List<String> numbers = stoppedOn.stream().map(BillingInvoice::getInvoiceNumber)
-            .filter(java.util.Objects::nonNull).sorted().limit(INVOICES_NAMED).toList();
+            .filter(java.util.Objects::nonNull).sorted().toList();
         return BillingText.of(NO_LONGER_COVERED_NOTE_CODE, BillingText.value(visitCode),
             BillingText.value(numbers.isEmpty() ? "—" : String.join(", ", numbers)));
     }

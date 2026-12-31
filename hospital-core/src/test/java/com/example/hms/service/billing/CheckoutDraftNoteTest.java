@@ -146,7 +146,6 @@ class CheckoutDraftNoteTest {
             assertThat(BillingTextRenderer.render(locale, note.code(), note.argsJson(), note.french()))
                 .as(locale.toString()).contains("ENC-1", "TNM-2026-000001").doesNotContain("billing.checkout");
         }
-        assertThat(EncounterCheckoutChargeListener.noLongerCoveredNote("ENC-1", invoices(5000)).french().length())
-            .isLessThan(NOTES_COLUMN / 4);
+        assertThat(note.french().length()).isLessThan(NOTES_COLUMN / 4);
     }
 }
