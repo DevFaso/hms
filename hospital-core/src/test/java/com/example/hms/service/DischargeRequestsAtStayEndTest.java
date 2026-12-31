@@ -161,4 +161,58 @@ class DischargeRequestsAtStayEndTest {
         assertThat(atStayEnd.closeOvertaken(stay(AdmissionStatus.DISCHARGED, requestedAt.minusDays(1)))).isZero();
         assertThat(request.getStatus()).isEqualTo(DischargeStatus.PENDING);
     }
+
+    @Test
+    @DisplayName("nothing to read: no stay, a stay without its patient or hospital, a stay without a status")
+    void aStayThatCannotBeReadClosesNothing() {
+        Admission noPatient = stay(AdmissionStatus.DISCHARGED, requestedAt);
+        noPatient.setPatient(null);
+        Admission noHospital = stay(AdmissionStatus.DISCHARGED, requestedAt);
+        noHospital.setHospital(null);
+        Admission noStatus = stay(null, requestedAt);
+
+        assertThat(atStayEnd.closeOvertaken(null)).isZero();
+        assertThat(atStayEnd.closeOvertaken(noPatient)).isZero();
+        assertThat(atStayEnd.closeOvertaken(noHospital)).isZero();
+        assertThat(atStayEnd.closeOvertaken(noStatus)).isZero();
+        verifyNoInteractions(approvals, registrations, notices);
+    }
+
+    @Test
+    @DisplayName("two requests on one registration: the old one is closed, the nurse's note stays for the one that waits")
+    void theNoteStaysWhileAnotherRequestOnTheRegistrationWaits() {
+        Admission closing = stay(AdmissionStatus.DISCHARGED, requestedAt.minusDays(1));
+        Admission later = stay(AdmissionStatus.ACTIVE, requestedAt.plusDays(1));
+        DischargeApproval old = pending(hospital);
+        DischargeApproval current = pending(hospital);
+        current.setRequestedAt(requestedAt.plusDays(2));
+        current.setRegistration(old.getRegistration());
+        when(approvals.findActiveForPatient(eq(patient.getId()), any())).thenReturn(List.of(old, current));
+        when(admissions.findByPatient_IdAndHospital_IdAndStatusIn(patient.getId(), hospital.getId(),
+            AdmissionStatus.OPEN)).thenReturn(List.of(later));
+
+        assertThat(atStayEnd.closeOvertaken(closing)).isOne();
+
+        assertThat(old.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
+        assertThat(current.getStatus()).isEqualTo(DischargeStatus.PENDING);
+        assertThat(old.getRegistration().getReadyByStaffId()).isNotNull();
+        assertThat(old.getRegistration().getReadyForDischargeNote()).isNotBlank();
+        verifyNoInteractions(registrations);
+    }
+
+    @Test
+    @DisplayName("a request that lost its registration is still closed")
+    void aRequestWithoutARegistrationIsClosed() {
+        Admission closing = stay(AdmissionStatus.CANCELLED, requestedAt.minusDays(1));
+        DischargeApproval request = pending(hospital);
+        request.setRegistration(null);
+        when(approvals.findActiveForPatient(eq(patient.getId()), any())).thenReturn(List.of(request));
+        when(admissions.findByPatient_IdAndHospital_IdAndStatusIn(patient.getId(), hospital.getId(),
+            AdmissionStatus.OPEN)).thenReturn(List.of());
+
+        assertThat(atStayEnd.closeOvertaken(closing)).isOne();
+
+        assertThat(request.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
+        verifyNoInteractions(registrations);
+    }
 }

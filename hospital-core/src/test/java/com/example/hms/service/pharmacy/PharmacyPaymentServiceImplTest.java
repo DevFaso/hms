@@ -1271,4 +1271,24 @@ class PharmacyPaymentServiceImplTest {
         assertThatThrownBy(() -> service.createPayment(dto))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r127 A-19: the patient's own payment row names the medicine paid for")
+    void thePatientsOwnPaymentRowNamesTheMedicine() {
+        UUID patientId = UUID.randomUUID();
+        com.example.hms.model.pharmacy.Dispense dispense = new com.example.hms.model.pharmacy.Dispense();
+        dispense.setMedicationName("Amoxicilline 500 mg");
+        PharmacyPayment forAMedicine = new PharmacyPayment();
+        forAMedicine.setDispense(dispense);
+        PharmacyPayment withoutADispense = new PharmacyPayment();
+        org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 20);
+        when(paymentRepository.findByPatientId(patientId, page))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(forAMedicine, withoutADispense)));
+        when(paymentMapper.toResponseDTO(any())).thenAnswer(inv -> PharmacyPaymentResponseDTO.builder().build());
+
+        java.util.List<PharmacyPaymentResponseDTO> rows = service.listByPatientForSelf(patientId, page).getContent();
+
+        assertThat(rows).extracting(PharmacyPaymentResponseDTO::getMedicationName)
+            .containsExactly("Amoxicilline 500 mg", null);
+    }
 }

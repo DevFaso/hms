@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * QA r127 A-18: a visit closed with its stay left its appointment « Arrivé(e) » on the patient's portal. The
@@ -63,7 +64,7 @@ class EncounterAutoCompletionAppointmentTest {
         stillOpen.setId(UUID.randomUUID());
         stillOpen.setStatus(com.example.hms.enums.EncounterStatus.IN_PROGRESS);
         stillOpen.setAppointment(visit.getAppointment());
-        org.mockito.Mockito.when(encounters.findByAppointmentIdIn(java.util.List.of(visit.getAppointment().getId())))
+        when(encounters.findByAppointmentIdIn(java.util.List.of(visit.getAppointment().getId())))
             .thenReturn(java.util.List.of(visit, stillOpen));
 
         service.completeAppointmentOf(visit);
