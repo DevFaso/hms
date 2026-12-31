@@ -261,6 +261,11 @@ public class AdmissionStayEncounterService {
      * the encounter list showed the admitting department while the
      * after-visit summary named the discharging one. Only an open stay
      * encounter moves here; the discharge carries the last move onto it.
+     *
+     * <p>QA R127-A-01: the move is a transfer ({@link Encounter#transferTo}), so the
+     * encounter keeps the department its consultation was held in. A bed in the
+     * observation ward used to re-price the stay's consultation at the emergency
+     * tariff, and a move out of the emergency department to drop it.
      */
     @Transactional
     public void followStayDepartment(Admission admission) {
@@ -275,13 +280,7 @@ public class AdmissionStayEncounterService {
 
     /** @return whether the encounter's department changed */
     private static boolean moveToStayDepartment(Encounter enc, Admission admission) {
-        com.example.hms.model.Department department = departmentOf(admission);
-        if (department == null || (enc.getDepartment() != null
-            && java.util.Objects.equals(enc.getDepartment().getId(), department.getId()))) {
-            return false;
-        }
-        enc.setDepartment(department);
-        return true;
+        return enc.transferTo(departmentOf(admission));
     }
 
     private void fillStayEncounter(Encounter enc, Admission admission, String dischargeDiagnosis) {

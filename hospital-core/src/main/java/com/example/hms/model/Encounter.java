@@ -52,7 +52,7 @@ import java.util.Set;
     }
 )
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@ToString(exclude = {"patient", "staff", "hospital", "appointment", "department", "assignment", "encounterTreatments", "encounterNotes"})
+@ToString(exclude = {"patient", "staff", "hospital", "appointment", "department", "originDepartment", "assignment", "encounterTreatments", "encounterNotes"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class Encounter extends WorkOfStaff {
 
@@ -120,6 +120,43 @@ public class Encounter extends WorkOfStaff {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id", foreignKey = @ForeignKey(name = "fk_encounter_department"))
     private Department department;
+
+    /**
+     * QA R127-A-01 (V822): the department the visit was held in, kept the first time a transfer moves the visit
+     * ({@code AdmissionStayEncounterService#followStayDepartment}); null while the visit never moved.
+     * {@link #department} is where the patient is now, for the worklists and the summaries;
+     * {@link #consultationDepartment()} is where the consultation took place, for its price.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "origin_department_id", foreignKey = @ForeignKey(name = "fk_encounter_origin_department"))
+    private Department originDepartment;
+
+    /**
+     * Where the consultation took place: what its tariff, and through it its cover and its copay, are read from.
+     * A later bed move or transfer never changes it, in either direction.
+     */
+    public Department consultationDepartment() {
+        return originDepartment != null ? originDepartment : department;
+    }
+
+    /**
+     * A transfer: the visit follows the patient to {@code destination}, and keeps the department it was held in.
+     * A visit opened with no department is held in the first one it is given.
+     * The one way a move reaches a visit ({@code TransferKeepsConsultationPriceGuardTest}).
+     *
+     * @return whether the visit moved
+     */
+    public boolean transferTo(Department destination) {
+        if (destination == null
+            || (department != null && Objects.equals(department.getId(), destination.getId()))) {
+            return false;
+        }
+        if (originDepartment == null) {
+            originDepartment = department;
+        }
+        department = destination;
+        return true;
+    }
 
     @NotNull
     @Column(name = "encounter_date", nullable = false)
