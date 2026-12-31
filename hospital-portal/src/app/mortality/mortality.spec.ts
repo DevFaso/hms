@@ -469,6 +469,24 @@ describe('MortalityComponent', () => {
     expect(payload.maternalDeathTiming).toBeUndefined();
   });
 
+  it('QA r128: sends no maternal death for a patient recorded male, whatever the form holds', async () => {
+    spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+    mortalitySpy.recordDeath.and.returnValue(
+      of({ deathRecord: mockDeath(), closure: {} } as RecordDeathResponse),
+    );
+    component.openRecord();
+    component.onPatientPicked({ id: 'p1', gender: 'MALE' } as PatientResponse);
+    component.form.diedAt = '2026-08-24T10:00';
+    component.form.immediateCause = 'Sepsis';
+    // Ticked behind the hidden fields: the save is the rule that must hold.
+    component.form.maternalDeath = true;
+    await component.submitRecord();
+
+    const [payload] = mortalitySpy.recordDeath.calls.mostRecent().args;
+    expect(payload.maternalDeath).toBeFalse();
+    expect(payload.maternalDeathTiming).toBeUndefined();
+  });
+
   it('sends the maternal timing when the death is maternal', async () => {
     spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
     mortalitySpy.recordDeath.and.returnValue(

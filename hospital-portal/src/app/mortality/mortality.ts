@@ -365,6 +365,7 @@ export class MortalityComponent implements OnInit {
     )
       return;
 
+    const maternalDeath = !this.maternalHidden() && this.form.maternalDeath;
     this.recording.set(true);
     this.mortality
       .recordDeath({
@@ -379,8 +380,9 @@ export class MortalityComponent implements OnInit {
         underlyingCause: this.form.underlyingCause.trim() || undefined,
         underlyingCauseCode: this.form.underlyingCauseCode.trim() || undefined,
         contributingCauses: this.form.contributingCauses.trim() || undefined,
-        maternalDeath: this.form.maternalDeath,
-        maternalDeathTiming: this.form.maternalDeath ? this.form.maternalDeathTiming : undefined,
+        // QA r128: the maternal fields are hidden for a patient recorded male, so they are not sent.
+        maternalDeath,
+        maternalDeathTiming: maternalDeath ? this.form.maternalDeathTiming : undefined,
         perinatalDeath: this.form.perinatalDeath,
         perinatalType: this.form.perinatalDeath ? this.form.perinatalType : undefined,
         // CR-08: optional facts, sent only with the classification they support.

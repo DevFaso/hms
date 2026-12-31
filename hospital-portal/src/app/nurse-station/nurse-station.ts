@@ -1698,6 +1698,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           if (this.vitalsCaptureFor()?.patientId === patientId) {
             this.vitalsPatientDob.set(p?.dateOfBirth ?? null);
             this.vitalsPatientGender.set(p?.gender ?? null);
+            // QA r128: nothing stays ticked or typed behind a block the lookup has just hidden.
+            this.vitalsForm.update((f) => this.offeredVitals(f));
           }
         },
         // Unknown DOB keeps the field (the server's limits still apply).
@@ -1715,6 +1717,18 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   readonly showVitalsMaternalConcerns = computed(() =>
     offersMaternalConcerns(this.vitalsPatientGender()),
   );
+
+  /**
+   * QA r128: the set without what the form no longer offers this patient. A maternal concern ticked,
+   * or a head circumference typed, before the patient was read (a recorded male; past the growth age)
+   * sits behind a hidden block: it is neither an answer nor sent.
+   */
+  private offeredVitals(form: NurseVitalCaptureRequest): NurseVitalCaptureRequest {
+    const offered = { ...form };
+    if (!this.showVitalsMaternalConcerns()) delete offered.maternalConcerns;
+    if (!this.showHeadCircumference()) delete offered.headCircumferenceCm;
+    return offered;
+  }
 
   /**
    * QA D530: glucose is typed in the laboratory's unit; sent as mg/dL. QA D6100: the lab
@@ -1833,7 +1847,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    */
   vitalsHasReading(): boolean {
     // r54: a ticked organ-damage sign is not a reading either.
-    return Object.entries(this.vitalsForm()).some(
+    return Object.entries(this.offeredVitals(this.vitalsForm())).some(
       ([field, v]) =>
         field !== 'onOxygen' &&
         field !== 'organDamageSymptoms' &&
@@ -1866,7 +1880,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // QA D1043: the oxygen box is a yes/no the nurse answers by leaving it
     // unticked; sent as false (never omitted) so NEWS2 is complete, as from triage.
     // It is not a reading, so it alone does not make the set "not empty".
-    const { onOxygen, ...readings } = this.vitalsForm();
+    // QA r128: what a hidden block still holds is dropped here too, whatever put it there.
+    const { onOxygen, ...readings } = this.offeredVitals(this.vitalsForm());
     const form: NurseVitalCaptureRequest = { ...readings, onOxygen: onOxygen === true };
     // A reading the browser cannot read as a number ("37,5" in a Firefox or
     // Safari field) reports an empty value: it was dropped from the saved set
