@@ -615,11 +615,6 @@ div.data-table {
   max-height: max(60vh, calc(100dvh - 17rem));
   overflow-y: auto;
 }
-/* The gap above separates the lines of a dialog; a paragraph's own margins came on top of it
-   (48 px between two lines of text). Zero specificity: a page that sets a margin keeps it. */
-:where(.modal-body) > :where(p) {
-  margin: 0;
-}
 
 .form-row {
   display: grid;

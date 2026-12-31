@@ -855,6 +855,13 @@ table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
   max-width: 100%;
   white-space: normal;
 }
+/* QA r127 A-13: the gap of a dialog body separates its lines; a paragraph's own margins came on top
+   of it (48 px between two lines of text). Zero specificity: a page that sets a margin keeps it.
+   Here and not in _page-common.scss, which every page's own stylesheet carries a copy of
+   (nurse-station.scss stood 78 bytes over the 50 kB component budget with it). */
+:where(.modal-body) > :where(p) {
+  margin: 0;
+}
 /* QA r127 A-13: on a phone each button of a dialog's action row takes the row's width, whatever
    its class. The shared primary and secondary buttons already did (_page-common.scss); beside
    them a red confirm button (« Lever ») or a page's own button (« Enregistrer les signes
