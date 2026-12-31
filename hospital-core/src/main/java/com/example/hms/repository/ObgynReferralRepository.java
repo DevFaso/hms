@@ -41,6 +41,9 @@ public interface ObgynReferralRepository extends JpaRepository<ObgynReferral, UU
 
     /** One hospital's referrals in a status: the queue of referrals no doctor has acknowledged yet. */
     Page<ObgynReferral> findByHospital_IdAndStatus(UUID hospitalId, ObgynReferralStatus status, Pageable pageable);
+    /** The same, written by one user: what the referring midwife still waits on. */
+    Page<ObgynReferral> findByHospital_IdAndStatusAndMidwife_Id(UUID hospitalId, ObgynReferralStatus status, UUID midwifeUserId,
+                                                               Pageable pageable);
 
     /** Every hospital's referrals: the verified super-admin's global view only. */
     long countByStatus(ObgynReferralStatus status);

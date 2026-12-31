@@ -63,6 +63,9 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     private static final String USER_NOT_FOUND_WITH_ID = "user.notFoundWithId";
     private static final String REFERRAL_NOT_FOUND_WITH_ID = "obgynReferral.notFoundWithId";
     private static final String REFERRAL_ALREADY_CLOSED = "obgynReferral.closed";
+    private static final int AWAITING_PAGE_CAP = 50;
+    private static final Set<String> AWAITING_QUEUE_READERS = Set.of("ROLE_DOCTOR");
+    private static final Set<String> AWAITING_OWN_READERS = Set.of("ROLE_MIDWIFE");
 
     private final ObgynReferralRepository referralRepository;
     private final ObgynReferralMessageRepository messageRepository;
@@ -199,13 +202,53 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     public Page<ObgynReferralResponseDTO> getReferralsAwaitingObgyn(Pageable pageable) {
         // QA r127 A-02: a referral names its obstetrician only once a doctor acknowledges it, so a new one was in
         // nobody's "assigned to me" list. This is the acting hospital's queue of referrals no doctor has taken yet.
+        // Who reads what, as the general referrals do (received: the doctors; sent: their sender):
+        //  - a doctor of the hospital the request acts at reads the queue, since any of them may acknowledge;
+        //  - a midwife there reads the ones she sent and still waits on;
+        //  - anybody else, and a view with no hospital, reads nothing.
+        // The order is the queue's own (most pressing first) and the page is capped, whatever the request asks.
         UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        Pageable queue = org.springframework.data.domain.PageRequest.of(
+            pageable == null || pageable.isUnpaged() ? 0 : pageable.getPageNumber(),
+            pageable == null || pageable.isUnpaged() ? AWAITING_PAGE_CAP : Math.min(pageable.getPageSize(), AWAITING_PAGE_CAP),
+            org.springframework.data.domain.Sort.by("slaDueAt").ascending().and(org.springframework.data.domain.Sort.by("id")));
         if (actingHospitalId == null) {
-            // A global view has no hospital queue: the super-admin reads one hospital's referrals by hospital.
-            return Page.empty(pageable);
+            return Page.empty(queue);
         }
-        return referralRepository.findByHospital_IdAndStatus(actingHospitalId, ObgynReferralStatus.SUBMITTED, pageable)
-            .map(referralMapper::toResponseDTO);
+        org.springframework.security.core.Authentication caller =
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Page<ObgynReferral> rows;
+        if (com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(caller, AWAITING_QUEUE_READERS)) {
+            rows = referralRepository.findByHospital_IdAndStatus(actingHospitalId, ObgynReferralStatus.SUBMITTED, queue);
+        } else if (com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(caller, AWAITING_OWN_READERS)) {
+            UUID callerId = com.example.hms.security.CallerIdentity.currentUserId();
+            if (callerId == null) {
+                return Page.empty(queue);
+            }
+            rows = referralRepository.findByHospital_IdAndStatusAndMidwife_Id(
+                actingHospitalId, ObgynReferralStatus.SUBMITTED, callerId, queue);
+        } else {
+            return Page.empty(queue);
+        }
+        return rows.map(this::toQueueRow);
+    }
+
+    /**
+     * A row of the queue: what the list shows and the referral's own text. The message thread, the attached
+     * files, the letter and the date of birth are read on the referral itself, by its id.
+     */
+    private ObgynReferralResponseDTO toQueueRow(ObgynReferral referral) {
+        ObgynReferralResponseDTO row = referralMapper.toResponseDTO(referral);
+        if (row == null) {
+            return null;
+        }
+        row.setMessages(List.of());
+        row.setAttachments(List.of());
+        row.setLetterStoragePath(null);
+        if (row.getPatient() != null) {
+            row.getPatient().setDateOfBirth(null);
+        }
+        return row;
     }
 
     @Override
