@@ -1156,8 +1156,8 @@ class DischargeApprovalServiceImplTest {
                 default -> () -> service.cancel(approvalId, nurseStaffId, "erreur de patient");
             };
             org.assertj.core.api.Assertions.assertThatThrownBy(call).as(decision)
-                .isInstanceOf(com.example.hms.exception.BusinessException.class)
-                .hasMessageContaining("dischargeApproval.notPending");
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("dischargeApproval.notPending");
 
             assertThat(approval.getStatus()).as(decision).isEqualTo(DischargeStatus.CANCELLED);
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, entityManager);
