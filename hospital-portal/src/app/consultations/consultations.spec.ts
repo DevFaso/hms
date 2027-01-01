@@ -412,12 +412,12 @@ describe('ConsultationsComponent', () => {
     spyOn(auth, 'getUserProfile').and.returnValue({ id: userId } as never);
   }
 
-  it('QA r129 A-02: a row offers each action only to the people the server accepts', () => {
+  it('QA r129 A-02: a row offers exactly the actions the server says the reader may take', () => {
     signInAs('u-me');
     const fixture = TestBed.createComponent(ConsultationsComponent);
     fixture.detectChanges();
     const offeredTo = (row: Partial<ConsultationResponse>): string[] => {
-      fixture.componentInstance.filtered.set([mockConsult(row)]);
+      fixture.componentInstance.filtered.set([mockConsult({ authorUserId: 'u-other', ...row })]);
       fixture.detectChanges();
       const icons: HTMLElement[] = Array.from(
         fixture.nativeElement.querySelectorAll(
@@ -426,42 +426,69 @@ describe('ConsultationsComponent', () => {
       );
       return icons.map((i) => i.textContent?.trim() ?? '').filter((i) => i !== 'visibility');
     };
-    const other = { authorUserId: 'u-requester', consultantUserId: 'u-consultant' };
-    const mine = { authorUserId: 'u-me', consultantUserId: 'u-consultant' };
-    const toMe = { authorUserId: 'u-requester', consultantUserId: 'u-me' };
+    const nobody = { viewerMayAssign: false, viewerMaySchedule: false, viewerIsConsultant: false };
+    const coordinator = {
+      viewerMayAssign: true,
+      viewerMaySchedule: true,
+      viewerIsConsultant: false,
+    };
+    const consultant = {
+      viewerMayAssign: false,
+      viewerMaySchedule: true,
+      viewerIsConsultant: true,
+    };
 
-    // The chief doctor's case: another doctor's unaddressed request offers nothing that would be refused.
-    expect(offeredTo({ status: 'REQUESTED', authorUserId: 'u-requester' })).toEqual([]);
-    expect(offeredTo({ status: 'REQUESTED', authorUserId: 'u-me' })).toContain('person_add');
-    for (const status of ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'] as const) {
-      expect(offeredTo({ status, ...other })).toEqual([]);
+    // The chief doctor's case: another doctor's request offers nothing that would be refused.
+    for (const status of [
+      'REQUESTED',
+      'ASSIGNED',
+      'ACKNOWLEDGED',
+      'SCHEDULED',
+      'IN_PROGRESS',
+    ] as const) {
+      expect(offeredTo({ status, ...nobody })).toEqual([]);
+      // A server that does not say (an older one) offers nothing either.
+      expect(offeredTo({ status })).toEqual([]);
     }
-    // The requester decides who answers and when; the consultant's steps stay the consultant's.
-    expect(offeredTo({ status: 'ASSIGNED', ...mine })).toEqual([
+    // Whoever may choose the consultant: the requester, or a super-admin holding a clinical role.
+    expect(offeredTo({ status: 'REQUESTED', ...coordinator })).toEqual(['person_add']);
+    expect(offeredTo({ status: 'ASSIGNED', ...coordinator })).toEqual(['person_search', 'event']);
+    expect(offeredTo({ status: 'IN_PROGRESS', ...coordinator })).toEqual(['person_search']);
+    // Review of #1955 (F3): a nurse who requested it chooses the consultant but does not schedule.
+    expect(offeredTo({ status: 'ASSIGNED', ...coordinator, viewerMaySchedule: false })).toEqual([
       'person_search',
-      'event',
-      'cancel',
     ]);
-    expect(offeredTo({ status: 'IN_PROGRESS', ...mine })).toEqual(['person_search', 'cancel']);
-    expect(offeredTo({ status: 'ASSIGNED', ...toMe })).toEqual([
+    expect(offeredTo({ status: 'ASSIGNED', ...consultant })).toEqual([
       'person_search',
       'check_circle',
       'event',
       'play_arrow',
       'thumb_down',
     ]);
-    expect(offeredTo({ status: 'IN_PROGRESS', ...toMe })).toEqual([
+    expect(offeredTo({ status: 'IN_PROGRESS', ...consultant })).toEqual([
       'person_search',
       'task_alt',
       'thumb_down',
     ]);
   });
 
-  it('QA r129 A-02: a super-admin is not offered the steps the server keeps for the named clinician', () => {
-    signInAs('u-root');
+  it('review of #1955: a super-admin the server accepts keeps the coordinator steps', () => {
     roleCtx.set({ superAdmin: true });
-    const row = mockConsult({ status: 'REQUESTED', authorUserId: 'u-requester' });
-    expect(component.canAssign(row)).toBeFalse();
+    const accepted = {
+      authorUserId: 'u-requester',
+      viewerMayAssign: true,
+      viewerMaySchedule: true,
+    };
+    expect(component.canAssign(mockConsult({ status: 'REQUESTED', ...accepted }))).toBeTrue();
+    expect(component.canReassign(mockConsult({ status: 'ASSIGNED', ...accepted }))).toBeTrue();
+    expect(component.canSchedule(mockConsult({ status: 'ASSIGNED', ...accepted }))).toBeTrue();
+    // One without a clinical role is refused by the endpoints, and the server says so.
+    const refused = {
+      authorUserId: 'u-requester',
+      viewerMayAssign: false,
+      viewerMaySchedule: false,
+    };
+    expect(component.canAssign(mockConsult({ status: 'REQUESTED', ...refused }))).toBeFalse();
   });
 
   it('offers Reassign while the consult is held, not only when ASSIGNED (D749)', () => {
@@ -477,7 +504,7 @@ describe('ConsultationsComponent', () => {
       'REQUESTED',
     ];
     fixture.componentInstance.filtered.set(
-      statuses.map((status, i) => mockConsult({ id: 'r' + i, status, authorUserId: 'u-me' })),
+      statuses.map((status, i) => mockConsult({ id: 'r' + i, status, viewerMayAssign: true })),
     );
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));

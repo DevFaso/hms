@@ -419,55 +419,45 @@ export class ConsultationsComponent implements OnInit {
   }
 
   /**
-   * QA r129 A-02: each row action is offered to the people the server accepts for it
-   * (ConsultationServiceImpl's actor rules), so no button can only fail. Choosing who answers is the
-   * requester's call; the consultant's steps are the assigned consultant's.
+   * QA r129 A-02 (review of #1955): each row action is offered to exactly the people the server accepts
+   * for it. The server decides and says so on the row (viewerMayAssign, viewerMaySchedule,
+   * viewerIsConsultant), with the rules its endpoints apply, so no button can only fail and none the
+   * server accepts is hidden (a super-admin who holds a clinical role keeps the coordinator's steps).
    */
-  isRequester(c: ConsultationResponse): boolean {
-    return this.authorship.isUser(c.authorUserId);
-  }
-
-  isAssignedConsultant(c: ConsultationResponse): boolean {
-    return this.authorship.isUser(c.consultantUserId);
-  }
-
   canAssign(c: ConsultationResponse): boolean {
-    return c.status === 'REQUESTED' && this.isRequester(c);
+    return c.status === 'REQUESTED' && c.viewerMayAssign === true;
   }
 
-  /** The requester, or the current consultant handing it over to a colleague. */
+  /** Whoever may choose the consultant, or the current consultant handing it over to a colleague. */
   canReassign(c: ConsultationResponse): boolean {
     return (
       ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status) &&
-      (this.isRequester(c) || this.isAssignedConsultant(c))
+      (c.viewerMayAssign === true || c.viewerIsConsultant === true)
     );
   }
 
   canAcknowledge(c: ConsultationResponse): boolean {
-    return c.status === 'ASSIGNED' && this.isAssignedConsultant(c);
+    return c.status === 'ASSIGNED' && c.viewerIsConsultant === true;
   }
 
   canSchedule(c: ConsultationResponse): boolean {
-    return (
-      ['ASSIGNED', 'ACKNOWLEDGED'].includes(c.status) &&
-      (this.isRequester(c) || this.isAssignedConsultant(c))
-    );
+    return ['ASSIGNED', 'ACKNOWLEDGED'].includes(c.status) && c.viewerMaySchedule === true;
   }
 
   canStart(c: ConsultationResponse): boolean {
     return (
-      ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED'].includes(c.status) && this.isAssignedConsultant(c)
+      ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED'].includes(c.status) && c.viewerIsConsultant === true
     );
   }
 
   canComplete(c: ConsultationResponse): boolean {
-    return c.status === 'IN_PROGRESS' && this.isAssignedConsultant(c);
+    return c.status === 'IN_PROGRESS' && c.viewerIsConsultant === true;
   }
 
   canDecline(c: ConsultationResponse): boolean {
     return (
       ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status) &&
-      this.isAssignedConsultant(c)
+      c.viewerIsConsultant === true
     );
   }
 

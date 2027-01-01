@@ -178,6 +178,12 @@ public class UnsignedPrescriptionFollowUp {
         }
     }
 
+    private boolean stillAwaitsSignature(InBasketItem item) {
+        Prescription rx = item.getReferenceId() != null
+            ? prescriptions.findById(item.getReferenceId()).orElse(null) : null;
+        return rx != null && rx.getStatus() != null && rx.getStatus().isProposal();
+    }
+
     /**
      * After {@link #REMINDER_AFTER}, each item whose order is still unsigned becomes a reminder: the same row,
      * unread again and urgent, never a second item. An item whose order was signed or withdrawn by a path that
@@ -189,9 +195,7 @@ public class UnsignedPrescriptionFollowUp {
         int reminded = 0;
         for (InBasketItem item : inBasketItemRepository.findByReferenceTypeAndTitleKeyAndCreatedAtBefore(
                 REFERENCE_TYPE, TITLE_KEY, before)) {
-            Prescription rx = item.getReferenceId() != null
-                ? prescriptions.findById(item.getReferenceId()).orElse(null) : null;
-            if (rx == null || rx.getStatus() == null || !rx.getStatus().isProposal()) {
+            if (!stillAwaitsSignature(item)) {
                 inBasketItemRepository.delete(item);
                 continue;
             }
@@ -206,6 +210,15 @@ public class UnsignedPrescriptionFollowUp {
             item.setAcknowledgedBy(null);
             inBasketItemRepository.save(item);
             reminded++;
+        }
+        // Review of #1955: a reminder already written is not read above, so one whose order was signed or
+        // withdrawn by a path that missed {@link #settled} is removed here, whatever its age.
+        LocalDateTime now = clock.instant().atZone(clock.getZone()).toLocalDateTime().plusSeconds(1);
+        for (InBasketItem reminder : inBasketItemRepository.findByReferenceTypeAndTitleKeyAndCreatedAtBefore(
+                REFERENCE_TYPE, REMINDER_TITLE_KEY, now)) {
+            if (!stillAwaitsSignature(reminder)) {
+                inBasketItemRepository.delete(reminder);
+            }
         }
         return reminded;
     }

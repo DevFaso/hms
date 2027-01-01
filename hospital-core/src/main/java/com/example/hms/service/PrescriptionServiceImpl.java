@@ -2979,7 +2979,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         voidPreparedFillOnEdit(existing, statusBefore);
         releaseQueueClaimOnEdit(existing, currentUserId);
         controlledSubstanceGuard.requireSafeguardsFor(existing, existing.getStatus());
-        return prescriptionMapper.toResponseDTO(prescriptionRepository.save(existing));
+        Prescription withdrawn = prescriptionRepository.save(existing);
+        // Review of #1955: a cancelled proposal no longer waits for a signature; its in-basket task goes.
+        signatureNoLongerAwaited(withdrawn);
+        return prescriptionMapper.toResponseDTO(withdrawn);
     }
 
     /**

@@ -1282,7 +1282,18 @@ class InsurerClaimsPostgresIT {
         InsurerClaimBatchDTO lastClaim = draft(payerQ);
         assertThat(lastClaim.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(owed.share());
 
-        // Nothing left to claim once that share is on a bordereau: no new bordereau for it.
+        // Review of #1955 (F4): asked again for the same period, the standing draft is answered, not "nothing
+        // owed" (its own lines took the payer's last claimable share). No second bordereau.
+        InsurerClaimBatchDTO again = draft(payerQ);
+        assertThat(again.getId()).isEqualTo(lastClaim.getId());
+        assertThat(draftsOf(payerQ)).isEqualTo(1);
+
+        // Nothing left to claim once that share is on a bordereau: no new bordereau for it, in another period
+        // or once the draft is sent.
+        assertThatThrownBy(() -> draft(payerQ, FROM.plusDays(1), TO))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));
+        batches.submit(lastClaim.getId(), new InsurerClaimBatchSubmitRequestDTO());
         assertThatThrownBy(() -> draft(payerQ))
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));

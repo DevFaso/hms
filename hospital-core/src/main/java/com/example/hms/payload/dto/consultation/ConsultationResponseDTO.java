@@ -37,10 +37,18 @@ public class ConsultationResponseDTO {
     private java.util.UUID authorUserId;
 
     /**
-     * QA r129 A-02: the user the server's consultant check compares the caller with, so a list offers the
-     * consultant's own steps (acknowledge, start, complete, decline, hand over) only to that consultant.
+     * QA r129 A-02 (review of #1955): what the reader of this row may do, decided by the very rules the
+     * endpoints apply (the role the controller asks for and the service's actor rule), so a list offers no
+     * action that can only be refused and hides none the server accepts. Null for a patient.
+     * Choose or change who answers: the requester or a verified super-admin, holding a clinical role.
      */
-    private java.util.UUID consultantUserId;
+    private Boolean viewerMayAssign;
+
+    /** Set the date: a doctor who is the assigned consultant, the requester or a verified super-admin. */
+    private Boolean viewerMaySchedule;
+
+    /** The consultant's own steps (acknowledge, start, complete, decline, hand over): the assigned doctor. */
+    private Boolean viewerIsConsultant;
 
     private String requestingProviderName;
 

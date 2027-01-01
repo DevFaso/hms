@@ -193,6 +193,24 @@ class StayOrderDiscontinuationTest {
         verify(prescriptionRepository).saveAll(List.of(refused, offered, accepted));
     }
 
+    /** Review of #1955 (QA r129 A-01): an unsigned order stopped with its stay leaves no "to sign" task behind. */
+    @Test
+    void anUnsignedOrderEndedWithTheStayLosesItsSigningTask() {
+        UnsignedPrescriptionFollowUp followUp = org.mockito.Mockito.mock(UnsignedPrescriptionFollowUp.class);
+        service.setUnsignedFollowUp(followUp);
+        Prescription unsigned = order("Paracétamol", stayEncounter, PrescriptionStatus.PENDING_SIGNATURE,
+            ADMITTED.plusHours(1));
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(stay.getPatient().getId(), stay.getHospital().getId()))
+            .thenReturn(List.of(unsigned));
+        when(messageSource.getMessage(eq("prescription.discontinuedAtDischarge"), isNull(), anyString(), any()))
+            .thenReturn("Arrêtée à la sortie");
+
+        assertThat(service.discontinueStayOrders(stay, actor)).containsExactly(unsigned);
+
+        assertThat(unsigned.getId()).isNotNull();
+        verify(followUp).settled(unsigned.getId());
+    }
+
     @Test
     void anIncompleteStayEndsNothing() {
         stay.setPatient(null);

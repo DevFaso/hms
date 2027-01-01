@@ -22,8 +22,15 @@ export type ConsultationType =
 export interface ConsultationResponse {
   /** QA D1081: the user the server's author check compares with (shared/authorship.service). */
   authorUserId?: string | null;
-  /** QA r129 A-02: the user the server's consultant check compares with; absent while nobody is assigned. */
-  consultantUserId?: string | null;
+  /**
+   * QA r129 A-02 (review of #1955): what the reader may do on this row, decided by the server with the
+   * rules its endpoints apply. Choose or change who answers (requester or super-admin, with a clinical role).
+   */
+  viewerMayAssign?: boolean | null;
+  /** Set the date: a doctor who is the consultant, the requester or a super-admin. */
+  viewerMaySchedule?: boolean | null;
+  /** The consultant's own steps: the assigned doctor. */
+  viewerIsConsultant?: boolean | null;
 
   id: string;
   patientId: string;

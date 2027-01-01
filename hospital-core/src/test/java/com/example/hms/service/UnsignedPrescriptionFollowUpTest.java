@@ -248,6 +248,31 @@ class UnsignedPrescriptionFollowUpTest {
         assertThat(waiting.getStatus()).isEqualTo(PrescriptionStatus.PENDING_SIGNATURE);
     }
 
+    /** Review of #1955: a reminder already written is removed once its order no longer waits for a signature. */
+    @Test
+    void aReminderWhoseOrderWasSignedOrWithdrawnIsRemovedAndALiveOneIsKept() {
+        Staff doctor = staff("doctor");
+        InBasketItem live = item(order(doctor, PrescriptionStatus.PENDING_SIGNATURE).getId());
+        InBasketItem withdrawn = item(order(doctor, PrescriptionStatus.CANCELLED).getId());
+        InBasketItem endedWithStay = item(order(doctor, PrescriptionStatus.DISCONTINUED).getId());
+        for (InBasketItem reminder : List.of(live, withdrawn, endedWithStay)) {
+            reminder.setTitleKey(UnsignedPrescriptionFollowUp.REMINDER_TITLE_KEY);
+        }
+        when(items.findByReferenceTypeAndTitleKeyAndCreatedAtBefore(
+            eq(UnsignedPrescriptionFollowUp.REFERENCE_TYPE), eq(UnsignedPrescriptionFollowUp.TITLE_KEY), any()))
+            .thenReturn(List.of());
+        when(items.findByReferenceTypeAndTitleKeyAndCreatedAtBefore(
+            eq(UnsignedPrescriptionFollowUp.REFERENCE_TYPE), eq(UnsignedPrescriptionFollowUp.REMINDER_TITLE_KEY),
+            any())).thenReturn(List.of(live, withdrawn, endedWithStay));
+
+        assertThat(followUp.remindOverdue()).isZero();
+
+        verify(items).delete(org.mockito.ArgumentMatchers.same(withdrawn));
+        verify(items).delete(org.mockito.ArgumentMatchers.same(endedWithStay));
+        verify(items, never()).delete(org.mockito.ArgumentMatchers.same(live));
+        verify(items, never()).save(any());
+    }
+
     private static InBasketItem item(UUID reference) {
         InBasketItem item = new InBasketItem();
         item.setReferenceId(reference);
