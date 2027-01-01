@@ -69,9 +69,9 @@ public class AfterVisitSummaryDTO {
     private boolean pendingSignature;
     /**
      * QA r129 A-01: how many prescriptions of the visit still wait for a signature. The patient was not given
-     * them; the close screen and the staff summary warn about it. Staff only: 0 for the desk and the patient.
+     * them; the close screen and the staff summary warn about it. Staff only: null for the desk and the patient.
      */
-    private int unsignedPrescriptions;
+    private Integer unsignedPrescriptions;
 
     /* --- Follow-up --- */
     private UUID followUpAppointmentId;

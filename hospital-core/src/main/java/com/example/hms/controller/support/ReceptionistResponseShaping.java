@@ -243,7 +243,7 @@ public class ReceptionistResponseShaping implements ResponseBodyAdvice<Object> {
         summary.setChiefComplaint(null);
         summary.setDischargeDiagnoses(List.of());
         summary.setPrescriptionSummary(null);
-        summary.setUnsignedPrescriptions(0);
+        summary.setUnsignedPrescriptions(null);
         summary.setReferralSummary(null);
         summary.setFollowUpInstructions(null);
         summary.setPatientEducationMaterials(null);
