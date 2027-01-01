@@ -184,9 +184,21 @@
             {{ 'VISIT_SUMMARY.PENDING_SIGNATURE' | translate }}
           </p>
         }
-        @if (avs()!.unsignedPrescriptions) {
+        @if (avs()!.unsignedPrescriptions; as unsigned) {
+          <!-- Review of #1955: it says who was asked to sign, and never promises a task nobody got. -->
+          @let nobody = avs()!.unsignedPrescriptionsNobodyAsked;
           <p class="avs-pending-signature" role="alert" data-testid="avs-unsigned-rx">
-            {{ 'CHECKOUT.UNSIGNED_RX_AFTER' | translate: { count: avs()!.unsignedPrescriptions } }}
+            {{ 'CHECKOUT.UNSIGNED_RX_AFTER' | translate: { count: unsigned } }}
+            @if (nobody !== null && nobody !== undefined && unsigned > nobody) {
+              <span data-testid="avs-unsigned-rx-asked">{{
+                'CHECKOUT.UNSIGNED_RX_ASKED' | translate: { count: unsigned - nobody }
+              }}</span>
+            }
+            @if (nobody) {
+              <span data-testid="avs-unsigned-rx-nobody">{{
+                'CHECKOUT.UNSIGNED_RX_NOBODY' | translate: { count: nobody }
+              }}</span>
+            }
           </p>
         }
         <div class="avs-content-sections">

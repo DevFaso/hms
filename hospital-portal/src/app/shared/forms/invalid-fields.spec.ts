@@ -26,6 +26,30 @@ describe('invalid-fields (QA D1072)', () => {
     expect(label.nextElementSibling).toBe(message);
   });
 
+  it('review of #1955: in a wrapping row of tick boxes the message takes its own line under its box', () => {
+    root.innerHTML =
+      '<div id="row" style="display:flex;flex-wrap:wrap;width:600px">' +
+      '<label><input id="first" type="checkbox"> First</label>' +
+      '<label id="next"><input id="second" type="checkbox"> Second</label></div>';
+    refuseFields(root, ['first'], ['first'], 'Required.');
+    const message = root.querySelector<HTMLElement>(`#${invalidMessageId('first')}`)!;
+    const next = root.querySelector<HTMLElement>('#next')!;
+    // Under its own box, and the next box starts below the message, not beside it.
+    expect(message.previousElementSibling?.querySelector('#first')).not.toBeNull();
+    expect(Math.round(message.getBoundingClientRect().width)).toBe(600);
+    expect(next.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      message.getBoundingClientRect().bottom,
+    );
+  });
+
+  it('review of #1955: a tick box alone in a plain block keeps the message as it was', () => {
+    root.innerHTML = '<div><label><input id="only" type="checkbox"> Only</label></div>';
+    refuseFields(root, ['only'], ['only'], 'Required.');
+    expect(root.querySelector<HTMLElement>(`#${invalidMessageId('only')}`)!.style.flexBasis).toBe(
+      '',
+    );
+  });
+
   it('keeps feedback outside an icon or password input wrapper while describing its input', () => {
     root.innerHTML =
       '<div class="input-wrapper"><span>icon</span><input id="password"><button type="button">show</button></div>';

@@ -72,6 +72,12 @@ public class AfterVisitSummaryDTO {
      * them; the close screen and the staff summary warn about it. Staff only: null for the desk and the patient.
      */
     private Integer unsignedPrescriptions;
+    /**
+     * Review of #1955: how many of those nobody was asked to sign (no in-basket task: a nurse's or midwife's
+     * draft with no signing physician on the visit, a prescriber who left, a visit closed before this rule).
+     * The screen says so instead of promising a task. Staff only, as above.
+     */
+    private Integer unsignedPrescriptionsNobodyAsked;
 
     /* --- Follow-up --- */
     private UUID followUpAppointmentId;

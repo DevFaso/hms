@@ -159,6 +159,21 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
   });
 
   // QA r129 B-08: a second click while the first answer is slow must not ask for a second draft.
+  it('review of #1955: a period that already has a draft says it is reopened, not created', () => {
+    render(
+      ['ROLE_BILLING_SPECIALIST'],
+      [{ ...sent, id: 'draft-9', status: 'DRAFT', number: null }],
+    );
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture.componentInstance.payerId.set('payer-1');
+    fixture.componentInstance.periodFrom.set('2026-11-01');
+    fixture.componentInstance.periodTo.set('2026-11-30');
+
+    fixture.componentInstance.create();
+
+    expect(toast.success).toHaveBeenCalledWith('INSURER_CLAIMS.BATCHES.DRAFT_REOPENED');
+  });
+
   it('while the draft is being prepared the button is off and a second click sends nothing', () => {
     render(['ROLE_BILLING_SPECIALIST']);
     const answer = new Subject<ClaimBatch>();

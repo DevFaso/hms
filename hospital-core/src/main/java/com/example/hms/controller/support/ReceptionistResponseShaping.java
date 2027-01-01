@@ -87,7 +87,7 @@ public class ReceptionistResponseShaping implements ResponseBodyAdvice<Object> {
         Map.entry(EncounterResponseDTO.class, Set.of("notes", "esiScore", "urgency", "followUpInstructions",
             "dischargeDiagnoses", "extraFields", "note", "noteEntries", "notePendingSignature")),
         Map.entry(AfterVisitSummaryDTO.class, Set.of("chiefComplaint", "dischargeDiagnoses", "prescriptionSummary",
-            "unsignedPrescriptions",
+            "unsignedPrescriptions", "unsignedPrescriptionsNobodyAsked",
             "referralSummary", "followUpInstructions", "patientEducationMaterials",
             // User decision 2026-11-12: the summary's content sections; the contact numbers stay.
             "vitalSigns", "orderedTests", "allergies", "currentMedications", "clinicalAssessment", "clinicalPlan",
@@ -244,6 +244,7 @@ public class ReceptionistResponseShaping implements ResponseBodyAdvice<Object> {
         summary.setDischargeDiagnoses(List.of());
         summary.setPrescriptionSummary(null);
         summary.setUnsignedPrescriptions(null);
+        summary.setUnsignedPrescriptionsNobodyAsked(null);
         summary.setReferralSummary(null);
         summary.setFollowUpInstructions(null);
         summary.setPatientEducationMaterials(null);

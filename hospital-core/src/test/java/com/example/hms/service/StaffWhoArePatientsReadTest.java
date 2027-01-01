@@ -209,6 +209,8 @@ class StaffWhoArePatientsReadTest {
         @Mock private com.example.hms.service.recordaccess.BreakGlassGate breakGlassGate;
         @Mock private com.example.hms.service.recordaccess.SensitivityClassifier sensitivityClassifier;
         @Spy private PatientSubjectReadGuard subjectReadGuard = realGuard();
+        /** Review of #1955: every row now says what its reader may do, which asks the acting scope. */
+        @Mock private ActingScopeResolver scopeResolver;
         @InjectMocks private ConsultationServiceImpl service;
 
         @BeforeEach

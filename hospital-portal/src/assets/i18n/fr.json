@@ -12341,8 +12341,10 @@
     "FOLLOWUP_REASON_PLACEHOLDER": "ex. Contrôle dans 2 semaines",
     "SUMMARY_REQUIRED": "Saisissez un diagnostic de sortie ou des consignes pour le patient : le résumé de visite ne peut pas être vide.",
     "UNSIGNED_RX_TITLE": "Prescriptions de cette consultation non signées : {{count}}",
-    "UNSIGNED_RX_HINT": "Une prescription non signée n’est pas remise au patient, ne peut pas être délivrée en pharmacie et ne figure pas dans le résumé de visite. Signez-la depuis la page des prescriptions avant de terminer la sortie, ou annulez-la. Vous pouvez aussi terminer la sortie maintenant : elle attendra une signature dans la boîte de réception du prescripteur.",
-    "UNSIGNED_RX_AFTER": "Consultation clôturée avec des prescriptions non signées : {{count}}. Le patient ne les a pas reçues. Elles attendent une signature dans la boîte de réception du prescripteur.",
+    "UNSIGNED_RX_HINT": "Une prescription non signée n’est pas remise au patient, ne peut pas être délivrée en pharmacie et ne figure pas dans le résumé de visite. Seul son prescripteur peut la signer ou, si un infirmier ou une sage-femme l’a rédigée, un médecin de l’établissement, depuis la page des prescriptions ; sinon elle est annulée. Vous pouvez tout de même terminer la sortie maintenant.",
+    "UNSIGNED_RX_ASKED": "Transmises dans la boîte de réception de la personne qui peut les signer : {{count}}.",
+    "UNSIGNED_RX_NOBODY": "Personne n’a été prévenu pour les signer : {{count}}. Chacune doit être signée par son prescripteur ou, si un infirmier ou une sage-femme l’a rédigée, par un médecin de l’établissement, depuis la page des prescriptions, ou être annulée.",
+    "UNSIGNED_RX_AFTER": "Consultation clôturée avec des prescriptions non signées : {{count}}. Le patient ne les a pas reçues.",
     "DIAGNOSES_TOO_LONG": "Les diagnostics de sortie ne doivent pas dépasser {{max}} caractères au total (chaque retour à la ligne compte pour deux)."
   },
   "inBasket": {
@@ -19116,6 +19118,7 @@
       "CHOOSE_PAYER": "Choisir un organisme",
       "CREATE": "Préparer le brouillon",
       "CREATED": "Brouillon de bordereau créé.",
+      "DRAFT_REOPENED": "Un brouillon existe déjà pour cette période : il est ouvert.",
       "CREATE_FAILED": "Le bordereau n’a pas pu être créé.",
       "VIEW_OPEN": "En cours",
       "VIEW_CLOSED": "Soldés ou annulés",

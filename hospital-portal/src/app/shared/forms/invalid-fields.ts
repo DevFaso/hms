@@ -122,11 +122,14 @@ export function refuseFields(
         const boxLabel = el.matches('input[type="checkbox"], input[type="radio"]')
           ? el.closest('label')
           : null;
-        (
-          el.closest(".checkbox-label, [class*='input-wrapper']") ??
-          boxLabel ??
-          el
-        ).insertAdjacentElement('afterend', msg);
+        const anchor = el.closest(".checkbox-label, [class*='input-wrapper']") ?? boxLabel ?? el;
+        anchor.insertAdjacentElement('afterend', msg);
+        // Review of #1955: where several tick-box labels share one wrapping row (the birth plan), the message
+        // takes a line of its own under its box; it sat beside the next box.
+        const row = anchor === el ? null : anchor.parentElement;
+        if (row && getComputedStyle(row).flexWrap.startsWith('wrap')) {
+          msg.style.flexBasis = '100%';
+        }
       }
       msg.textContent = reason;
       // The refusal's stable code, read by the check that owns it (never its translated text).

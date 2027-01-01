@@ -442,13 +442,23 @@ public class EncounterServiceImpl implements EncounterService {
      */
     private void fillSummarySections(Encounter encounter,
                                      com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO avs) {
+        fillSummarySections(encounter, avs, false);
+    }
+
+    /** @param closingNow the check-out itself: the "to sign" tasks are filed right after it commits */
+    private void fillSummarySections(Encounter encounter,
+                                     com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO avs,
+                                     boolean closingNow) {
         boolean desk = com.example.hms.controller.support.ReceptionistResponseShaping.isReceptionistOnly();
         if (afterVisitSummarySections != null) {
             afterVisitSummarySections.fill(encounter, avs, desk);
         }
         // QA r129 A-01: a visit closed with an order nobody signed says so to the clinician who closes or reads it.
         if (unsignedPrescriptions != null && !desk && encounter != null) {
-            avs.setUnsignedPrescriptions((int) unsignedPrescriptions.countAwaitingSignature(encounter.getId()));
+            UnsignedPrescriptionFollowUp.Waiting waiting =
+                unsignedPrescriptions.waitingOf(encounter.getId(), closingNow);
+            avs.setUnsignedPrescriptions(waiting.total());
+            avs.setUnsignedPrescriptionsNobodyAsked(waiting.nobodyAsked());
         }
     }
 
@@ -2972,7 +2982,7 @@ public class EncounterServiceImpl implements EncounterService {
                 avs.setPrescriptionSummary(medicationsAtDischarge(summary, Set.of(), withdrawnOrdersOf(summary)));
             }
         });
-        fillSummarySections(encounter, avs);
+        fillSummarySections(encounter, avs, true);
         publishCheckedOut(encounter, now);
         return avs;
     }

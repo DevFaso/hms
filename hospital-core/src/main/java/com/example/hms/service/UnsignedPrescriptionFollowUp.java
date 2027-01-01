@@ -22,8 +22,6 @@ import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,7 +45,7 @@ import java.util.UUID;
  *   <li>{@link #settled}: the item goes when the order is signed, withdrawn or deleted.</li>
  *   <li>{@link #remindOverdue}: after {@link #REMINDER_AFTER} the same item becomes a reminder; an item whose
  *       order no longer waits for a signature is removed.</li>
- *   <li>{@link #countAwaitingSignature}: what the close screen warns about.</li>
+ *   <li>{@link #waitingOf}: what the close screen warns about, and whether anybody was asked to sign.</li>
  * </ul>
  */
 @Service
@@ -73,14 +71,42 @@ public class UnsignedPrescriptionFollowUp {
     private final RoleValidator roleValidator;
     private final Clock clock;
 
-    /** How many prescriptions of the visit still wait for a signature. */
+    /**
+     * What the close screen and the staff summary say: how many prescriptions of the visit still wait for a
+     * signature, and for how many of them nobody was asked to sign.
+     */
+    public record Waiting(int total, int nobodyAsked) {
+    }
+
+    /**
+     * Review of #1955: the screen must not promise a task that was never filed. An order counts as "asked" when
+     * its "prescription to sign" item exists or, at the close itself ({@code closingNow}: the items are filed
+     * right after it commits), when somebody can be asked. A nurse's or a midwife's draft on a visit with no
+     * signing physician, an order whose prescriber left, and a visit closed before this rule existed have nobody
+     * asked.
+     */
     @Transactional(readOnly = true)
-    public long countAwaitingSignature(UUID encounterId) {
+    public Waiting waitingOf(UUID encounterId, boolean closingNow) {
         if (encounterId == null) {
-            return 0;
+            return new Waiting(0, 0);
         }
-        return prescriptions.findByEncounter_IdAndStatusIn(encounterId, AWAITING_SIGNATURE,
-            PageRequest.of(0, 1, Sort.by("createdAt", "id"))).getTotalElements();
+        List<Prescription> waiting = prescriptions.findByEncounter_IdAndStatusIn(encounterId, AWAITING_SIGNATURE,
+            PrescriptionRepository.EVERY_ORDER_OF_THE_VISIT).getContent();
+        int nobodyAsked = 0;
+        for (Prescription rx : waiting) {
+            boolean asked = inBasketItemRepository.existsByReferenceIdAndReferenceType(rx.getId(), REFERENCE_TYPE)
+                || (closingNow && signerOf(rx, hospitalOf(rx)) != null);
+            if (!asked) {
+                nobodyAsked++;
+            }
+        }
+        return new Waiting(waiting.size(), nobodyAsked);
+    }
+
+    private static UUID hospitalOf(Prescription rx) {
+        Encounter encounter = rx.getEncounter();
+        return rx.getHospital() != null ? rx.getHospital().getId()
+            : encounter != null && encounter.getHospital() != null ? encounter.getHospital().getId() : null;
     }
 
     /**
@@ -105,8 +131,7 @@ public class UnsignedPrescriptionFollowUp {
 
     private void fileFor(Prescription rx) {
         Encounter encounter = rx.getEncounter();
-        UUID hospitalId = rx.getHospital() != null ? rx.getHospital().getId()
-            : encounter != null && encounter.getHospital() != null ? encounter.getHospital().getId() : null;
+        UUID hospitalId = hospitalOf(rx);
         UUID signer = signerOf(rx, hospitalId);
         if (signer == null || encounter == null) {
             log.warn("Unsigned prescription {} of a closed visit has nobody to sign it", rx.getId());

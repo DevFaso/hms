@@ -210,8 +210,34 @@ class UnsignedPrescriptionFollowUpTest {
         order(doctor, PrescriptionStatus.PENDING_SIGNATURE);
         order(doctor, PrescriptionStatus.SIGNED);
 
-        assertThat(followUp.countAwaitingSignature(encounter.getId())).isEqualTo(1);
-        assertThat(followUp.countAwaitingSignature(null)).isZero();
+        assertThat(followUp.waitingOf(encounter.getId(), true))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(1, 0));
+        assertThat(followUp.waitingOf(null, true)).isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(0, 0));
+    }
+
+    /** Review of #1955: the screen never promises a task nobody will get. */
+    @Test
+    void anOrderNobodyIsAskedToSignIsCountedAsSuch() {
+        // A midwife closing her own visit with her own draft, and a prescriber who left: no task is filed.
+        Staff midwife = staff("midwife");
+        encounter.setStaff(midwife);
+        when(roleValidator.draftsForPhysicianSignature(midwife.getUser().getId(), hospital.getId())).thenReturn(true);
+        order(midwife, PrescriptionStatus.DRAFT);
+        Staff gone = staff("gone");
+        gone.setActive(false);
+        order(gone, PrescriptionStatus.PENDING_SIGNATURE);
+        Prescription asked = order(staff("doctor"), PrescriptionStatus.PENDING_SIGNATURE);
+
+        assertThat(followUp.waitingOf(encounter.getId(), true))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(3, 2));
+
+        // Read later: only a task that really exists counts (a visit closed before this rule has none).
+        assertThat(followUp.waitingOf(encounter.getId(), false))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(3, 3));
+        when(items.existsByReferenceIdAndReferenceType(asked.getId(), UnsignedPrescriptionFollowUp.REFERENCE_TYPE))
+            .thenReturn(true);
+        assertThat(followUp.waitingOf(encounter.getId(), false))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(3, 2));
     }
 
     @Test
