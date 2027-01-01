@@ -17,8 +17,26 @@ export interface InvoiceTone {
   tone: InvoiceToneName;
 }
 
+/**
+ * QA r129 B-07: the status an invoice is SHOWN with. An invoice its credit notes took off whole,
+ * with nothing ever paid, is stored PAID (nothing is owed) and read « Payée » at 0 F. The server
+ * marks it `fullyCredited`; every screen that writes an invoice's status writes this one
+ * (`| shownInvoiceStatus | enumLabel: 'invoiceStatus'`), labelled « Entièrement créditée ».
+ * Filters, counters and rules keep reading the stored `status`.
+ */
+export const FULLY_CREDITED = 'FULLY_CREDITED';
+
+export function shownInvoiceStatus(
+  inv: { status?: string | null; fullyCredited?: boolean | null } | null | undefined,
+): string {
+  if (!inv?.status) return '';
+  return inv.status === 'PAID' && inv.fullyCredited ? FULLY_CREDITED : inv.status;
+}
+
 export interface InvoiceToneInput {
   status?: string | null;
+  /** QA r129 B-07: credit notes took the whole bill off and nothing was paid. */
+  fullyCredited?: boolean | null;
   /** The visit invoice a folded check-in copay was credited to (QA D428). */
   creditedTo?: string | null;
 }
@@ -28,6 +46,7 @@ export function invoiceTone(inv: InvoiceToneInput, payable: boolean): InvoiceTon
   if (inv.creditedTo) return { icon: 'redo', tone: 'credited' };
   if (inv.status === 'CANCELLED') return { icon: 'block', tone: 'cancelled' };
   if (payable) return { icon: 'pending', tone: 'due' };
-  if (inv.status === 'PAID') return { icon: 'check_circle', tone: 'paid' };
+  // QA r129 B-07: nobody paid a fully credited invoice: no green check.
+  if (inv.status === 'PAID' && !inv.fullyCredited) return { icon: 'check_circle', tone: 'paid' };
   return { icon: 'receipt_long', tone: 'neutral' };
 }

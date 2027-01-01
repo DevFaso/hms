@@ -41,7 +41,7 @@ import {
 } from '../services/profile.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 
-import { currentLocale } from '../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { PasswordRulesComponent } from '../shared/password-rules/password-rules.component';
 import { serverInstant } from '../shared/date-utils';
@@ -279,28 +279,34 @@ export class ProfileComponent implements OnInit {
   memberSince(): string {
     const u = this.user();
     if (!u?.createdAt) return '';
-    return serverInstant(u.createdAt).toLocaleDateString(
+    return frenchFirst(
+      serverInstant(u.createdAt).toLocaleDateString(
+        this.dateLocale(),
+        inHospitalZone({
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
+      ),
       this.dateLocale(),
-      inHospitalZone({
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }),
     );
   }
 
   lastLogin(): string {
     const u = this.user();
     if (!u?.lastLoginAt) return this.translate.instant('PROFILE.NEVER');
-    return serverInstant(u.lastLoginAt).toLocaleString(
+    return frenchFirst(
+      serverInstant(u.lastLoginAt).toLocaleString(
+        this.dateLocale(),
+        inHospitalZone({
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      ),
       this.dateLocale(),
-      inHospitalZone({
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
     );
   }
 
@@ -1487,13 +1493,16 @@ export class ProfileComponent implements OnInit {
     if (diffDays < 7) {
       return this.translate.instant('PROFILE.TIME_DAYS_AGO', { count: diffDays });
     }
-    return date.toLocaleDateString(
+    return frenchFirst(
+      date.toLocaleDateString(
+        this.dateLocale(),
+        inHospitalZone({
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+      ),
       this.dateLocale(),
-      inHospitalZone({
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
     );
   }
 

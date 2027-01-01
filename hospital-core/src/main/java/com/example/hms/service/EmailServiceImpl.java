@@ -24,7 +24,6 @@ import java.time.LocalDateTime;
 import java.time.Year;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -241,7 +240,7 @@ public class EmailServiceImpl implements EmailService {
 
     /** Long date in the recipient's language: "5 septembre 2026", "September 5, 2026". */
     private static String humanDate(LocalDate date, Locale locale) {
-        return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(date);
+        return com.example.hms.utility.DisplayDates.longDate(date, locale);
     }
 
     // -------------------------------------------------------------------------

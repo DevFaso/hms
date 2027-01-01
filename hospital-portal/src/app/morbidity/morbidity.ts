@@ -21,6 +21,7 @@ import { HospitalVisitsComponent } from './hospital-visits/hospital-visits.compo
 import { ToastService } from '../core/toast.service';
 import { csvCell } from '../pharmacy/stock-consumption';
 import { saveBlob } from '../shared/download-file';
+import { frenchFirst } from '../shared/i18n/app-locale';
 import { PluralPipe } from '../shared/i18n/plural';
 import { localDateString } from '../shared/date-utils';
 import { LocalDayService } from '../shared/local-day.service';
@@ -219,24 +220,32 @@ export class MorbidityComponent implements OnInit {
     const locale = this.translate.getCurrentLang() || 'fr';
     if (this.periodType() === 'WEEK') {
       const [, week] = MorbidityComponent.isoWeek(this.weekStart()).split('-W');
-      const format = new Intl.DateTimeFormat(locale, {
-        day: 'numeric',
-        month: 'short',
-        timeZone: 'UTC',
-      });
+      // QA r129 B-02: "1er févr." when the week starts on the first.
+      const format = (day: Date) =>
+        frenchFirst(
+          new Intl.DateTimeFormat(locale, {
+            day: 'numeric',
+            month: 'short',
+            timeZone: 'UTC',
+          }).format(day),
+          locale,
+        );
       const from = new Date(`${this.weekStart()}T00:00:00Z`);
       const to = new Date(`${MorbidityComponent.addDays(this.weekStart(), 6)}T00:00:00Z`);
       return this.translate.instant('MORBIDITY.WEEK_LABEL', {
         week: Number(week),
-        from: format.format(from),
-        to: format.format(to),
+        from: format(from),
+        to: format(to),
       });
     }
-    return new Intl.DateTimeFormat(locale, {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(`${this.month()}-01T00:00:00Z`));
+    return frenchFirst(
+      new Intl.DateTimeFormat(locale, {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(`${this.month()}-01T00:00:00Z`)),
+      locale,
+    );
   }
 
   /** Grand total across the ranked rows, for the summary line. */

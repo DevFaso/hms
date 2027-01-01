@@ -435,12 +435,12 @@
               <td class="status-cell">
                 <span
                   class="status-badge"
-                  [class]="getStatusClass(inv.status)"
+                  [class]="getStatusClass(inv | shownInvoiceStatus)"
                   data-testid="invoice-status-badge"
                   >{{
                     inv.status === 'SENT'
                       ? ('BILLING.OUTSTANDING_COUNT' | translate)
-                      : (inv.status | enumLabel: 'invoiceStatus') || '—'
+                      : (inv | shownInvoiceStatus | enumLabel: 'invoiceStatus') || '—'
                   }}</span
                 >
                 @if (inv.creditedToInvoiceNumber) {
@@ -658,11 +658,16 @@
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'COMMON.STATUS' | translate }}</span>{{ ' '
-              }}<span class="status-badge" [class]="getStatusClass(inv.status)">{{
-                inv.status === 'SENT'
-                  ? ('BILLING.OUTSTANDING_COUNT' | translate)
-                  : (inv.status | enumLabel: 'invoiceStatus') || '—'
-              }}</span>
+              }}<span
+                class="status-badge"
+                [class]="getStatusClass(inv | shownInvoiceStatus)"
+                data-testid="invoice-detail-status"
+                >{{
+                  inv.status === 'SENT'
+                    ? ('BILLING.OUTSTANDING_COUNT' | translate)
+                    : (inv | shownInvoiceStatus | enumLabel: 'invoiceStatus') || '—'
+                }}</span
+              >
               @if (inv.creditedToInvoiceNumber) {
                 {{ ' '
                 }}<span class="field-hint">{{

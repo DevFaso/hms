@@ -14,7 +14,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import { DashboardService, KpiDashboard } from '../../services/dashboard.service';
 import { KpiSparklineComponent } from './kpi-sparkline.component';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../../shared/i18n/app-locale';
 import { localDateString, serverDateOrInstant } from '../../shared/date-utils';
 import { displayTimeZone } from '../../shared/hospital-clock';
 
@@ -169,13 +169,16 @@ export class KpiCardsComponent implements OnInit {
   }
 
   formatWindowDate(value: string): string {
-    return new Intl.DateTimeFormat(currentLocale(), {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      // r100: an instant reads in the hospital's zone; a bare calendar day keeps its day.
-      timeZone: value.includes('T') ? displayTimeZone() : undefined,
-    }).format(serverDateOrInstant(value));
+    return frenchFirst(
+      new Intl.DateTimeFormat(currentLocale(), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        // r100: an instant reads in the hospital's zone; a bare calendar day keeps its day.
+        timeZone: value.includes('T') ? displayTimeZone() : undefined,
+      }).format(serverDateOrInstant(value)),
+      currentLocale(),
+    );
   }
 
   private toIsoDate(d: Date): string {

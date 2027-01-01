@@ -16,6 +16,16 @@ describe('invalid-fields (QA D1072)', () => {
 
   afterEach(() => root.remove());
 
+  it('QA r129 B-04: feedback sits after the label around a tick box, never inside it', () => {
+    root.innerHTML =
+      '<label class="checkbox-inline" for="agree"><input id="agree" type="checkbox"> Replace</label>';
+    refuseFields(root, ['agree'], ['agree'], 'Confirm first.');
+    const label = root.querySelector('label')!;
+    const message = root.querySelector(`#${invalidMessageId('agree')}`)!;
+    expect(label.contains(message)).toBeFalse();
+    expect(label.nextElementSibling).toBe(message);
+  });
+
   it('keeps feedback outside an icon or password input wrapper while describing its input', () => {
     root.innerHTML =
       '<div class="input-wrapper"><span>icon</span><input id="password"><button type="button">show</button></div>';

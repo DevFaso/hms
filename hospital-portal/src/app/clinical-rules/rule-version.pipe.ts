@@ -2,6 +2,8 @@ import { formatDate } from '@angular/common';
 import { LOCALE_ID, Pipe, PipeTransform, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 
+import { frenchFirst } from '../shared/i18n/app-locale';
+
 /** Display projection only: the original version still identifies every sign-off request. */
 @Pipe({ name: 'ruleVersion', standalone: true })
 export class RuleVersionPipe implements PipeTransform {
@@ -20,7 +22,7 @@ export class RuleVersionPipe implements PipeTransform {
       date.getUTCDate() !== Number(match[1].slice(8, 10))
     )
       return value;
-    const label = formatDate(match[1], 'mediumDate', this.locale);
+    const label = frenchFirst(formatDate(match[1], 'mediumDate', this.locale), this.locale);
     return (
       label +
       (match[2]

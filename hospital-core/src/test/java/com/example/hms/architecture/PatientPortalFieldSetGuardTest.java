@@ -162,6 +162,7 @@ class PatientPortalFieldSetGuardTest {
         Map.entry("createdAt", "when the bill was raised; " + UNSURE),
         Map.entry("updatedAt", "when the bill last changed; " + UNSURE),
         Map.entry("status", MONEY),
+        Map.entry("fullyCredited", "credit notes took the whole bill off and nothing was paid (QA r129 B-07)"),
         Map.entry("cancelledAt", "when a cancelled bill was cancelled; " + UNSURE));
 
     @Test

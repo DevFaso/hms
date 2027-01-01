@@ -71,6 +71,12 @@
     background: #f9fafb;
   }
 
+  // QA r129 A L-04: the record number sits under the name (it read « Test-TNMTNM6394 »).
+  .row-sub {
+    display: block;
+    color: var(--text-secondary);
+  }
+
   .row-overdue {
     background: #fff7f7;
   }

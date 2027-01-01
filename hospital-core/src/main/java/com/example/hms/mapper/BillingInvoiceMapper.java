@@ -24,6 +24,27 @@ public class BillingInvoiceMapper {
         this.billingPolicy = billingPolicy;
     }
 
+    /** QA r129 B-07: the adjustments ledger, read for a settled invoice nobody paid; null in a mapper built by hand. */
+    private com.example.hms.repository.InvoiceAdjustmentRepository adjustments;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setAdjustments(com.example.hms.repository.InvoiceAdjustmentRepository adjustments) {
+        this.adjustments = adjustments;
+    }
+
+    /**
+     * QA r129 B-07: whether credit notes took the whole bill off with nothing ever paid. The ledger is read only
+     * for a PAID invoice of zero with no money received, so a list pays nothing for its other rows.
+     */
+    private boolean fullyCredited(BillingInvoice invoice) {
+        if (adjustments == null || invoice.getId() == null
+                || !com.example.hms.utility.InvoiceBalance.settledWithNothingPaid(invoice)) {
+            return false;
+        }
+        return com.example.hms.utility.InvoiceBalance.fullyCreditedOf(invoice,
+            adjustments.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId()));
+    }
+
     public BillingInvoiceResponseDTO toBillingInvoiceResponseDTO(BillingInvoice invoice) {
         return toBillingInvoiceResponseDTO(invoice, hospitalId -> billingPolicy.taxAttachment(hospitalId));
     }
@@ -144,6 +165,7 @@ public class BillingInvoiceMapper {
         dto.setPatientResponsibilityAmount(com.example.hms.utility.InvoiceBalance.patientShareOf(invoice));
 
         dto.setStatus(invoice.getStatus() != null ? invoice.getStatus().name() : null);
+        dto.setFullyCredited(fullyCredited(invoice));
         // QA D1901: server-written notes and reasons in the reader's language
         // (Accept-Language); what a person typed is shown as typed.
         dto.setNotes(com.example.hms.service.billing.BillingTextRenderer.render(invoice.getNotesCode(), invoice.getNotesArgs(),

@@ -117,10 +117,16 @@ export function refuseFields(
         msg.setAttribute('role', 'alert');
         // Keep feedback outside checkbox labels and icon/password input wrappers,
         // so the message cannot become another item in their horizontal layout.
-        (el.closest(".checkbox-label, [class*='input-wrapper']") ?? el).insertAdjacentElement(
-          'afterend',
-          msg,
-        );
+        // QA r129 B-04: the same for any label around a tick box or a radio (`.checkbox-inline`,
+        // `.checkbox-field` …): inside it the message squeezed the box to a few pixels.
+        const boxLabel = el.matches('input[type="checkbox"], input[type="radio"]')
+          ? el.closest('label')
+          : null;
+        (
+          el.closest(".checkbox-label, [class*='input-wrapper']") ??
+          boxLabel ??
+          el
+        ).insertAdjacentElement('afterend', msg);
       }
       msg.textContent = reason;
       // The refusal's stable code, read by the check that owns it (never its translated text).

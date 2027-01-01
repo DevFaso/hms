@@ -8907,6 +8907,7 @@
       "INVOICE_STATUS": {
         "CANCELLED": "Cancelada",
         "DRAFT": "Borrador",
+        "FULLY_CREDITED": "Totalmente abonada",
         "PAID": "Pagada",
         "PARTIALLY_PAID": "Parcialmente pagada",
         "SENT": "Emitida",

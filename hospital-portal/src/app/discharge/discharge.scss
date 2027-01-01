@@ -459,7 +459,9 @@ td.actions-cell > .cell-box {
   border-radius: 11px;
   padding: 11px;
 }
-.workspace-tabs {
+// QA r129 A L-10: the shared `.operations-dashboard .filter-bar` rule outranked a bare
+// `.workspace-tabs` and took its top padding: the tabs sat against the top of the card.
+.discharge-dashboard .filter-bar.workspace-tabs {
   padding: 20px 22px 0;
   margin: 0;
 }
@@ -562,7 +564,7 @@ summary:focus-visible {
   .discharge-dashboard .summary-cards {
     grid-template-columns: 1fr;
   }
-  .workspace-tabs {
+  .discharge-dashboard .filter-bar.workspace-tabs {
     padding: 16px 16px 0;
   }
   .filter-bar:not(.workspace-tabs) {

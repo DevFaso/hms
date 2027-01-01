@@ -695,6 +695,8 @@ export class EnumLabelService implements OnDestroy {
       PARTIALLY_PAID: 'Partially Paid',
       PAID: 'Paid',
       CANCELLED: 'Cancelled',
+      // QA r129 B-07: shown for a PAID invoice its credit notes took off whole (never a stored status).
+      FULLY_CREDITED: 'Fully credited',
     },
     invoiceItemCategory: {
       SERVICE: 'Service',

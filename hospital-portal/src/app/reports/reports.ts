@@ -25,6 +25,7 @@ import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields'
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { frenchFirst } from '../shared/i18n/app-locale';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 /**
@@ -171,11 +172,14 @@ export class ReportsComponent implements OnInit {
       const year = Number(token.slice(0, 4));
       const month = Number(token.slice(4));
       if (year < 100 || month < 1 || month > 12) return token;
-      return new Intl.DateTimeFormat(locale, {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${token.slice(0, 4)}-${token.slice(4)}-01T00:00:00Z`));
+      return frenchFirst(
+        new Intl.DateTimeFormat(locale, {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(new Date(`${token.slice(0, 4)}-${token.slice(4)}-01T00:00:00Z`)),
+        locale,
+      );
     }
     if (period === 'DAILY' && /^\d{4}-\d{2}-\d{2}$/.test(token)) {
       const date = new Date(`${token}T00:00:00Z`);
@@ -186,7 +190,10 @@ export class ReportsComponent implements OnInit {
         date.getUTCDate() !== Number(token.slice(8, 10))
       )
         return token;
-      return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+      return frenchFirst(
+        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date),
+        locale,
+      );
     }
     if (period === 'WEEKLY') {
       const week = /^(\d{4})-W(\d{2})$/.exec(token);

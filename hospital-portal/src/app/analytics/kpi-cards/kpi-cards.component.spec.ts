@@ -49,7 +49,8 @@ describe('KpiCardsComponent', () => {
       noShowRate: { totalAppointments: 0, noShowCount: 0 },
     });
 
-    expect(el.querySelector('[data-testid=kpi-period]')?.textContent).toContain('1 oct. 2026');
+    // QA r129 B-02: the first of a month is « 1er » in French.
+    expect(el.querySelector('[data-testid=kpi-period]')?.textContent).toContain('1er oct. 2026');
     expect(el.querySelector('[data-testid=kpi-period]')?.textContent).toContain('30 oct. 2026');
     expect(subtitles(el)).toEqual([
       'Aucune donnée sur la période',

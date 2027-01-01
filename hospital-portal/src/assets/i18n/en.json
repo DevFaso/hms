@@ -8907,6 +8907,7 @@
       "INVOICE_STATUS": {
         "CANCELLED": "Cancelled",
         "DRAFT": "Draft",
+        "FULLY_CREDITED": "Fully credited",
         "PAID": "Paid",
         "PARTIALLY_PAID": "Partially Paid",
         "SENT": "Issued",

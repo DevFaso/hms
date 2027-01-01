@@ -51,6 +51,7 @@ import { UnbilledOrdersComponent } from './unbilled-orders/unbilled-orders.compo
 import { formatCfa } from '../shared/i18n/app-locale';
 import { pluralKey } from '../shared/i18n/plural';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { ShownInvoiceStatusPipe } from '../shared/pipes/shown-invoice-status.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
@@ -200,6 +201,7 @@ function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceRespo
     FormsModule,
     TranslatePipe,
     EnumLabelPipe,
+    ShownInvoiceStatusPipe,
     DashPipe,
     PatientPickerComponent,
     DialogA11yDirective,
@@ -2566,6 +2568,9 @@ export class BillingComponent implements OnInit {
       case 'PARTIALLY_PAID':
         return 'status-badge status-partial';
       case 'CANCELLED':
+        return 'status-badge status-cancelled';
+      // QA r129 B-07: nobody paid it: the neutral grey, not the green of a paid invoice.
+      case 'FULLY_CREDITED':
         return 'status-badge status-cancelled';
       default:
         return 'status-badge';

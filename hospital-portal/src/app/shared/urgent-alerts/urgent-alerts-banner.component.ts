@@ -17,7 +17,7 @@ import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../refusal-reason';
-import { currentLocale } from '../i18n/app-locale';
+import { currentLocale, frenchFirst } from '../i18n/app-locale';
 import { serverInstant } from '../date-utils';
 import { OWN_URGENT_ALERT_ROLES, urgentAlertAge } from './urgent-alert-age';
 import { inHospitalZone } from '../hospital-clock';
@@ -393,16 +393,19 @@ export class UrgentAlertsBannerComponent {
 
   formatDate(iso: string | null): string {
     if (!iso) return '';
-    return serverInstant(iso).toLocaleString(
+    return frenchFirst(
+      serverInstant(iso).toLocaleString(
+        currentLocale(),
+        inHospitalZone({
+          // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      ),
       currentLocale(),
-      inHospitalZone({
-        // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
     );
   }
 }

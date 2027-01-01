@@ -853,7 +853,7 @@
               <option value="">{{ 'CONSULTATIONS.SELECT_CONSULTANT' | translate }}</option>
               @for (s of filteredAssignStaff(); track s.id) {
                 <option [value]="s.id">
-                  {{ s.name }} \u2014
+                  {{ s.name }} —
                   {{
                     (s.specialization ? (s.specialization | enumLabel: 'specialization') : '') ||
                       (s.roleName | roleLabel) ||

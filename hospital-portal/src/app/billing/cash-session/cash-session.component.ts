@@ -262,6 +262,8 @@ export class CashSessionComponent {
         next: (closed) => {
           this.busy.set(null);
           this.replace(closed);
+          // QA r129 B-01: a till of an earlier day, once closed, leaves the « left open » list at once.
+          this.allLeftOpen.update((list) => list.filter((open) => open.id !== closed.id));
           this.toast.success(this.translate.instant('BILLING.CASH_SESSION.CLOSED_TOAST'));
         },
         error: (err: unknown) => {

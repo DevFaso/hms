@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { ClaimBatchesComponent, previousMonth } from './claim-batches.component';
 import { ClaimBatch, InsurerClaimsService } from '../../services/insurer-claims.service';
@@ -155,6 +155,34 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
       }),
     );
     expect(body.clientRequestId).toBeTruthy();
+    expect(navigate).toHaveBeenCalledWith(['/billing/bordereaux', 'draft-9']);
+  });
+
+  // QA r129 B-08: a second click while the first answer is slow must not ask for a second draft.
+  it('while the draft is being prepared the button is off and a second click sends nothing', () => {
+    render(['ROLE_BILLING_SPECIALIST']);
+    const answer = new Subject<ClaimBatch>();
+    claims.createBatch.and.returnValue(answer);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture.componentInstance.payerId.set('payer-1');
+    const button = host().querySelector<HTMLButtonElement>('[data-testid="claim-batch-create"]')!;
+
+    fixture.componentInstance.create();
+    fixture.detectChanges();
+    expect(button.disabled).toBeTrue();
+    fixture.componentInstance.create();
+    expect(claims.createBatch).toHaveBeenCalledTimes(1);
+    const key = claims.createBatch.calls.mostRecent().args[0].clientRequestId;
+
+    // A failed answer gives the button back, and the retry keeps the key: the server answers one draft.
+    answer.error(new Error('timeout'));
+    fixture.detectChanges();
+    expect(button.disabled).toBeFalse();
+    claims.createBatch.and.returnValue(
+      of({ ...sent, id: 'draft-9', status: 'DRAFT', number: null }),
+    );
+    fixture.componentInstance.create();
+    expect(claims.createBatch.calls.mostRecent().args[0].clientRequestId).toBe(key);
     expect(navigate).toHaveBeenCalledWith(['/billing/bordereaux', 'draft-9']);
   });
 

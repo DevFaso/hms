@@ -8873,6 +8873,7 @@
       "INVOICE_STATUS": {
         "CANCELLED": "Annulée",
         "DRAFT": "Brouillon",
+        "FULLY_CREDITED": "Entièrement créditée",
         "PAID": "Payée",
         "PARTIALLY_PAID": "Partiellement payée",
         "SENT": "Émise",

@@ -103,6 +103,7 @@ import { LabService } from '../services/lab.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { ShownInvoiceStatusPipe } from '../shared/pipes/shown-invoice-status.pipe';
 import { localDateString } from '../shared/date-utils';
 import { EnumLabelService } from '../core/enum-label.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -114,7 +115,7 @@ import {
   CredentialRenewalTarget,
 } from './credential-renewal/credential-renewal.component';
 
-import { clockTimeOptions, currentLocale, formatCfa } from '../shared/i18n/app-locale';
+import { clockTimeOptions, currentLocale, formatCfa, frenchFirst } from '../shared/i18n/app-locale';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
@@ -261,6 +262,7 @@ export function safetyAlertsCard(
     InBasketPanelComponent,
     UrgentAlertsBannerComponent,
     EnumLabelPipe,
+    ShownInvoiceStatusPipe,
     CredentialRenewalComponent,
     CfaPipe,
     OnboardingChecklistComponent,
@@ -2824,14 +2826,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Locale-aware version of the long-form date shown beneath the hero greeting. */
   private formatTodayLabel(lang: string | null | undefined): string {
     const localeTag = this.toBrowserLocaleTag(lang);
-    return new Date().toLocaleDateString(
+    return frenchFirst(
+      new Date().toLocaleDateString(
+        localeTag,
+        inHospitalZone({
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
+      ),
       localeTag,
-      inHospitalZone({
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }),
     );
   }
 
