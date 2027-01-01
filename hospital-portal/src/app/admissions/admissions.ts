@@ -38,7 +38,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OrderSetPickerComponent } from './order-set-picker/order-set-picker.component';
 import { AuthService } from '../auth/auth.service';
 import { ActionKey, actionRoles } from '../core/action-permissions';
@@ -126,7 +126,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     PatientSublinePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     OrderSetPickerComponent,
     DischargeOpenAlertsComponent,
     HospitalScopeChipComponent,
@@ -515,10 +515,12 @@ export class AdmissionsComponent implements OnInit {
   }
 
   availableNewAdmissionBeds(): BedResponse[] {
-    const beds = this.newAdmissionBeds();
-    return this.midwifeBedsOnly()
-      ? bedsAMidwifeAssigns(beds, this.form.admissionType === 'NEWBORN')
-      : beds;
+    return this.bedsForStay(this.newAdmissionBeds(), this.form.admissionType === 'NEWBORN');
+  }
+
+  private bedsForStay(beds: BedResponse[], newborn: boolean): BedResponse[] {
+    // The server checks age for this patient. Admission type only limits midwife permissions.
+    return this.midwifeBedsOnly() ? bedsAMidwifeAssigns(beds, newborn) : beds;
   }
 
   /* ── Discharge signals ── */
@@ -932,10 +934,20 @@ export class AdmissionsComponent implements OnInit {
     this.orderSetPicker.set(null);
   }
 
+  protected careInstructions(admission: AdmissionResponse) {
+    if (!this.canApplyOrderSets()) return [];
+    return (admission.customOrders ?? []).filter(
+      (order) =>
+        order?.sourceOrderSetId &&
+        ['DIET', 'ACTIVITY', 'MONITORING'].includes(order.orderType ?? ''),
+    );
+  }
+
   onOrderSetApplied(summary: AppliedOrderSetSummary): void {
     // Compute the real created/skipped counts from the backend summary
     // so the toast shows accurate numbers instead of empty placeholders.
     const count = appliedOrderCount(summary);
+    if (summary.instructionCount) this.load();
     // QA D1439: the panel's own sentence, singular for one.
     this.toast.success(
       this.translate.instant(appliedResultKey(count), {
@@ -1242,11 +1254,7 @@ export class AdmissionsComponent implements OnInit {
     this.bedsLoading.set(true);
     this.bedService.getAvailableBeds(adm.patientId).subscribe({
       next: (beds) => {
-        this.availableBeds.set(
-          this.midwifeBedsOnly()
-            ? bedsAMidwifeAssigns(beds, adm.admissionType === 'NEWBORN')
-            : beds,
-        );
+        this.availableBeds.set(this.bedsForStay(beds, adm.admissionType === 'NEWBORN'));
         this.bedsLoading.set(false);
       },
       error: () => {

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { OrganizationListComponent } from './organization-list';
@@ -11,6 +11,7 @@ import { roleContextStub } from '../testing/role-context.stub';
 import en from '../../assets/i18n/en.json';
 import es from '../../assets/i18n/es.json';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 type Bundle = Record<string, unknown>;
 
@@ -81,7 +82,7 @@ describe('OrganizationListComponent — the deactivate dialog says what happens 
     );
     orgSpy.getTypes.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [OrganizationListComponent, TranslateModule.forRoot()],
+      imports: [OrganizationListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrganizationService, useValue: orgSpy },

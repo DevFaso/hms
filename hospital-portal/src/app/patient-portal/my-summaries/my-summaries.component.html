@@ -41,6 +41,16 @@
                   ><span class="pli-hospital">{{ s.hospitalName }}</span> ·
                   {{ s.encounterType | enumLabel: 'encounterType' }}</span
                 >
+                @if (s.visitStartDate) {
+                  <span class="avs-dept" data-testid="avs-visit-started">{{
+                    'PORTAL.SUMMARIES.VISIT_STARTED'
+                      | translate
+                        : {
+                            start: (s.visitStartDate | serverTime | dateTime: 'date'),
+                            end: (s.encounterDate | serverTime | dateTime: 'date'),
+                          }
+                  }}</span>
+                }
               </div>
             </div>
             <span class="material-symbols-outlined avs-expand-icon">

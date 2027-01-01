@@ -157,10 +157,28 @@ public class PatientHospitalRegistration extends BaseEntity {
         setStayStatus(PatientStayStatus.READY_FOR_DISCHARGE);
     }
 
+    /**
+     * A discharge request is rejected or withdrawn: the patient is no longer ready for discharge. Review of
+     * #1944: the stay status goes back to ADMITTED only from READY_FOR_DISCHARGE. A request can outlive its
+     * stay, and the status is then what the stay made it since (DISCHARGED after a direct discharge, ADMITTED
+     * after a readmission, REGISTERED after a cancelled stay): rejecting the old request does not readmit.
+     */
     public void clearReadyForDischarge() {
         this.readyByStaffId = null;
         this.readyForDischargeNote = null;
-        setStayStatus(PatientStayStatus.ADMITTED);
+        if (this.stayStatus == PatientStayStatus.READY_FOR_DISCHARGE) {
+            setStayStatus(PatientStayStatus.ADMITTED);
+        }
+    }
+
+    /**
+     * The discharge request that marked the patient ready was closed with its stay (review of #1948): the
+     * nurse who asked and her note go with it, so the next stay does not show them as its own. The stay
+     * status is left to whatever closed the stay.
+     */
+    public void forgetDischargeReadiness() {
+        this.readyByStaffId = null;
+        this.readyForDischargeNote = null;
     }
 
     /**

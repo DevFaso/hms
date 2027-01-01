@@ -352,11 +352,14 @@ class GeneralReferralServiceImplTest {
     @Test
     @DisplayName("submitReferral transitions draft to submitted")
     void submitReferral() {
+        var notices = org.mockito.Mockito.mock(com.example.hms.service.notification.ReferralNotices.class);
+        service.setWorkNotices(notices);
         GeneralReferral referral = buildReferral();
         when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
         when(referralRepository.save(any(GeneralReferral.class))).thenAnswer(inv -> inv.getArgument(0));
 
         GeneralReferralResponseDTO result = service.submitReferral(referralId);
+        org.mockito.Mockito.verify(notices).submitted(referral);
 
         assertThat(result.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
     }
@@ -387,6 +390,46 @@ class GeneralReferralServiceImplTest {
         List<GeneralReferralResponseDTO> visible = service.getReferralsForPortalPatient(portalPatientId);
 
         assertThat(visible).extracting(GeneralReferralResponseDTO::getStatus).containsExactly(ReferralStatus.SUBMITTED);
+    }
+
+    @Test
+    void rejectionNotifiesReferrer() {
+        var notices = org.mockito.Mockito.mock(com.example.hms.service.notification.ReferralNotices.class);
+        service.setWorkNotices(notices);
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(referralRepository.save(any(GeneralReferral.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+        var request = new com.example.hms.payload.dto.referral.RejectReferralRequestDTO();
+        request.setReason("no");
+        service.rejectReferral(referralId, request);
+        org.mockito.Mockito.verify(notices).rejected(referral);
+    }
+
+    @Test
+    @DisplayName("QA r126 A-05: accepting, closing and withdrawing a referral each tell the other side")
+    void everyStepTheOtherSideWaitsOnIsNotified() {
+        var notices = org.mockito.Mockito.mock(com.example.hms.service.notification.ReferralNotices.class);
+        service.setWorkNotices(notices);
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+        when(referralRepository.save(any(GeneralReferral.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+
+        service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId);
+        org.mockito.Mockito.verify(notices).accepted(referral);
+
+        service.completeReferral(referralId, "Summary text", "Follow-up plan");
+        org.mockito.Mockito.verify(notices).completed(referral);
+
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        when(roleValidator.getCurrentUserId()).thenReturn(referringProvider.getUser().getId());
+        service.cancelReferral(referralId, "Patient declined");
+        org.mockito.Mockito.verify(notices).cancelled(referral);
+        org.mockito.Mockito.verifyNoMoreInteractions(notices);
     }
 
     // ── acknowledgeReferral ─────────────────────────────────────────────────

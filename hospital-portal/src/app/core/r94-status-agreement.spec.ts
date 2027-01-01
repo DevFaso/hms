@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import { EnumLabelService } from './enum-label.service';
 import { PluralPipe } from '../shared/i18n/plural';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('r94 French status agreement', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
     translate.use('fr');

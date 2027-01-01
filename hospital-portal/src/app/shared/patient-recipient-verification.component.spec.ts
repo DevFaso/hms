@@ -1,17 +1,17 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientRecipientVerificationComponent } from './patient-recipient-verification.component';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Patient recipient verification', () => {
   let fixture: ComponentFixture<PatientRecipientVerificationComponent>;
   let http: HttpTestingController;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [PatientRecipientVerificationComponent, TranslateModule.forRoot()],
+      imports: [PatientRecipientVerificationComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

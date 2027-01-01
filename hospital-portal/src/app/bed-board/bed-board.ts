@@ -15,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   BedBoard,
@@ -30,7 +30,7 @@ import {
   IsolationService,
 } from '../services/isolation.service';
 import { TransferOrderResponse, TransferService } from '../services/transfer.service';
-import { BedService, WardResponse } from '../services/bed.service';
+import { BedService, WardResponse, newbornBed } from '../services/bed.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -79,7 +79,7 @@ const INFANT_WARD_TYPES: readonly string[] = ['NICU', 'MATERNITY', 'PEDIATRIC', 
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ModalDialogDirective,
     UrgentAlertMarkComponent,
@@ -118,7 +118,7 @@ export class BedBoardComponent implements OnInit {
   showWardType(ward: WardBoard): boolean {
     const label = this.enumLabels.transform(ward.wardType, 'wardType');
     return (
-      label.trim().localeCompare(ward.wardName.trim(), this.translate.currentLang || 'fr', {
+      label.trim().localeCompare(ward.wardName.trim(), this.translate.getCurrentLang() || 'fr', {
         sensitivity: 'base',
       }) !== 0
     );
@@ -385,11 +385,13 @@ export class BedBoardComponent implements OnInit {
     }
     const spokenFor = new Set(this.pendingTransfers().map((t) => t.toBedId));
     const eligible = this.eligibleBedIds();
+    const stay = this.transferTarget();
     const options = current.wards.flatMap((w) =>
       w.rooms
         .flatMap((r) => r.beds)
         .filter((b) => b.status === 'AVAILABLE' && !spokenFor.has(b.bedId))
         .filter((b) => eligible === null || eligible.has(b.bedId))
+        .filter((b) => stay?.infant !== false || !newbornBed(w.wardType, b.bedType))
         .map((b) => ({
           bedId: b.bedId,
           label: `${w.wardName} — ${b.bedNumber}`,

@@ -9,7 +9,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import { DataResidencyService } from '../../services/data-residency.service';
@@ -66,7 +66,7 @@ function focusReason(): void {
     KeyLabelPipe,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,

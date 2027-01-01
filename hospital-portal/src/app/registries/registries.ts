@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription, forkJoin, of, switchMap } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
@@ -71,7 +71,7 @@ interface RegistryLoad {
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     ModalDialogDirective,
   ],

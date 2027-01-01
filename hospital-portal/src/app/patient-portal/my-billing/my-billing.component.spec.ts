@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { MyBillingComponent } from './my-billing.component';
@@ -11,6 +11,7 @@ import {
 } from '../../services/patient-portal.service';
 import { formatCfa } from '../../shared/i18n/app-locale';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The patient's statements and the pay-an-invoice dialog. Asserted through the
@@ -62,7 +63,7 @@ describe('MyBillingComponent', () => {
       'getMyReceiptPdf',
     ]);
     TestBed.configureTestingModule({
-      imports: [MyBillingComponent, TranslateModule.forRoot()],
+      imports: [MyBillingComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: portal }],
     });
     const translate = TestBed.inject(TranslateService);

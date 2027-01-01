@@ -48,9 +48,25 @@ import java.util.UUID;
  * {@code DeliveryChargeService} set (QA D516).
  *
  * <p>When issued, the visit invoice takes the copay paid at check-in (QA D210),
- * so the patient is not billed twice for it. One visit invoice per visit: a
- * visit that already has a live invoice other than its copay is left alone
- * (a re-delivered event, or a cashier who already billed it).
+ * so the patient is not billed twice for it.
+ *
+ * <p>QA r126 A-01: never twice, and never left out. A visit that already had a
+ * live invoice other than its copay (a consultation paid before the doctor saw
+ * the patient, a cashier who billed part of it) was left alone, so everything
+ * ordered or done afterwards reached no invoice and no list. Every line is now
+ * reduced by what a live invoice already bills ({@link VisitAlreadyBilled}),
+ * and only the rest is charged: a re-delivered event, or a visit billed in
+ * full, still adds nothing. An issued invoice is never modified: the rest goes
+ * on the visit's draft that can still take a line ({@link EpisodeInvoice}),
+ * else on a further draft whose note names the visit and what is already
+ * invoiced, for the cashier to check before issuing.
+ *
+ * <p>QA r127: care billed and paid on an invoice that names no visit (a cashier's invoice made beside the visit)
+ * was billed again on the visit's draft. Such lines are now counted too, under narrow rules, and each line counted is
+ * recorded as this visit's so that it is never counted for another ({@link #linesNamingNoVisit},
+ * {@link #countForVisit}); the draft's note then names that invoice. The note names at most
+ * {@link #INVOICES_NAMED} invoices and counts the others: the list of every earlier invoice of a long stay used to
+ * be written whole into a column of 2 048 characters.
  *
  * <p>Owner decision 2026-12-15: ONE patient invoice per delivery episode. A stay whose birth charge is still a
  * draft ({@link EpisodeInvoice}) gets its lines on that draft, which then becomes the visit invoice
@@ -66,6 +82,15 @@ import java.util.UUID;
 public class EncounterCheckoutChargeListener {
 
     static final String DRAFT_NOTE_CODE = "billing.checkout.draftNote";
+    /** QA r126 A-01: a draft opened beside what the visit already has invoiced; names the visit and those invoices. */
+    static final String FURTHER_DRAFT_NOTE_CODE = "billing.checkout.furtherDraftNote";
+    /** QA r127: the same, naming the latest {@link #INVOICES_NAMED} invoices and counting the others. */
+    static final String FURTHER_DRAFT_NOTE_MORE_CODE = "billing.checkout.furtherDraftNoteMore";
+    /** The notes a checkout writes: the only ones it rewrites on a draft it adds lines to. */
+    static final java.util.Set<String> CHECKOUT_NOTE_CODES = java.util.Set.of(DRAFT_NOTE_CODE,
+        FURTHER_DRAFT_NOTE_CODE, FURTHER_DRAFT_NOTE_MORE_CODE);
+    /** How many earlier invoices a further draft's note names before it counts the rest. */
+    static final int INVOICES_NAMED = 10;
 
     private static final List<String> FALLBACK_OWNER_ROLES = List.of("ROLE_BILLING_SPECIALIST", "ROLE_HOSPITAL_ADMIN");
 
@@ -121,6 +146,30 @@ public class EncounterCheckoutChargeListener {
         this.chargeTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /** QA r126 A-01: the units of an order on live lines at the hospital; null in a hand-built unit test. */
+    private com.example.hms.repository.InvoiceItemRepository itemRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setItemRepository(com.example.hms.repository.InvoiceItemRepository itemRepository) {
+        this.itemRepository = itemRepository;
+    }
+
+    /** QA r126 A-01: the category of a line priced from the price list; null in a hand-built unit test. */
+    private com.example.hms.repository.PriceListItemRepository priceListItemRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPriceListItemRepository(com.example.hms.repository.PriceListItemRepository priceListItemRepository) {
+        this.priceListItemRepository = priceListItemRepository;
+    }
+
+    /** QA r127: what credit notes took off the lines naming no visit; null in a hand-built unit test. */
+    private com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdjustmentRepository(com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository) {
+        this.adjustmentRepository = adjustmentRepository;
+    }
+
     /**
      * Not transactional itself: the charge runs in its own REQUIRES_NEW
      * transaction ({@code chargeTx}), so a failure at commit (a constraint, a
@@ -154,15 +203,15 @@ public class EncounterCheckoutChargeListener {
         // Owner decision 2026-12-15: the visit is locked before its invoices are read, and held until this charge
         // commits, so a birth charge posted at the same moment cannot open a second invoice beside this one.
         episodeInvoice.lockEpisode(encounter);
-        // One visit invoice per visit: the copay is folded into it when it is issued.
-        boolean alreadyBilled = invoiceRepository
-            .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED).stream()
-            .anyMatch(existing -> !existing.isBesideTheVisitInvoice());
-        if (alreadyBilled) {
-            log.info("Visit {} already has an invoice; checkout did not open another", encounter.getId());
-            return Optional.empty();
-        }
         UUID hospitalId = encounter.getHospital().getId();
+        // QA r126 A-01: what the visit's live invoices already bill is read first, and only the rest is charged. The
+        // visit used to be left alone as soon as it had an invoice other than its copay.
+        List<BillingInvoice> live = invoiceRepository
+            .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED);
+        java.time.LocalDateTime checkedOutAt = event.checkedOutAt() != null
+            ? event.checkedOutAt() : encounter.getCheckoutTimestamp();
+        // QA r127: what the patient was billed in the visit's window on issued invoices that name no visit.
+        List<InvoiceItem> namingNoVisit = new java.util.ArrayList<>(linesNamingNoVisit(encounter, hospitalId));
         Optional<UserRoleHospitalAssignment> owner = ownerOf(encounter, hospitalId);
         if (owner.isEmpty()) {
             log.warn("Visit {} at hospital {} was not billed: no active assignment can own the lines",
@@ -170,8 +219,6 @@ public class EncounterCheckoutChargeListener {
             return Optional.empty();
         }
         VisitPriceList prices = new VisitPriceList(treatmentRepository.findByHospital_Id(hospitalId));
-        java.time.LocalDateTime checkedOutAt = event.checkedOutAt() != null
-            ? event.checkedOutAt() : encounter.getCheckoutTimestamp();
         // Billing-money plan PR 3 (D-4): the price list of the visit's own hospital, as it stood on the checkout
         // day (Africa/Ouagadougou); a price that starts tomorrow never prices today's visit.
         TariffResolver.Tariffs tariffs = new TariffResolver.Tariffs(tariffResolver, hospitalId,
@@ -180,34 +227,83 @@ public class EncounterCheckoutChargeListener {
 
         // QA R102-03: the lines are asked for BEFORE the invoice is built, so a visit that bills nothing
         // (a newborn who shared the mother's bed has no bed days) opens no invoice, and takes no number.
-        List<InvoiceItem> lines = new java.util.ArrayList<>();
+        // Review of #1943: the whole checkout is matched to the live lines at once (the surest matches first), so
+        // what is left does not depend on the order of the sources or of the lines.
+        List<VisitAlreadyBilled.Pending> checkout = new java.util.ArrayList<>();
         for (VisitChargeSource source : sources) {
             if (!source.type().onVisitInvoice()) {
                 continue;
             }
             for (VisitChargeSource.VisitCharge charge : source.charges(visit)) {
-                lines.add(line(charge, source.type(), owner.get()));
+                checkout.add(new VisitAlreadyBilled.Pending(charge, source.type()));
+            }
+        }
+        // QA r127: a line naming no visit counts only once it is recorded as this visit's. One that another visit's
+        // checkout took at the same moment is dropped and the sharing is done again without it, so the care it
+        // would have covered is billed here rather than left out.
+        int[] unitsLeft;
+        List<InvoiceItem> counted;
+        // Review of #1947: the lines this checkout itself recorded (not those an earlier delivery of the event
+        // already had), so that one the final sharing no longer counts is given back.
+        java.util.Set<InvoiceItem> recordedNow = new java.util.LinkedHashSet<>();
+        while (true) {
+            VisitAlreadyBilled alreadyBilled = new VisitAlreadyBilled(live,
+                itemRepository == null ? null
+                    : (type, orderId) -> itemRepository.sumLiveQuantityOfOrder(type, orderId, hospitalId),
+                itemCategoryAt(hospitalId))
+                .alsoCountNamingNoVisit(namingNoVisit, creditedOf(namingNoVisit));
+            unitsLeft = alreadyBilled.unitsLeft(checkout);
+            counted = alreadyBilled.usedNamingNoVisit();
+            List<InvoiceItem> taken = countForVisit(counted, hospitalId, encounter.getId());
+            counted.stream()
+                .filter(line -> !taken.contains(line) && line.getCountedForEncounterId() == null)
+                .forEach(recordedNow::add);
+            if (taken.isEmpty()) {
+                break;
+            }
+            namingNoVisit.removeAll(taken);
+        }
+        releaseNoLongerCounted(recordedNow, counted, hospitalId, encounter.getId());
+        List<BillingInvoice> countedOn = counted.stream().map(InvoiceItem::getBillingInvoice)
+            .filter(java.util.Objects::nonNull).distinct().toList();
+        List<InvoiceItem> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < unitsLeft.length; i++) {
+            VisitChargeSource.VisitCharge charge = checkout.get(i).charge();
+            int left = unitsLeft[i];
+            if (left > 0) {
+                lines.add(line(left == charge.quantity() ? charge : charge.withQuantity(left),
+                    checkout.get(i).type(), owner.get()));
             }
         }
         if (lines.isEmpty()) {
-            log.info("Visit {} checked out with nothing to bill; no invoice opened", encounter.getId());
+            log.info("Visit {} checked out with nothing left to bill; no invoice opened ({} invoice(s) naming no "
+                + "visit counted)", encounter.getId(), countedOn.size());
             return Optional.empty();
         }
 
         // Owner decision 2026-12-15: the stay of a birth whose charge is still a draft is billed on that draft.
-        Optional<BillingInvoice> birthDraft = episodeInvoice.openDraftOf(encounter)
-            .filter(draft -> Boolean.TRUE.equals(draft.getDeliveryCharge()));
-        if (birthDraft.isPresent()) {
-            BillingInvoice invoice = birthDraft.get();
-            // From now on it is the visit invoice: the copay folds into it, and a re-delivered checkout sees the
-            // visit billed. FALSE (not null) keeps that the birth opened it.
-            invoice.setDeliveryCharge(Boolean.FALSE);
+        // QA r126 A-01: so is what is left of a visit on its own draft that can still take a line; an issued,
+        // part-paid or paid invoice is never one (EpisodeInvoice).
+        Optional<BillingInvoice> openDraft = episodeInvoice.openDraftOf(encounter);
+        if (openDraft.isPresent()) {
+            BillingInvoice invoice = openDraft.get();
+            if (Boolean.TRUE.equals(invoice.getDeliveryCharge())) {
+                // From now on it is the visit invoice: the copay folds into it. FALSE (not null) keeps that the
+                // birth opened it.
+                invoice.setDeliveryCharge(Boolean.FALSE);
+            }
             for (InvoiceItem line : lines) {
                 invoice = addLine(invoice, line);
             }
             invoice.setStatus(InvoiceStatus.DRAFT);
+            // QA r128: the draft's note is written as a new draft's would be: it names what is already invoiced,
+            // and the invoices naming no visit whose lines were counted as the visit's.
+            renoteExistingDraft(invoice, event.encounterCode() != null ? event.encounterCode() : encounter.getCode(),
+                java.util.stream.Stream
+                    .concat(live.stream().filter(existing -> !existing.isBesideTheVisitInvoice()), countedOn.stream())
+                    .toList());
             BillingInvoice saved = invoiceRepository.save(invoice);
-            log.info("Visit {} checked out: {} line(s) added to the birth's draft invoice {}", encounter.getId(),
+            log.info("Visit {} checked out: {} line(s) added to its draft invoice {}", encounter.getId(),
                 lines.size(), saved.getId());
             return Optional.of(saved);
         }
@@ -215,8 +311,13 @@ public class EncounterCheckoutChargeListener {
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         // QA D1901: the note is kept as its code and the visit's code, shown
         // in each reader's language; notes holds the French copy.
-        BillingText note = BillingText.of(DRAFT_NOTE_CODE,
-            BillingText.value(event.encounterCode() != null ? event.encounterCode() : encounter.getCode()));
+        String visitCode = event.encounterCode() != null ? event.encounterCode() : encounter.getCode();
+        // QA r126 A-01: beside what is already invoiced, the draft says so and names those invoices.
+        // QA r127: and the invoices naming no visit whose lines were counted as the visit's.
+        List<BillingInvoice> earlier = java.util.stream.Stream
+            .concat(live.stream().filter(existing -> !existing.isBesideTheVisitInvoice()), countedOn.stream())
+            .toList();
+        BillingText note = draftNote(visitCode, earlier);
         BillingInvoice invoice = BillingInvoice.builder()
             .patient(encounter.getPatient())
             .hospital(encounter.getHospital())
@@ -238,6 +339,139 @@ public class EncounterCheckoutChargeListener {
         log.info("Visit {} checked out: draft invoice {} with {} line(s)", encounter.getId(), saved.getId(),
             saved.getInvoiceItems() != null ? saved.getInvoiceItems().size() : 0);
         return Optional.of(saved);
+    }
+
+    /**
+     * QA r128: a checkout that adds its lines to a draft the visit already has left that draft's note as it was,
+     * so the invoice naming no visit whose lines were counted was named on a new draft and not on an existing one.
+     * The note is written again as a new draft's would be, from what stands now. Only a note a checkout wrote (or
+     * none) is replaced: a note a person typed, and the birth charge's, are theirs.
+     */
+    static void renoteExistingDraft(BillingInvoice draft, String visitCode, List<BillingInvoice> earlier) {
+        boolean blank = draft.getNotes() == null || draft.getNotes().isBlank();
+        boolean ours = draft.getNotesCode() != null && CHECKOUT_NOTE_CODES.contains(draft.getNotesCode());
+        if (!ours && !(blank && draft.getNotesCode() == null)) {
+            return;
+        }
+        BillingText note = draftNote(visitCode, earlier.stream()
+            .filter(invoice -> invoice != draft
+                && (invoice.getId() == null || !invoice.getId().equals(draft.getId()))).toList());
+        draft.setNotes(note.french());
+        draft.setNotesCode(note.code());
+        draft.setNotesArgs(note.argsJson());
+    }
+
+    /**
+     * The note of the draft a checkout opens. With nothing invoiced earlier, the plain note; else the note naming
+     * the earlier invoices, oldest first. QA r127: at most {@link #INVOICES_NAMED} numbers are written, the latest
+     * ones, and the others are counted, so the note has a bounded length whatever the number of earlier invoices
+     * (the column holds 2 048 characters).
+     */
+    static BillingText draftNote(String visitCode, List<BillingInvoice> earlier) {
+        if (earlier.isEmpty()) {
+            return BillingText.of(DRAFT_NOTE_CODE, BillingText.value(visitCode));
+        }
+        List<String> numbers = earlier.stream()
+            .sorted(java.util.Comparator.comparing(BillingInvoice::getCreatedAt,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+            .map(BillingInvoice::getInvoiceNumber).filter(java.util.Objects::nonNull).toList();
+        if (numbers.isEmpty()) {
+            return BillingText.of(FURTHER_DRAFT_NOTE_CODE, BillingText.value(visitCode), BillingText.value("—"));
+        }
+        int omitted = Math.max(numbers.size() - INVOICES_NAMED, 0);
+        String named = String.join(", ", numbers.subList(omitted, numbers.size()));
+        return omitted == 0
+            ? BillingText.of(FURTHER_DRAFT_NOTE_CODE, BillingText.value(visitCode), BillingText.value(named))
+            : BillingText.of(FURTHER_DRAFT_NOTE_MORE_CODE, BillingText.value(visitCode), BillingText.value(named),
+                BillingText.value(String.valueOf(omitted)));
+    }
+
+    /**
+     * QA r127: the lines the patient was billed at this hospital, in the visit's window, on issued invoices that
+     * name no visit. The window opens with the day the visit began (care paid at the till before the patient was
+     * registered at the desk) and closes now. Empty in a hand-built unit test.
+     */
+    private List<InvoiceItem> linesNamingNoVisit(Encounter encounter, UUID hospitalId) {
+        if (itemRepository == null || encounter.getId() == null || encounter.getPatient().getId() == null) {
+            return List.of();
+        }
+        java.time.LocalDateTime began = encounter.getArrivalTimestamp();
+        if (began == null || (encounter.getEncounterDate() != null && encounter.getEncounterDate().isBefore(began))) {
+            began = encounter.getEncounterDate();
+        }
+        if (began == null) {
+            return List.of();
+        }
+        UUID patientId = encounter.getPatient().getId();
+        java.time.LocalDateTime from = began.toLocalDate().atStartOfDay();
+        java.time.LocalDateTime until = java.time.LocalDateTime.now(ZoneId.systemDefault());
+        // Review of #1947: the invoices are locked, in the order of their ids, BEFORE their lines are read, with
+        // the lock a cancellation or a credit note takes, and held until this charge commits. An invoice cancelled
+        // or credited while the checkout was reading was otherwise still counted, and the care never billed. The
+        // lines are read only once locked, and only those of the invoices locked are kept.
+        List<UUID> invoiceIds = itemRepository.findInvoiceIdsOfIssuedLinesNamingNoVisit(patientId, hospitalId,
+            encounter.getId(), from, until);
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<UUID> locked = new java.util.HashSet<>();
+        for (UUID invoiceId : invoiceIds) {
+            invoiceRepository.findLockedAtHospital(invoiceId, hospitalId).ifPresent(invoice -> locked.add(invoiceId));
+        }
+        List<InvoiceItem> found = itemRepository.findIssuedLinesNamingNoVisit(patientId, hospitalId,
+            encounter.getId(), from, until);
+        return found == null ? List.of() : found.stream()
+            .filter(line -> line.getBillingInvoice() != null && locked.contains(line.getBillingInvoice().getId()))
+            .toList();
+    }
+
+    /** What the credit notes in force took off each of these lines; empty when none can be read. */
+    private java.util.Map<UUID, BigDecimal> creditedOf(List<InvoiceItem> lines) {
+        if (adjustmentRepository == null || lines.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, BigDecimal> credited = adjustmentRepository.creditNotesByInvoiceItem(
+            lines.stream().map(InvoiceItem::getId).filter(java.util.Objects::nonNull).toList());
+        return credited != null ? credited : java.util.Map.of();
+    }
+
+    /**
+     * QA r127: records each of {@code counted} as counted for this visit. Returns the lines that could NOT be
+     * recorded (another visit's checkout took them first): the caller must not count those.
+     */
+    private List<InvoiceItem> countForVisit(List<InvoiceItem> counted, UUID hospitalId, UUID encounterId) {
+        List<InvoiceItem> taken = new java.util.ArrayList<>();
+        for (InvoiceItem line : counted) {
+            if (itemRepository == null || line.getId() == null
+                    || itemRepository.countForEncounter(line.getId(), hospitalId, encounterId) != 1) {
+                taken.add(line);
+            }
+        }
+        return taken;
+    }
+
+    /**
+     * Review of #1947: a line recorded for this visit while the sharing was being settled, which the final sharing
+     * does not count, is released: left recorded, it could never be counted for the visit it does belong to.
+     */
+    void releaseNoLongerCounted(java.util.Collection<InvoiceItem> recordedNow, List<InvoiceItem> counted,
+                                UUID hospitalId, UUID encounterId) {
+        for (InvoiceItem line : recordedNow) {
+            if (itemRepository != null && line.getId() != null && !counted.contains(line)) {
+                itemRepository.releaseFromEncounter(line.getId(), hospitalId, encounterId);
+            }
+        }
+    }
+
+    /** The category of a price-list item of this hospital; null for an unknown item or another hospital's. */
+    private java.util.function.Function<UUID, com.example.hms.enums.PriceListCategory> itemCategoryAt(UUID hospitalId) {
+        if (priceListItemRepository == null) {
+            return id -> null;
+        }
+        return id -> priceListItemRepository.findById(id)
+            .filter(item -> hospitalId.equals(item.getHospitalId()))
+            .map(com.example.hms.model.PriceListItem::getCategory)
+            .orElse(null);
     }
 
     /**

@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { LabCriticalPendingComponent } from './lab-critical-pending';
 import { LabResultResponse } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * r65 D2183: the hospital admin paged from escalation round 2 sees what is
@@ -31,9 +31,9 @@ describe('LabCriticalPendingComponent', () => {
     } as LabResultResponse;
   }
 
-  function setup(hospitalId: string | null): void {
+  function setup(hospitalId: string | null, role = 'ROLE_HOSPITAL_ADMIN'): void {
     TestBed.configureTestingModule({
-      imports: [LabCriticalPendingComponent, TranslateModule.forRoot()],
+      imports: [LabCriticalPendingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -42,7 +42,7 @@ describe('LabCriticalPendingComponent', () => {
           useValue: roleContextStub({
             superAdmin: false,
             hospitalId,
-            roles: ['ROLE_HOSPITAL_ADMIN'],
+            roles: [role],
           }),
         },
       ],
@@ -57,6 +57,14 @@ describe('LabCriticalPendingComponent', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('omits settings for laboratory directors', () => {
+    setup('h-1', 'ROLE_LAB_DIRECTOR');
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/lab-results/hospital/h-1/critical/unacknowledged')
+      .flush([]);
+    expect(fixture.componentInstance.settingsHospitalId()).toBeNull();
+  });
   it('lists the hospital critical results still paging, longest first, with no acknowledge control', () => {
     setup('h-1');
     fixture.detectChanges();

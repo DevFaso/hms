@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { EMPTY, of, throwError } from 'rxjs';
@@ -19,6 +19,7 @@ import {
   ImpersonationIdentityChangedError,
   ImpersonationService,
 } from '../services/impersonation.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Registration: no username or password is asked (the server generates
@@ -52,7 +53,7 @@ describe('UserListComponent registration', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -388,10 +389,17 @@ describe('UserListComponent registration', () => {
     component.applyFilter();
     fixture.detectChanges();
     expect(component.reactivationHref(retired)).toBeNull();
-    const choice = fixture.nativeElement.querySelector('[data-testid="user-recovery-options"]');
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector(
+      '[data-testid="user-recovery-options"]',
+    );
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    trigger.click();
+    fixture.detectChanges();
+    // The choices open in an overlay above the table, not inside the row.
+    const choice = document.querySelector('[data-testid="user-recovery-menu"]');
     expect(choice?.textContent).toContain('Hospital A');
     expect(choice?.textContent).toContain('Hospital B');
-    expect(choice?.querySelectorAll('a').length).toBe(2);
+    expect(choice?.querySelectorAll('a[role="menuitem"]').length).toBe(2);
     expect(users.update).not.toHaveBeenCalled();
   });
 
@@ -605,7 +613,7 @@ describe('UserListComponent create modal as a hospital admin (QA D189, D195)', (
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -636,6 +644,19 @@ describe('UserListComponent create modal as a hospital admin (QA D189, D195)', (
     fixture = TestBed.createComponent(UserListComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('offers local staff including administrators in the hospital role filter', () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('#userRoleFilter') as HTMLSelectElement;
+    expect(Array.from(select.options, (option) => option.value)).toEqual([
+      '',
+      'HOSPITAL_ADMIN',
+      'NURSE',
+      'RECEPTIONIST',
+      'ADMIN',
+    ]);
   });
 
   it('offers staff roles only: no super-admin, admin or patient', () => {
@@ -690,7 +711,7 @@ describe('UserListComponent onboarding as a hospital admin (D201)', () => {
     users.search.and.returnValue(of(page) as never);
     users.adminRegister.and.returnValue(of({ id: 'u1' } as UserDetail));
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -747,7 +768,7 @@ describe('UserListComponent — the Profil column is labelled (QA D528/D663)', (
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -803,7 +824,7 @@ describe('UserListComponent — no archived hospital in the create picker (QA D8
       of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -850,7 +871,7 @@ describe('UserListComponent — the onboarding checklist link opens one hospital
       of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -914,7 +935,7 @@ describe('UserListComponent — no edit or delete on an account the caller may n
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -1000,7 +1021,7 @@ describe('UserListComponent — no edit or delete on an account the caller may n
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -1066,7 +1087,7 @@ describe('UserListComponent — two-step verification reset', () => {
       'info',
     ]);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,
@@ -1097,17 +1118,42 @@ describe('UserListComponent — two-step verification reset', () => {
   const el = (selector: string): HTMLElement | null =>
     (fixture.nativeElement as HTMLElement).querySelector(selector);
 
+  /** The row menu renders in an overlay on the document, outside the component's element. */
+  const menuItem = (): HTMLButtonElement | null =>
+    document.querySelector('[data-testid="mfa-reset-u9"]');
+
+  function openMenu(): HTMLElement {
+    const trigger = el('[data-testid="user-actions-u9"]')!;
+    trigger.click();
+    fixture.detectChanges();
+    return trigger;
+  }
+
   function open(): void {
-    (el('[data-testid="mfa-reset-u9"]') as HTMLButtonElement).click();
+    openMenu();
+    menuItem()!.click();
     fixture.detectChanges();
   }
 
   it('offers the reset on a colleague, never on the signed-in account', () => {
-    expect(el('[data-testid="mfa-reset-u9"]')).not.toBeNull();
-    expect(el('[data-testid="mfa-reset-me"]')).toBeNull();
-    const reset = el('[data-testid="mfa-reset-u9"]')!;
-    expect(reset.closest('details')?.querySelector('summary')).not.toBeNull();
+    expect(el('[data-testid="user-actions-u9"]')).not.toBeNull();
+    expect(el('[data-testid="user-actions-me"]')).toBeNull();
+    expect(el('details')).toBeNull();
+    expect(menuItem()).toBeNull();
+    const trigger = openMenu();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const reset = menuItem()!;
+    expect(reset.getAttribute('role')).toBe('menuitem');
+    expect(reset.closest('[role="menu"]')).not.toBeNull();
     expect(reset.querySelectorAll('span').length).toBeGreaterThan(1);
+  });
+
+  it('closes the menu once the reset is chosen', () => {
+    open();
+    expect(el('[data-testid="mfa-reset-dialog"]')).not.toBeNull();
+    expect(menuItem()).toBeNull();
+    expect(el('[data-testid="user-actions-u9"]')!.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('an empty reason is refused on its field, and nothing is sent', () => {

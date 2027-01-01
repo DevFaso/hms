@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AdminAssignmentsComponent } from './admin-assignments';
@@ -13,6 +13,7 @@ import { RoleService } from '../services/role.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r117 (RT-J): what the page says after « Nouvelle affectation » and « Régénérer » follows the
@@ -84,7 +85,7 @@ describe('AdminAssignmentsComponent — QA r117: the invitation outcome shown is
       'info',
     ]);
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

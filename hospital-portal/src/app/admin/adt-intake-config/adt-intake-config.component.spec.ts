@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AdtIntakeConfigComponent } from './adt-intake-config.component';
@@ -10,6 +9,7 @@ import { ReferralService } from '../../services/referral.service';
 import { StaffResponse, StaffService } from '../../services/staff.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('AdtIntakeConfigComponent', () => {
   let fixture: ComponentFixture<AdtIntakeConfigComponent>;
@@ -82,7 +82,7 @@ describe('AdtIntakeConfigComponent', () => {
     referrals.getDepartmentsByHospital.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [AdtIntakeConfigComponent, TranslateModule.forRoot()],
+      imports: [AdtIntakeConfigComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AdtIntakeConfigService, useValue: svc },
         { provide: ToastService, useValue: toast },

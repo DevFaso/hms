@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -35,7 +35,7 @@ const CONTACT_FIELDS = ['nb-contact-name', 'nb-contact-phone', 'nb-contact-relat
   standalone: true,
   imports: [
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DialogFocusDirective,
     PhoneFieldDirective,
     DateTimePipe,

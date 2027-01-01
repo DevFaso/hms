@@ -9,7 +9,7 @@ import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/h
 import { MfaService } from '../auth/mfa.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { BehaviorSubject, Observable, of, Subject, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -40,12 +40,18 @@ import {
   RoutingDecisionResponse,
 } from '../services/pharmacy.service';
 import { StaffResponse, StaffService } from '../services/staff.service';
+import {
+  PatientSafetySummary,
+  PatientStoryboard,
+  StoryboardService,
+} from '../services/storyboard.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Regression guard for the "Send prescription by SMS" dialog.
@@ -121,7 +127,7 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -665,7 +671,7 @@ describe('PrescriptionsComponent — signing', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -1654,6 +1660,7 @@ describe('PrescriptionsComponent — signing', () => {
       (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
     ).toBeNull();
     component.submitForm();
+    expect(TestBed.inject(ToastService).success).toHaveBeenCalledWith('PRESCRIPTIONS.CANCELLED_OK');
     expect(prescriptionService.update).toHaveBeenCalledWith('original', {
       patientId: 'p1',
       medicationName: 'Original medicine',
@@ -1802,6 +1809,7 @@ describe('PrescriptionsComponent — signing', () => {
         .toBeTrue();
     }
     expect(el.querySelector('.chip-clear')).toBeNull();
+    expect((el.querySelector('#rx-status') as HTMLSelectElement).required).toBeTrue();
     const choices = Array.from(
       (el.querySelector('#rx-status') as HTMLSelectElement).options,
     ).filter((o) => !o.disabled);
@@ -3472,7 +3480,7 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -3733,6 +3741,66 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     expect(
       component.canRecordDoseReview(rx('gone', 'CANCELLED', { pediatricDoseReviewRequired: true })),
     ).toBeFalse();
+  });
+
+  it('QA r126 A-02: the dose review and the verification name the patient and show the age and weight band', () => {
+    const storyboard = TestBed.inject(StoryboardService);
+    const chart = spyOn(storyboard, 'getStoryboard').and.returnValue(
+      of({
+        patient: { id: 'pat-1', ageYears: 4, latestWeightKg: null },
+        allergies: [],
+      } as unknown as PatientStoryboard),
+    );
+    const strip = spyOn(storyboard, 'getDispenseStrip').and.returnValue(
+      of({
+        patient: { id: 'pat-1', ageYears: 4, latestWeightKg: 16.5 },
+        allergies: [],
+        allergiesWithheld: false,
+      } as unknown as PatientSafetySummary),
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    const child = { patientId: 'pat-1', patientFullName: 'Enfant Fictif' };
+
+    // A pharmacist reads the chart's own header: here the child has no weight on file, and it says so.
+    component.openDoseReview({ ...awaitingReview(), ...child });
+    fixture.detectChanges();
+    const review = host.querySelector('[data-testid="rx-dose-review-modal"]') as HTMLElement;
+    expect(review.querySelector('[data-testid="rx-dose-review-patient"]')?.textContent).toContain(
+      'Enfant Fictif',
+    );
+    expect(review.querySelector('[data-testid="patient-safety-age"]')).not.toBeNull();
+    expect(review.querySelector('[data-testid="patient-safety-weight"]')?.textContent).toContain(
+      'PATIENT_SAFETY.NOT_WEIGHED',
+    );
+    expect(chart).toHaveBeenCalledWith('pat-1', undefined);
+    expect(strip).not.toHaveBeenCalled();
+    component.closeDoseReview();
+    fixture.detectChanges();
+
+    // The pharmacy verifier is refused the chart: the order's own strip, never the storyboard.
+    chart.calls.reset();
+    activeRoles = ['ROLE_PHARMACY_VERIFIER'];
+    component.openDoseReview({ ...awaitingReview(), ...child });
+    fixture.detectChanges();
+    expect(strip).toHaveBeenCalledWith('rx-neo', 'pat-1');
+    expect(chart).not.toHaveBeenCalled();
+    expect(
+      host.querySelector(
+        '[data-testid="rx-dose-review-modal"] [data-testid="patient-safety-weight"]',
+      )?.textContent,
+    ).toContain('PATIENT_SAFETY.WEIGHT_KG');
+    component.closeDoseReview();
+
+    // The same band on the pharmacist's verification of a signed order.
+    strip.calls.reset();
+    component.openVerifyModal({ ...verifiable(), ...child });
+    fixture.detectChanges();
+    const verify = host.querySelector('[data-testid="rx-verify-modal"]') as HTMLElement;
+    expect(verify.querySelector('[data-testid="rx-verify-patient"]')?.textContent).toContain(
+      'Enfant Fictif',
+    );
+    expect(verify.querySelector('[data-testid="patient-safety-header"]')).not.toBeNull();
+    expect(strip).toHaveBeenCalledWith('rx-1', 'pat-1');
   });
 
   it('QA D1096: the row says the review is due and offers the action', () => {
@@ -4021,7 +4089,7 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -5876,7 +5944,7 @@ describe('PrescriptionsComponent — answering a pharmacist clarification', () =
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -6026,7 +6094,7 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -6536,4 +6604,16 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
       'Action non autorisée',
     );
   });
+});
+
+it('explains which records are included in the total', () => {
+  expect(enLabels.PRESCRIPTIONS.QUEUE_DIFFERENCE).toContain('drafts and closed prescriptions');
+});
+
+it('explains strength unverified in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT).toContain('strength unverified');
+});
+
+it('explains two-factor verification in the prescription form', () => {
+  expect(enLabels.PRESCRIPTIONS.CONTROLLED_SUBSTANCE).toContain('two-factor verification');
 });

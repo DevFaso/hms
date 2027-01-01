@@ -18,7 +18,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
   WaitlistEntryRequest,
@@ -82,7 +82,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './waitlist-panel.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

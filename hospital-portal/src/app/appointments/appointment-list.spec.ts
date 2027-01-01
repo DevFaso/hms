@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { AppointmentListComponent } from './appointment-list';
@@ -10,6 +9,7 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function appt(id: string, patientName: string): AppointmentResponse {
   return {
@@ -41,7 +41,7 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
         ),
       );
     await TestBed.configureTestingModule({
-      imports: [AppointmentListComponent, TranslateModule.forRoot()],
+      imports: [AppointmentListComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -466,7 +466,7 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {
   it('drives the same sort state as a header click', async () => {
     await TestBed.configureTestingModule({
-      imports: [AppointmentListComponent, TranslateModule.forRoot()],
+      imports: [AppointmentListComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

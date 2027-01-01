@@ -41,6 +41,8 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.NONE,
     reason = "release-of-information requests: a formal, audited release process")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "ROI_REQUEST")
 public class PatientRoiController {
 
     private final RoiRequestService roiService;

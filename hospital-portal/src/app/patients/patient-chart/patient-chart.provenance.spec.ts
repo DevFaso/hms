@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
@@ -12,6 +12,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { AuthService } from '../../auth/auth.service';
 import { MaternityService, MaternalHistoryResponse } from '../../services/maternity.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * E8 #50 — what the chart tells a clinician about where a row came from.
@@ -52,6 +53,7 @@ describe('PatientChartComponent — timeline provenance', () => {
       'listAllergies',
       'listDiagnoses',
       'listChartUpdates',
+      'createChartUpdate',
     ]);
     patientService.getDoctorTimeline.and.returnValue(of(timeline));
     patientService.listAllergies.and.returnValue(of({ items: [], withheld: false }));
@@ -61,7 +63,7 @@ describe('PatientChartComponent — timeline provenance', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -89,6 +91,7 @@ describe('PatientChartComponent — timeline provenance', () => {
             'success',
             'error',
             'info',
+            'warning',
           ]),
         },
       ],
@@ -98,6 +101,18 @@ describe('PatientChartComponent — timeline provenance', () => {
     component = fixture.componentInstance;
     component.patientId = 'p-1';
   }
+
+  it('warns when the requested care team notice has no recipient', () => {
+    setup([]);
+    const patients = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    patients.createChartUpdate.and.returnValue(of({ notifyCareTeam: false }) as never);
+    component.updateForm.updateReason = 'Update';
+    component.updateForm.notifyCareTeam = true;
+    component.submitUpdate();
+    const toast = TestBed.inject(ToastService);
+    expect(toast.warning).toHaveBeenCalledOnceWith('CHART.UPDATE_NO_RECIPIENT');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
 
   it('an unscoped chart is readable but cannot submit local clinical writes', () => {
     setup([], null);
@@ -299,7 +314,7 @@ describe('PatientChartComponent — timeline category label (QA D434)', () => {
       of({ items: { content: [], totalElements: 0 }, withheld: false }),
     );
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

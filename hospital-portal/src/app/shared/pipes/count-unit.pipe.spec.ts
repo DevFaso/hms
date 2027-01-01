@@ -1,7 +1,33 @@
-import { countUnit } from './count-unit.pipe';
+import { countUnit, unitForCount } from './count-unit.pipe';
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
+
+describe('unitForCount (QA r127 A-16)', () => {
+  it('gives the unit alone, in the number its count asks for', () => {
+    expect(unitForCount(5, 'comprimé', 'fr-FR')).toBe('comprimés');
+    expect(unitForCount(1, 'comprimé', 'fr-FR')).toBe('comprimé');
+    expect(unitForCount(2, 'tablet', 'en-GB')).toBe('tablets');
+    expect(unitForCount(0, 'tablet', 'en-GB')).toBe('tablets');
+    expect(unitForCount(3, 'comprimido', 'es-ES')).toBe('comprimidos');
+    expect(unitForCount(5, 'mL', 'fr-FR')).toBe('mL');
+    expect(unitForCount(2, 'boîte de 12 gélules', 'fr-FR')).toBe('boîtes de 12 gélules');
+  });
+
+  it('is empty when there is no unit to show', () => {
+    expect(unitForCount(5, null, 'fr-FR')).toBe('');
+    expect(unitForCount(5, ' ', 'fr-FR')).toBe('');
+    expect(unitForCount(5, 'UNIT', 'fr-FR')).toBe('');
+  });
+
+  it('agrees with countUnit for every figure', () => {
+    for (const quantity of [0, 1, 1.5, 2, 20]) {
+      expect(countUnit(quantity, 'ampoule', 'fr-FR')).toBe(
+        `${quantity} ${unitForCount(quantity, 'ampoule', 'fr-FR')}`,
+      );
+    }
+  });
+});
 
 describe('countUnit (QA D2317)', () => {
   it('puts a counted French unit in the plural from 2', () => {

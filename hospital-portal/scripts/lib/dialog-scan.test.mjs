@@ -496,6 +496,20 @@ test('QA D1153 / D1125 (round 21): a drawer or a menu panel is read with or with
     scan(drawer, drawer).map((f) => f.rule),
     ['panel'],
   );
+  // A CDK menu is an ARIA menu the CDK manages (focus in, arrows, Escape, focus back): it needs
+  // a name, not dialog semantics. A hand-built one calling itself a menu is still refused.
+  const cdkMenu = `<div class="row-menu" cdkMenu [attr.aria-label]="'COMMON.ACTIONS' | translate"><button cdkMenuItem>Reset</button></div>`;
+  assert.deepEqual(scan(cdkMenu, cdkMenu), []);
+  const unnamed = `<div class="row-menu" cdkMenu><button cdkMenuItem>Reset</button></div>`;
+  assert.deepEqual(
+    scan(unnamed, unnamed).map((f) => f.rule),
+    ['panel'],
+  );
+  const handBuilt = `<div class="row-menu" role="menu" aria-label="Actions"><button>Reset</button></div>`;
+  assert.deepEqual(
+    scan(handBuilt, handBuilt).map((f) => f.rule),
+    ['panel'],
+  );
   // An inline disclosure region is part of the page; a page column called a sidebar is layout.
   const region = `<section class="history-drawer"><h3>History</h3></section>
     <div class="conv-sidebar"><button>x</button></div><div class="drawer-header"><h2>t</h2></div>`;

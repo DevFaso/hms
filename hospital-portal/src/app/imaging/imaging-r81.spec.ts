@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -19,6 +18,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D4140 (r81, provisional): an imaging request placed by a nurse or a midwife waits for a
@@ -101,7 +101,7 @@ describe('ImagingComponent — r81 (D4140: a nurse’s request waits for a physi
     confirm.ask.and.resolveTo(true);
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

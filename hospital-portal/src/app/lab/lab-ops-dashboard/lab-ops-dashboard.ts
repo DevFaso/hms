@@ -12,7 +12,7 @@ import {
 
 import { RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DashboardService, LabOpsSummary } from '../../services/dashboard.service';
 import { ToastService } from '../../core/toast.service';
 import { MeasurePipe } from '../../shared/pipes/measure.pipe';
@@ -36,7 +36,7 @@ interface StatusRow {
 @Component({
   selector: 'app-lab-ops-dashboard',
   standalone: true,
-  imports: [DateTimePipe, MeasurePipe, ServerTimePipe, RouterModule, TranslateModule],
+  imports: [DateTimePipe, MeasurePipe, ServerTimePipe, RouterModule, TranslatePipe],
   templateUrl: './lab-ops-dashboard.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './lab-ops-dashboard.scss',

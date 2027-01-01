@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { DischargeOpenAlertsComponent } from './discharge-open-alerts.component';
 import { DischargeOpenAlert, DischargeService } from '../../services/discharge.service';
 import { invalidMessageId, refuseFields } from '../forms/invalid-fields';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('DischargeOpenAlertsComponent (QA R117-I-04)', () => {
   let service: jasmine.SpyObj<DischargeService>;
@@ -27,7 +27,7 @@ describe('DischargeOpenAlertsComponent (QA R117-I-04)', () => {
   beforeEach(() => {
     service = jasmine.createSpyObj<DischargeService>('DischargeService', ['openAlerts']);
     TestBed.configureTestingModule({
-      imports: [DischargeOpenAlertsComponent, TranslateModule.forRoot()],
+      imports: [DischargeOpenAlertsComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: DischargeService, useValue: service }],
     });
     fixture = TestBed.createComponent(DischargeOpenAlertsComponent);

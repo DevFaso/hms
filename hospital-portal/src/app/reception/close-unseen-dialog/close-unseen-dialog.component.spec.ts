@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { CloseUnseenDialogComponent } from './close-unseen-dialog.component';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D788: the desk closes a visit no clinician has seen as left without being
@@ -18,7 +19,7 @@ describe('CloseUnseenDialogComponent', () => {
   beforeEach(async () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'info']);
     await TestBed.configureTestingModule({
-      imports: [CloseUnseenDialogComponent, TranslateModule.forRoot()],
+      imports: [CloseUnseenDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

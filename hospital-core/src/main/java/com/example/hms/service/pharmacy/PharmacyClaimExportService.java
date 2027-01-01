@@ -54,13 +54,16 @@ public class PharmacyClaimExportService {
                       ? com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.status." + c.getClaimStatus().name())
                       : null))
               // QA D5041 (review of #1482): what was asked of the payer, then what the patient's returns took off it
-              // and what the payer still owes, each in its own column.
+              // and what the payer still owes, each in its own column. QA r125 (M-04): a claim the payer paid or
+              // refused is owed nothing more, whatever it asked.
               .append(',').append(csv(c.getAmount()))
               .append(',').append(csv(c.getCurrency()))
               .append(',').append(csv(c.getAmount() != null ? nzReturned(c) : null))
-              .append(',').append(csv(c.getAmount() != null ? c.netAmount() : null))
+              .append(',').append(csv(c.getAmount() != null ? c.outstandingAmount() : null))
               .append(',').append(csv(c.getSubmittedAt() != null ? c.getSubmittedAt().format(ISO) : ""))
               .append(',').append(csvEscape(c.getNotes()))
+              // QA r127 B-04: a refused claim says why, as the screen does.
+              .append(',').append(csvEscape(c.getRejectionReason()))
               .append(',').append(csv(c.getId()))
               .append('\n');
         }
@@ -81,6 +84,7 @@ public class PharmacyClaimExportService {
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.netAmount"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.submittedAt"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.notes"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.rejectionReason"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.claimId"));
     }
 
@@ -122,6 +126,7 @@ public class PharmacyClaimExportService {
                 + "\"patient\":{\"reference\":" + quote("Patient/" + id(c.getPatient() != null ? c.getPatient().getId() : null)) + "},"
                 + "\"provider\":{\"reference\":" + quote("Organization/" + id(c.getHospital() != null ? c.getHospital().getId() : null)) + "},"
                 + returnAdjustment(c)
+                // Claim.total is the cost claimed (FHIR R4), not a balance: it stays the net claim once paid.
                 + "\"total\":{"
                 + "\"value\":" + (c.getAmount() != null ? fhirDecimal(c.netAmount()) : "0")
                 + ",\"currency\":" + quote(c.getCurrency() != null ? c.getCurrency() : "XOF")

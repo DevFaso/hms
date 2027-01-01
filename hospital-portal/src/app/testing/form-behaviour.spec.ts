@@ -293,7 +293,7 @@ function driveComponent(file: string, type: Type<unknown>, rows: boolean, reach:
       provideHttpClient(withInterceptors([serverFieldErrorsInterceptor])),
       provideHttpClientTesting(),
       provideRouter([{ path: '**', component: ElsewhereComponent }]),
-      provideTranslateService({ defaultLanguage: 'fr' }),
+      provideTranslateService({ fallbackLang: 'fr' }),
       {
         provide: RoleContextService,
         useValue: roleContextStub({

@@ -18,7 +18,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -70,7 +70,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     ModalDialogDirective,
     CountUnitPipe,

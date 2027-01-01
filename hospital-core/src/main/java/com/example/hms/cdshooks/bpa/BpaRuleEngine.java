@@ -296,7 +296,8 @@ public class BpaRuleEngine {
         boolean moreToFetch = true;
         while (moreToFetch && pageNumber < VITALS_MAX_PAGES) {
             Pageable page = PageRequest.of(pageNumber, VITALS_PAGE_SIZE);
-            List<PatientVitalSign> batch = vitalSignRepository.findWithinRange(
+            // Offline capture: a rule decides on sets whose time is known, never on an uncertain one.
+            List<PatientVitalSign> batch = vitalSignRepository.findTimeKnownWithinRange(
                 patientId, hospitalId, from, null, page);
             all.addAll(batch);
             moreToFetch = batch.size() == VITALS_PAGE_SIZE;

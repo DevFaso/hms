@@ -4,12 +4,13 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { registerLocaleData } from '@angular/common';
 import frenchLocale from '@angular/common/locales/fr';
 import spanishLocale from '@angular/common/locales/es';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientRecipientVerificationComponent } from './patient-recipient-verification.component';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D3705 recipient feedback', () => {
   registerLocaleData(frenchLocale);
@@ -18,7 +19,7 @@ describe('D3705 recipient feedback', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [PatientRecipientVerificationComponent, TranslateModule.forRoot()],
+      imports: [PatientRecipientVerificationComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { SensitivityCategory } from './sensitivity-category';
 import { SensitivitySelectComponent } from './sensitivity-select';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** The French the page ships, long enough to prove the wrapping. */
 const FR = {
@@ -59,7 +60,7 @@ describe('SensitivitySelectComponent (QA D2730)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', FR);

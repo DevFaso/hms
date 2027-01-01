@@ -616,11 +616,13 @@ class PatientImagingPortalServiceTest {
         ImagingReport pendingAddendum = report(2, ImagingReportStatus.ADDENDUM, false);
         ImagingStudyImage onStudy = image(null);
         ImagingStudyImage onReport = image(original);
+        onStudy.setCaption("B");
+        onReport.setCaption("a");
         image(pendingAddendum);
 
         PatientImagingStudyDTO study = service.studiesOf(patientId, Reader.PATIENT).get(0);
 
-        assertThat(study.images()).extracting(i -> i.id()).containsExactly(onStudy.getId(), onReport.getId());
+        assertThat(study.images()).extracting(i -> i.id()).containsExactly(onReport.getId(), onStudy.getId());
         assertThat(study.images()).allSatisfy(i -> assertThat(i.uploadedByUserId()).isNull());
     }
 

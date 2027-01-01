@@ -6,6 +6,9 @@
         ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
       </p>
       <h1 id="diagnostics-lab-qc-dashboard-title">{{ 'LAB_QC.TITLE' | translate }}</h1>
+      @if (scopeName(); as name) {
+        <p class="field-hint">{{ name }}</p>
+      }
       <p>{{ 'LAB_QC.SUBTITLE' | translate }}</p>
     </div>
     @if (canRecord()) {
@@ -341,6 +344,13 @@
       {{ 'LAB_QC.EVENTS_BY_TEST' | translate }}
     </h2>
     <p class="section-hint">{{ 'LAB_QC.CLICK_ROW_HINT' | translate }}</p>
+    <!-- QA r127 B-03: « Total 4, échoués 1, taux 50 % » adds up once the controls that could not
+         be judged are counted and the rate says what it is over. -->
+    @if (qcSummary().length > 0) {
+      <p class="section-hint" role="note" data-testid="qc-failure-rate-note">
+        {{ 'LAB_QC.COL.FAILURE_RATE_NOTE' | translate }}
+      </p>
+    }
     @if (qcSummary().length === 0) {
       <div class="empty-state">
         <span class="material-symbols-outlined">monitoring</span>
@@ -360,6 +370,7 @@
               <th>{{ 'LAB_QC.COL.TEST_NAME' | translate }}</th>
               <th>{{ 'LAB_QC.COL.TOTAL_EVENTS' | translate }}</th>
               <th>{{ 'LAB_QC.COL.FAILED' | translate }}</th>
+              <th>{{ 'LAB_QC.COL.NOT_EVALUABLE' | translate }}</th>
               <th>{{ 'LAB_QC.COL.FAILURE_RATE' | translate }}</th>
               <th>{{ 'LAB_QC.COL.LAST_EVENT' | translate }}</th>
             </tr>
@@ -385,6 +396,9 @@
                 <td>{{ row.testName }}</td>
                 <td>{{ row.totalEvents }}</td>
                 <td>{{ row.failedEvents }}</td>
+                <td [attr.data-testid]="'qc-not-evaluable-' + row.testDefinitionId">
+                  {{ row.notEvaluableEvents ?? 0 }}
+                </td>
                 <td>
                   <!-- QA r117: over the judged controls only; none judged is a dash, never a green 0 %. -->
                   @let failureRate = qcFailureRate(row);
@@ -415,7 +429,7 @@
               <!-- ── Levey-Jennings chart drill-down ── -->
               @if (expandedDefinitionId() === row.testDefinitionId) {
                 <tr class="chart-row">
-                  <td colspan="6">
+                  <td colspan="7">
                     @if (loadingChart()) {
                       <div class="loading-state compact">
                         <span class="material-symbols-outlined spin">progress_activity</span>

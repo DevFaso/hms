@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** The four insurer-claims screens, as tabs above each of them. */
 export type ClaimsScreen = 'shares' | 'batches' | 'payments' | 'receivables';
@@ -12,7 +12,7 @@ export type ClaimsScreen = 'shares' | 'batches' | 'payments' | 'receivables';
 @Component({
   selector: 'app-claims-nav',
   standalone: true,
-  imports: [RouterLink, TranslateModule],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav class="claims-nav" [attr.aria-label]="'INSURER_CLAIMS.NAV.LABEL' | translate">

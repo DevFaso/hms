@@ -1,7 +1,7 @@
 import fr from '../../../assets/i18n/fr.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { EmergencyComponent, RESET_ALL_PHRASE } from './emergency';
 import { EmergencyControlService } from '../../services/emergency-control.service';
@@ -12,6 +12,8 @@ import { signal } from '@angular/core';
 import { EmergencyActionResponse } from '../../services/emergency-control.model';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
+import { FEATURE_FLAGS_UI } from '../../core/feature-flags-ui';
 
 const ok = (affectedRows: number): EmergencyActionResponse => ({
   action: 'FORCE_MFA_REENROL',
@@ -65,7 +67,7 @@ describe('EmergencyComponent — MFA-reset picker', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: EmergencyControlService, useValue: controls },
@@ -258,9 +260,11 @@ describe('EmergencyComponent — every action asks, and a blank form marks its f
     hospitals.list.and.returnValue(of([]));
     toggle = jasmine.createSpy('toggle').and.returnValue(of({ readOnly: true }));
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
+        // The kill panel is hidden with the feature flags; these tests keep it covered.
+        { provide: FEATURE_FLAGS_UI, useValue: true },
         { provide: EmergencyControlService, useValue: controls },
         { provide: UserService, useValue: jasmine.createSpyObj('UserService', ['search']) },
         { provide: HospitalService, useValue: hospitals },
@@ -431,7 +435,7 @@ describe('EmergencyComponent — hospital scope directory', () => {
       toggle: jasmine.createSpy('toggle').and.returnValue(of(null)),
     };
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: EmergencyControlService, useValue: controls },
@@ -462,5 +466,58 @@ describe('EmergencyComponent — hospital scope directory', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(select.disabled).toBeFalse();
+  });
+});
+
+describe('EmergencyComponent — « kill a feature » is hidden with the feature flags', () => {
+  it('renders no kill panel, sends nothing, and keeps the other controls', async () => {
+    const controls = jasmine.createSpyObj<EmergencyControlService>('EmergencyControlService', [
+      'forceLogoutAll',
+      'killFeature',
+      'forceMfaReenrol',
+      'broadcast',
+    ]);
+    const hospitals = jasmine.createSpyObj<HospitalService>('HospitalService', ['list']);
+    hospitals.list.and.returnValue(of([]));
+    await TestBed.configureTestingModule({
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: EmergencyControlService, useValue: controls },
+        { provide: UserService, useValue: jasmine.createSpyObj('UserService', ['search']) },
+        { provide: HospitalService, useValue: hospitals },
+        {
+          provide: DowntimeService,
+          useValue: {
+            load: jasmine.createSpy('load'),
+            status: signal(null),
+            toggle: jasmine.createSpy('toggle'),
+          },
+        },
+      ],
+    }).compileComponents();
+    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+    const fixture = TestBed.createComponent(EmergencyComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector('[data-testid="emergency-kill-submit"]')).toBeNull();
+    expect(host.querySelector('#emergency-kill-key')).toBeNull();
+    expect(host.textContent).not.toContain('EMERGENCY.KILL_FEATURE');
+
+    // A direct call is refused too: nothing is asked, nothing is sent.
+    fixture.componentInstance.killFlagKey.set('ff.platform.billing');
+    fixture.componentInstance.killReason.set('broken since noon');
+    await fixture.componentInstance.killFeature();
+    expect(ask).not.toHaveBeenCalled();
+    expect(controls.killFeature).not.toHaveBeenCalled();
+
+    // The other emergency controls are still offered.
+    expect(host.querySelector('[data-testid="emergency-broadcast-submit"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="downtime-activate"]')).not.toBeNull();
+    expect(host.textContent).toContain('EMERGENCY.FORCE_LOGOUT.ACTION');
+    expect(host.textContent).toContain('EMERGENCY.FORCE_MFA.TITLE');
   });
 });

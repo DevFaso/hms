@@ -2690,28 +2690,57 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         if (patientId == null) throw new BusinessException("nurse.patient.idRequired");
         if (hospitalId == null) throw new BusinessException("nurse.hospital.required");
         if (request == null) throw new BusinessException("nurse.vitals.required");
+        // Offline capture: a set a device kept is stored only in the name of the account that entered
+        // it. Before anything is read or answered: not even a set already stored is told to another.
+        if (request.getCapturedByUserId() != null && !request.getCapturedByUserId().equals(nurseUserId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("nurse.vitals.capturedByAnother"));
+        }
 
         Patient patient = patientRepository.findByIdUnscoped(patientId)
             .orElseThrow(() -> new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId));
         Hospital hospital = hospitalRepository.findClinicalById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, hospitalId));
 
+        // Offline capture: a set the device already sent is answered from the stored row, before any
+        // rule runs again and with no second alert, encounter change or row. Before every rule that
+        // may have changed since it was stored (a registration ended, a discharge, a death, its age):
+        // the answer is about a set this hospital holds for this patient, and nothing else.
+        java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> alreadyStored =
+            findCapturedVitals(request.getClientRequestId(), patientId, hospitalId);
+        if (alreadyStored.isPresent()) {
+            return alreadyStored.get();
+        }
         if (!patient.isRegisteredInHospital(hospitalId)) {
             // QA D1870 (round 53): a patient not registered here is "not found", like GET /patients/{id};
             // a distinct answer told a caller holding the id that the patient exists at another hospital.
             throw new ResourceNotFoundException(PATIENT_NOT_FOUND_KEY, patientId);
         }
-        com.example.hms.service.support.DeceasedPatientGuard.refuseCareAfterDeath(patient, null, "recordedAt");
+        // The set is dated when it was measured: the device reports its age, never a time of day.
+        long ageSeconds = request.getCapturedSecondsAgo() == null ? 0L : Math.max(0L, request.getCapturedSecondsAgo());
+        // The limit of a new set only: a set already stored was answered above, whatever its age now.
+        if (ageSeconds > NurseVitalCaptureRequestDTO.MAX_CAPTURED_SECONDS_AGO) {
+            throw new BusinessException("nurse.vitals.capturedAge.range");
+        }
+        // The device's clock changed between the measure and the sending: the age is a best estimate.
+        boolean timeUncertain = Boolean.TRUE.equals(request.getTimeUncertain());
+        LocalDateTime measuredAt = LocalDateTime.now().minusSeconds(ageSeconds);
+        com.example.hms.service.support.DeceasedPatientGuard.refuseCareAfterDeath(
+            patient, ageSeconds > 0 ? measuredAt : null, "recordedAt");
         requireNotDischargedWithoutVisit(patientId, hospitalId);
         // QA D1077: a head circumference is a child's measure (the growth tab's age rule).
         com.example.hms.service.support.PatientMeasureRules.requireHeadCircumferenceApplicable(
-            patient, request.getHeadCircumferenceCm(), java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
+            patient, request.getHeadCircumferenceCm(),
+            // On the day of the measure: a set kept on a device is judged as it was when it was taken.
+            ageSeconds > 0 ? measuredAt.toLocalDate() : java.time.LocalDate.now(java.time.ZoneId.systemDefault()));
 
         PatientVitalSign vital = PatientVitalSign.builder()
             .patient(patient)
             .hospital(hospital)
-            .recordedAt(LocalDateTime.now())
-            .source("NURSE_STATION")
+            .recordedAt(measuredAt)
+            .clientRequestId(request.getClientRequestId())
+            .timeUncertain(timeUncertain)
+            .source(com.example.hms.service.vitals.News2EscalationService.NURSE_STATION_SOURCE)
             .temperatureCelsius(request.getTemperatureCelsius())
             .heartRateBpm(request.getHeartRateBpm())
             .respiratoryRateBpm(request.getRespiratoryRateBpm())
@@ -2733,6 +2762,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // Policy 2026-11-20: the additional concerns the maternal early warning reads.
             .maternalConcerns(com.example.hms.enums.MaternalConcern.join(request.getMaternalConcerns()))
             .build();
+        // QA r128: a maternal warning sign ticked behind a block the form hides for a recorded male is not kept,
+        // nor judged: dropped before the set is read by anything.
+        if (com.example.hms.service.support.PatientMeasureRules.dropMaternalConcernsNotApplicable(vital)) {
+            log.info("Maternal concerns dropped from a vitals set of a patient recorded male (patient {})", patientId);
+        }
 
         // QA D1564: the shared judgement - a newborn's set against the newborn bands, every
         // other age against the per-vital limits and NEWS2 (P3 #25b), as this station had.
@@ -2758,35 +2792,91 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // Advance encounter status after vitals are captured.
         // ARRIVED → WAITING_FOR_PHYSICIAN  (vitals captured = triage complete)
         // TRIAGE  → WAITING_FOR_PHYSICIAN  (patient was already in triage, now done)
-        encounterRepository
-            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                patientId, hospitalId, EncounterStatus.ARRIVED)
-            .ifPresent(encounter -> {
-                encounter.setTriageTimestamp(LocalDateTime.now());
-                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
-                encounterRepository.save(encounter);
-                log.info("Encounter {} transitioned ARRIVED → WAITING_FOR_PHYSICIAN after vitals", encounter.getId());
-            });
-
-        encounterRepository
-            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                patientId, hospitalId, EncounterStatus.TRIAGE)
-            .ifPresent(encounter -> {
-                encounter.setTriageTimestamp(LocalDateTime.now());
-                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
-                encounterRepository.save(encounter);
-                log.info("Encounter {} transitioned TRIAGE → WAITING_FOR_PHYSICIAN after vitals", encounter.getId());
-            });
+        // Offline capture: a set measured earlier advances only the visit it was measured in. A
+        // visit that began after the measure (the patient came back since) keeps its own triage.
+        // A set whose time cannot be trusted moves no visit at all: it may be older than it says, and
+        // belong to an earlier visit. The nurse triages the visit on screen with a set taken now.
+        if (!timeUncertain) {
+            LocalDateTime measuredBefore = ageSeconds > 0 ? measuredAt : null;
+            advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.ARRIVED, measuredBefore);
+            advanceVisitAfterVitals(patientId, hospitalId, EncounterStatus.TRIAGE, measuredBefore);
+        }
 
         log.info("Vitals captured: patientId={}, nurse={}, significant={}", patientId, nurseUserId, clinicallySig);
         return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
             .vitalSignId(vital.getId())
             .clinicallySignificant(clinicallySig)
+            .recordedAt(vital.getRecordedAt())
+            .timeUncertain(timeUncertain)
             .newbornAlerts(vitalSignJudgement.alerts(judgement))
             .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
             .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
             .maternalAlerts(vitalSignJudgement.maternalAlerts(judgement, maternalPage))
             .build();
+    }
+
+    /**
+     * The newest visit in {@code status} goes to the physician's queue once vitals are captured.
+     * {@code measuredAt} is null for a set saved as it was measured; for a set kept on a device it is
+     * the time of the measure, and a visit that began after it is left as it is.
+     */
+    private void advanceVisitAfterVitals(UUID patientId, UUID hospitalId, EncounterStatus status,
+                                         LocalDateTime measuredAt) {
+        encounterRepository
+            .findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(patientId, hospitalId, status)
+            .ifPresent(encounter -> {
+                if (measuredAt != null && encounter.getEncounterDate() != null
+                    && encounter.getEncounterDate().isAfter(measuredAt)) {
+                    log.info("Encounter {} began after the offline vitals were measured; its status is kept",
+                        encounter.getId());
+                    return;
+                }
+                encounter.setTriageTimestamp(measuredAt != null ? measuredAt : LocalDateTime.now());
+                encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
+                encounterRepository.save(encounter);
+                log.info("Encounter {} transitioned {} → WAITING_FOR_PHYSICIAN after vitals", encounter.getId(), status);
+            });
+    }
+
+    @Override
+    @Transactional
+    public java.util.Optional<com.example.hms.payload.dto.NurseVitalCaptureResponseDTO> findCapturedVitals(
+            UUID clientRequestId, UUID patientId, UUID hospitalId) {
+        if (clientRequestId == null) {
+            return java.util.Optional.empty();
+        }
+        return vitalSignRepository.findByClientRequestId(clientRequestId).map(stored -> {
+            boolean samePatient = stored.getPatient() != null && stored.getPatient().getId().equals(patientId);
+            boolean sameHospital = stored.getHospital() != null && stored.getHospital().getId().equals(hospitalId);
+            if (!samePatient || !sameHospital) {
+                // The identifier names another patient's or another hospital's set: nothing of it is told.
+                throw new com.example.hms.exception.ConflictException(
+                    com.example.hms.utility.MessageUtil.resolve("nurse.vitals.clientRequestConflict"));
+            }
+            // The nurse whose first answer was lost reads the same warnings as that answer carried:
+            // the stored set is judged again (the same rules, at the time it was measured). Nothing is
+            // escalated a second time: the first request already told who had to be told.
+            // The stored set is read, never changed: the judgement marks a set significant when it is,
+            // and the mark the first request stored is put back, so a replay cannot rewrite the record
+            // (the patient's circumstances may have changed since).
+            boolean storedSignificance = stored.isClinicallySignificant();
+            com.example.hms.service.vitals.VitalSignJudgement.Judgement judgement = vitalSignJudgement.judge(stored);
+            stored.setClinicallySignificant(storedSignificance);
+            return com.example.hms.payload.dto.NurseVitalCaptureResponseDTO.builder()
+                .vitalSignId(stored.getId())
+                .clinicallySignificant(storedSignificance)
+                .recordedAt(stored.getRecordedAt())
+                .alreadyRecorded(true)
+                .timeUncertain(stored.isTimeUncertain())
+                .newbornAlerts(vitalSignJudgement.alerts(judgement))
+                .postpartumAlerts(vitalSignJudgement.postpartumAlerts(judgement))
+                .hypertensionAlerts(vitalSignJudgement.hypertensionAlerts(judgement))
+                // What became of the first request's page is not known here, so the sentence is the
+                // careful one: tell the team directly. It never claims that somebody was told.
+                .maternalAlerts(vitalSignJudgement.maternalAlerts(judgement,
+                    com.example.hms.service.vitals.MaternalEarlyWarningService.PageStatus.NOBODY))
+                .build();
+        });
     }
 
     @Override

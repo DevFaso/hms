@@ -1,11 +1,11 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { PatientPickerComponent } from './patient-picker.component';
 import { PatientService, PatientResponse } from '../../services/patient.service';
 import fr from '../../../assets/i18n/fr.json';
 import en from '../../../assets/i18n/en.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockPatient(id: string, firstName: string): PatientResponse {
   return { id, firstName, lastName: 'Doe', active: true } as PatientResponse;
@@ -26,7 +26,7 @@ describe('PatientPickerComponent', () => {
     patientSpy.lookup.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [PatientPickerComponent, TranslateModule.forRoot()],
+      imports: [PatientPickerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientService, useValue: patientSpy }],
     }).compileComponents();
 

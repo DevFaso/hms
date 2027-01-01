@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { LinkOpenedElsewhereHintComponent } from './link-opened-elsewhere-hint.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('LinkOpenedElsewhereHintComponent — an account link that arrived incomplete', () => {
   function create(offerNewLink: boolean) {
     TestBed.configureTestingModule({
-      imports: [LinkOpenedElsewhereHintComponent, TranslateModule.forRoot()],
+      imports: [LinkOpenedElsewhereHintComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     });
     const fixture = TestBed.createComponent(LinkOpenedElsewhereHintComponent);

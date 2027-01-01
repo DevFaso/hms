@@ -10,6 +10,8 @@ import { FacilityTypeGuard, ProviderHomeRedirectGuard } from './auth/facility-ty
 import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointment-link.guard';
 import { unknownAddressGuard } from './errors/unknown-address.guard';
 import { hospitalScopeFromUrlGuard } from './core/hospital-scope-gate.service';
+import { featureFlagsUiGuard } from './core/feature-flags-ui';
+import { platformRegistryUiGuard } from './core/platform-registry-ui';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -936,7 +938,7 @@ export const routes: Routes = [
         data: {
           requiresHospitalScope: true,
           hospitalNetworkTitleKey: 'NAV.LAB_CRITICAL_PENDING',
-          roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+          roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_LAB_DIRECTOR'],
         },
         loadComponent: () =>
           import('./lab/lab-critical-pending/lab-critical-pending').then(
@@ -1088,6 +1090,8 @@ export const routes: Routes = [
       },
       {
         path: 'notification-settings',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_PATIENT'] },
         loadComponent: () =>
           import('./notifications/notification-settings').then(
             (m) => m.NotificationSettingsComponent,
@@ -1184,7 +1188,12 @@ export const routes: Routes = [
       // namespace consistency; ADMIN keeps the legacy /platform path.
       {
         path: 'platform',
-        canActivate: [superAdminPathRewriteGuard('/super-admin/platform'), RoleGuard],
+        // Hidden for now (core/platform-registry-ui.ts): the address lands on the dashboard.
+        canActivate: [
+          platformRegistryUiGuard,
+          superAdminPathRewriteGuard('/super-admin/platform'),
+          RoleGuard,
+        ],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () => import('./platform/platform').then((m) => m.PlatformComponent),
       },
@@ -1336,6 +1345,19 @@ export const routes: Routes = [
           ],
         },
         loadComponent: () => import('./maternity/maternity').then((m) => m.MaternityComponent),
+      },
+
+      // The labour board: the roles that read labour episodes and partographs (GET /labor/board).
+      // No reception, no administration: the board shows partograph values.
+      {
+        path: 'labour-board',
+        canActivate: [RoleGuard],
+        data: {
+          requiresHospitalScope: true,
+          roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+        },
+        loadComponent: () =>
+          import('./labour-board/labour-board').then((m) => m.LabourBoardComponent),
       },
 
       // Prescriptions
@@ -2163,7 +2185,8 @@ export const routes: Routes = [
       // SUPER_ADMIN here while leaving other roles on the legacy URL.
       {
         path: 'super-admin/feature-flags',
-        canActivate: [RoleGuard],
+        // Hidden for now (core/feature-flags-ui.ts): the address lands on the dashboard.
+        canActivate: [featureFlagsUiGuard, RoleGuard],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),
@@ -2191,7 +2214,8 @@ export const routes: Routes = [
       },
       {
         path: 'super-admin/platform',
-        canActivate: [RoleGuard],
+        // Hidden for now (core/platform-registry-ui.ts): the address lands on the dashboard.
+        canActivate: [platformRegistryUiGuard, RoleGuard],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () => import('./platform/platform').then((m) => m.PlatformComponent),
       },
@@ -2324,7 +2348,11 @@ export const routes: Routes = [
       // the alias below loads the same component.
       {
         path: 'feature-flags',
-        canActivate: [superAdminPathRewriteGuard('/super-admin/feature-flags'), RoleGuard],
+        canActivate: [
+          featureFlagsUiGuard,
+          superAdminPathRewriteGuard('/super-admin/feature-flags'),
+          RoleGuard,
+        ],
         data: { roles: ['ROLE_SUPER_ADMIN'] },
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),

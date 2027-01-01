@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PendingNewbornRegistration,
   ReceptionService,
@@ -81,7 +81,7 @@ type StatusFilter =
     KeyLabelPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     PatientSnapshotDrawerComponent,
     InsuranceIssuesPanelComponent,

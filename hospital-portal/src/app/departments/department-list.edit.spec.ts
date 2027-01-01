@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { DepartmentListComponent } from './department-list';
 import { ToastService } from '../core/toast.service';
@@ -12,6 +11,7 @@ import { HospitalService } from '../services/hospital.service';
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ProfileService } from '../services/profile.service';
 import { resetStoredLangForTests } from '../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * D1790: the API's DepartmentResponseDTO sends `departmentCode` and only the
@@ -54,9 +54,14 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
     { id: 's-2', name: 'Boukary Sawadogo', email: 'bou@h.bf', active: true },
   ];
 
-  function setup(superAdmin: boolean, query: Record<string, string> = {}, depts = [apiDept]): void {
+  function setup(
+    superAdmin: boolean,
+    query: Record<string, string> = {},
+    depts = [apiDept],
+    roles = ['ROLE_HOSPITAL_ADMIN'],
+  ): void {
     TestBed.configureTestingModule({
-      imports: [DepartmentListComponent, TranslateModule.forRoot()],
+      imports: [DepartmentListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -70,7 +75,7 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
           useValue: roleContextStub({
             superAdmin,
             hospitalId: 'h-1',
-            roles: ['ROLE_HOSPITAL_ADMIN'],
+            roles,
           }),
         },
         {
@@ -109,6 +114,16 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
     else localStorage.setItem('lang', previousLang);
     resetStoredLangForTests();
   });
+
+  for (const role of ['ROLE_LAB_MANAGER', 'ROLE_RECEPTIONIST']) {
+    it('renders the list without create, edit or delete for ' + role, () => {
+      TestBed.resetTestingModule();
+      setup(false, {}, [apiDept], [role]);
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.dept-card')).not.toBeNull();
+      expect(el.querySelector('button.btn-primary, button.action-link')).toBeNull();
+    });
+  }
 
   it('QA D3058: opened from a hospital checklist, it lists that hospital and starts the form there', () => {
     TestBed.resetTestingModule();

@@ -766,6 +766,21 @@ class AuthControllerTest {
         org.mockito.Mockito.verifyNoInteractions(userCredentialLifecycleService);
     }
 
+    @org.junit.jupiter.api.Test
+    void recoveryContactUpdatesAreUnavailable() throws Exception {
+        var user = new com.example.hms.model.User();
+        user.setId(java.util.UUID.randomUUID());
+        authenticateAs("readback.test");
+        when(userRepository.findFirstByUsernameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumber(any(), any(), any()))
+            .thenReturn(java.util.Optional.of(user));
+        when(userCredentialLifecycleService.upsertRecoveryContacts(user.getId(), java.util.List.of()))
+            .thenThrow(new org.springframework.security.access.AccessDeniedException("Access denied"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/auth/credentials/recovery")
+                .contentType("application/json").content("[]"))
+            .andExpect(status().isForbidden());
+        verify(userCredentialLifecycleService).upsertRecoveryContacts(user.getId(), java.util.List.of());
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"EMAIL", "PHONE"})
     void recoveryCodePassesTheExplicitReadBackAndActorToTheServerGuard(String type) throws Exception {

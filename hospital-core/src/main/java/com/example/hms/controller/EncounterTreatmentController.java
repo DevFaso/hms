@@ -95,6 +95,8 @@ public class EncounterTreatmentController {
                     )
             }
     )
+        // The rows are one patient's; the request names the parent record, so the patient is read from them.
+        @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
         @GetMapping("/by-encounter/{encounterId}")
         @PreAuthorize("hasAnyAuthority('ROLE_NURSE','ROLE_MIDWIFE','ROLE_DOCTOR','ROLE_SUPER_ADMIN')")
         public ResponseEntity<List<EncounterTreatmentResponseDTO>> getTreatmentsByEncounter(

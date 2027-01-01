@@ -143,8 +143,7 @@ public class ImagingCriticalNotificationService {
     }
 
     /**
-     * QA R117-D-14: a report signed without a critical finding, in the In-Basket and the bell of the clinician who
-     * ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
+     * QA R117-D-14: a signed report, in the In-Basket and the bell of the clinician who ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
      * again. Acknowledged in the In-Basket as any result is: nothing escalates.
      */
     public static final String SIGNED_REFERENCE_TYPE = "IMAGING_REPORT_SIGNED";
@@ -162,17 +161,24 @@ public class ImagingCriticalNotificationService {
      * critical finding was signalled to nobody: the doctor who asked for the study learnt of the read only by
      * opening the order again.
      *
-     * <p>Not for a critical finding, which has its own notice and its ladder ({@link #notifyIfCritical}); not to
-     * the author of the report when they ordered the study themselves; and only to an orderer who still holds a
-     * clinical role at the hospital of the order. In the application only, after the signature commits: no SMS,
-     * no e-mail, and nothing of the report's text. Never fails the signature.
+     * <p>QA R125 (R117-D-14 seen again): a report whose critical finding was announced while it was a
+     * preliminary read was signed in silence, because "a critical finding has its own notice". That notice told
+     * of the finding, days or minutes before; the signature is later news (the read is final, and may differ),
+     * so it is told too. Only a critical alert raised by this very signature stands for it: one notice, the
+     * critical one, which escalates.
+     *
+     * <p>Not to the author of the report when they ordered the study themselves; and only to an orderer who
+     * still holds a clinical role at the hospital of the order. In the application only, after the signature
+     * commits: no SMS, no e-mail, and nothing of the report's text. Never fails the signature.
      *
      * @param signedByUserId the user who signed the report
+     * @param criticalAlertRaisedNow this signature's critical alert told the ordering clinician
+     *                               ({@link #notifyIfCritical} answered true)
      */
-    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId) {
+    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId, boolean criticalAlertRaisedNow) {
         if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
-                // A critical finding has its own notice: that is the one the clinician acknowledges.
-                || report.isCriticalFlagged()) {
+                // The critical alert sent with this signature is the notice of it: the clinician acknowledges that one.
+                || (report.isCriticalFlagged() && criticalAlertRaisedNow)) {
             return;
         }
         ImagingOrder order = report.getImagingOrder();
@@ -225,26 +231,75 @@ public class ImagingCriticalNotificationService {
      * <p>Idempotent on {@code criticalNotifiedAt}, so authoring, revising and
      * signing the same report raises exactly one first alert rather than one
      * per save.
+     *
+     * @return true only when this call told the ordering clinician: their bell notice was created. False when
+     *         nothing was due, when the orderer could not be resolved (the cover is told instead), and when the
+     *         notice failed. The stamp that hands the finding to the escalation sweep is written in every one
+     *         of the last two cases; it says the finding is on the ladder, not that the orderer was told.
      */
-    public void notifyIfCritical(ImagingReport report) {
+    public boolean notifyIfCritical(ImagingReport report) {
+        boolean ordererTold = false;
         try {
             if (report == null || !report.isCriticalFlagged() || report.getCriticalNotifiedAt() != null) {
-                return;
+                return false;
             }
             String username = resolveOrderingUsername(report);
             if (username == null) {
                 // An externally ingested study can carry no resolvable ordering
-                // user. Stamp anyway so the sweep does not spin on the row.
-                log.warn("Critical imaging report {} has no resolvable ordering user; skipping notification",
+                // user, and an orderer may no longer work here. Nobody answers at T0: the covering clinician
+                // is told now, as for a critical laboratory result, not at the ladder's first delay. Stamped
+                // anyway so the sweep does not spin on the row.
+                log.warn("Critical imaging report {} has no ordering user to tell; the covering clinician is told",
                     report.getId());
+                tellTheCoverNowBestEffort(report);
             } else {
-                sendFirstAlertBestEffort(report, username);
+                ordererTold = sendFirstAlertBestEffort(report, username);
             }
             report.setCriticalNotifiedAt(LocalDateTime.now(clock));
             imagingReportRepository.save(report);
         } catch (RuntimeException ex) {
             log.warn("Critical-imaging notification failed for report {}: {}",
                 report != null ? report.getId() : null, ex.getMessage(), ex);
+        }
+        return ordererTold;
+    }
+
+    /**
+     * The ladder's COVER step taken at T0, for a finding whose orderer cannot be told. A failure leaves the level
+     * as it was, so the sweep takes the step at its usual delay; the first-alert stamp is written either way.
+     */
+    private void tellTheCoverNowBestEffort(ImagingReport report) {
+        try {
+            UUID hospitalId = report.getHospital() != null ? report.getHospital().getId() : null;
+            if (ladder == null || hospitalId == null) {
+                return;
+            }
+            CriticalResultEscalationLadder.Step step = CriticalResultEscalationLadder.Step.COVER;
+            // No orderer is told here: the chain is the step's covering clinicians. Read apart from the caller's
+            // transaction (review of #1923): this runs inside the write of the report, and a read that fails
+            // must not undo it; the sweep then takes the step.
+            Set<String> chain = new LinkedHashSet<>();
+            if (isolatedReads == null) {
+                chain.addAll(ladder.seniors(hospitalId, step, null));
+            } else if (!isolatedReads.attempt("clinicians covering a critical imaging finding at once",
+                    () -> chain.addAll(ladder.seniors(hospitalId, step, null)))) {
+                return;
+            }
+            NotificationText message = buildMessage(report, true);
+            notifyChain(chain, null, step, false, message);
+            if (chain.isEmpty()) {
+                log.error("Critical imaging finding on report {} has no orderer and no covering clinician to tell",
+                    report.getId());
+                return;
+            }
+            fileInBasketOfCover(report, chain);
+            ladder.smsAfterCommit(chain, smsInitials(report), report.getId());
+            // The first step is taken: the sweep goes on from the next one.
+            report.setCriticalEscalationLevel((short) 1);
+            report.setCriticalEscalatedAt(LocalDateTime.now(clock));
+        } catch (RuntimeException ex) {
+            log.warn("Critical imaging report {}: the covering clinician was not told at once ({}); the "
+                + "escalation sweep takes the step", report.getId(), ex.getClass().getSimpleName());
         }
     }
 
@@ -258,16 +313,19 @@ public class ImagingCriticalNotificationService {
      * permanently silent — the exact failure this service exists to prevent.
      * Stamping means the sweep still owns the row and round 1 retries it.
      */
-    private void sendFirstAlertBestEffort(ImagingReport report, String username) {
+    private boolean sendFirstAlertBestEffort(ImagingReport report, String username) {
         NotificationText message = buildMessage(report, false);
+        boolean told = false;
         try {
             notificationService.createNotification(message.key(), message.args(), username, NOTIFICATION_TYPE);
+            told = true;
         } catch (RuntimeException ex) {
             log.warn("Critical-imaging notification failed for report {}; stamping anyway so the "
                 + "escalation sweep still owns it: {}", report.getId(), ex.getMessage(), ex);
         }
         resolveOrderingUser(report).ifPresent(orderer -> fileInBasket(report, List.of(orderer)));
         sendSmsBestEffort(report, false);
+        return told;
     }
 
     /**
@@ -385,6 +443,28 @@ public class ImagingCriticalNotificationService {
             message.args());
     }
 
+    /** The In-Basket item of the covering clinicians told at T0; the accounts are read apart from the caller's transaction. */
+    private void fileInBasketOfCover(ImagingReport report, Set<String> chain) {
+        if (staffNotices == null) {
+            return;
+        }
+        List<User> readers = new java.util.ArrayList<>();
+        List<String> names = chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList();
+        // A failed read files nothing and undoes nothing.
+        isolatedReads.attempt("clinicians covering a critical imaging finding",
+            () -> readers.addAll(userRepository.findByUsernameInIgnoreCase(names)));
+        fileInBasket(report, readers);
+    }
+
+    /** The bell of everyone a step tells, each with the notice of that step. */
+    private void notifyChain(Set<String> chain, String prescriber, CriticalResultEscalationLadder.Step step,
+                             boolean unresolved, NotificationText message) {
+        for (String recipient : chain) {
+            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
+            notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
+        }
+    }
+
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
             if (staffNotices != null) {
@@ -412,10 +492,7 @@ public class ImagingCriticalNotificationService {
 
         Set<String> chain = escalationRecipients(report, step);
         String prescriber = resolveOrderingUsername(report);
-        for (String recipient : chain) {
-            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
-            notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
-        }
+        notifyChain(chain, prescriber, step, unresolved, message);
         if (!chain.isEmpty() && staffNotices != null) {
             fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
                 chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
@@ -477,10 +554,27 @@ public class ImagingCriticalNotificationService {
     private Optional<User> resolveOrderingUser(ImagingReport report) {
         ImagingOrder order = report.getImagingOrder();
         UUID userId = order != null ? order.getOrderingProviderUserId() : null;
+        UUID hospitalId = hospitalOfOrder(report);
         if (userId == null) {
             return Optional.empty();
         }
-        return userRepository.findById(userId);
+        // The orderer, while they hold a clinical role at the study's hospital: the test the In-Basket applies.
+        return userRepository.findById(userId).filter(user -> holdsAClinicalRoleAt(user, hospitalId));
+    }
+
+    /**
+     * Read apart from the caller's transaction (review of #1923): this runs inside the write of the report, and a
+     * read that fails must not undo it. A role that could not be read is not taken as held: the finding names the
+     * patient, so it goes to the covering clinician, as for an orderer who has left.
+     */
+    private boolean holdsAClinicalRoleAt(User user, UUID hospitalId) {
+        if (hospitalId == null || assignmentRepository == null || isolatedReads == null) {
+            return true;
+        }
+        java.util.concurrent.atomic.AtomicBoolean here = new java.util.concurrent.atomic.AtomicBoolean(false);
+        isolatedReads.attempt("orderer of an imaging study still at its hospital", () -> here.set(
+            assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES)));
+        return here.get();
     }
 
     private String resolveOrderingUsername(ImagingReport report) {

@@ -17,6 +17,7 @@ export interface UrgentAlertsStubState {
 export type UrgentAlertsStub = UrgentAlertsService & {
   /** Replaces the reader's alerts, as a refresh would. */
   setMine(mine: Partial<UrgentAlertsMine>): void;
+  mineUnread: ReturnType<typeof signal<boolean>>;
   refreshMine: jasmine.Spy;
   refreshMarks: jasmine.Spy;
   resetMine: jasmine.Spy;
@@ -44,6 +45,7 @@ export function urgentAlertsStub(initial: UrgentAlertsStubState = {}): UrgentAle
     mine: mine.asReadonly(),
     marks: marks.asReadonly(),
     waiting: computed(() => mine().toAcknowledge + mine().documentedWaiting),
+    mineUnread: signal(false),
     refreshMine: jasmine.createSpy('refreshMine'),
     refreshMarks: jasmine.createSpy('refreshMarks'),
     resetMine: jasmine.createSpy('resetMine'),

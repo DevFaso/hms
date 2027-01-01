@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -48,7 +48,7 @@ const CLINICIAN_ROLES = [...BLOOD_ROLES, 'ROLE_NURSE'];
   imports: [
     DateTimePipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     BackdropCloseDirective,
     ModalDialogDirective,
     ServerTimePipe,

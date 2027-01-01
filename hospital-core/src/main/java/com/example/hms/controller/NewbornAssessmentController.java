@@ -31,6 +31,8 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/patients/{patientId}/postpartum/newborn-assessments")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "NEWBORN_ASSESSMENT")
 @RequiredArgsConstructor
 @Tag(name = "Newborn Assessment", description = "Capture and review newborn transition assessments including Apgar, vitals, and education")
 public class NewbornAssessmentController {

@@ -153,14 +153,18 @@ export function buildLeveyJenningsGroups(events: LabQcEvent[]): LjGroup[] {
     // spread when set; otherwise the runs' own statistics.
     const latest = levelEvents[levelEvents.length - 1];
     const hasTarget = latest.targetMean != null && (latest.targetSd ?? 0) > 0;
-    if (!hasTarget && levelEvents.length < 3) {
+    const rejected = (run: LabQcEvent) => run.passed === false && run.evaluable !== false;
+    const sample = levelEvents.filter((run) => !rejected(run)).map((run) => run.measuredValue);
+    if (!hasTarget && sample.length < 3) {
       groups.push(insufficientGroup(level));
       continue;
     }
 
     const values = levelEvents.map((e) => e.measuredValue);
-    const ownMean = values.reduce((a, b) => a + b, 0) / values.length;
-    const variance = values.reduce((a, v) => a + (v - ownMean) ** 2, 0) / values.length;
+    const ownMean = hasTarget ? 0 : sample.reduce((a, b) => a + b, 0) / sample.length;
+    const variance = hasTarget
+      ? 0
+      : sample.reduce((a, v) => a + (v - ownMean) ** 2, 0) / sample.length;
     const mean = hasTarget ? (latest.targetMean as number) : ownMean;
     const sd = hasTarget ? (latest.targetSd as number) : Math.sqrt(variance);
     if (sd === 0) {
@@ -210,7 +214,7 @@ export function buildLeveyJenningsGroups(events: LabQcEvent[]): LjGroup[] {
       return {
         x: xOf(i),
         y: yOf(e.measuredValue),
-        zone: classifyZone(Math.abs(e.measuredValue - mean) / sd),
+        zone: rejected(e) ? 'fail' : classifyZone(Math.abs(e.measuredValue - mean) / sd),
         title: `${when} | ${formatDecimal(e.measuredValue, 3)}`,
       };
     });

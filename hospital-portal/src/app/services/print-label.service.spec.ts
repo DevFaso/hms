@@ -3,11 +3,12 @@ import { DocumentContextService } from '../core/document-context.service';
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { PrintLabelService, printFileName } from './print-label.service';
 import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 import { BlockedPdfOfferComponent } from '../shared/blocked-pdf/blocked-pdf-offer.component';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * A browser that blocks the print tab (Safari, once the PDF has arrived) used
@@ -21,7 +22,7 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [BlockedPdfOfferComponent, TranslateModule.forRoot()],
+      imports: [BlockedPdfOfferComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     service = TestBed.inject(PrintLabelService);

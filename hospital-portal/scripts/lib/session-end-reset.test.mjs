@@ -27,6 +27,8 @@ import {
 
 /** Root services that hold patient data: each must subscribe to sessionEnded$. */
 const PATIENT_DATA = {
+  'src/app/nurse-station/nurse-station-lists-memory.service.ts#NurseStationListsMemory':
+    'the vitals-due list and the patient board as last answered (patient names), for a return with no connection',
   'src/app/shared/blocked-pdf/blocked-pdf.service.ts#BlockedPdfService':
     'the PDF (a prescription, a wristband, an image) the reader may save',
   'src/app/shared/confirm-dialog/confirm.service.ts#ConfirmService':
@@ -40,6 +42,10 @@ const PATIENT_DATA = {
     "a minor patient's own rights in the portal",
   'src/app/pharmacy/queue-claim-coordinator.service.ts#QueueClaimCoordinatorService':
     'the dispensing page on screen, which shows a patient and an order',
+  'src/app/offline/offline-vitals-queue.service.ts#OfflineVitalsQueueService':
+    'the vital signs entered without a connection that wait on this device (patient names, readings), readable only while their owner is signed in',
+  'src/app/offline/offline-capture-key.service.ts#OfflineCaptureKeyService':
+    "the signed-in account's key for what the device keeps while it waits",
 };
 
 /**

@@ -192,15 +192,11 @@ public class PdfInvoiceService {
             coverageBlock(w, t, details.payerShares(), mailed, true);
             cancellationBlock(w, t, invoice, mailed);
 
-            invoiceLines(w, t, invoice, details.items(), mailed);
+            invoiceLines(w, t, invoice, details.items(), creditNotesByLine(inForce(details.adjustments())), mailed);
 
             for (var adjustment : details.adjustments()) {
                 w.down(16);
-                String kind = t.get("pdf.invoice.adjustment." + adjustment.getType().name());
-                // Owner decision 2026-12-05: a credit note is printed with its own sequential number.
-                if (adjustment.getCreditNoteNumber() != null && !adjustment.getCreditNoteNumber().isBlank()) {
-                    kind = t.get("pdf.invoice.creditNoteNumbered", kind, adjustment.getCreditNoteNumber());
-                }
+                String kind = adjustmentKind(t, adjustment);
                 // QA D1091: the mandatory reason is printed whole, wrapped, never cut.
                 w.paragraph(BODY, 10, MARGIN, adjustment.getReason() == null || adjustment.getReason().isBlank()
                     ? t.get("pdf.invoice.adjustmentLineNoReason", kind, money(adjustment.getAmount(), t.locale()))
@@ -256,7 +252,8 @@ public class PdfInvoiceService {
     }
 
     private void invoiceLines(Writer w, PdfLabels t, BillingInvoice invoice, List<InvoiceItem> items,
-                              boolean mailed) throws IOException {
+                              Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> creditNotes, boolean mailed)
+            throws IOException {
         w.rule();
         w.down(14);
         w.row(BOLD,
@@ -277,7 +274,9 @@ public class PdfInvoiceService {
                 it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
                 money(it.getUnitPrice(), t.locale()),
                 money(lineTotal(it), t.locale()));
-            lineShares(w, t, invoice, it);
+            List<com.example.hms.model.InvoiceAdjustment> credits = creditNotes.getOrDefault(it.getId(), List.of());
+            BigDecimal credited = lineCredit(w, t, it, credits);
+            lineShares(w, t, invoice, it, credited);
             linePreAuthorisation(w, t, it, mailed);
         }
     }
@@ -341,16 +340,111 @@ public class PdfInvoiceService {
      * QA D2434: under each line of an invoice a payer covers, the payer's part and the patient's part of that line,
      * so the claim can be checked act by act (a ceiling, an exclusion).
      */
-    private static void lineShares(Writer w, PdfLabels t, BillingInvoice invoice, InvoiceItem item)
-            throws IOException {
+    private static void lineShares(Writer w, PdfLabels t, BillingInvoice invoice, InvoiceItem item,
+                                   BigDecimal credited) throws IOException {
         if (com.example.hms.utility.InvoiceBalance.payerShareOf(invoice).signum() <= 0) {
             return;
         }
         BigDecimal payer = nz(item.getPayerShareAmount()).max(BigDecimal.ZERO);
-        BigDecimal patient = nz(lineTotal(item)).subtract(payer).max(BigDecimal.ZERO);
+        // QA r125 (RT-B-03): the patient's part is counted on what the line still bills after its credit notes.
+        BigDecimal patient = patientPartOf(lineTotal(item), credited, payer);
         w.ensureRoom(16);
         w.down(13);
         w.paragraph(BODY, 9, MARGIN + 12, t.get("pdf.invoice.lineShares", money(payer, t.locale()), money(patient, t.locale())));
+    }
+
+    /** The patient's part of a line: its total less its credit notes in force and the payer's part, never below 0. */
+    static BigDecimal patientPartOf(BigDecimal lineTotal, BigDecimal credited, BigDecimal payer) {
+        return nz(lineTotal).subtract(nz(credited).max(BigDecimal.ZERO)).subtract(nz(payer)).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA r127 (B-01, B-12): under a line a credit note lowered, the credit note by its number, what it took off and
+     * what the line still bills, so the line's total, its credit and its two parts add up on the line itself (the
+     * credit note was only printed further down, with the totals). Returns what was taken off; zero prints nothing.
+     */
+    private static BigDecimal lineCredit(Writer w, PdfLabels t, InvoiceItem item,
+                                         List<com.example.hms.model.InvoiceAdjustment> credits) throws IOException {
+        BigDecimal credited = creditedOf(credits);
+        if (credited.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        w.ensureRoom(16);
+        w.down(13);
+        w.paragraph(BODY, 9, MARGIN + 12, t.get("pdf.invoice.lineCredit", creditNoteLabel(t, credits),
+            money(credited, t.locale()), money(stillBilled(lineTotal(item), credited), t.locale())));
+        return credited;
+    }
+
+    /**
+     * An adjustment by its kind (« Remise », « Exonération », « Avoir »). Owner decision 2026-12-05: a credit note
+     * is printed with its own sequential number (« Avoir n° … »).
+     */
+    private static String adjustmentKind(PdfLabels t, com.example.hms.model.InvoiceAdjustment adjustment) {
+        String kind = t.get("pdf.invoice.adjustment." + adjustment.getType().name());
+        if (adjustment.getCreditNoteNumber() != null && !adjustment.getCreditNoteNumber().isBlank()) {
+            kind = t.get("pdf.invoice.creditNoteNumbered", kind, adjustment.getCreditNoteNumber());
+        }
+        return kind;
+    }
+
+    /** What a line still bills once its credit notes are taken off, never below 0. */
+    static BigDecimal stillBilled(BigDecimal lineTotal, BigDecimal credited) {
+        return nz(lineTotal).subtract(nz(credited).max(BigDecimal.ZERO)).max(BigDecimal.ZERO);
+    }
+
+    /** The sum of {@code credits} (the credit notes of one line). */
+    static BigDecimal creditedOf(List<com.example.hms.model.InvoiceAdjustment> credits) {
+        BigDecimal credited = BigDecimal.ZERO;
+        for (com.example.hms.model.InvoiceAdjustment credit : credits == null
+                ? List.<com.example.hms.model.InvoiceAdjustment>of() : credits) {
+            credited = credited.add(nz(credit.getAmount()));
+        }
+        return credited;
+    }
+
+    /** « Avoir n° A, B »: the credit notes of one line by their numbers; « Avoir » alone when none carries one. */
+    static String creditNoteLabel(PdfLabels t, List<com.example.hms.model.InvoiceAdjustment> credits) {
+        String kind = t.get("pdf.invoice.adjustment.CREDIT_NOTE");
+        String numbers = credits.stream().map(com.example.hms.model.InvoiceAdjustment::getCreditNoteNumber)
+            .filter(number -> number != null && !number.isBlank()).map(String::strip)
+            .collect(java.util.stream.Collectors.joining(", "));
+        return numbers.isEmpty() ? kind : t.get("pdf.invoice.creditNoteNumbered", kind, numbers);
+    }
+
+    /**
+     * QA r125 (RT-B-03), r127 (B-01): per invoice line, the credit notes among {@code adjustments} that name it, in
+     * the order given. The caller passes the adjustments in force at the paper's moment (today's for an invoice,
+     * those of the payment's moment for a receipt); a reversed one handed in by mistake is left out.
+     */
+    static Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> creditNotesByLine(
+            List<com.example.hms.model.InvoiceAdjustment> adjustments) {
+        Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> byLine = new java.util.LinkedHashMap<>();
+        if (adjustments == null) {
+            return byLine;
+        }
+        for (com.example.hms.model.InvoiceAdjustment adjustment : adjustments) {
+            if (isLineCredit(adjustment)) {
+                byLine.computeIfAbsent(adjustment.getInvoiceItem().getId(), id -> new java.util.ArrayList<>())
+                    .add(adjustment);
+            }
+        }
+        return byLine;
+    }
+
+    /** The adjustments still standing today: an invoice prints its lines as they are now. */
+    private static List<com.example.hms.model.InvoiceAdjustment> inForce(
+            List<com.example.hms.model.InvoiceAdjustment> adjustments) {
+        return adjustments == null ? List.of() : adjustments.stream()
+            .filter(adjustment -> adjustment != null && adjustment.isLive()).toList();
+    }
+
+    /** A credit note that names a line and takes an amount off it. */
+    private static boolean isLineCredit(com.example.hms.model.InvoiceAdjustment adjustment) {
+        return adjustment != null && adjustment.getInvoiceItem() != null
+            && adjustment.getInvoiceItem().getId() != null
+            && adjustment.getType() == com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE
+            && adjustment.getAmount() != null && adjustment.getAmount().signum() > 0;
     }
 
     /**
@@ -595,6 +689,31 @@ public class PdfInvoiceService {
     }
 
     /**
+     * QA r127 (B-01): what a receipt prints under « Paid for », all of it as it stood when the money was received
+     * (QA D228: a receipt is one moment).
+     *
+     * @param paidFor         the lines that stood then
+     * @param adjustmentsThen the discounts, waivers and credit notes in force then (one reversed since included);
+     *                        the receipt names each by its kind and number, never by its typed reason
+     * @param payerByLineThen what the payers covered of each line then; null when that split is not known for the
+     *                        moment, and the receipt then prints no per-line parts (its totals still give both)
+     */
+    public record ReceiptLines(List<InvoiceItem> paidFor, List<com.example.hms.model.InvoiceAdjustment> adjustmentsThen,
+                               Map<UUID, BigDecimal> payerByLineThen) {
+
+        /** The lines as the invoice holds them today, with no adjustment: a receipt printed without its history. */
+        public static ReceiptLines asToday(List<InvoiceItem> paidFor) {
+            Map<UUID, BigDecimal> payer = new java.util.HashMap<>();
+            for (InvoiceItem line : paidFor == null ? List.<InvoiceItem>of() : paidFor) {
+                if (line.getId() != null && line.getPayerShareAmount() != null) {
+                    payer.put(line.getId(), line.getPayerShareAmount());
+                }
+            }
+            return new ReceiptLines(paidFor, List.of(), payer);
+        }
+    }
+
+    /**
      * Insurer claims plan PR 1 (QA D2712): {@code sharesThen} are the payers' shares standing when the money was
      * received; the receipt names their payer, plan and policy under the patient.
      */
@@ -602,6 +721,22 @@ public class PdfInvoiceService {
     public byte[] generateReceiptPdf(BillingInvoice invoice, PaymentTransaction payment, String receiptNumber,
                                      BigDecimal paidAsOfPayment, BigDecimal totalOverride, BigDecimal payerShareThen,
                                      boolean carriedOver, String receivedByName, List<InvoiceItem> paidFor,
+                                     List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen,
+                                     Locale locale) {
+        return generateReceiptPdf(invoice, payment, receiptNumber, paidAsOfPayment, totalOverride, payerShareThen,
+            carriedOver, receivedByName, ReceiptLines.asToday(paidFor), sharesThen, locale);
+    }
+
+    /**
+     * QA r127 (B-01): {@code lines} are the lines the money was for with the credit notes and the payers' parts of
+     * the receipt's own moment, so each line, its credit note and its two parts add up to the totals printed below.
+     * The receipt used to print « line total less the payer's part » as the patient's part, ignoring the credit
+     * note, and never named the credit note: a credited act read as paid for in full.
+     */
+    @SuppressWarnings("java:S107")
+    public byte[] generateReceiptPdf(BillingInvoice invoice, PaymentTransaction payment, String receiptNumber,
+                                     BigDecimal paidAsOfPayment, BigDecimal totalOverride, BigDecimal payerShareThen,
+                                     boolean carriedOver, String receivedByName, ReceiptLines lines,
                                      List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen,
                                      Locale locale) {
         PdfLabels t = PdfLabels.of(messageSource, locale);
@@ -638,7 +773,7 @@ public class PdfInvoiceService {
                 w.down(15);
                 w.text(BODY, 11, MARGIN, t.get("pdf.receipt.carriedOver"));
             }
-            receiptPurpose(w, t, paidFor);
+            receiptPurpose(w, t, lines, nz(payerShareThen).max(BigDecimal.ZERO));
             // QA D3251 (r70): money received on this invoice before this receipt (a copay credited to it).
             BigDecimal before = nz(paidAsOfPayment).subtract(nz(payment.getAmount()));
             if (before.signum() > 0) {
@@ -846,39 +981,182 @@ public class PdfInvoiceService {
     }
 
     /**
-     * QA D2523: what the money was for: each line it paid, as on the invoice. Nothing when there is no line.
+     * QA r127 (B-01): one line of a receipt as it stood at the receipt's moment.
+     *
+     * @param line     the invoice line
+     * @param gross    its total as billed
+     * @param credits  the credit notes in force then that name it
+     * @param credited what those took off it, never more than {@code gross}
+     * @param payer    the payers' part then; null when the per-line split is not printed
      */
-    private static void receiptPurpose(Writer w, PdfLabels t, List<InvoiceItem> paidFor) throws IOException {
-        List<InvoiceItem> lines = paidFor == null ? List.of() : paidFor.stream()
+    record ReceiptPart(InvoiceItem line, BigDecimal gross, List<com.example.hms.model.InvoiceAdjustment> credits,
+                       BigDecimal credited, BigDecimal payer) {
+
+        /** What the line still billed then. */
+        BigDecimal billed() {
+            return gross.subtract(credited);
+        }
+
+        /** The patient's part then: what the line still billed less the payers' part. */
+        BigDecimal patient() {
+            return billed().subtract(payer != null ? payer : BigDecimal.ZERO);
+        }
+    }
+
+    /**
+     * QA r127 (B-01): the receipt's lines, oldest first, each with its credit notes and its payers' part at the
+     * receipt's moment. The per-line parts are kept only when they are the split of the payers' share the receipt
+     * prints ({@code payerShareThen}): every part within what its line still billed, and all of them adding up to
+     * that share. Otherwise (a split not known for that moment, a copay carried over from another invoice) the lines
+     * print without parts, never with parts that contradict the totals under them.
+     */
+    static List<ReceiptPart> receiptParts(ReceiptLines lines, BigDecimal payerShareThen) {
+        if (lines == null || lines.paidFor() == null) {
+            return List.of();
+        }
+        Map<UUID, List<com.example.hms.model.InvoiceAdjustment>> credits = creditNotesByLine(lines.adjustmentsThen());
+        Map<UUID, BigDecimal> payerByLine = lines.payerByLineThen();
+        List<InvoiceItem> ordered = lines.paidFor().stream()
             .sorted(java.util.Comparator.comparing(InvoiceItem::getCreatedAt,
                     java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
                 .thenComparing(it -> String.valueOf(it.getId())))
             .toList();
-        if (lines.isEmpty()) {
+        List<ReceiptPart> parts = new java.util.ArrayList<>();
+        BigDecimal payerSum = BigDecimal.ZERO;
+        boolean split = payerByLine != null && nz(payerShareThen).signum() > 0;
+        for (InvoiceItem line : ordered) {
+            BigDecimal gross = lineTotal(line).max(BigDecimal.ZERO);
+            List<com.example.hms.model.InvoiceAdjustment> own = line.getId() == null
+                ? List.of() : credits.getOrDefault(line.getId(), List.of());
+            BigDecimal credited = creditedOf(own).min(gross);
+            BigDecimal payer = !split || line.getId() == null ? BigDecimal.ZERO
+                : nz(payerByLine.get(line.getId())).max(BigDecimal.ZERO);
+            if (payer.compareTo(gross.subtract(credited)) > 0) {
+                split = false;
+            }
+            payerSum = payerSum.add(payer);
+            parts.add(new ReceiptPart(line, gross, own, credited, payer));
+        }
+        if (split && payerSum.compareTo(nz(payerShareThen)) == 0) {
+            return parts;
+        }
+        return parts.stream()
+            .map(part -> new ReceiptPart(part.line(), part.gross(), part.credits(), part.credited(), null))
+            .toList();
+    }
+
+    /**
+     * QA D2523: what the money was for: each line it paid, as on the invoice. Nothing when there is no line.
+     *
+     * <p>QA r127 (B-01): a line a credit note lowered names the credit note, what it took off and what the line
+     * still billed; the payers' and the patient's parts are counted on that. The lines past the first
+     * {@link #RECEIPT_PURPOSE_LINES} are summed on one line the same way (their credit notes summed with them), and
+     * every adjustment not on a line (a discount, a waiver) follows, so what is printed here adds up to the total,
+     * the payers' share and the patient's share printed below.
+     */
+    private static void receiptPurpose(Writer w, PdfLabels t, ReceiptLines lines, BigDecimal payerShareThen)
+            throws IOException {
+        List<ReceiptPart> parts = receiptParts(lines, payerShareThen);
+        if (parts.isEmpty()) {
             return;
         }
         w.down(22);
         w.text(BOLD, 11, MARGIN, t.get("pdf.receipt.purpose"));
-        for (InvoiceItem line : lines.subList(0, Math.min(lines.size(), RECEIPT_PURPOSE_LINES))) {
+        int shown = Math.min(parts.size(), RECEIPT_PURPOSE_LINES);
+        java.util.Set<com.example.hms.model.InvoiceAdjustment> named =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (ReceiptPart part : parts.subList(0, shown)) {
             w.ensureRoom(16);
             w.down(15);
-            BigDecimal payer = nz(line.getPayerShareAmount()).max(BigDecimal.ZERO);
-            String quantity = String.valueOf(line.getQuantity() != null ? line.getQuantity() : 1);
-            if (payer.signum() > 0) {
-                // QA D3251 (r70): the patient settles the line's patient share, not its full total.
-                BigDecimal total = lineTotal(line);
-                w.paragraph(BODY, 10, MARGIN + 12, t.get("pdf.receipt.purposeLineShared", designation(t, line),
-                    quantity, money(total, t.locale()), money(payer, t.locale()), money(total.subtract(payer).max(BigDecimal.ZERO), t.locale())));
-            } else {
-                w.paragraph(BODY, 10, MARGIN + 12, t.get("pdf.receipt.purposeLine", designation(t, line), quantity,
-                    money(lineTotal(line), t.locale())));
+            w.paragraph(BODY, 10, MARGIN + 12, receiptLine(t, part));
+            named.addAll(part.credits());
+        }
+        if (parts.size() > shown) {
+            List<ReceiptPart> summed = parts.subList(shown, parts.size());
+            summed.forEach(part -> named.addAll(part.credits()));
+            w.ensureRoom(16);
+            w.down(15);
+            w.paragraph(BODY, 10, MARGIN + 12, receiptMoreLine(t, summed));
+        }
+        for (com.example.hms.model.InvoiceAdjustment adjustment : lines.adjustmentsThen() == null
+                ? List.<com.example.hms.model.InvoiceAdjustment>of() : lines.adjustmentsThen()) {
+            if (adjustment == null || adjustment.getType() == null || adjustment.getAmount() == null
+                    || named.contains(adjustment)) {
+                continue;
+            }
+            String kind = adjustmentKind(t, adjustment);
+            w.ensureRoom(16);
+            w.down(15);
+            // The paper the patient keeps: the kind and the amount, never the staff's typed reason.
+            w.paragraph(BODY, 10, MARGIN + 12,
+                t.get("pdf.invoice.adjustmentLineNoReason", kind, money(adjustment.getAmount(), t.locale())));
+        }
+    }
+
+    /**
+     * The lines a receipt does not name, on one line: their total, then their credit notes and what they still
+     * billed, then the two parts counted on that (none when the split of that moment is not known).
+     *
+     * <p>Review of #1947: summed on what the lines still billed. The patient's part was counted on their totals
+     * before credit notes (3 000 billed, 1 000 credited, 1 600 insured read « patient 1 400 » for 400). Their
+     * credit notes are summed on this same line, named by their numbers as on a line of its own (second review of
+     * #1947: the numbers were lost), so they are not listed, nor taken off, again below.
+     */
+    private static String receiptMoreLine(PdfLabels t, List<ReceiptPart> summed) {
+        BigDecimal gross = BigDecimal.ZERO;
+        BigDecimal credited = BigDecimal.ZERO;
+        BigDecimal payer = BigDecimal.ZERO;
+        boolean split = false;
+        List<com.example.hms.model.InvoiceAdjustment> credits = new java.util.ArrayList<>();
+        for (ReceiptPart part : summed) {
+            credits.addAll(part.credits());
+            gross = gross.add(part.gross());
+            credited = credited.add(part.credited());
+            if (part.payer() != null) {
+                payer = payer.add(part.payer());
+                split = true;
             }
         }
-        if (lines.size() > RECEIPT_PURPOSE_LINES) {
-            w.down(15);
-            w.text(BODY, 10, MARGIN + 12,
-                t.get("pdf.receipt.purposeMore", String.valueOf(lines.size() - RECEIPT_PURPOSE_LINES)));
+        String more = String.valueOf(summed.size());
+        BigDecimal billed = gross.subtract(credited);
+        String patient = money(billed.subtract(payer), t.locale());
+        if (credited.signum() > 0) {
+            return split
+                ? t.get("pdf.receipt.purposeMoreCreditedShared", more, money(gross, t.locale()),
+                    money(credited, t.locale()), money(billed, t.locale()), money(payer, t.locale()), patient,
+                    creditNoteLabel(t, credits))
+                : t.get("pdf.receipt.purposeMoreCredited", more, money(gross, t.locale()),
+                    money(credited, t.locale()), money(billed, t.locale()), creditNoteLabel(t, credits));
         }
+        return split
+            ? t.get("pdf.receipt.purposeMoreShared", more, money(gross, t.locale()), money(payer, t.locale()), patient)
+            : t.get("pdf.receipt.purposeMoreAmount", more, money(gross, t.locale()));
+    }
+
+    /** One receipt line: its total, then its credit note and what it still billed, then the two parts. */
+    private static String receiptLine(PdfLabels t, ReceiptPart part) {
+        InvoiceItem line = part.line();
+        String quantity = String.valueOf(line.getQuantity() != null ? line.getQuantity() : 1);
+        String gross = money(part.gross(), t.locale());
+        boolean credited = part.credited().signum() > 0;
+        // QA D3251 (r70): the patient settles the line's patient share, not its full total.
+        boolean shared = part.payer() != null && part.payer().signum() > 0;
+        if (credited && shared) {
+            return t.get("pdf.receipt.purposeLineCreditedShared", designation(t, line), quantity, gross,
+                creditNoteLabel(t, part.credits()), money(part.credited(), t.locale()),
+                money(part.billed(), t.locale()), money(part.payer(), t.locale()),
+                money(part.patient(), t.locale()));
+        }
+        if (credited) {
+            return t.get("pdf.receipt.purposeLineCredited", designation(t, line), quantity, gross,
+                creditNoteLabel(t, part.credits()), money(part.credited(), t.locale()),
+                money(part.billed(), t.locale()));
+        }
+        if (shared) {
+            return t.get("pdf.receipt.purposeLineShared", designation(t, line), quantity, gross,
+                money(part.payer(), t.locale()), money(part.patient(), t.locale()));
+        }
+        return t.get("pdf.receipt.purposeLine", designation(t, line), quantity, gross);
     }
 
     /**

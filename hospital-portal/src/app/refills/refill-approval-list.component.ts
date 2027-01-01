@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 
 import {
@@ -93,7 +93,7 @@ interface RenewalChecks {
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     CdsCardListComponent,
     PatientSafetyHeaderComponent,
     CountUnitPipe,
@@ -133,7 +133,7 @@ export class RefillApprovalListComponent implements OnInit {
     this.loadRefills();
   }
 
-  private loadRefills(): void {
+  protected loadRefills(): void {
     this.loading.set(true);
     this.loadError.set(false);
     const status = this.activeFilter();

@@ -59,6 +59,13 @@ import com.example.hms.service.lab.LabOrderLifecycle;
 @Service
 @RequiredArgsConstructor
 public class LabResultServiceImpl implements LabResultService {
+    private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUrgentOrderNotices(com.example.hms.service.notification.UrgentOrderNotices notices) {
+        this.urgentOrderNotices = notices;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_RESULT_DATE = "resultDate";
     private static final String FIELD_SUPERSEDES_RESULT_ID = "supersedesResultId";
@@ -962,6 +969,7 @@ public class LabResultServiceImpl implements LabResultService {
         labResultRepository.save(result);
         auditWorkflow(result, actor, hospital, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RETURN_REASON).eventDescription("Reason for laboratory result return"), java.util.Map.of("reason", trimmed));
+        routingNotifier.notifyReturnedResult(hospital, LabResultMapper.enteredByUserIdOf(result));
         return responseAfterWrite(result);
     }
 
@@ -1987,6 +1995,15 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
+    /** The signed-in user releasing the result; nobody for an analyzer's message (HL7), which has no session. */
+    private UUID releasingUserIdOrNull() {
+        try {
+            return authService.getCurrentUserId();
+        } catch (RuntimeException noSession) {
+            return null;
+        }
+    }
+
     private void announceRelease(LabResult labResult, LabResult superseded) {
         fileInOrderingClinicianInBasketAfterCommit(labResult, superseded);
         if (releaseNotifier == null) {
@@ -1995,6 +2012,11 @@ public class LabResultServiceImpl implements LabResultService {
         releaseNotifier.patientResultReleased(labResult);
         if (superseded != null && labResult.getCriticalNotifiedAt() == null) {
             releaseNotifier.correctionReleased(labResult, superseded);
+        }
+        // QA r127 A-05: an urgent or STAT order's result rings its prescriber's bell, unless it already paged
+        // as critical or is announced as a correction.
+        if (superseded == null && labResult.getCriticalNotifiedAt() == null) {
+            releaseNotifier.prescriberUrgentResultReleased(labResult, releasingUserIdOrNull());
         }
     }
 
@@ -2047,7 +2069,9 @@ public class LabResultServiceImpl implements LabResultService {
         }
         LabOrder order = labResult.getLabOrder();
         if (order == null || order.getOrderingStaff() == null || order.getOrderingStaff().getUser() == null
-                || order.getHospital() == null) {
+                || order.getHospital() == null
+                // A prescriber whose role has ended since is not sent the result.
+                || !com.example.hms.service.support.ActivePractitionerGuard.stillAt(order.getOrderingStaff(), order.getHospital())) {
             return;
         }
         boolean ungraded = notGradedByAnyRange(labResult);
@@ -2723,14 +2747,10 @@ public class LabResultServiceImpl implements LabResultService {
         // notices below named the order by its id.
         labOrderRepository.flush();
         labOrderDuplicateCheck.report(saved, duplicates, false, null, null);
-        // B1: the child inherits the parent's performing laboratory, so it
-        // lands on another hospital's worklist — silently, until now. A
-        // reflex order is still an order arriving at that laboratory, and it
-        // is announced the way createLabOrder announces one.
-        routingNotifier.notifyPerformingLab(saved);
-        // R116 RT2-L4: and a reflex order performed here is announced to this laboratory, which found it only
-        // on its worklist.
-        routingNotifier.notifyReflexOrderAdded(saved);
+        if (urgentOrderNotices == null || !urgentOrderNotices.labOrderSaved(saved, null)) {
+            routingNotifier.notifyPerformingLab(saved);
+            routingNotifier.notifyReflexOrderAdded(saved);
+        }
         // R116-P2-02: the clinician the order is filed under is told a test was added in their name.
         if (releaseNotifier != null) {
             releaseNotifier.prescriberReflexOrderAdded(saved);

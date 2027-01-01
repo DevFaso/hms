@@ -8,6 +8,10 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4281',
     headless: true,
+    // These suites answer the API themselves (page.route). A request that passes a service worker
+    // is not seen by page.route in every engine (WebKit loses it), so the offline shell is kept
+    // out of them; scripts/offline-sw.test.mjs and the offline specs cover the worker itself.
+    serviceWorkers: 'block',
     ...(process.env.PLAYWRIGHT_CHROME_PATH
       ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } }
       : {}),

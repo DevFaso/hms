@@ -3,7 +3,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, of, Subject, throwError } from 'rxjs';
 
 import { EmarComponent } from './emar.component';
@@ -18,6 +18,7 @@ import { reasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 import { installFocusRescue, uninstallFocusRescue } from '../../shared/a11y/focus-rescue';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 import { typeNotANumber, typeNumber } from '../../shared/forms/number-entry.testing';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
   let fixture: ComponentFixture<EmarComponent>;
@@ -54,7 +55,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [EmarComponent, TranslateModule.forRoot()],
+      imports: [EmarComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: RoleContextService, useValue: { hasAnyActiveRole: () => true } },
         { provide: NurseTaskService, useValue: nurseSpy },
@@ -64,6 +65,17 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
 
     fixture = TestBed.createComponent(EmarComponent);
     component = fixture.componentInstance;
+  });
+
+  it('clears refusal state when switching dose', () => {
+    component['selectTask'](sampleTask);
+    component['givenBeforeError'].set('previous');
+    component['earlyDoseError'].set('previous');
+    component['givenBeforeAt'].set('2026-12-26T12:00');
+    component['selectTask']({ ...sampleTask, id: 'second' });
+    expect(component['givenBeforeError']()).toBeNull();
+    expect(component['earlyDoseError']()).toBeNull();
+    expect(component['givenBeforeAt']()).toBe('');
   });
 
   it('allows administrative review of a dose without offering or sending clinical verification or administration', () => {

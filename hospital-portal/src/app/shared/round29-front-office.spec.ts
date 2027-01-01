@@ -20,7 +20,7 @@ describe('round-29 front-office shared pieces', () => {
 
   it('QA D1323: a server value outside the dictionary shows as sent, never as its key', () => {
     TestBed.configureTestingModule({
-      providers: [provideTranslateService({ defaultLanguage: 'fr' })],
+      providers: [provideTranslateService({ fallbackLang: 'fr' })],
     });
     const t = TestBed.inject(TranslateService);
     t.setTranslation('fr', fr);
@@ -33,7 +33,7 @@ describe('round-29 front-office shared pieces', () => {
 
   it('QA D1327: the duplicate card agrees with a woman in French and Spanish', () => {
     TestBed.configureTestingModule({
-      providers: [provideTranslateService({ defaultLanguage: 'fr' })],
+      providers: [provideTranslateService({ fallbackLang: 'fr' })],
     });
     const t = TestBed.inject(TranslateService);
     t.setTranslation('fr', fr);

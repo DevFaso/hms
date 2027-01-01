@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   CashCount,
@@ -65,7 +65,7 @@ interface Typed {
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     ServerTimePipe,
     KeyLabelPipe,

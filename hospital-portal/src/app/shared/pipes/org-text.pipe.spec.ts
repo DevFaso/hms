@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { OrgTextPipe, seededOrgTextKey } from './org-text.pipe';
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D822: /organizations in French or Spanish showed the default
@@ -17,7 +18,7 @@ describe('OrgTextPipe (QA D822)', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
     translate.setTranslation('es', es);

@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { MyMedicalHistoryComponent } from './my-medical-history.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
 import { clearUserDrafts } from '../../core/browser-storage';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyMedicalHistoryComponent', () => {
   let component: MyMedicalHistoryComponent;
@@ -59,7 +59,7 @@ describe('MyMedicalHistoryComponent', () => {
     clearUserDrafts();
 
     await TestBed.configureTestingModule({
-      imports: [MyMedicalHistoryComponent, TranslateModule.forRoot()],
+      imports: [MyMedicalHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: mockPortalService }],
     }).compileComponents();
 
@@ -87,11 +87,12 @@ describe('MyMedicalHistoryComponent', () => {
   });
 
   it('should return correct tobacco status for never smoker', () => {
-    expect(component.getTobaccoStatus()).toBe('Never');
+    expect(component.getTobaccoStatus()).toBe('MED_HISTORY.VALUE_NEVER');
+    expect(component.historyValue('FATHER')).toBe('MED_HISTORY.VALUE_FATHER');
   });
 
   it('should return correct alcohol status', () => {
-    expect(component.getAlcoholStatus()).toBe('Social');
+    expect(component.getAlcoholStatus()).toBe('MED_HISTORY.VALUE_SOCIAL');
   });
 
   it('shows the recorded histories without offering temporary note editors that lose text on reload', () => {
@@ -117,7 +118,7 @@ describe('MyMedicalHistoryComponent', () => {
     };
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [MyMedicalHistoryComponent, TranslateModule.forRoot()],
+      imports: [MyMedicalHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,

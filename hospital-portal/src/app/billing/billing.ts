@@ -42,13 +42,14 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import { Subscription } from 'rxjs';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
 import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares.component';
 import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { UnbilledOrdersComponent } from './unbilled-orders/unbilled-orders.component';
 import { formatCfa } from '../shared/i18n/app-locale';
+import { pluralKey } from '../shared/i18n/plural';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -136,6 +137,18 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 }
 
 /** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
+/** R128: the visits whose counted care an invoice billed, as the cashier is told to check. */
+interface CountedCareNotice {
+  invoiceId: string;
+  invoiceNumber: string;
+  /** Every visit code named for this invoice since the notice was last closed, each once. */
+  codes: string[];
+  /** The sentence for one visit or for several. */
+  messageKey: string;
+  /** The visit codes, joined for the sentence. */
+  visits: string;
+}
+
 const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
 
 /** A write refused because what it was made from is no longer there: changed (409) or gone (404). */
@@ -185,7 +198,7 @@ function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceRespo
     PersonNamePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     DashPipe,
     PatientPickerComponent,
@@ -736,6 +749,43 @@ export class BillingComponent implements OnInit {
     return false;
   }
 
+  /**
+   * R128: a cancellation, or a credit note that takes acts off, hit care a visit's checkout had counted as
+   * billed on this invoice. The system checks nothing more and bills nothing: the cashier is told to check
+   * that the care is still billed. Each warning stays on the page and on its invoice's detail until the
+   * cashier closes it, and a later answer about the same invoice adds its visits to it: none is lost.
+   */
+  countedCareNotices = signal<CountedCareNotice[]>([]);
+
+  private noticeCountedCare(saved: BillingInvoiceResponse | null | undefined): void {
+    const codes = (saved?.countedCareVisits ?? []).filter((code) => !!code?.trim());
+    if (!saved || codes.length === 0) return;
+    const named = [...new Set(codes.map((code) => code.trim()))];
+    this.countedCareNotices.update((list) => {
+      const earlier = list.find((n) => n.invoiceId === saved.id)?.codes ?? [];
+      const all = [...new Set([...earlier, ...named])];
+      return [
+        ...list.filter((n) => n.invoiceId !== saved.id),
+        {
+          invoiceId: saved.id,
+          invoiceNumber: saved.invoiceNumber,
+          codes: all,
+          messageKey: pluralKey('BILLING.COUNTED_CARE_CHECK_NOTICE', all.length),
+          visits: all.join(', '),
+        },
+      ];
+    });
+    this.toast.warning(
+      this.translate.instant(pluralKey('BILLING.COUNTED_CARE_CHECK_NOTICE', named.length), {
+        visits: named.join(', '),
+      }),
+    );
+  }
+
+  dismissCountedCareNotice(invoiceId: string): void {
+    this.countedCareNotices.update((list) => list.filter((n) => n.invoiceId !== invoiceId));
+  }
+
   submitAdjustment(): void {
     const inv = this.selectedInvoice();
     if (!inv || this.adjustmentSaving()) return;
@@ -773,6 +823,7 @@ export class BillingComponent implements OnInit {
           this.adjustmentSaving.set(false);
           this.resetAdjustment();
           this.toast.success(this.translate.instant('BILLING.ADJUSTMENT_SAVED'));
+          this.noticeCountedCare(updated);
           this.loadAdjustments(updated.id);
           this.applyUpdated(updated);
           // QA R116-P2-01: a credit note on a cancelled order's line takes it off the list to settle.
@@ -1061,6 +1112,7 @@ export class BillingComponent implements OnInit {
         this.toast.success(
           this.translate.instant(this.editing() ? 'BILLING.UPDATED' : 'BILLING.CREATED'),
         );
+        this.noticeCountedCare(saved);
         // QA D1466: the copay taken at check-in was above this visit: say so at issue.
         if (Number(saved?.refundDue ?? 0) > 0) {
           this.toast.info(
@@ -1502,6 +1554,11 @@ export class BillingComponent implements OnInit {
     return item.addedByHand === false
       ? 'BILLING.LINE_REASON_VALUE'
       : 'BILLING.ADDED_LINE_REASON_VALUE';
+  }
+
+  /** QA r127 (B-12): what a line still bills once its credit notes in force are taken off, never below 0. */
+  lineStillBilled(line: { totalPrice?: number | null; creditedAmount?: number | null }): number {
+    return Math.max(Number(line.totalPrice ?? 0) - Number(line.creditedAmount ?? 0), 0);
   }
 
   /**
@@ -2287,7 +2344,7 @@ export class BillingComponent implements OnInit {
         to,
         cc: cc.length ? cc : undefined,
         message: this.emailMessage().trim() || undefined,
-        locale: this.translate.currentLang || 'fr',
+        locale: this.translate.getCurrentLang() || 'fr',
         attachPdf: this.emailAttachPdf(),
         // Sent only for an address on no file (or when the list on file could
         // not be read and the clerk typed one): the server ignores it otherwise.

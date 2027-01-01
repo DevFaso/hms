@@ -62,6 +62,11 @@ public class AntibodyStatusResponseDTO {
     private String severeTransfusionReactionHospitalName;
     /** QA R117: every reaction known here, the newest first; empty with none. */
     private List<PreviousReactionDTO> previousReactions;
+    /**
+     * QA r125 I-01: the group another hospital typed, for a patient this hospital has not typed. To read only:
+     * no release, crossmatch or compatibility rule takes it. Null when typed here or when nothing is shared.
+     */
+    private GroupKnownElsewhereDTO groupKnownElsewhere;
 
     @Data
     @Builder

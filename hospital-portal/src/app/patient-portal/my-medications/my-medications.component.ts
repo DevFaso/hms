@@ -1,6 +1,6 @@
 import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
-import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
+import { CountUnitPipe, UnitForCountPipe } from '../../shared/pipes/count-unit.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -11,7 +11,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   MedicationSummary,
@@ -42,11 +42,12 @@ import { TreatmentDurationPipe } from '../../shared/treatment-duration';
     PatientRegimenPipe,
     DateTimePipe,
     CountUnitPipe,
+    UnitForCountPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     PrescriptionDocumentComponent,
   ],
   templateUrl: './my-medications.component.html',

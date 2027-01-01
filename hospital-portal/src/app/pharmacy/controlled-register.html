@@ -152,7 +152,7 @@
               @if (drug.inQuarantine) {
                 <span [attr.data-testid]="'register-quarantine-' + drug.inventoryItemId"
                   >{{ 'PHARMACY.REGISTER_QUARANTINE' | translate }}{{ 'COMMON.COLON' | translate }}
-                  <strong>{{ drug.inQuarantine }}</strong></span
+                  <strong>{{ drug.inQuarantine | number }}</strong></span
                 >
               }
             </div>
@@ -188,7 +188,8 @@
                       <td>{{ e.movementType | enumLabel: 'stockTransactionType' }}</td>
                       <td [class.qty-in]="e.quantity > 0" [class.qty-out]="e.quantity < 0">
                         @if (e.movementType === 'ADMINISTRATION_WASTE') {
-                          {{ e.quantity | number }} {{ e.unitSnapshot ?? drug.unit }}
+                          {{ e.quantity | number }}
+                          {{ e.quantity | unitForCount: e.unitSnapshot ?? drug.unit }}
                         } @else {
                           {{ signed(e.quantity) }}
                         }
@@ -196,13 +197,16 @@
                           <small class="quarantine-move">{{
                             'PHARMACY.REGISTER_QUARANTINE_MOVE'
                               | translate
-                                : { qty: signed(e.quarantineQuantity), after: e.quarantineAfter }
+                                : {
+                                    qty: signed(e.quarantineQuantity),
+                                    after: (e.quarantineAfter | number),
+                                  }
                           }}</small>
                         }
                       </td>
                       <td>{{ e.lotNumber || '—' }}</td>
                       <td>
-                        <strong>{{ e.balanceAfter | dash }}</strong>
+                        <strong>{{ e.balanceAfter | number | dash }}</strong>
                       </td>
                       <td>{{ e.patientName || '—' }}</td>
                       <td>{{ e.prescriberName || '—' }}</td>

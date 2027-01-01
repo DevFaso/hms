@@ -1,6 +1,7 @@
 import { OrganDamageSymptom } from '../shared/organ-damage-symptoms';
 import { MaternalConcern } from '../shared/maternal-concerns';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { API_TIMEOUT_OUTCOME_HANDLED } from '../core/api-request-timeout';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -348,6 +349,10 @@ export interface NurseVitalCaptureResponse {
   hypertensionAlerts?: NewbornVitalAlert[];
   /** Policy 2026-11-20 (provisional): the maternal early warning of a pregnant or postpartum woman's set; empty when none. */
   maternalAlerts?: NewbornVitalAlert[];
+  /** Offline capture: the server had already stored this set under the same identifier. */
+  alreadyRecorded?: boolean;
+  /** Offline capture: stored with an uncertain time of measure (the device's clock changed). */
+  timeUncertain?: boolean;
 }
 
 export interface NurseVitalCaptureRequest {
@@ -372,6 +377,11 @@ export interface NurseVitalCaptureRequest {
   organDamageSymptoms?: OrganDamageSymptom[];
   /** Policy 2026-11-20 (provisional): the maternal score's additional concerns ticked with the set (optional). */
   maternalConcerns?: MaternalConcern[];
+  /**
+   * Offline capture: the identifier this browser gave the set. The server stores a set once per
+   * identifier, so a request whose answer was lost can be sent again.
+   */
+  clientRequestId?: string;
 }
 
 // ── MVP 13 interfaces ─────────────────────────────────────────────
@@ -634,6 +644,11 @@ export class NurseTaskService {
     return this.http.post<NurseVitalCaptureResponse>(
       `${this.baseUrl}/patients/${patientId}/vitals`,
       data,
+      // A set sent under its own identifier is kept on the device when no answer comes, and stored
+      // once by the server: its timeout is not an action that « may have been saved ».
+      data.clientRequestId
+        ? { context: new HttpContext().set(API_TIMEOUT_OUTCOME_HANDLED, true) }
+        : {},
     );
   }
 

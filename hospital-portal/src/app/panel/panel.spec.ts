@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -17,6 +17,7 @@ import { HospitalService } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function assignment(overrides: Partial<PanelAssignment> = {}): PanelAssignment {
   return {
@@ -86,7 +87,7 @@ describe('PanelComponent', () => {
     hospitalSpy.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [PanelComponent, TranslateModule.forRoot()],
+      imports: [PanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

@@ -11,6 +11,17 @@
 .portal-page-header {
   margin-bottom: 24px;
 
+  // QA r127 A-17: a page's action sits beside its title, or under it with a gap where the two
+  // do not fit one line. « Mes documents » and « Accès famille » had the button against the
+  // title; only « Mes rendez-vous » laid its header out, in its own sheet.
+  &:has(> :is(button, a)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
   h1 {
     display: flex;
     align-items: center;

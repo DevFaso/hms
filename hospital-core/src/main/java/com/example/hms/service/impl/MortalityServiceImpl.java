@@ -534,7 +534,8 @@ public class MortalityServiceImpl implements MortalityService {
         java.util.Set<UUID> attendings = new java.util.LinkedHashSet<>();
         for (Admission stay : closures.stays()) {
             Staff attending = stay.getAttendingPhysician() != null ? stay.getAttendingPhysician() : stay.getAdmittingProvider();
-            if (attending != null && attending.isActive() && attending.getUser() != null) {
+            if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(attending, stay.getHospital())
+                    && attending.getUser() != null) {
                 attendings.add(attending.getUser().getId());
             }
         }
@@ -707,6 +708,40 @@ public class MortalityServiceImpl implements MortalityService {
             }).toList())
             .enteredInError(mapper.toDtos(deathRecordRepository.findEnteredInError(hospitalId, start, end)))
             .build();
+    }
+
+    /** How many months the monthly chart may cover. */
+    static final int MAX_CHART_MONTHS = 12;
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.mortality.MonthlyDeathsDTO getMonthlyDeaths(int months) {
+        UUID hospitalId = requireHospital();
+        int span = Math.clamp(months, 1, MAX_CHART_MONTHS);
+        java.time.YearMonth current = java.time.YearMonth.now(clock);
+        List<com.example.hms.payload.dto.mortality.MonthlyDeathsDTO.MonthDeaths> rows = new java.util.ArrayList<>(span);
+        for (int back = span - 1; back >= 0; back--) {
+            java.time.YearMonth month = current.minusMonths(back);
+            // The register's own window and reads for this month (getRegister, 1st to last day), so each
+            // figure is the one the register shows: entered-in-error rows out, disputed deaths in, a
+            // stillbirth once.
+            LocalDateTime start = month.atDay(1).atStartOfDay();
+            LocalDateTime end = month.plusMonths(1).atDay(1).atStartOfDay();
+            PeriodDeaths totals = deathTotalsAt(hospitalId, start, end);
+            rows.add(new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO.MonthDeaths(
+                month.toString(), totals.deathsAfterLiveBirth(), totals.stillbirths()));
+        }
+        return new com.example.hms.payload.dto.mortality.MonthlyDeathsDTO(rows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PeriodDeaths deathTotalsAt(UUID hospitalId, LocalDateTime start, LocalDateTime end) {
+        List<DeathRecord> all = deathRecordRepository.findRegister(hospitalId, start, end);
+        int afterLiveBirth = (int) all.stream()
+            .filter(d -> ofPerinatalType(d) != PerinatalDeathType.STILLBIRTH).count();
+        int stillbirths = stillbirthsOf(hospitalId, start, end, all).rows().size();
+        return new PeriodDeaths(afterLiveBirth, stillbirths);
     }
 
     // ── Stillbirths (QA D1714) ──────────────────────────────────────────
@@ -938,13 +973,53 @@ public class MortalityServiceImpl implements MortalityService {
         return closed.computeIfAbsent(kind, k -> new java.util.ArrayList<>());
     }
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    /**
+     * Running-app check of #1949: a death recorded at the same moment as a discharge read the stay before the
+     * discharge committed, waited for it (the pending requests of a closing stay are read under its lock), and then
+     * wrote DECEASED over a stay already discharged, which kept the discharge's disposition and summary.
+     *
+     * <p>The stays the death closes are now read under their row locks, the ones a discharge takes
+     * ({@code DischargeApprovalServiceImpl#lockStaysOfDischarge}), and read again once locked: whichever of the two
+     * commits first wins. A stay the discharge closed stays discharged, as when the death is recorded the day
+     * after; a stay the death closed is refused to the discharge, which reads it closed under the same lock.
+     * Static and public so the PostgreSQL test runs this very code against a discharge in progress: the ids of
+     * the stays still open once their locks are held.
+     */
+    public static List<UUID> openStayIdsUnderTheirLocks(AdmissionRepository admissionRepository, UUID patientId,
+                                                        UUID hospitalId) {
+        com.example.hms.service.DischargeApprovalServiceImpl.lockStaysOfDischarge(admissionRepository, patientId,
+            hospitalId);
+        List<UUID> open = admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            OPEN_ADMISSIONS);
+        return open != null ? open : List.of();
+    }
+
+    /** The stays of {@link #openStayIdsUnderTheirLocks}, each read again as committed now that it is locked. */
+    private List<Admission> openStaysUnderTheirLocks(Patient patient, UUID hospitalId) {
+        List<UUID> stillOpen = openStayIdsUnderTheirLocks(admissionRepository, patient.getId(), hospitalId);
+        List<Admission> open = new java.util.ArrayList<>();
+        for (Admission admission : admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patient.getId())) {
+            if (!stillOpen.contains(admission.getId())) {
+                continue;
+            }
+            if (entityManager != null) {
+                // The instance this transaction loaded before it waited is read again as committed.
+                entityManager.refresh(admission);
+            }
+            if (OPEN_ADMISSIONS.contains(admission.getStatus())) {
+                open.add(admission);
+            }
+        }
+        return open;
+    }
+
     /** An open admission holds a bed and keeps the patient on the ward board. */
     private int closeAdmissions(Patient patient, UUID hospitalId, DeathRecord deathRecord, List<String> closedIds) {
         int closed = 0;
-        for (Admission admission : admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patient.getId())) {
-            if (!inScope(admission.getHospital(), hospitalId) || !OPEN_ADMISSIONS.contains(admission.getStatus())) {
-                continue;
-            }
+        for (Admission admission : openStaysUnderTheirLocks(patient, hospitalId)) {
             // AdmissionStatus.DECEASED has existed since V1 and nothing has ever
             // written it — the MLLP visit projection only reads it as an
             // exclusion. This is its first writer.

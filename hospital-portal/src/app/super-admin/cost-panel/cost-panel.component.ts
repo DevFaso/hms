@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   ChargebackReport,
@@ -55,7 +55,7 @@ const COST_MAX_WINDOW_DAYS = 92;
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DecimalPipe,
     CfaPipe,
     ServerTimePipe,
@@ -177,8 +177,10 @@ const COST_MAX_WINDOW_DAYS = 92;
             <tfoot>
               <tr data-testid="cost-total">
                 <th scope="row">{{ 'COST_PANEL.TOTAL' | translate }}</th>
-                <td class="num">{{ report()?.totalAuditEvents | number: '1.0-0' }}</td>
-                <td class="num">
+                <td class="num" [attr.data-label]="'COST_PANEL.COL_AUDIT_EVENTS' | translate">
+                  {{ report()?.totalAuditEvents | number: '1.0-0' }}
+                </td>
+                <td class="num" [attr.data-label]="'COST_PANEL.COL_AMOUNT' | translate">
                   {{ hasRate() ? (report()?.totalAmount | cfa: report()?.currency) : '—' }}
                 </td>
               </tr>

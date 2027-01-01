@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { DischargeComponent } from './discharge';
 import { crossMidnight, pinCalendar } from '../testing/local-day-clock';
@@ -15,6 +14,7 @@ import { ProfileService } from '../services/profile.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Discharge dashboard', () => {
   let service: jasmine.SpyObj<DischargeService>;
@@ -38,7 +38,7 @@ describe('Discharge dashboard', () => {
     service.unfinalizedSummaries.and.returnValue(of([]));
     service.summariesWithPendingResults.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [DischargeComponent, TranslateModule.forRoot()],
+      imports: [DischargeComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: DischargeService, useValue: service },
         { provide: EncounterService, useValue: {} },

@@ -1,3 +1,6 @@
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 import { EmpiStatusService } from '../reception/empi-status.service';
 import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -5,7 +8,6 @@ import { signal } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { MOBILE_SIDEBAR_QUERY, ShellComponent } from './shell';
@@ -13,6 +15,7 @@ import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { HOSPITAL_SWITCH_PAGE } from '../core/hospital-switch.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ToastService } from '../core/toast.service';
 import { NotificationService } from '../services/notification.service';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -33,6 +36,7 @@ import { HospitalScopeGateService } from '../core/hospital-scope-gate.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface NavItem {
   route: string;
@@ -107,7 +111,7 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -196,6 +200,226 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       }
     }
     visit(routes);
+  });
+
+  describe('offline phase 1: signing out while vital signs wait on this device', () => {
+    function signedIn() {
+      const { component } = createComponent({
+        activeRole: 'ROLE_NURSE',
+        roles: ['ROLE_NURSE'],
+        wildcardPermission: false,
+      });
+      const router = TestBed.inject(Router);
+      spyOn(router, 'navigateByUrl').and.resolveTo(true);
+      Object.assign(TestBed.inject(PermissionService), { clear: jasmine.createSpy('clear') });
+      const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+      const queue = TestBed.inject(OfflineVitalsQueueService);
+      const connectivity = TestBed.inject(ConnectivityService);
+      const confirm = TestBed.inject(ConfirmService);
+      const sync = spyOn(queue, 'sync').and.resolveTo({ sent: 0, rejected: 0, waiting: 0 });
+      const wipe = spyOn(queue, 'wipeOwn').and.resolveTo();
+      // The device holds what the screen shows, unless a test says a set reached it since.
+      const refresh = spyOn(queue, 'refresh').and.resolveTo();
+      const ask = spyOn(confirm, 'ask');
+      const waiting = (count: number): void =>
+        queue.items.set(
+          Array.from({ length: count }, (_, i) => ({
+            id: `c${i}`,
+            capturedAt: i,
+            status: 'pending' as const,
+            attempts: 0,
+            patientId: 'p',
+            patientName: 'Awa',
+            hospitalId: 'h1',
+            request: {},
+          })),
+        );
+      return { component, auth, queue, connectivity, sync, wipe, ask, waiting, refresh };
+    }
+    const settled = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+
+    afterEach(() => {
+      TestBed.inject(OfflineVitalsQueueService).items.set([]);
+      TestBed.inject(ConnectivityService).state.set('online');
+    });
+
+    it('signs out at once, with no question, when nothing waits', () => {
+      const { component, auth, ask, wipe } = signedIn();
+
+      component.logout();
+
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('asks before deleting what was not sent, and stays signed in on « Rester connecté »', async () => {
+      const { component, auth, connectivity, ask, wipe, sync, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(2);
+      ask.and.resolveTo(false);
+
+      component.logout();
+      await settled();
+
+      // No connection: nothing could be sent first.
+      expect(sync).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          titleKey: 'OFFLINE.SIGN_OUT.TITLE',
+          messageKey: 'OFFLINE.SIGN_OUT.MESSAGE_OTHER',
+          params: { count: 2 },
+          dismissKey: 'OFFLINE.SIGN_OUT.STAY',
+        }),
+      );
+      expect(wipe).not.toHaveBeenCalled();
+      expect(auth.logout).not.toHaveBeenCalled();
+    });
+
+    it('deletes the reader’s own sets from the device, then signs out, once confirmed', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      const order: string[] = [];
+      wipe.and.callFake(async () => void order.push('wipe'));
+      auth.logout.and.callFake(() => void order.push('logout'));
+
+      component.logout();
+      await settled();
+
+      expect(ask.calls.mostRecent().args[0].messageKey).toBe('OFFLINE.SIGN_OUT.MESSAGE_ONE');
+      // The wipe needs the session's key: it comes first.
+      expect(order).toEqual(['wipe', 'logout']);
+      // Only what the question counted.
+      expect(wipe).toHaveBeenCalledOnceWith(['c0']);
+    });
+
+    it('asks again when a set reached the device after the question, and deletes only what was shown', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting, refresh } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      // A save that was still being stored lands while the question is open.
+      let reads = 0;
+      refresh.and.callFake(async () => {
+        if (++reads === 1) waiting(2);
+      });
+      ask.and.returnValues(Promise.resolve(true), Promise.resolve(false));
+
+      component.logout();
+      await settled();
+
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(ask.calls.argsFor(0)[0].params).toEqual({ count: 1 });
+      expect(ask.calls.argsFor(1)[0].params).toEqual({ count: 2 });
+      // « Rester connecté » on the second question: nothing is deleted, the session stays.
+      expect(wipe).not.toHaveBeenCalled();
+      expect(auth.logout).not.toHaveBeenCalled();
+
+      ask.and.resolveTo(true);
+      component.logout();
+      await settled();
+      expect(wipe).toHaveBeenCalledOnceWith(['c0', 'c1']);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps no new set while a confirmed sign-out deletes, and waits for one being stored', async () => {
+      const { component, auth, queue, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      const order: string[] = [];
+      let stored!: () => void;
+      spyOn(queue, 'settled').and.callFake(
+        () => new Promise<void>((resolve) => (stored = () => (order.push('stored'), resolve()))),
+      );
+      const hold = spyOn(queue, 'holdCaptures').and.callThrough();
+      wipe.and.callFake(async () => void order.push('wipe'));
+      auth.logout.and.callFake(() => void order.push('logout'));
+
+      component.logout();
+      await settled();
+
+      expect(hold).toHaveBeenCalledTimes(1);
+      expect(order).toEqual([]);
+      stored();
+      await settled();
+      expect(order).toEqual(['stored', 'wipe', 'logout']);
+    });
+
+    it('signs out even when the device refuses to delete what waited, and says so', async () => {
+      const { component, auth, connectivity, ask, wipe, waiting } = signedIn();
+      connectivity.state.set('offline');
+      waiting(1);
+      ask.and.resolveTo(true);
+      wipe.and.rejectWith(new Error('storage refused'));
+      const toast = TestBed.inject(ToastService);
+      const said = spyOn(toast, 'error');
+
+      component.logout();
+      await settled();
+
+      // A shared computer: a confirmed sign-out always ends the session.
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(said).toHaveBeenCalledOnceWith('OFFLINE.SIGN_OUT.CLEANUP_FAILED');
+    });
+
+    it('signs out even when the last attempt to send fails outright', async () => {
+      const { component, auth, ask, sync, wipe, waiting } = signedIn();
+      waiting(1);
+      sync.and.rejectWith(new Error('lock refused'));
+      ask.and.resolveTo(true);
+
+      component.logout();
+      await settled();
+
+      expect(wipe).toHaveBeenCalledTimes(1);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends what waits first when the connection is there, and then asks nothing', async () => {
+      const { component, auth, queue, ask, sync, wipe, waiting } = signedIn();
+      waiting(1);
+      sync.and.callFake(async () => {
+        queue.items.set([]);
+        return { sent: 1, rejected: 0, waiting: 0 };
+      });
+
+      component.logout();
+      await settled();
+
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).toHaveBeenCalled();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('signs out from the lock screen without a question and keeps the sets for their author', async () => {
+      const { component, auth, ask, sync, wipe, waiting } = signedIn();
+      waiting(2);
+
+      component.onLockScreenSignOut();
+      await settled();
+
+      expect(ask).not.toHaveBeenCalled();
+      expect(sync).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the sets alone when somebody else ends the session from the lock screen', () => {
+      const { component, auth, ask, wipe, waiting } = signedIn();
+      waiting(1);
+
+      component.onSwitchUser();
+
+      // Another person at a shared workstation never deletes the first one's readings.
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(wipe).not.toHaveBeenCalled();
+    });
   });
 
   it('D2001: the lock-screen lockout signs out and opens the sign-in page with the reason', () => {
@@ -1394,7 +1618,7 @@ describe('ShellComponent — onNavKeydown (row 11 keyboard reorder)', () => {
     const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1616,7 +1840,7 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     Object.defineProperty(downtimeStub, 'status', { value: () => null });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2195,6 +2419,8 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         // r65 D2183: one hospital's critical results awaiting read-back.
         'lab-critical-pending',
         'lab-staff',
+        // One hospital's labour ward: GET /labor/board refuses a read with no hospital.
+        'labour-board',
         'maternity',
         'mortality',
         'nurse-station',

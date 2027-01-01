@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -95,7 +95,7 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
     PluralKeyPipe,
     StaffInvitePanelComponent,
@@ -130,6 +130,9 @@ export class AdminAssignmentsComponent implements OnInit {
   /* Filters */
   filterSearch = signal('');
   filterHospitalId = signal('');
+  readonly filterHospitalName = computed(
+    () => this.hospitals().find((h) => h.id === this.filterHospitalId())?.name,
+  );
   filterActive = signal('');
   filterCode = signal('');
   /** R112-K3-02 « Messages d'activation »: only invitations whose activation message did not go out. */

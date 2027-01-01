@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ImagingReportingSettingsComponent } from './imaging-reporting-settings.component';
 import { ImagingPacsService } from '../../services/imaging-pacs.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Policy rule 3 (2026-11-20, provisional): « Échographie : compte rendu par un non-radiologue ». */
 describe('ImagingReportingSettingsComponent (policy rule 3)', () => {
@@ -12,7 +12,7 @@ describe('ImagingReportingSettingsComponent (policy rule 3)', () => {
 
   function render(): ComponentFixture<ImagingReportingSettingsComponent> {
     TestBed.configureTestingModule({
-      imports: [ImagingReportingSettingsComponent, TranslateModule.forRoot()],
+      imports: [ImagingReportingSettingsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingPacsService, useValue: pacs },
         { provide: ToastService, useValue: toast },

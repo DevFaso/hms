@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ClaimBatchDetailComponent, dayAfter, wholeFrancs } from './claim-batch-detail.component';
@@ -23,6 +22,7 @@ import {
 /** Insurer claims PRs 2 to 4 (QA D3983): one bordereau, as a draft and once sent. */
 import { LocalDayService } from '../../shared/local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ClaimBatchDetailComponent (QA D3983)', () => {
   let fixture: ComponentFixture<ClaimBatchDetailComponent>;
@@ -112,7 +112,7 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     TestBed.configureTestingModule({
-      imports: [ClaimBatchDetailComponent, TranslateModule.forRoot()],
+      imports: [ClaimBatchDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {

@@ -4,7 +4,7 @@ import { RouteLoadingComponent } from './shared/route-loading.component';
 import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService } from './auth/auth.service';
 import { RoleContextService } from './core/role-context.service';
@@ -21,7 +21,7 @@ import { BlockedPdfOfferComponent } from './shared/blocked-pdf/blocked-pdf-offer
   standalone: true,
   imports: [
     RouterOutlet,
-    TranslateModule,
+    TranslatePipe,
     ConnectivityBannerComponent,
     RouteLoadingComponent,
     ApiTimeoutBannerComponent,
@@ -109,7 +109,7 @@ export class AppComponent implements OnInit {
   private readonly analytics = inject(AnalyticsService);
 
   ngOnInit(): void {
-    this.translate.setDefaultLang(DEFAULT_LANG);
+    this.translate.setFallbackLang(DEFAULT_LANG);
     const lang = storedLang();
     this.translate.use(lang);
     document.documentElement.lang = lang;

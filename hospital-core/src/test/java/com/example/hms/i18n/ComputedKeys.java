@@ -219,6 +219,11 @@ final class ComputedKeys {
             new Open("stored free text (address, allergies, history) translated only when it is a key; resolveMessage keeps it as written"));
         r.put("com/example/hms/mapper/PatientMapper.java|patient.getMedicalHistorySummary()",
             new Open("stored free text (address, allergies, history) translated only when it is a key; resolveMessage keeps it as written"));
+        // QA R117-D-13: why a colleague cannot be the second person of a stock adjustment, one refusal per request.
+        r.put("com/example/hms/service/pharmacy/StockAdjustmentSecondPerson.java|refusal",
+            values("stockTransaction.secondPerson.", List.of("required", "notSelf", "invalid", "notConfirmed")));
+        r.put("com/example/hms/service/pharmacy/StockAdjustmentSecondPerson.java|refusal #2",
+            values("stockTransaction.secondPerson.", List.of("required", "notSelf", "invalid")));
         r.put("com/example/hms/mapper/pharmacy/PrescriptionRoutingMapper.java|entity.getReason()",
             new Open("a stored routing reason sentence; translated only when it matches a known shape"));
         r.put("com/example/hms/mapper/pharmacy/RoutingReasonText.java|legacy[1]",
@@ -310,8 +315,6 @@ final class ComputedKeys {
             "PrescriptionServiceImpl.java|cds.severity.");
         site(r, d, "com/example/hms/service/ResultReviewServiceImpl.java|\"signature.type.\" + type.name()",
             "ResultReviewServiceImpl.java|signature.type.");
-        site(r, d, "com/example/hms/service/SecurityRuleGovernanceServiceImpl.java|\"security.template.\" + code + \".\" + field",
-            "SecurityRuleGovernanceServiceImpl.java|security.template.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"users.assignment.reference.\" + entity",
             "UserRoleHospitalAssignmentServiceImpl.java|users.assignment.reference.");
         // QA r117: the registrar's and the hospital's copies, one per outcome of the person's message.
@@ -461,6 +464,11 @@ final class ComputedKeys {
         // QA D3304: the in-basket item of a medium, high or red page.
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|ALERT_LABEL_PREFIX + a.name() #2",
             enumValues("mews.alert.", com.example.hms.service.vitals.MaternalEarlyWarning.HardAlert.class));
+        // Offline capture: the same page, wrapped as "received late" (the wrapping key is a literal).
+        r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|key #2",
+            values("mews.escalation.", List.of("lowMedium", "medium", "high", "red")));
+        r.put("com/example/hms/service/escalation/UrgentAlertReading.java|key",
+            values("", com.example.hms.service.escalation.UrgentAlertReading.KEYS));
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|ITEM_TYPE_PREFIX + alertType",
             values("maternalWarning.alert.type.", List.of("MEWS_MEDIUM", "MEWS_HIGH", "MEWS_RED")));
         r.put("com/example/hms/service/vitals/MaternalEarlyWarningService.java|String messageKey = ITEM_MESSAGE_PREFIX + alertType",
@@ -657,7 +665,7 @@ final class ComputedKeys {
             "EnumQueryParam.java|field.label.");
         // QA R115-P3-06: what a staff reader is told about a slot closed by hand (AppointmentSlotPolicy.closedSlotNotice).
         Domain closedSlotNotices = values("appointment.overbook.",
-            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation"));
+            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation", "slotClosedByLeave"));
         r.put("com/example/hms/service/AppointmentServiceImpl.java|notice.messageKey()", closedSlotNotices);
         r.put("com/example/hms/service/scheduling/AppointmentSlotPolicy.java|closed.messageKey()", closedSlotNotices);
         return r;
@@ -842,8 +850,6 @@ final class ComputedKeys {
         r.put("HospitalLifecycleServiceImpl.java|hospital.lifecycle.action.", union(
             callers("HospitalLifecycleServiceImpl.java", "requireTransition", 2, a -> "hospital.lifecycle.action." + a.replace(' ', '-')),
             callers("HospitalLifecycleServiceImpl.java", "requireReason", 1, a -> "hospital.lifecycle.action." + a.replace(' ', '-'))));
-        r.put("SecurityRuleGovernanceServiceImpl.java|security.template.",
-            callers("SecurityRuleGovernanceServiceImpl.java", "templateText", "security.template.{0}.{1}"));
         r.put("SuperAdminPlatformRegistryServiceImpl.java|.title",
             callers("SuperAdminPlatformRegistryServiceImpl.java", "buildModule", "{0}.title"));
         r.put("SuperAdminPlatformRegistryServiceImpl.java|.description",

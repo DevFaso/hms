@@ -106,6 +106,13 @@ public class BillingInvoiceResponseDTO {
     private String cancelReason;
     private String cancelledAt;
 
+    /**
+     * QA r128: set only on the answer to a cancellation, or to a credit note that takes acts off, of care a
+     * checkout had counted for a closed visit: the codes of those visits. The screen tells the cashier to check
+     * that the care is still billed; the system checks nothing more and bills nothing.
+     */
+    private java.util.List<String> countedCareVisits;
+
     // Optional alias
     private String patientName;
 }

@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 import { backgroundRequestOptions } from '../../services/ws-transport';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -30,7 +30,7 @@ export interface FrontDeskVisitPage {
 @Component({
   selector: 'app-front-desk-visit-history',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe, EnumLabelPipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe, EnumLabelPipe],
   templateUrl: './front-desk-visit-history.component.html',
   styleUrl: './front-desk-visit-history.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

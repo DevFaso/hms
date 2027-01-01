@@ -3,15 +3,10 @@ package com.example.hms.controller;
 import com.example.hms.enums.OrganizationType;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.OrganizationMapper;
-import com.example.hms.mapper.OrganizationSecurityPolicyMapper;
 import com.example.hms.model.Organization;
-import com.example.hms.payload.dto.MessageResponse;
 import com.example.hms.payload.dto.OrganizationRequestDTO;
 import com.example.hms.payload.dto.OrganizationResponseDTO;
-import com.example.hms.payload.dto.OrganizationSecurityPolicyResponseDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.service.OrganizationSecurityService;
-import com.example.hms.service.platform.OrganizationPlatformBootstrapService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -38,7 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.i18n.LocaleContextHolder;
 
 @RestController
 @RequestMapping("/organizations")
@@ -54,10 +48,7 @@ public class OrganizationController {
 
     private final OrganizationRepository organizationRepository;
     private final com.example.hms.service.OrganizationLifecycleService organizationLifecycleService;
-    private final OrganizationSecurityService organizationSecurityService;
     private final OrganizationMapper organizationMapper;
-    private final OrganizationSecurityPolicyMapper policyMapper;
-    private final OrganizationPlatformBootstrapService organizationPlatformBootstrapService;
     private final com.example.hms.security.tenant.OrganizationReadScope organizationReadScope;
 
     @GetMapping
@@ -102,24 +93,14 @@ public class OrganizationController {
     @ApiResponse(responseCode = "200", description = "Organization found")
     @ApiResponse(responseCode = "404", description = "Organization not found")
     public ResponseEntity<OrganizationResponseDTO> getOrganizationById(
-            @Parameter(description = "Organization ID") @PathVariable UUID id,
-            @RequestParam(defaultValue = "false") boolean includePolicies) {
+            @Parameter(description = "Organization ID") @PathVariable UUID id) {
 
         // QA D845: a hospital administrator reads only an organisation they administer.
         organizationReadScope.requireReadable(id);
         Organization organization = organizationRepository.findByIdWithHospitals(id)
             .orElseThrow(() -> new ResourceNotFoundException(ORGANIZATION_NOT_FOUND_KEY, id));
 
-        OrganizationResponseDTO response;
-        if (includePolicies) {
-            List<OrganizationSecurityPolicyResponseDTO> policies = organizationSecurityService
-                .getActiveSecurityPolicies(id).stream()
-                .map(policyMapper::toResponseDTO)
-                .toList();
-            response = organizationMapper.toResponseDTOWithPolicies(organization, policies);
-        } else {
-            response = organizationMapper.toResponseDTO(organization);
-        }
+        OrganizationResponseDTO response = organizationMapper.toResponseDTO(organization);
 
         log.info("Retrieved organization: {}", organization.getCode());
         return ResponseEntity.ok(response);
@@ -153,9 +134,8 @@ public class OrganizationController {
             .findByIdWithHospitals(organization.getId())
             .orElse(organization);
 
-        // Apply default security policies based on organization type
-        organizationSecurityService.applyDefaultSecurityPolicies(organization.getId(), organization.getType());
-        organizationPlatformBootstrapService.bootstrapDefaultIntegrations(organization.getId(), LocaleContextHolder.getLocale());
+        // No platform service is registered for a new organization: nothing connects through the
+        // services register yet (owner decision 2026-12-26), so no row is created for it.
 
     OrganizationResponseDTO response = organizationMapper.toResponseDTO(organizationWithHospitals);
         
@@ -242,24 +222,6 @@ public class OrganizationController {
     @ApiResponse(responseCode = "200", description = "Organization types retrieved successfully")
     public ResponseEntity<List<OrganizationType>> getOrganizationTypes() {
         return ResponseEntity.ok(List.of(OrganizationType.values()));
-    }
-
-    @PostMapping("/{id}/apply-default-security")
-    @PreAuthorize("hasAuthority('ROLE_SUPER_ADMIN')")
-    @Operation(summary = "Apply default security policies", 
-               description = "Apply default security policies to an organization based on its type")
-    @ApiResponse(responseCode = "200", description = "Default security policies applied successfully")
-    @ApiResponse(responseCode = "404", description = "Organization not found")
-    public ResponseEntity<MessageResponse> applyDefaultSecurity(
-            @Parameter(description = "Organization ID") @PathVariable UUID id) {
-        
-        Organization organization = organizationRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(ORGANIZATION_NOT_FOUND_KEY, id));
-
-        organizationSecurityService.applyDefaultSecurityPolicies(id, organization.getType());
-        
-        log.info("Applied default security policies to organization: {}", organization.getCode());
-        return ResponseEntity.ok(new MessageResponse(com.example.hms.utility.MessageUtil.resolve("response.organization.securityApplied")));
     }
 
     /** QA D435: an organisation name is unique, ignoring case and surrounding spaces. */

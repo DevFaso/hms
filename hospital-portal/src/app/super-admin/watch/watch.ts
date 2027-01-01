@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   catchError,
   exhaustMap,
@@ -123,7 +123,7 @@ interface Step {
   imports: [
     ConfirmDialogComponent,
     FocusOnRenderDirective,
-    TranslateModule,
+    TranslatePipe,
     DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,

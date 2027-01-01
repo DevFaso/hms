@@ -1,7 +1,8 @@
+import { VisitFormsComponent } from './visit-forms';
 import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { storedLang, switchLanguage } from '../shared/i18n/app-locale';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -32,7 +33,7 @@ const SUPPORTED_LANGS = [
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [RouterLink, TranslateModule],
+  imports: [RouterLink, TranslatePipe, VisitFormsComponent],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings.scss',
@@ -41,7 +42,7 @@ export class SettingsComponent {
   private readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
   private readonly router = inject(Router);
-  private readonly roles = inject(RoleContextService);
+  readonly roles = inject(RoleContextService);
 
   readonly languages = SUPPORTED_LANGS;
   currentLang = signal<string>(storedLang());
@@ -63,13 +64,17 @@ export class SettingsComponent {
       queryParams: { tab: 'security' },
       actionKey: 'SETTINGS_HUB.OPEN_SECURITY',
     },
-    {
-      icon: 'notifications_active',
-      titleKey: 'SETTINGS_HUB.NOTIFICATIONS_TITLE',
-      descKey: 'SETTINGS_HUB.NOTIFICATIONS_DESC',
-      route: '/notification-settings',
-      actionKey: 'SETTINGS_HUB.OPEN_NOTIFICATIONS',
-    },
+    ...(this.roles.hasAnyActiveRoleExactly(['ROLE_PATIENT'])
+      ? [
+          {
+            icon: 'notifications_active',
+            titleKey: 'SETTINGS_HUB.NOTIFICATIONS_TITLE',
+            descKey: 'SETTINGS_HUB.NOTIFICATIONS_DESC',
+            route: '/notification-settings',
+            actionKey: 'SETTINGS_HUB.OPEN_NOTIFICATIONS',
+          },
+        ]
+      : []),
     {
       icon: 'history',
       titleKey: 'SETTINGS_HUB.ACTIVITY_TITLE',

@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { FeatureFlagsComponent } from './feature-flags';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('FeatureFlagsComponent', () => {
   let component: FeatureFlagsComponent;
@@ -13,7 +13,7 @@ describe('FeatureFlagsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [FeatureFlagsComponent, TranslateModule.forRoot()],
+      imports: [FeatureFlagsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

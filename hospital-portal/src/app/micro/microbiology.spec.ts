@@ -2,7 +2,6 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MicrobiologyComponent } from './microbiology';
 import { MicroCultureResponse, MicroService } from '../services/micro.service';
@@ -13,6 +12,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('MicrobiologyComponent', () => {
   const EVERY_ROLE = [
@@ -86,7 +86,7 @@ describe('MicrobiologyComponent', () => {
     scope = roleContextStub({ superAdmin: false, hospitalId: 'h1', roles: EVERY_ROLE });
 
     await TestBed.configureTestingModule({
-      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      imports: [MicrobiologyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -484,7 +484,8 @@ describe('MicrobiologyComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="final-without-outcome"]')).toBeNull();
   });
 
-  it('surfaces backend refusals verbatim on finalize', () => {
+  it('asks before finalizing and surfaces backend refusals verbatim', async () => {
+    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
     microServiceSpy.list.and.returnValue(of(page([culture({ growthResult: 'NO_GROWTH' })])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
@@ -495,7 +496,13 @@ describe('MicrobiologyComponent', () => {
       })),
     );
 
-    component.finalize();
+    await component.finalize();
+    expect(microServiceSpy.finalize).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith(
+      jasmine.objectContaining({ messageKey: 'MICRO.CONFIRM_FINAL' }),
+    );
+    ask.and.resolveTo(true);
+    await component.finalize();
 
     expect(toastSpy.error).toHaveBeenCalledWith(
       'A growth result is required before the report can be finalized.',
@@ -673,7 +680,7 @@ describe('MicrobiologyComponent — QA D4145', () => {
     const lab = jasmine.createSpyObj<LabService>('LabService', ['listOrders']);
     lab.listOrders.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      imports: [MicrobiologyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

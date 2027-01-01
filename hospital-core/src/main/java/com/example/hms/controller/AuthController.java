@@ -2399,8 +2399,7 @@ public class AuthController {
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        List<UserRecoveryContactDTO> response = userCredentialLifecycleService.upsertRecoveryContacts(userId, payload);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(userCredentialLifecycleService.upsertRecoveryContacts(userId, payload));
     }
 
     @PostMapping("/credentials/recovery/{contactId}/send-code")
@@ -2505,6 +2504,8 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Session context resolved",
         content = @Content(schema = @Schema(implementation = SessionBootstrapResponseDTO.class)))
     @ApiResponse(responseCode = "401", description = "Not authenticated")
+    // Not a read of a record: the caller's own session. Its patientId is the caller's own patient file.
+    @com.example.hms.security.audit.PatientAccessAudited(skip = true)
     @GetMapping("/session/bootstrap")
     @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     public ResponseEntity<SessionBootstrapResponseDTO> sessionBootstrap(Authentication authentication) {

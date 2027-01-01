@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReceptionCockpitComponent } from './reception-cockpit.component';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import {
@@ -17,6 +16,7 @@ import { crossMidnight } from '../../testing/local-day-clock';
 import { LocalDayService } from '../../shared/local-day.service';
 import { AppointmentService, AppointmentToReassign } from '../../services/appointment.service';
 import { PageSlice } from '../../shared/all-pages';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -51,7 +51,7 @@ describe('ReceptionCockpitComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
+      imports: [ReceptionCockpitComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

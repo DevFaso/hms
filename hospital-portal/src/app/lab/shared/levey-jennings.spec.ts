@@ -1,9 +1,9 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { LabQcEvent } from '../../services/lab.service';
 import { buildLeveyJenningsGroups, LjGroup } from './levey-jennings';
 import { LeveyJenningsChartComponent } from './levey-jennings-chart.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function run(measuredValue: number, recordedAt: string, target = true): LabQcEvent {
   return {
@@ -16,6 +16,16 @@ function run(measuredValue: number, recordedAt: string, target = true): LabQcEve
 }
 
 describe('Levey-Jennings geometry (r96 QC3)', () => {
+  it('keeps rejected points visible outside the baseline', () => {
+    const [group] = buildLeveyJenningsGroups(
+      [3, 4, 5, 4.1].map((value, i) => ({
+        ...run(value, `2026-01-0${i + 1}T00:00:00`, false),
+        passed: i !== 3,
+      })),
+    );
+    expect(group.mean).toBe(4);
+    expect(group.points[3].zone).toBe('fail');
+  });
   it('keeps a run far outside ±3 SD, and every limit line, inside the plot with a margin', () => {
     // Target 4.0 ± 0.1: 4.9 is nine SD above the mean. It used to be drawn above the plot.
     const [group] = buildLeveyJenningsGroups([
@@ -126,7 +136,7 @@ class HostComponent {
 
 describe('LeveyJenningsChartComponent (r96 QC3)', () => {
   it('draws a full-width plot with the legend and the axis labels outside it', () => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     const fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.group = buildLeveyJenningsGroups([
       run(4.02, '2026-11-27T05:52:00'),

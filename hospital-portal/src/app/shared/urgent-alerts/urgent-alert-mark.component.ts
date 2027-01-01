@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { urgentAlertAge } from './urgent-alert-age';
 
@@ -14,7 +14,7 @@ import { urgentAlertAge } from './urgent-alert-age';
 @Component({
   selector: 'app-urgent-alert-mark',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (mark(); as m) {

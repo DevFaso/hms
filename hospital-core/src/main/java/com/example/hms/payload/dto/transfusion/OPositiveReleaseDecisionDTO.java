@@ -80,4 +80,9 @@ public class OPositiveReleaseDecisionDTO {
     private String patientInformedByName;
     private LocalDateTime patientInformedAt;
     private String followUpNote;
+    /**
+     * QA r125 I-01: the group another hospital typed, read with the follow-up of the exposure. To read only:
+     * no rule takes it. Null when typed here or when nothing is shared.
+     */
+    private GroupKnownElsewhereDTO groupKnownElsewhere;
 }

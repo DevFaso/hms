@@ -154,6 +154,8 @@ public class StockOutRoutingController {
                 stockOutRoutingService.partnerNoShow(routingDecisionId, request.getReason())));
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/decisions/prescription/{prescriptionId}")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'DOCTOR', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "List routing decisions by prescription",

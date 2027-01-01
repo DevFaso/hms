@@ -11,7 +11,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PluralPipe } from '../../shared/i18n/plural';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { StaffService, StaffResponse } from '../../services/staff.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
@@ -38,7 +38,7 @@ const ASSIGNABLE_LAB_ROLES: readonly { code: string }[] = [
     CommonModule,
     RouterModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PluralPipe,
     RoleLabelPipe,
   ],

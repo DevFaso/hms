@@ -5,7 +5,6 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import {
   FormScope,
@@ -16,6 +15,7 @@ import {
   hasUrgentAlert,
   injectLateAnswers,
 } from './late-answers';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Review of #1802: the one rule every maternity tab takes its late answers from. A save or a read
@@ -40,7 +40,7 @@ describe('LateAnswers', () => {
   beforeEach(() => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [{ provide: ToastService, useValue: toast }],
     });
     // Stands for the component: destroying it is leaving the tab.

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import {
   SENSITIVITY_CATEGORIES,
@@ -16,7 +16,7 @@ import {
 @Component({
   selector: 'app-sensitivity-select',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sensitivity-select.scss',
   template: `

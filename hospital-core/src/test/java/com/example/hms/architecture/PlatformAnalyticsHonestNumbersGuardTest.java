@@ -98,8 +98,6 @@ class PlatformAnalyticsHonestNumbersGuardTest {
     private static final Map<String, String[]> UNIQUE_ENTITIES = Map.ofEntries(
         Map.entry("SubscriptionPlan", new String[] {
             "service/impl/SubscriptionServiceImpl.java", "\"tierCode\", \"subscription.plan.tierCode.duplicate\""}),
-        Map.entry("PlatformReleaseWindow", new String[] {
-            "service/impl/SuperAdminPlatformRegistryServiceImpl.java", "\"name:\" + MessageUtil.resolve(\"platform.releaseWindow.duplicate\""}),
         Map.entry("OrganizationPlatformService", new String[] {
             "service/platform/impl/PlatformRegistryServiceImpl.java", "\"serviceType:\" + MessageUtil.resolve(locale"}),
         Map.entry("MllpAllowedSender", new String[] {

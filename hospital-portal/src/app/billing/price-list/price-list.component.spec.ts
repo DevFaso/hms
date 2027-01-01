@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import fr from '../../../assets/i18n/fr.json';
@@ -20,6 +20,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const BASE = '/billing/price-list';
 
@@ -102,7 +103,7 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     rows: PriceListItem[] = [CS_GEN],
   ): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [PriceListComponent, TranslateModule.forRoot()],
+      imports: [PriceListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

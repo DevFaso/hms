@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { MortalityComponent } from './mortality';
@@ -18,6 +17,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockDeath(overrides: Partial<DeathRecordResponse> = {}): DeathRecordResponse {
   return {
@@ -62,6 +62,7 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
 
   beforeEach(async () => {
     spy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
       'getRegister',
       'recordDeath',
       'amendDeathRecord',
@@ -71,13 +72,14 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
       'upholdDeath',
     ]);
     spy.openDisputes.and.returnValue(of([]));
+    spy.monthlyDeaths.and.returnValue(of({ months: [] }));
     spy.upholdDeath.and.returnValue(of({} as DeathDispute));
     spy.getRegister.and.returnValue(of(mockRegister()));
     spy.markEnteredInError.and.returnValue(of(mockDeath()));
     confirmSpy = jasmine.createSpyObj('ConfirmService', ['ask']);
     confirmSpy.ask.and.resolveTo(true);
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -221,6 +223,7 @@ describe('MortalityComponent', () => {
   beforeEach(async () => {
     scopeReady = true;
     mortalitySpy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
       'getRegister',
       'recordDeath',
       'amendDeathRecord',
@@ -228,6 +231,7 @@ describe('MortalityComponent', () => {
       'openDisputes',
     ]);
     mortalitySpy.openDisputes.and.returnValue(of([]));
+    mortalitySpy.monthlyDeaths.and.returnValue(of({ months: [] }));
     mortalitySpy.getRegister.and.returnValue(of(mockRegister()));
 
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error']);
@@ -241,7 +245,7 @@ describe('MortalityComponent', () => {
     } as unknown as RoleContextService;
 
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -462,6 +466,24 @@ describe('MortalityComponent', () => {
     await component.submitRecord();
 
     const [payload] = mortalitySpy.recordDeath.calls.mostRecent().args;
+    expect(payload.maternalDeathTiming).toBeUndefined();
+  });
+
+  it('QA r128: sends no maternal death for a patient recorded male, whatever the form holds', async () => {
+    spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+    mortalitySpy.recordDeath.and.returnValue(
+      of({ deathRecord: mockDeath(), closure: {} } as RecordDeathResponse),
+    );
+    component.openRecord();
+    component.onPatientPicked({ id: 'p1', gender: 'MALE' } as PatientResponse);
+    component.form.diedAt = '2026-08-24T10:00';
+    component.form.immediateCause = 'Sepsis';
+    // Ticked behind the hidden fields: the save is the rule that must hold.
+    component.form.maternalDeath = true;
+    await component.submitRecord();
+
+    const [payload] = mortalitySpy.recordDeath.calls.mostRecent().args;
+    expect(payload.maternalDeath).toBeFalse();
     expect(payload.maternalDeathTiming).toBeUndefined();
   });
 
@@ -696,11 +718,16 @@ describe('MortalityComponent, finding MO3: who may mark a death entered in error
     held: string[],
     capabilities: string[] = [],
   ): Promise<MortalityComponent> {
-    const spy = jasmine.createSpyObj('MortalityService', ['getRegister', 'openDisputes']);
+    const spy = jasmine.createSpyObj('MortalityService', [
+      'monthlyDeaths',
+      'getRegister',
+      'openDisputes',
+    ]);
     spy.openDisputes.and.returnValue(of([]));
+    spy.monthlyDeaths.and.returnValue(of({ months: [] }));
     spy.getRegister.and.returnValue(of(mockRegister()));
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

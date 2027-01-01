@@ -6,7 +6,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -20,7 +20,7 @@ import { UnsignedNoteOverdue, UnsignedNotesService } from './unsigned-notes.serv
 @Component({
   selector: 'app-unsigned-notes-page',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, DateTimePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="unsigned-notes-page">

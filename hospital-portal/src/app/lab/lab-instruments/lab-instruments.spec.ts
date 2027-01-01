@@ -3,7 +3,6 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { LabInstrumentsComponent } from './lab-instruments';
 import { AuthService } from '../../auth/auth.service';
 import { LabInstrumentResponse } from '../../services/lab-instrument.service';
@@ -11,6 +10,7 @@ import { PagedResponse } from '../../services/staff.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockInstrument(overrides: Partial<LabInstrumentResponse> = {}): LabInstrumentResponse {
   return {
@@ -61,7 +61,7 @@ describe('LabInstrumentsComponent', () => {
     authSpy.getHospitalId.and.returnValue('h-1');
 
     TestBed.configureTestingModule({
-      imports: [LabInstrumentsComponent, TranslateModule.forRoot()],
+      imports: [LabInstrumentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

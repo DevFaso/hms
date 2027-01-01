@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { GrowthChartTabComponent } from './growth-chart-tab.component';
 import {
@@ -8,6 +8,7 @@ import {
   VitalSignService,
 } from '../../services/vital-sign.service';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('GrowthChartTabComponent', () => {
   let fixture: ComponentFixture<GrowthChartTabComponent>;
@@ -36,7 +37,7 @@ describe('GrowthChartTabComponent', () => {
     vitalServiceSpy.getGrowthChart.and.returnValue(of(chart([])));
 
     await TestBed.configureTestingModule({
-      imports: [GrowthChartTabComponent, TranslateModule.forRoot()],
+      imports: [GrowthChartTabComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: VitalSignService, useValue: vitalServiceSpy }],
     }).compileComponents();
 

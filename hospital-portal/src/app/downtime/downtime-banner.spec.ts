@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 
 import { DowntimeBannerComponent } from './downtime-banner';
 import { DowntimeService } from '../services/downtime.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('DowntimeBannerComponent (P3 #23a)', () => {
   let downtime: DowntimeService;
@@ -12,7 +12,7 @@ describe('DowntimeBannerComponent (P3 #23a)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DowntimeBannerComponent, TranslateModule.forRoot()],
+      imports: [DowntimeBannerComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     }).compileComponents();
     downtime = TestBed.inject(DowntimeService);

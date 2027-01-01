@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   BedService,
   WardResponse,
@@ -51,7 +51,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     SubmitGuardDirective,
     ModalDialogDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     MeasurePipe,
   ],

@@ -27,7 +27,10 @@ import java.time.LocalTime;
     name = "staff_availability",
     schema = "hospital",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uq_staff_availability_staff_date", columnNames = {"staff_id", "date"})
+        // One day record per staff record AT A HOSPITAL (V791): a record moved to another hospital keeps its id, and
+        // the hospital it joined enters its own day off or hours for a date the one it left already used.
+        @UniqueConstraint(name = "uq_staff_availability_hospital_staff_date",
+            columnNames = {"hospital_id", "staff_id", "date"})
     },
     indexes = {
         @Index(name = "idx_staff_availability_staff", columnList = "staff_id"),
@@ -69,6 +72,15 @@ public class StaffAvailability extends WorkOfStaff {
     private boolean dayOff = false;
 
     private String note;
+
+    /**
+     * V792: written by the rota for the day's shifts, not entered by the hospital. Such a record follows those
+     * shifts (its hours widen and narrow with them, and it goes with the last one); one the hospital entered
+     * (a day off, its own hours) has this false and is never changed by a shift.
+     */
+    @Builder.Default
+    @Column(name = "written_for_shift", nullable = false)
+    private boolean writtenForShift = false;
 
     @Builder.Default
     @Column(name = "is_active", nullable = false)

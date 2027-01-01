@@ -3,7 +3,7 @@ import localeFr from '@angular/common/locales/fr';
 import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, Route } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ChartReviewComponent } from './chart-review.component';
@@ -16,6 +16,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { IMAGING_PAGE_ROLES } from '../../shared/imaging-access';
 import { routes } from '../../app.routes';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA r53 imaging, the patient chart (D1924, D1926): an addendum hid the
@@ -63,7 +64,7 @@ describe('ChartReviewComponent — r53 imaging card', () => {
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
     TestBed.configureTestingModule({
-      imports: [ChartReviewComponent, TranslateModule.forRoot()],
+      imports: [ChartReviewComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ChartReviewService, useValue: chartSpy },
         { provide: LOCALE_ID, useValue: 'fr' },

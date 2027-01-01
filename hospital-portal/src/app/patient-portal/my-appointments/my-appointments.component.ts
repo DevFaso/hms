@@ -17,7 +17,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   PortalAppointment,
@@ -59,7 +59,7 @@ const RESCHEDULE_FIELD_IDS = ['reschedDate', 'reschedStart'];
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     FormsModule,
     PreCheckinFormComponent,
     DialogA11yDirective,

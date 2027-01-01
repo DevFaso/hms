@@ -14,7 +14,7 @@ import { ActivatedRoute } from '@angular/router';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   EducationService,
@@ -60,7 +60,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
   ],
   templateUrl: './patient-education.html',

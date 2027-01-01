@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { MyAppointmentsComponent } from './my-appointments.component';
 import { PatientPortalService, PortalAppointment } from '../../services/patient-portal.service';
 import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
 import { HospitalDayService } from '../../shared/hospital-day.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyAppointmentsComponent', () => {
   let component: MyAppointmentsComponent;
@@ -38,7 +39,7 @@ describe('MyAppointmentsComponent', () => {
     spy.bookAppointment.and.returnValue(of({} as PortalAppointment));
 
     await TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: spy },
         {
@@ -329,7 +330,7 @@ describe('MyAppointmentsComponent', () => {
 
     it('should set error when required fields are missing', () => {
       component.submitBooking();
-      // No translations are loaded in TranslateModule.forRoot(); instant() returns the key.
+      // No translations are loaded in TranslateTestingModule.forRoot(); instant() returns the key.
       expect(component.bookingError()).toBe('COMMON.MISSING_REQUIRED_FIELDS');
       expect(portalService.bookAppointment).not.toHaveBeenCalled();
     });
@@ -600,7 +601,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     portal.getRescheduleSlots.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         // No deep link in this block — the component reads the snapshot on
@@ -833,6 +834,39 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     // QA D1227: the visit's own time is not among the free slots; preset, it
     // hid behind the placeholder and an empty submit sent it.
     expect(component.rescheduleStartTime).toBe('');
+  });
+
+  it('a day with no free slot keeps the per-day message and says to contact the hospital if no date works', () => {
+    portal.getRescheduleSlots.and.returnValue(of([]));
+    component.openReschedule(appt({ date: '2027-02-01' }));
+    fixture.detectChanges();
+
+    const notice = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="reschedule-no-slots"]',
+    )!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS');
+    expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT');
+  });
+
+  it('the reschedule dialog says nothing about missing slots while the day has one', () => {
+    portal.getRescheduleSlots.and.returnValue(
+      of([
+        {
+          slotId: 'x1',
+          staffId: 's1',
+          date: '2027-02-01',
+          startTime: '11:00:00',
+          endTime: '11:30:00',
+        },
+      ]),
+    );
+    component.openReschedule(appt({ date: '2027-02-01' }));
+    fixture.detectChanges();
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="reschedule-no-slots"]'),
+    ).toBeNull();
   });
 
   it('QA D1227: an empty slot is refused on the field and sends nothing', () => {

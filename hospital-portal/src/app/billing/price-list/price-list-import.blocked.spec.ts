@@ -1,13 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import fr from '../../../assets/i18n/fr.json';
 import { PRICE_LIST_CSV_COLUMNS, PriceListImportComponent } from './price-list-import.component';
 import { PRICE_LIST_CSV_HEADER, PriceListImportReport } from '../../services/price-list.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const URL_IMPORT = '/billing/price-list/import';
 
@@ -70,7 +71,7 @@ describe('PriceListImportComponent — a refused file says what blocks and what 
     localStorage.setItem('lang', 'fr');
     resetStoredLangForTests();
     TestBed.configureTestingModule({
-      imports: [PriceListImportComponent, TranslateModule.forRoot()],
+      imports: [PriceListImportComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

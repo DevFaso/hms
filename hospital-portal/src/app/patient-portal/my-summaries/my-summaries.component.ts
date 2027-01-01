@@ -2,7 +2,7 @@ import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { PatientPortalService, AfterVisitSummary } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -20,7 +20,7 @@ import {
     DateTimePipe,
     ServerTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     VisitSummarySectionsComponent,
   ],

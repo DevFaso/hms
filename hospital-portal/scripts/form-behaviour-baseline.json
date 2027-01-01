@@ -30,38 +30,6 @@
       "count": 1,
       "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
     },
-    "src/app/admin-governance/matrix-tab.html::empty-submit-untested::(click)=submitCreate": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/admin-governance/matrix-tab.html::server-field-errors-unmapped::component": {
-      "count": 1,
-      "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
-    "src/app/admin-governance/policies-tab.html::empty-submit-untested::(click)=submitPolicy": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/admin-governance/policies-tab.html::empty-submit-untested::(click)=submitRule": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/admin-governance/policies-tab.html::server-field-errors-unmapped::component": {
-      "count": 1,
-      "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
-    "src/app/admin-governance/security-tab.html::empty-submit-untested::(click)=runSimulation": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/admin-governance/security-tab.html::empty-submit-untested::(click)=submitBaseline": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
-    },
-    "src/app/admin-governance/security-tab.html::server-field-errors-unmapped::component": {
-      "count": 1,
-      "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
     "src/app/admin-governance/users-tab.html::empty-submit-untested::(click)=submitImport": {
       "count": 1,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
@@ -883,7 +851,7 @@
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
     "src/app/platform/platform.html::empty-submit-untested::type=submit": {
-      "count": 3,
+      "count": 2,
       "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
     "src/app/platform/platform.html::server-field-errors-unmapped::component": {
@@ -925,10 +893,6 @@
     "src/app/procedure-orders/procedure-orders.html::server-field-errors-unmapped::component": {
       "count": 1,
       "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
-    "src/app/profile/profile.html::empty-submit-untested::(click)=submitVerificationCode": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
     "src/app/profile/profile.html::empty-submit-untested::type=submit": {
       "count": 4,
@@ -1057,10 +1021,6 @@
     "src/app/roi/roi.html::server-field-errors-unmapped::component": {
       "count": 1,
       "why": "D1341 class (round 29): fieldErrors not yet mapped onto the controls; standing debt"
-    },
-    "src/app/roles/role-list.html::empty-submit-untested::(click)=savePermissions": {
-      "count": 1,
-      "why": "D1256 class (round 29): not yet driven empty by a spec; standing debt"
     },
     "src/app/roles/role-list.html::empty-submit-untested::type=submit": {
       "count": 1,

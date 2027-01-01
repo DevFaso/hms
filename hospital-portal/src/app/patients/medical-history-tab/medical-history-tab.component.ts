@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   MedicalHistoryService,
@@ -92,7 +92,7 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './medical-history-tab.component.html',

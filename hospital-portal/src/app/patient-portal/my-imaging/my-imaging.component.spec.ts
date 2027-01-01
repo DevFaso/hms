@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError, Subject } from 'rxjs';
 import { MyImagingComponent } from './my-imaging.component';
 import { PatientImagingService, PatientImagingStudy } from '../../services/patient-imaging.service';
 import { PRINT_ROOT_CLASS } from '../../shared/print/print-only';
 import { BlockedPdfService } from '../../shared/blocked-pdf/blocked-pdf.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D2342 (r63, High): the patient's « Imagerie » page. Asserted through the
@@ -68,7 +69,7 @@ describe('MyImagingComponent (D2342)', () => {
     imaging.studies.and.returnValue(of([]));
     imaging.image.and.returnValue(of(new Blob(['x'], { type: 'image/png' })));
     TestBed.configureTestingModule({
-      imports: [MyImagingComponent, TranslateModule.forRoot()],
+      imports: [MyImagingComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientImagingService, useValue: imaging }],
     });
     const translate = TestBed.inject(TranslateService);

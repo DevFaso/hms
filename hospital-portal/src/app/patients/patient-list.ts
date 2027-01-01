@@ -25,7 +25,8 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { isFrontDeskOnly } from './patient-chart/chart-access';
 import { NATIONAL_IU_SEARCH_ROLES, normalizedNationalUniqueId } from './national-unique-id';
-import { TranslateModule } from '@ngx-translate/core';
+import { normalizedNationalHealthCode } from './national-health-code';
+import { TranslatePipe } from '@ngx-translate/core';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
@@ -51,7 +52,7 @@ type SortDir = 'asc' | 'desc';
     CommonModule,
     RouterLink,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     CardSortComponent,
     FormControlStyleDirective,
@@ -110,6 +111,16 @@ export class PatientListComponent implements OnInit, OnDestroy {
    */
   private readonly iuMatchIds = signal<ReadonlySet<string>>(new Set<string>());
   private iuRequest = 0;
+  private readonly healthCodeMatchIds = signal<ReadonlySet<string>>(new Set<string>());
+  private healthCodeRequest = 0;
+  /** The search by national health code did not answer: the page says so instead of « nobody found ». */
+  readonly healthCodeSearchFailed = signal(false);
+
+  /** The patients the server found by an identifier the rows do not carry: the IU or the national health code. */
+  private exactIdentifierMatchIds(): ReadonlySet<string> {
+    const byCode = this.healthCodeMatchIds();
+    return byCode.size === 0 ? this.iuMatchIds() : new Set([...this.iuMatchIds(), ...byCode]);
+  }
   private listRequest = 0;
   private listSubscription?: Subscription;
 
@@ -244,6 +255,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
     this.searchInput$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => {
       this.currentPage.set(0);
       this.lookUpNationalUniqueId();
+      this.lookUpNationalHealthCode();
       this.applyFilter();
     });
 
@@ -252,6 +264,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
     if (carried) {
       this.searchTerm = carried;
       this.lookUpNationalUniqueId();
+      this.lookUpNationalHealthCode();
     }
 
     this.loadPatients();
@@ -268,7 +281,44 @@ export class PatientListComponent implements OnInit, OnDestroy {
     // Invalidate an outstanding exact-IU response immediately, before the debounce.
     this.iuRequest++;
     this.iuMatchIds.set(new Set<string>());
+    this.healthCodeRequest++;
+    this.healthCodeMatchIds.set(new Set<string>());
+    this.healthCodeSearchFailed.set(false);
     this.searchInput$.next(value);
+  }
+
+  /**
+   * The rows are filtered here, and carry no national health code: the server says which patients hold
+   * exactly the code typed (same roles as the IU search), and they are kept and listed first. A match
+   * is a patient to check on the other identity details shown, never a link.
+   */
+  private lookUpNationalHealthCode(): void {
+    const request = ++this.healthCodeRequest;
+    this.healthCodeSearchFailed.set(false);
+    const code = normalizedNationalHealthCode(this.searchTerm.trim());
+    if (this.healthCodeMatchIds().size > 0) this.healthCodeMatchIds.set(new Set<string>());
+    if (!code || !this.roleContext.hasAnyActiveRoleExactly([...NATIONAL_IU_SEARCH_ROLES])) return;
+    this.patientService
+      .searchNationalHealthCode(code)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (rows) => {
+          if (
+            request !== this.healthCodeRequest ||
+            code !== normalizedNationalHealthCode(this.searchTerm.trim()) ||
+            !this.roleContext.hasAnyActiveRoleExactly([...NATIONAL_IU_SEARCH_ROLES])
+          )
+            return;
+          this.healthCodeMatchIds.set(new Set((Array.isArray(rows) ? rows : []).map((r) => r.id)));
+          this.applyFilter();
+        },
+        error: () => {
+          // The list keeps answering by name, MRN, phone and date, and says the code was not searched.
+          if (request !== this.healthCodeRequest) return;
+          this.healthCodeMatchIds.set(new Set<string>());
+          this.healthCodeSearchFailed.set(true);
+        },
+      });
   }
 
   /** QA D2521: asks the exact IU search when the term is an IU and the role may search by IU. */
@@ -356,7 +406,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
     if (term) {
       // QA D1274: and the birth date, in any format the desk types it.
       // QA D2521: or whose IU is the typed term (found by the exact IU search).
-      const byIu = this.iuMatchIds();
+      const byIu = this.exactIdentifierMatchIds();
       result = result.filter((p) => patientMatchesTerm(p, term) || byIu.has(p.id));
     }
     if (this.genderFilter) {
@@ -395,8 +445,8 @@ export class PatientListComponent implements OnInit, OnDestroy {
     // QA D1218: the patient whose MRN is exactly what was typed comes first.
     if (term) result = exactIdentifierFirst(result, term, (p) => p.mrn);
     // QA D2521: the patient whose IU was typed comes first of all.
-    if (term && this.iuMatchIds().size > 0) {
-      const byIu = this.iuMatchIds();
+    if (term && this.exactIdentifierMatchIds().size > 0) {
+      const byIu = this.exactIdentifierMatchIds();
       result = [...result.filter((p) => byIu.has(p.id)), ...result.filter((p) => !byIu.has(p.id))];
     }
 

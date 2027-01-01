@@ -625,7 +625,9 @@ public class CurrentAllergyRecheck {
         Map<UUID, String> recipients = new LinkedHashMap<>();
         for (Staff staff : Arrays.asList(rx.getStaff(), rx.getSignedBy(),
                 rx.getEncounter() != null ? rx.getEncounter().getStaff() : null)) {
-            if (staff != null && staff.getUser() != null && staff.getUser().getId() != null) {
+            // Told while they still work at the order's hospital.
+            if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(staff, rx.getHospital())
+                    && staff.getUser() != null && staff.getUser().getId() != null) {
                 recipients.putIfAbsent(staff.getUser().getId(), Objects.toString(staff.getFullName(), ""));
             }
         }
@@ -664,7 +666,8 @@ public class CurrentAllergyRecheck {
         }
         String line = recordLine(ack);
         // Neither the review line nor the clinical note may be silently truncated.
-        String joined = note == null || note.isBlank() ? line : line + "\n" + note;
+        boolean alreadyRecorded = note != null && note.lines().anyMatch(line::equals);
+        String joined = alreadyRecorded ? note : note == null || note.isBlank() ? line : line + "\n" + note;
         if (joined.length() > max) {
             // A combined record-length error, not an allergy hold: naming HOLD_FIELD would show a hold card.
             throw new com.example.hms.exception.FieldBusinessException(noteField,

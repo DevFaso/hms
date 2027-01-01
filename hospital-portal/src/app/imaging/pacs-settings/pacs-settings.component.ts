@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HospitalResponse, HospitalService } from '../../services/hospital.service';
 import {
   ImagingPacsService,
@@ -61,7 +61,7 @@ const ALL_FIELD_IDS = Object.values(FIELD_IDS);
 @Component({
   selector: 'app-pacs-settings',
   standalone: true,
-  imports: [FormsModule, TranslateModule, ImagingReportingSettingsComponent],
+  imports: [FormsModule, TranslatePipe, ImagingReportingSettingsComponent],
   templateUrl: './pacs-settings.component.html',
   styleUrl: './pacs-settings.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

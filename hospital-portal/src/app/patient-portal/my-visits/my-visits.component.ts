@@ -1,7 +1,7 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { PatientPortalService, PortalEncounter } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -10,7 +10,7 @@ import { serverInstant } from '../../shared/date-utils';
 @Component({
   selector: 'app-my-visits',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, CommonModule, EnumLabelPipe, TranslateModule],
+  imports: [DateTimePipe, ServerTimePipe, CommonModule, EnumLabelPipe, TranslatePipe],
   templateUrl: './my-visits.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-visits.component.scss', '../patient-portal-pages.scss'],

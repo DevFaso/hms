@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MyNotificationsComponent } from './my-notifications.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
 import { Router, provideRouter } from '@angular/router';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const makeNotification = (id: string, read: boolean) => ({
   id,
@@ -41,7 +42,7 @@ describe('MyNotificationsComponent', () => {
     portalService.markAllNotificationsRead.and.returnValue(of(1));
 
     await TestBed.configureTestingModule({
-      imports: [MyNotificationsComponent, TranslateModule.forRoot()],
+      imports: [MyNotificationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientPortalService, useValue: portalService },

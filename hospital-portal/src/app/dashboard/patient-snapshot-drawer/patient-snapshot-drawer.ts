@@ -2,7 +2,7 @@ import { LabValuePipe } from '../../shared/pipes/lab-value.pipe';
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { PatientSnapshot } from '../../services/dashboard.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -15,7 +15,7 @@ import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
     LabValuePipe,
     LabCorrectionBadgeComponent,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ModalDialogDirective,
   ],

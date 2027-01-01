@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { LabReleaseWorklistComponent } from './lab-release-worklist';
 import { LabResultResponse } from '../../services/lab.service';
@@ -15,6 +15,7 @@ import { AuthService } from '../../auth/auth.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 import { expectReadableSeparator } from '../../testing/readable-separators';
 import { RoleContextStub, roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The release worklist (B14).
@@ -78,7 +79,7 @@ describe('LabReleaseWorklistComponent', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [LabReleaseWorklistComponent, TranslateModule.forRoot()],
+      imports: [LabReleaseWorklistComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

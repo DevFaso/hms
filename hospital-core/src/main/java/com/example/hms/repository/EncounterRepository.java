@@ -514,6 +514,18 @@ public interface EncounterRepository
                                                 @Param("from") java.time.LocalDateTime from,
                                                 @Param("to") java.time.LocalDateTime to);
 
+    /**
+     * QA r125 I-02: the visits of this patient held here since a date (checked out after a consultation: neither
+     * cancelled nor left without being seen), the oldest first. A hospital stay's own visits and a prescription's
+     * anchor are not consultations and are left out. Read by the prenatal calendar's count of contacts held.
+     */
+    @Query("SELECT e FROM Encounter e LEFT JOIN FETCH e.department LEFT JOIN FETCH e.appointment "
+        + "WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId "
+        + "AND e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND e.admissionId IS NULL "
+        + "AND e.encounterDate >= :since AND " + NOT_PRESCRIPTION_ANCHOR + " ORDER BY e.encounterDate, e.id")
+    List<Encounter> findHeldVisitsSince(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
+                                        @Param("since") java.time.LocalDateTime since);
+
     /** V742: {@code id} was billed without a consultation because {@code feeVisitId}'s invoice carries the fee. */
     @org.springframework.data.jpa.repository.Modifying
     @Query("UPDATE Encounter e SET e.consultationFeeVisitId = :feeVisitId WHERE e.id = :id")
@@ -533,18 +545,55 @@ public interface EncounterRepository
 
     /** QA CX-002: visits per department (the same definition as {@link #countVisits}). */
     @Query("SELECT e.department.id AS ownerId, COUNT(e) AS total FROM Encounter e "
-        + "WHERE e.department IS NOT NULL AND " + NOT_PRESCRIPTION_ANCHOR + " GROUP BY e.department.id")
-    List<PlatformCountRows.IdCount> countVisitsPerDepartment();
+        + "WHERE e.department IS NOT NULL AND " + NOT_PRESCRIPTION_ANCHOR
+        + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY e.department.id")
+    List<PlatformCountRows.IdCount> countVisitsPerDepartment(@Param("hospitalId") UUID hospitalId);
+
+    /** The analytics' visit total (the definition of {@link #countVisits}): one hospital's, or with a null hospital the platform's. */
+    @Query("SELECT COUNT(e) FROM Encounter e WHERE " + NOT_PRESCRIPTION_ANCHOR + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId)")
+    long countVisitsForAnalytics(@Param("hospitalId") UUID hospitalId);
 
     /** QA CX-002: visits per status, platform-wide (the anchors stay out, QA D791). */
     @Query("SELECT CAST(e.status AS string) AS label, COUNT(e) AS total FROM Encounter e WHERE "
-        + NOT_PRESCRIPTION_ANCHOR + " GROUP BY e.status")
-    List<PlatformCountRows.StatusCount> countVisitsPerStatus();
+        + NOT_PRESCRIPTION_ANCHOR + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY e.status")
+    List<PlatformCountRows.StatusCount> countVisitsPerStatus(@Param("hospitalId") UUID hospitalId);
 
     /** QA CX-002: visits per calendar day of a window, {@code from} included, {@code to} excluded. */
     @Query("SELECT CAST(e.encounterDate AS LocalDate) AS day, COUNT(e) AS total FROM Encounter e "
         + "WHERE e.encounterDate >= :from AND e.encounterDate < :to AND " + NOT_PRESCRIPTION_ANCHOR
-        + " GROUP BY CAST(e.encounterDate AS LocalDate)")
+        + " AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId) GROUP BY CAST(e.encounterDate AS LocalDate)")
     List<PlatformCountRows.DayCount> countVisitsPerDay(@Param("from") java.time.LocalDateTime from,
-                                                       @Param("to") java.time.LocalDateTime to);
+                                                       @Param("to") java.time.LocalDateTime to,
+                                                       @Param("hospitalId") UUID hospitalId);
+
+    /** One hospital and the visits it received (the comparison chart of the surveillance page). */
+    interface HospitalVisitCount {
+        UUID getHospitalId();
+        String getHospitalName();
+        String getHospitalCode();
+        long getTotal();
+    }
+
+    /**
+     * Visits received per CLINICAL hospital in a window, {@code from} included, {@code to} excluded:
+     * every hospital, so only for a caller the service has verified as platform-wide. Counts only.
+     * {@code notAVisit} are the statuses left out (not arrived yet, or closed without a consultation);
+     * prescription anchors are never visits.
+     */
+    @Query("SELECT h.id AS hospitalId, h.name AS hospitalName, h.code AS hospitalCode, COUNT(e) AS total FROM Encounter e JOIN e.hospital h "
+        + "WHERE e.encounterDate >= :from AND e.encounterDate < :to AND e.status NOT IN :notAVisit AND "
+        + NOT_PRESCRIPTION_ANCHOR + " AND " + HospitalRepository.CLINICAL_ONLY
+        + " GROUP BY h.id, h.name, h.code ORDER BY COUNT(e) DESC, h.name ASC, h.code ASC")
+    List<HospitalVisitCount> countReceivedVisitsByHospital(@Param("from") java.time.LocalDateTime from,
+                                                           @Param("to") java.time.LocalDateTime to,
+                                                           @Param("notAVisit") Collection<EncounterStatus> notAVisit);
+
+    /** The same count for one hospital (the definition of {@link #countReceivedVisitsByHospital}). */
+    @Query("SELECT COUNT(e) FROM Encounter e WHERE e.hospital.id = :hospitalId "
+        + "AND e.encounterDate >= :from AND e.encounterDate < :to AND e.status NOT IN :notAVisit AND "
+        + NOT_PRESCRIPTION_ANCHOR)
+    long countReceivedVisitsAtHospital(@Param("hospitalId") UUID hospitalId,
+                                       @Param("from") java.time.LocalDateTime from,
+                                       @Param("to") java.time.LocalDateTime to,
+                                       @Param("notAVisit") Collection<EncounterStatus> notAVisit);
 }

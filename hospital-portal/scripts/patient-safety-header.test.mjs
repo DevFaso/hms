@@ -50,6 +50,32 @@ for (const [name, path] of Object.entries(CLINICAL_SCREENS)) {
   });
 }
 
+/**
+ * QA r126 A-02: the pharmacist's paediatric dose review showed the medicine and the dose only. The class: a dialog
+ * in which a pharmacist or a verifier judges ONE order of one patient. Each names the patient and carries the
+ * header, read through the order's strip for a role that does not read the chart.
+ */
+const ORDER_REVIEW_DIALOGS = {
+  'paediatric dose review': ['rx-dose-review-modal', 'rx-dose-review-patient'],
+  'pharmacist verification': ['rx-verify-modal', 'rx-verify-patient'],
+};
+
+for (const [name, [dialog, patientLine]] of Object.entries(ORDER_REVIEW_DIALOGS)) {
+  test(`${name}: the dialog names the patient and shows the age and weight band`, () => {
+    const html = read(CLINICAL_SCREENS['new prescription dialog']);
+    const start = html.indexOf(`data-testid="${dialog}"`);
+    assert.ok(start > 0, `${dialog} not found`);
+    const end = html.indexOf('<div class="modal-actions">', start);
+    const body = html.slice(start, end);
+    assert.match(body, new RegExp(`data-testid="${patientLine}"[\\s\\S]*patientFullName`));
+    assert.match(
+      body,
+      /<app-patient-safety-header\b[^>]*\[patientId\]=[^>]*\[dispensePrescriptionId\]="reviewReadsChart\(\) \? null : /,
+      `${dialog} has no patient band`,
+    );
+  });
+}
+
 for (const name of BLOOD_REQUEST_SCREENS) {
   test(`${name}: the header offers the request for blood`, () => {
     const html = read(CLINICAL_SCREENS[name]);

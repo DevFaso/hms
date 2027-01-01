@@ -15,6 +15,7 @@ import {
   timer,
 } from 'rxjs';
 
+import { storedLang } from './app-locale';
 import { TRANSLATIONS_WAIT_MS } from './translations-ready';
 
 const I18N_DIR = './assets/i18n/';
@@ -186,6 +187,9 @@ export class BootFirstTranslateLoader implements TranslateLoader {
             );
             translate.setTranslation(lang, all, true);
             this.partial.delete(lang);
+            // ngx-translate 18 drops the current language when its download fails:
+            // the reader's language is selected again once its strings are here.
+            if (lang === storedLang() && translate.getCurrentLang() === null) translate.use(lang);
           } catch {
             // Stays partial: no route opens on it (fullTranslationsGuard), the next call tries again.
             this.failed.add(lang);

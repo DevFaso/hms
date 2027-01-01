@@ -4,7 +4,7 @@ import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { IMAGING_ADMIN_READER_ROLES, ImagingComponent, RELEASED_REPORT_STATUSES } from './imaging';
@@ -21,6 +21,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { actionRoles } from '../core/action-permissions';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * User decision 2026-11-14: the admin roles read Imagerie — orders and
@@ -100,7 +101,7 @@ describe('ImagingComponent — administrators read, never act (decision 2026-11-
     auth.getUserProfile.and.returnValue({ id: 'u-me' } as never);
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

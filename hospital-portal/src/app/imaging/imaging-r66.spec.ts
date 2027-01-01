@@ -5,7 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -22,6 +22,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { resetStoredLangForTests } from '../shared/i18n/app-locale';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r66 on the imaging page:
@@ -112,7 +113,7 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
     patients.list.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -50,6 +50,7 @@ import {
 import { announceFirstScreen } from './core/first-screen';
 import { restoreSessionOnStartup } from './auth/session-restore';
 import { PortalOAuthStorage } from './core/browser-storage';
+import { startOfflineShell } from './offline/offline-shell';
 
 export function handleChunkLoadNavigationError(error: NavigationError): void {
   inject(ChunkRecoveryService).handle(error);
@@ -115,7 +116,6 @@ export const appConfig: ApplicationConfig = {
     // 140 kB on a slow phone) before fr.json and showed "Sign In" first.
     provideTranslateService({
       parser: provideTranslateParser(FrenchTranslateParser),
-      defaultLanguage: DEFAULT_LANG,
       fallbackLang: DEFAULT_LANG,
     }),
     // ngx-translate owns the strings; this owns the dates, numbers and
@@ -126,6 +126,8 @@ export const appConfig: ApplicationConfig = {
     // Go-live line O2 / QA D4062: the sign-in page starts from a small boot file.
     { provide: TranslateLoader, useExisting: BootFirstTranslateLoader },
     provideAppInitializer(() => announceFirstScreen()),
+    // Offline phase 1: the application opens with no network (offline/offline-shell.ts).
+    provideAppInitializer(() => startOfflineShell()),
     // QA D2351: render once the reader's strings are here (never blank or English labels).
     provideAppInitializer(() => translationsReady(inject(TranslateService))),
     // KC-2b: Keycloak OIDC PKCE login. Bootstraps the OAuth client and

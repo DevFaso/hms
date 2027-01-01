@@ -1251,11 +1251,6 @@
     "evidence": [".screen-field select"],
     "control": "my-screen-language"
   },
-  "src/app/patient-portal/my-sharing/my-sharing.component.html::textarea::451effab0827f2d53d81::0": {
-    "reason": "Existing module-specific control styling supplies padding via .opt-out-form textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".opt-out-form textarea"],
-    "control": "opt-out-reason"
-  },
   "src/app/patient-tracker/patient-tracker.component.html::input::e7778a31965bb5fc29b3::0": {
     "reason": "Existing module-specific control styling supplies padding via .board-search input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".board-search input"],
@@ -1665,16 +1660,6 @@
     "reason": "Existing module-specific control styling supplies padding via .mfa-enroll-inline .mfa-verify-form .totp-input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".mfa-enroll-inline .mfa-verify-form .totp-input"],
     "control": "mfaTotpCode"
-  },
-  "src/app/profile/profile.html::select::2b8e607bb11741ade9e8::0": {
-    "reason": "Existing module-specific control styling supplies padding via .recovery-form .form-control. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".recovery-form .form-control"],
-    "control": "recovery-type"
-  },
-  "src/app/profile/profile.html::input::686ef2326a638fca85ad::0": {
-    "reason": "Existing module-specific control styling supplies padding via .recovery-form .form-control. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".recovery-form .form-control"],
-    "control": "recovery-value"
   },
   "src/app/reception/empi-candidates-panel/empi-candidates-panel.component.html::input::b2f061363702b687f4ec::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-row input,\n.form-row select. Preserve this established field layout rather than applying a second visual skin.",

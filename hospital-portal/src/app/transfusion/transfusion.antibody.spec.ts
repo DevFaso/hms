@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -19,6 +18,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { toServerDateTime } from '../shared/date-utils';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D3351 (r70), provisional rule TRANSFUSION_POSITIVE_ANTIBODY_SCREEN: the flag is shown wherever red cells
@@ -82,7 +82,7 @@ describe('TransfusionComponent: positive antibody screen (QA D3351)', () => {
     txSpy.listAssignableUnits.and.returnValue(of([]));
     txSpy.getAntibodyStatus.and.returnValue(of(status()));
     await TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

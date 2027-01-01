@@ -35,9 +35,11 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
 import { ActiveMedicationsSummaryComponent } from './active-medications/active-medications-summary.component';
+import { SourceHospitalChipComponent } from '../shared/source-hospital-chip/source-hospital-chip.component';
+import { mixesHospitals } from '../shared/source-hospital-chip/mixes-hospitals';
 import {
   APPOINTMENT_VIEW_ROLES,
   CHART_REVIEW_VIEW_ROLES,
@@ -83,6 +85,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { NationalUniqueIdViewComponent } from './national-unique-id-view.component';
+import { NationalHealthCodeViewComponent } from './national-health-code-view.component';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
@@ -124,7 +127,7 @@ type TabKey = PatientRecordTab;
     SafeguardingBannerComponent,
     OrderReviewPanelComponent,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     PatientChartComponent,
     ActiveMedicationsSummaryComponent,
     AdvanceDirectivesTabComponent,
@@ -141,10 +144,12 @@ type TabKey = PatientRecordTab;
     BpaPanelComponent,
     StoryboardBannerComponent,
     ChartReviewComponent,
+    SourceHospitalChipComponent,
     BreakGlassBannerComponent,
     EnumLabelPipe,
     PatientDemographicsEditComponent,
     NationalUniqueIdViewComponent,
+    NationalHealthCodeViewComponent,
   ],
   templateUrl: './patient-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -318,6 +323,9 @@ export class PatientDetailComponent implements OnInit {
    */
   otherHospitalEncounters = signal(0);
   appointments = signal<AppointmentResponse[]>([]);
+  /** QA r125: the journey lists hold rows of more than one hospital, so every row names its own. */
+  readonly encountersMixed = computed(() => mixesHospitals(this.encounters()));
+  readonly appointmentsMixed = computed(() => mixesHospitals(this.appointments()));
   appointmentsLoading = signal(false);
 
   /** The route's patient id; read by the template for the restricted-chart prompt (E8 #54). */
@@ -1084,7 +1092,8 @@ export class PatientDetailComponent implements OnInit {
     let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
     if (now.getDate() < birth.getDate()) months--;
     const singular = (n: number) =>
-      n === 1 || (n === 0 && (this.translate.currentLang || 'fr').toLowerCase().startsWith('fr'));
+      n === 1 ||
+      (n === 0 && (this.translate.getCurrentLang() || 'fr').toLowerCase().startsWith('fr'));
     if (months < 1) {
       const days = Math.max(0, Math.floor((now.getTime() - birth.getTime()) / 86_400_000));
       return this.translate.instant(singular(days) ? 'PATIENTS.AGE_DAY' : 'PATIENTS.AGE_DAYS', {

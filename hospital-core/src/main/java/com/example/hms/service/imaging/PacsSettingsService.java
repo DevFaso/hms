@@ -153,6 +153,7 @@ public class PacsSettingsService {
                     .eventType(AuditEventType.CONFIGURATION_CHANGED)
                     .status(AuditStatus.SUCCESS)
                     .userId(actorUserId)
+                    .hospitalId(hospitalId)
                     .entityType("HOSPITAL_PACS_SETTINGS")
                     .resourceId(hospitalId.toString())
                     .eventDescription("PACS settings changed")

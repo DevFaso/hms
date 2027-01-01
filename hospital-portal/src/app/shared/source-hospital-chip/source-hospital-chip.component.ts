@@ -1,32 +1,42 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * QA R116-P5-02: a row recorded at another hospital says which one. At hospital B the chart review
  * listed hospital A's visits, notes, medications and imaging with no hospital, so a TKG visit and a
  * TNM visit read the same and the reader did not know whom to call or whose norms applied.
  *
- * Shown only when the row's hospital is known and is not the reader's (`readerHospitalId`): the
- * reader's own rows stay as they were. `scripts/chart-row-source.test.mjs` keeps every chart-review
- * row on it.
+ * Shown when the row's hospital is not the reader's (`readerHospitalId`). QA r125 (owner report): it
+ * is also shown when no reader hospital is known (a platform administrator reading every hospital at
+ * once saw no hospital on any row), and on the reader's own rows when the list mixes hospitals
+ * (`mixed`). A row of another hospital whose name is not on file says so, as the printed record does.
+ * `scripts/chart-row-source.test.mjs` keeps every chart row on it.
  */
 @Component({
   selector: 'app-source-hospital-chip',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (shown()) {
       <span
         class="shc"
         data-testid="source-hospital-chip"
-        [attr.title]="'CHART_REVIEW.RECORDED_AT' | translate: { hospital: hospitalName() }"
+        [attr.title]="
+          name()
+            ? ('CHART_REVIEW.RECORDED_AT' | translate: { hospital: name() })
+            : ('CHART_REVIEW.RECORDED_ELSEWHERE' | translate)
+        "
       >
         <span class="material-symbols-outlined shc-icon" aria-hidden="true">apartment</span>
-        <span class="shc-visually-hidden">{{
-          'CHART_REVIEW.RECORDED_AT' | translate: { hospital: hospitalName() }
-        }}</span>
-        <span aria-hidden="true">{{ hospitalName() }}</span>
+        @if (name()) {
+          <span class="shc-visually-hidden">{{
+            'CHART_REVIEW.RECORDED_AT' | translate: { hospital: name() }
+          }}</span>
+          <span aria-hidden="true">{{ name() }}</span>
+        } @else {
+          <span>{{ 'CHART_REVIEW.RECORDED_ELSEWHERE' | translate }}</span>
+        }
       </span>
     }
   `,
@@ -64,14 +74,18 @@ import { TranslateModule } from '@ngx-translate/core';
 export class SourceHospitalChipComponent {
   readonly hospitalId = input<string | null | undefined>(null);
   readonly hospitalName = input<string | null | undefined>(null);
-  /** The hospital the chart is read at: its own rows carry no chip. */
+  /** The hospital the chart is read at; absent when the reader acts at no single hospital. */
   readonly readerHospitalId = input<string | null | undefined>(null);
+  /** The list holds rows of more than one hospital: the reader's own rows are named too. */
+  readonly mixed = input(false);
 
-  protected readonly shown = computed(
-    () =>
-      !!this.hospitalName() &&
-      !!this.hospitalId() &&
-      !!this.readerHospitalId() &&
-      this.hospitalId() !== this.readerHospitalId(),
-  );
+  protected readonly name = computed(() => (this.hospitalName() ?? '').trim());
+
+  protected readonly shown = computed(() => {
+    const id = this.hospitalId();
+    const reader = this.readerHospitalId();
+    const elsewhere = !!id && !!reader && id !== reader;
+    if (!this.name()) return elsewhere;
+    return this.mixed() || !reader || !id || id !== reader;
+  });
 }

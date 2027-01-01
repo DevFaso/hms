@@ -2,12 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { DepartmentDetailComponent } from './department-detail';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { NavAccessService } from '../core/nav-access.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The staff tab read `res.staff` with {name, email, active}; the backend's
@@ -26,7 +27,7 @@ describe('DepartmentDetailComponent — staff tab', () => {
     opts: { sidebar?: string[]; dept?: object; stats?: object } = {},
   ): void {
     TestBed.configureTestingModule({
-      imports: [DepartmentDetailComponent, TranslateModule.forRoot()],
+      imports: [DepartmentDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

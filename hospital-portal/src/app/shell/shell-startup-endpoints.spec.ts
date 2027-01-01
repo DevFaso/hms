@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ShellComponent } from './shell';
 import { AuthService } from '../auth/auth.service';
@@ -17,6 +16,7 @@ import {
   SHELL_GUARD_ROLES,
   SHELL_STARTUP_ENDPOINTS,
 } from './shell-startup-endpoints';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D1012 (class guard): the shell and the app-wide services it starts send
@@ -50,7 +50,7 @@ describe('Shell startup requests (QA D1012 class guard)', () => {
     Object.defineProperty(authStub, 'currentProfile', { value: () => null });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

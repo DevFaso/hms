@@ -78,6 +78,12 @@ export interface BillingInvoiceResponse {
   creditedToInvoiceNumber?: string | null;
   /** QA D936: a copay taken at check-in; credited to the visit invoice once one is issued. */
   checkInCopay?: boolean;
+  /**
+   * R128: the codes of the closed visits whose checkout had counted care billed on this invoice. Only in the
+   * answer of a cancellation, or of a credit note that takes acts off that care; absent or empty otherwise. A
+   * warning to check only: the system does not look whether the care is billed elsewhere, and bills nothing.
+   */
+  countedCareVisits?: string[];
 }
 
 /** Billing-money plan PR 7: the life of a payer's share of an invoice. */
@@ -221,7 +227,9 @@ export interface InvoiceItemResponse {
   quantityReason?: string | null;
   /** QA D2434: the payer's part of this line ("Part assureur"); 0 when no payer covers it. */
   payerShareAmount?: number;
-  /** QA D2434: the line total less the payer's part ("Part patient"). */
+  /** What the line's credit notes in force took off it; null when none. */
+  creditedAmount?: number | null;
+  /** QA D2434: the line total less its credit notes and the payer's part ("Part patient"). */
   patientShareAmount?: number;
   /** QA D2437: on a draft, the payer's part is an estimate, fixed when the invoice is issued. */
   payerShareEstimated?: boolean;

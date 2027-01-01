@@ -62,6 +62,12 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     String SERVED_HERE = "AND s.staff.active = true AND s.staff.hospital.id = s.hospital.id ";
 
     /**
+     * The visit type (joined as {@code vt}) lets patients book online, or the slot has none. The database side of
+     * {@code AppointmentSlotPolicy.patientMayBook}.
+     */
+    String PATIENT_MAY_BOOK = "AND (vt.id IS NULL OR vt.patientBookable = true) ";
+
+    /**
      * The open-slot search — the question this whole model exists to answer:
      * "who is free, in this department, for this kind of visit, over this
      * window?"
@@ -92,23 +98,28 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
                                      org.springframework.data.domain.Pageable pageable);
 
     /**
-     * QA r65 D2731: the departments of ONE hospital that have a published slot
-     * still to come, by the predicate of {@link #searchOpen}: a slot starts
-     * after {@code notBefore} (the hospital's wall clock) and is open, or held
-     * past its hold on {@code now} (the server's clock). The patient booking
-     * form and the onboarding checklist both read it through
-     * {@code AppointmentSlotPolicy.departmentsWithOpenSlots}, so "nothing to
-     * book here" means the same thing in both.
+     * QA r65 D2731: per department and practitioner of ONE hospital, the span of the published slots a patient
+     * can still take, by the predicate of {@link #searchOpen}: a slot starts after {@code notBefore} (the
+     * hospital's wall clock) and is open, or held past its hold on {@code now} (the server's clock).
+     *
+     * <p>A patient's own read, unlike {@link #searchOpen} (shared with the desk and the waitlist): a slot of a
+     * visit type the hospital does not let patients book online is not counted; a slot of no visit type is.
+     * Each row is {@code [departmentId, staffId, earliest start, latest end]}; approved leave is not a column,
+     * so {@code AppointmentSlotPolicy.departmentsWithOpenSlots} reads it over that span. The patient booking
+     * form and the onboarding checklist both read it there, so "nothing to book here" means the same in both.
      */
-    @Query("SELECT DISTINCT s.department.id FROM AppointmentSlot s "
+    @Query("SELECT s.department.id, s.staff.id, MIN(s.startAt), MAX(s.endAt) FROM AppointmentSlot s "
+        + "LEFT JOIN s.visitType vt "
         + "WHERE s.hospital.id = :hospitalId "
         + "AND s.startAt > :notBefore "
         + SERVED_HERE
         + "AND (s.status = com.example.hms.enums.SlotStatus.OPEN "
-        + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now))")
-    java.util.Set<UUID> findDepartmentIdsWithOpenSlots(@Param("hospitalId") UUID hospitalId,
-                                                       @Param("notBefore") LocalDateTime notBefore,
-                                                       @Param("now") LocalDateTime now);
+        + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now)) "
+        + PATIENT_MAY_BOOK
+        + "GROUP BY s.department.id, s.staff.id")
+    List<Object[]> findPatientOpenSlotSpans(@Param("hospitalId") UUID hospitalId,
+                                            @Param("notBefore") LocalDateTime notBefore,
+                                            @Param("now") LocalDateTime now);
 
     /** Holds whose window has passed, for the reclaim sweep. */
     List<AppointmentSlot> findByStatusAndHeldUntilBefore(SlotStatus status, LocalDateTime cutoff);

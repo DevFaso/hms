@@ -180,8 +180,6 @@ const EXEMPT = {
     'R107-04 follow-up: the vitals history rows carry no hospital',
   'src/app/patient-portal/my-screenings/my-screenings.component.html::history()':
     'R107-04 follow-up: screening responses carry no hospital',
-  'src/app/patient-portal/my-pharmacy-invoices/my-pharmacy-invoices.component.html::payments()':
-    'R107-04 follow-up: pharmacy payments carry no hospital',
   'src/app/patient-portal/my-pharmacy-invoices/my-pharmacy-invoices.component.html::claims()':
     'R107-04 follow-up: pharmacy claims carry no hospital',
   'src/app/patient-portal/my-medications/my-medications.component.html::refills()':

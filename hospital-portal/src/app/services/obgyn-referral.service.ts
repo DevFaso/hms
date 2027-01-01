@@ -162,6 +162,14 @@ export class ObgynReferralService {
     );
   }
 
+  /** The acting hospital's referrals no doctor has acknowledged yet, the most pressing first. */
+  awaiting(page = 0, size = 20): Observable<PageResponse<ObgynReferralResponse>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<PageResponse<ObgynReferralResponse>>(`${this.baseUrl}/awaiting`, {
+      params,
+    });
+  }
+
   /** DOCTOR/SUPER_ADMIN only. `obgynUserId` is a USER id, not a staff id. */
   assignedTo(
     obgynUserId: string,

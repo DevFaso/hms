@@ -2,7 +2,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientResponse, PatientService } from '../services/patient.service';
@@ -12,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA PR12 and the journey tab's empty text. The record knows the hospital the patient is
@@ -56,7 +57,7 @@ describe('PatientDetailComponent — journey tab (QA PR12)', () => {
     notes = jasmine.createSpyObj<NursingNoteService>('NursingNoteService', ['listRecent']);
     notes.listRecent.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [PatientDetailComponent, TranslateModule.forRoot()],
+      imports: [PatientDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

@@ -1,11 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { StoryboardBannerComponent } from './storyboard-banner.component';
 import { PatientStoryboard, StoryboardService } from '../../services/storyboard.service';
 import { PatientChartChanges } from '../../interceptors/patient-chart-change.interceptor';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { IsolationPrecautionResponse, IsolationService } from '../../services/isolation.service';
+import { ToastService } from '../../core/toast.service';
+import { answerReasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 
 describe('StoryboardBannerComponent', () => {
   let fixture: ComponentFixture<StoryboardBannerComponent>;
@@ -15,8 +20,23 @@ describe('StoryboardBannerComponent', () => {
     storyboardSpy = jasmine.createSpyObj<StoryboardService>('StoryboardService', ['getStoryboard']);
 
     await TestBed.configureTestingModule({
-      imports: [StoryboardBannerComponent, TranslateModule.forRoot()],
-      providers: [{ provide: StoryboardService, useValue: storyboardSpy }],
+      imports: [StoryboardBannerComponent, TranslateTestingModule.forRoot()],
+      providers: [
+        { provide: StoryboardService, useValue: storyboardSpy },
+        // QA r126 A-04: the isolation line carries the lift action.
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: IsolationService,
+          useValue: jasmine.createSpyObj<IsolationService>('IsolationService', [
+            'getActiveForPatient',
+            'discontinuePrecaution',
+          ]),
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']),
+        },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(StoryboardBannerComponent);
@@ -61,6 +81,58 @@ describe('StoryboardBannerComponent', () => {
     setPatient(null);
     expect(bannerEl()).toBeNull();
     expect(storyboardSpy.getStoryboard).not.toHaveBeenCalled();
+  });
+
+  it('shows active isolation only while the selected record carries it', () => {
+    storyboardSpy.getStoryboard.and.returnValue(
+      of({ ...populatedSummary(), isolationPrecautions: ['CONTACT'] }),
+    );
+    setPatient('example-a');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="storyboard-isolation"]'),
+    ).not.toBeNull();
+    storyboardSpy.getStoryboard.and.returnValue(of(populatedSummary()));
+    setPatient('example-b');
+    expect(fixture.nativeElement.querySelector('[data-testid="storyboard-isolation"]')).toBeNull();
+  });
+
+  it('QA r127 A-12: two precautions are listed with the comma against the first word', () => {
+    storyboardSpy.getStoryboard.and.returnValue(
+      of({ ...populatedSummary(), isolationPrecautions: ['CONTACT', 'DROPLET'] }),
+    );
+    setPatient('example-a');
+    const list = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="storyboard-isolation-list"]',
+    );
+    const text = (list?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(text).toMatch(/^\S.*\S, \S.*\S$/);
+    expect(text).not.toContain(' ,');
+  });
+
+  it('QA r126 A-04: a precaution lifted from the banner re-reads what is in force', () => {
+    const isolation = TestBed.inject(IsolationService) as jasmine.SpyObj<IsolationService>;
+    isolation.getActiveForPatient.and.returnValue(
+      of([
+        { id: 'iso-1', precautionType: 'DROPLET', reason: 'r', active: true, endableHere: true },
+      ] as unknown as IsolationPrecautionResponse[]),
+    );
+    isolation.discontinuePrecaution.and.returnValue(of({} as IsolationPrecautionResponse));
+    storyboardSpy.getStoryboard.and.returnValues(
+      of({ ...populatedSummary(), isolationPrecautions: ['DROPLET'] }),
+      of(populatedSummary()),
+    );
+    setPatient('p-123');
+    const host = fixture.nativeElement as HTMLElement;
+    (host.querySelector('[data-testid="isolation-lift-open"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    answerReasonDialog(fixture, 'Patient sorti');
+    fixture.detectChanges();
+
+    expect(isolation.discontinuePrecaution).toHaveBeenCalledWith('iso-1', {
+      discontinuationReason: 'Patient sorti',
+    });
+    expect(storyboardSpy.getStoryboard).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[data-testid="storyboard-isolation"]')).toBeNull();
   });
 
   it('renders the four sections when the service returns data', () => {

@@ -3,7 +3,7 @@ import { formatDate } from '@angular/common';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
@@ -27,6 +27,7 @@ import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
 } from '../testing/patient-subline.fixtures';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D176 (regression of D84/D123): the server refused a nurse or a midwife as
@@ -199,6 +200,14 @@ describe('AdmissionsComponent', () => {
         discharge: false,
         cancel: false,
       });
+    });
+
+    it('keeps the patient-eligible NICU and cot beds for emergency admissions', () => {
+      activeRoles = ['ROLE_DOCTOR'];
+      component.form.admissionType = 'EMERGENCY';
+      const beds = [{ wardType: 'NICU' }, { bedType: 'Berceau' }] as BedResponse[];
+      component.newAdmissionBeds.set(beds);
+      expect(component.availableNewAdmissionBeds()).toEqual(beds);
     });
 
     it('a doctor keeps every admission action', () => {
@@ -1083,6 +1092,15 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
           patientName: 'Awa Traore',
           status,
           chiefComplaint: 'Fever',
+          customOrders: [
+            { sourceOrderSetId: 'set', orderType: 'DIET', dietType: 'Test diet' },
+            {
+              sourceOrderSetId: 'set',
+              orderType: 'MONITORING',
+              monitoringType: 'Telemetry',
+              frequency: 'Q6H',
+            },
+          ],
           admissionDateTime,
         } as AdmissionResponse,
       ]),
@@ -1109,7 +1127,7 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     ]);
     departments.getActiveDepartments.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -1242,6 +1260,21 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.picker-chip .chip-sub')?.textContent?.trim()).toBe('CHW2572');
+  });
+
+  for (const role of ['ROLE_NURSE', 'ROLE_RECEPTIONIST']) {
+    it('applies order set visibility to diet instructions for ' + role, () => {
+      const fixture = mount([role]);
+      const instructions = fixture.nativeElement.querySelector('.care-instructions');
+      if (role === 'ROLE_NURSE') expect(instructions?.textContent).toContain('Test diet');
+      else expect(instructions).toBeNull();
+    });
+  }
+
+  it('shows monitoring without a medication frequency left on an older admission', () => {
+    const instructions = render(['ROLE_DOCTOR']).querySelector('.care-instructions');
+    expect(instructions?.textContent).toContain('Telemetry');
+    expect(instructions?.textContent).not.toContain('Q6H');
   });
 
   it('shows a nurse edit, order sets and beds, but not New, Discharge or Delete', () => {

@@ -2,13 +2,15 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { DashboardComponent, currentMedications, safetyAlertsCard } from './dashboard';
 import { PatientPortalService } from '../services/patient-portal.service';
 import { HospitalDayService } from '../shared/hospital-day.service';
 import { displayTimeZone } from '../shared/hospital-clock';
 import type { MedicationSummary, PortalInvoice } from '../services/patient-portal.service';
 import { routes as appRoutes } from '../app.routes';
+import { HttpErrorResponse } from '@angular/common/http';
+import { UrgentAlertsService } from '../services/urgent-alerts.service';
 import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
@@ -31,6 +33,7 @@ import {
   PatientSnapshot,
 } from '../services/dashboard.service';
 import { currentLocale } from '../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Every route literal the dashboard links to (tiles, quick actions, fetch
@@ -125,7 +128,7 @@ describe('Dashboard navigation & RBAC', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -160,6 +163,219 @@ describe('Dashboard navigation & RBAC', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('the « could not be read » retry reads the urgent alerts again when their read failed (QA OFF-04)', () => {
+    const component = createComponent(['ROLE_NURSE'], []);
+    const alerts = TestBed.inject(UrgentAlertsService);
+    const refresh = spyOn(alerts, 'refreshMine');
+
+    component.reloadDashboard();
+    expect(refresh).not.toHaveBeenCalled();
+
+    alerts.mineUnread.set(true);
+    expect(component.dataUnread()).toBeTrue();
+    component.reloadDashboard();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Answers every request still open, through the real services: `down` gets a 503 (no answer
+   * worth the name), every other read a 404, which is an answer (nothing is unknown).
+   */
+  function answerOpenRequests(down: (url: string) => boolean): void {
+    const http = TestBed.inject(HttpTestingController);
+    for (let round = 0; round < 10; round++) {
+      const open = http.match(() => true).filter((request) => !request.cancelled);
+      if (open.length === 0) return;
+      for (const request of open) {
+        const status = down(request.request.url) ? 503 : 404;
+        request.flush('no', { status, statusText: 'No' });
+      }
+    }
+  }
+
+  it('a worklist and a flow board the server could not answer are said on the lists, never « no patients » (Rex F5 on #1940)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url === '/me/worklist' || url === '/me/patient-flow');
+    // One part of the load (the review queue, out of scope here) settles in a microtask.
+    await Promise.resolve();
+    currentFixture.detectChanges();
+    expect(component.loading()).toBeFalse();
+
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.unreadOf('inbox')).toBeFalse();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="patient-flow-unread"]')).not.toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_PATIENTS_IN_VIEW');
+
+    // Another day is picked and the server answers: an empty day that was read says so.
+    component.reloadWorklistForDate('2026-12-30');
+    http.expectOne((r) => r.url === '/me/worklist').flush({ data: [] });
+    currentFixture.detectChanges();
+    expect(component.unreadOf('worklist')).toBeFalse();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).not.toBeNull();
+
+    // The read of yet another day fails: that day is not shown as empty.
+    component.reloadWorklistForDate('2026-12-31');
+    http
+      .expectOne((r) => r.url === '/me/worklist')
+      .flush('no', { status: 503, statusText: 'Service Unavailable' });
+    currentFixture.detectChanges();
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(page.querySelector('[data-testid="worklist-unread"]')).not.toBeNull();
+    expect(page.querySelector('app-doctor-worklist .wl-empty')).toBeNull();
+  });
+
+  it('a live refresh that fails says so on its panel, and one that answers makes it current again (Rex F5 on #1940)', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url === '/me/patient-flow');
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.unreadOf('worklist')).toBeFalse();
+
+    component['refreshFlowPanels']();
+    http.expectOne((r) => r.url === '/me/patient-flow').flush({ data: { ARRIVED: [] } });
+    http.expectOne((r) => r.url === '/me/worklist').error(new ProgressEvent('error'));
+    http
+      .expectOne((r) => r.url === '/me/clinical-dashboard')
+      .flush('no', { status: 500, statusText: 'Server Error' });
+
+    expect(component.unreadOf('patientFlow')).toBeFalse();
+    expect(component.unreadOf('worklist')).toBeTrue();
+    expect(component.unreadOf('clinical')).toBeTrue();
+  });
+
+  it('the flow board follows the latest read asked: an older answer never clears a newer failure (Rex F8 on #1940)', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    // The page load's read of the board is still out when a live event asks again.
+    const older = http.expectOne((r) => r.url === '/me/patient-flow');
+    component['refreshFlowPanels']();
+    const newer = http.expectOne((r) => r.url === '/me/patient-flow');
+
+    newer.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    older.flush({ data: { ARRIVED: [{ patientId: 'stale' }] } });
+    expect(component.unreadOf('patientFlow')).toBeTrue();
+    expect(component.patientFlowData()).toEqual({});
+
+    // And an older failure says nothing over a newer answer.
+    component['refreshFlowPanels']();
+    const first = http.match((r) => r.url === '/me/patient-flow')[0];
+    component['refreshFlowPanels']();
+    const second = http.match((r) => r.url === '/me/patient-flow')[0];
+    second.flush({ data: { ARRIVED: [{ patientId: 'fresh' }] } });
+    first.flush('no', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.unreadOf('patientFlow')).toBeFalse();
+    expect(Object.keys(component.patientFlowData())).toEqual(['ARRIVED']);
+  });
+
+  it('a schedule that could not be read shows neither « 0 % done » nor a count of zero (QA OFF-04 round 2)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], ['*']);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url.endsWith('/appointments'));
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('appointments')).toBeTrue();
+    expect(page.querySelector('[data-testid="schedule-progress"]')?.textContent?.trim()).toBe('—');
+    expect(page.querySelector('.schedule-panel .count-badge')).toBeNull();
+  });
+
+  it('a patient list the server could not answer is not « none »; one it answered empty is (Rex F5 on #1940)', () => {
+    const component = createComponent(['ROLE_PATIENT'], []);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .match((r) => r.url.endsWith('/lab-results'))
+      .forEach((request) => request.flush({ data: [] }));
+    answerOpenRequests((url) => url.endsWith('/medications') || url.endsWith('/billing/invoices'));
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('portalMedications')).toBeTrue();
+    expect(component.unreadOf('portalInvoices')).toBeTrue();
+    expect(component.unreadOf('portalLabResults')).toBeFalse();
+    expect(page.querySelector('[data-testid="my-medications-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="my-invoices-unread"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="my-lab-results-unread"]')).toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_ACTIVE_MEDICATIONS');
+    expect(page.textContent).not.toContain('DASHBOARD.NO_OUTSTANDING_BILLS');
+    expect(page.textContent).toContain('DASHBOARD.NO_TEST_RESULTS');
+  });
+
+  for (const [role, url, notice, allClear] of [
+    [
+      'ROLE_LAB_DIRECTOR',
+      '/dashboard/lab-director/summary',
+      'lab-director-unread',
+      'DASHBOARD.ALL_APPROVALS_CURRENT',
+    ],
+    [
+      'ROLE_QUALITY_MANAGER',
+      '/dashboard/quality-manager/summary',
+      'quality-unread',
+      'DASHBOARD.ALL_QA_CURRENT',
+    ],
+  ]) {
+    it(`${role}: a summary the server could not answer is not an all-clear (Rex F5 on #1940)`, async () => {
+      createComponent([role], []);
+      const page = currentFixture.nativeElement as HTMLElement;
+      currentFixture.detectChanges();
+      answerOpenRequests((asked) => asked === url);
+      await Promise.resolve();
+      currentFixture.detectChanges();
+
+      expect(page.querySelector(`[data-testid="${notice}"]`)).not.toBeNull();
+      expect(page.textContent).not.toContain(allClear);
+    });
+  }
+
+  it('a schedule the server could not answer is not « no appointments today » (Rex F5 on #1940)', async () => {
+    const component = createComponent(['ROLE_DOCTOR'], ['*']);
+    const page = currentFixture.nativeElement as HTMLElement;
+    currentFixture.detectChanges();
+    answerOpenRequests((url) => url.endsWith('/appointments'));
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(component.unreadOf('appointments')).toBeTrue();
+    expect(page.querySelector('[data-testid="schedule-unread"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.NO_APPOINTMENTS_TODAY');
+  });
+
+  it('binds each figure to its own reads: a zero that was read is not masked by another read that failed (Rex)', () => {
+    const component = createComponent(['ROLE_NURSE'], []);
+    expect(component.dataUnread()).toBeFalse();
+
+    component['noteUnread'](new HttpErrorResponse({ status: 0 }), 'clinical');
+
+    expect(component.dataUnread()).toBeTrue();
+    expect(component.unreadOf('clinical')).toBeTrue();
+    expect(component.unreadOf('clinical', 'urgentAlerts')).toBeTrue();
+    // Figures counted from other reads are known.
+    expect(component.unreadOf('appointments')).toBeFalse();
+    expect(component.unreadOf('recentPatients')).toBeFalse();
+    expect(component.statUnread('safety_alerts')).toBeFalse();
+
+    // A refusal is an answer: nothing is unknown.
+    component['noteUnread'](new HttpErrorResponse({ status: 403 }), 'appointments');
+    expect(component.unreadOf('appointments')).toBeFalse();
+
+    // The urgent alerts are their own read.
+    TestBed.inject(UrgentAlertsService).mineUnread.set(true);
+    expect(component.statUnread('safety_alerts')).toBeTrue();
+    expect(component.statUnread('critical_labs')).toBeFalse();
+  });
 
   it('renders a single space in the clinician name and title', () => {
     const component = createComponent(['ROLE_DOCTOR'], []);
@@ -267,20 +483,20 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(
+      // The page load and the new-day refresh are the same read (Rex F5 on #1940: with its error).
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
         of([appt('here', true), appt('ny', true)]),
       );
-      const fetch = spyOn(service, 'readMyAppointments');
       TestBed.tick();
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['here', 'ny']);
-      expect(fetch).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledTimes(1);
 
       // Dec 17 in Ouagadougou, still Dec 16 in New York: the server answers per hospital.
       fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
     } finally {
       displayTimeZone.set(original);
@@ -303,16 +519,14 @@ describe('Dashboard navigation & RBAC', () => {
         upcoming: true,
       } as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([booked]));
-      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
-        throwError(() => new Error('offline')),
-      );
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([booked]));
       TestBed.tick();
+      fetch.and.returnValue(throwError(() => new Error('offline')));
 
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['kept']);
     } finally {
       displayTimeZone.set(original);
@@ -330,16 +544,14 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       // The Refresh button's load, slow to answer, then the hospital's new day.
       const slow = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(slow);
+      fetch.and.returnValue(slow);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(
-        of([appt('here', false), appt('ny', true)]),
-      );
+      fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
@@ -362,13 +574,13 @@ describe('Dashboard navigation & RBAC', () => {
       displayTimeZone.set('Africa/Ouagadougou');
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       const pending = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(pending);
+      fetch.and.returnValue(pending);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(throwError(() => new Error('offline')));
+      fetch.and.returnValue(throwError(() => new Error('offline')));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
@@ -587,7 +799,7 @@ describe('Dashboard navigation & RBAC', () => {
   });
 
   it('roleLabel should resolve the lab-director key for ROLE_LAB_DIRECTOR', () => {
-    // The test harness installs TranslateModule.forRoot() with no loader, so
+    // The test harness installs TranslateTestingModule.forRoot() with no loader, so
     // translate.instant() returns the key itself. We assert on the key (proves
     // the right branch fired) — the rendered French/English string is verified
     // by the i18n JSON snapshots.
@@ -821,6 +1033,29 @@ describe('Dashboard navigation & RBAC', () => {
     'View Billing Reports',
     'View Notifications',
   ];
+
+  it('overdue invoices that could not be read are not « 0 overdue » beside the latest invoices that loaded (Rex F6 on #1940)', async () => {
+    const c = createComponent(['ROLE_ACCOUNTANT'], ACCOUNTANT_PERMISSIONS);
+    c.isAccountant.set(true);
+    (c as unknown as { canReadOverdue: () => boolean }).canReadOverdue = () => true;
+    const page = currentFixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    currentFixture.detectChanges();
+    http
+      .match((r) => r.url === '/billing-invoices/search')
+      .forEach((request) => request.flush({ content: [], totalElements: 0 }));
+    answerOpenRequests((url) => url === '/billing-invoices/overdue');
+    await Promise.resolve();
+    currentFixture.detectChanges();
+
+    expect(c.unreadOf('billingOverdue')).toBeTrue();
+    expect(c.unreadOf('billing')).toBeFalse();
+    expect(page.querySelector('[data-testid="billing-overdue-unread"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('DASHBOARD.BILLING_NO_OVERDUE');
+    // The latest invoices were read: their own empty state stands.
+    expect(page.querySelector('[data-testid="billing-recent-unread"]')).toBeNull();
+    expect(page.textContent).toContain('BILLING.NO_INVOICES');
+  });
 
   it('accountant lands on the fallback view with a billing quick action', () => {
     const c = createComponent(['ROLE_ACCOUNTANT'], ACCOUNTANT_PERMISSIONS);
@@ -1215,7 +1450,7 @@ describe('Dashboard onStartEncounter', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1287,7 +1522,7 @@ describe('Dashboard onStartEncounter', () => {
 
 /**
  * Coverage-focused tests for the i18n refactor on this branch.
- * These do not assert on rendered strings (TranslateModule.forRoot() has no
+ * These do not assert on rendered strings (TranslateTestingModule.forRoot() has no
  * loader, so translate.instant returns the key) — they cover the new code
  * paths so Sonar's new-code coverage gate is satisfied.
  */
@@ -1320,7 +1555,7 @@ describe('Dashboard i18n refactor coverage', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1725,7 +1960,7 @@ describe('Dashboard live tracker refresh', () => {
     trackerWsSpy.getEvents.and.returnValue(wsEvents$.asObservable());
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1830,7 +2065,7 @@ describe('result review queue - acknowledge and failure state', () => {
     } as never);
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2013,7 +2248,7 @@ describe('dashboard - review queue and snapshot follow the hospital scope', () =
     dashboardService.getClinicalDashboard.and.returnValue(of({} as ClinicalDashboard));
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2300,7 +2535,7 @@ describe('Dashboard patient care-team card', () => {
       active: true,
     } as never);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2390,7 +2625,7 @@ describe('Dashboard invoice aging (QA D283)', () => {
       active: true,
     } as any);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2521,7 +2756,7 @@ describe('QA D254: dashboard billing widget', () => {
       active: true,
     } as never);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

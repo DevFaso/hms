@@ -171,8 +171,16 @@ public class ObservationFhirMapper {
             .setUnit(ucum)
             .setSystem(UCUM)
             .setCode(ucum));
+        if (src.isTimeUncertain()) {
+            // Offline capture: the export carries every set; one whose time is an estimate says so.
+            o.addNote().setText(TIME_UNCERTAIN_NOTE);
+        }
         sink.add(o);
     }
+
+    /** The note of a vital sign whose capturing device could not vouch for the time of the measure. */
+    static final String TIME_UNCERTAIN_NOTE =
+        "Time of measure uncertain: the capturing device's clock changed; effectiveDateTime is an estimate.";
 
     private static CodeableConcept category(String code, String display) {
         return new CodeableConcept().addCoding(new Coding()

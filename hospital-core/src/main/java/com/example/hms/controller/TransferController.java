@@ -82,6 +82,8 @@ public class TransferController {
         return ResponseEntity.ok(transferService.getPendingTransfers());
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/admission/{admissionId}")
     @Operation(summary = "Where this admission has been moved")
     public ResponseEntity<List<TransferOrderResponseDTO>> getHistory(@PathVariable UUID admissionId) {

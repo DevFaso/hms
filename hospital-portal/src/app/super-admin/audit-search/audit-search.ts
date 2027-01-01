@@ -14,7 +14,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, finalize, of } from 'rxjs';
 import { AuditTabsComponent } from '../audit-tabs.component';
 
@@ -69,7 +69,7 @@ import { saveBlob } from '../../shared/download-file';
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     AuditTabsComponent,

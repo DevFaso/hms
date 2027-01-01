@@ -12,7 +12,7 @@ import {
   booleanAttribute,
 } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { EMPTY, forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import {
@@ -41,7 +41,7 @@ const SHOWN = 8;
 @Component({
   selector: 'app-patient-picker',
   standalone: true,
-  imports: [PersonNamePipe, TranslateModule, ListEscapeDirective, PatientSearchNoticeComponent],
+  imports: [PersonNamePipe, TranslatePipe, ListEscapeDirective, PatientSearchNoticeComponent],
   templateUrl: './patient-picker.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './patient-picker.component.scss',

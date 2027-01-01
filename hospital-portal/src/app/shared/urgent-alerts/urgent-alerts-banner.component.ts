@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InBasketItem, InBasketService } from '../../services/in-basket.service';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -62,9 +62,16 @@ export function groupByPatient(items: readonly InBasketItem[]): UrgentAlertGroup
 @Component({
   selector: 'app-urgent-alerts-banner',
   standalone: true,
-  imports: [TranslateModule, RouterLink],
+  imports: [TranslatePipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (reads() && unread()) {
+      <!-- QA OFF-04: not read is never shown as « none ». -->
+      <p class="urgent-alerts-unread" role="status" data-testid="urgent-alerts-unread">
+        <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+        {{ 'URGENT_ALERTS.UNREAD' | translate }}
+      </p>
+    }
     @if (reads() && waiting() > 0) {
       <section
         class="urgent-alerts"
@@ -167,6 +174,17 @@ export function groupByPatient(items: readonly InBasketItem[]): UrgentAlertGroup
     }
   `,
   styles: `
+    .urgent-alerts-unread {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border: 1px solid var(--warning-text, #92400e);
+      border-radius: 8px;
+      background: var(--surface, #fff);
+      color: var(--text-primary, #0f172a);
+    }
     .urgent-alerts {
       border: 1px solid #fca5a5;
       border-left: 4px solid #dc2626;
@@ -312,6 +330,7 @@ export class UrgentAlertsBannerComponent {
 
   readonly mine = this.alerts.mine;
   readonly waiting = this.alerts.waiting;
+  readonly unread = this.alerts.mineUnread;
   readonly acknowledging = signal<string | null>(null);
   /** Moves with the refresh, so the age shown never stays at the value of the first render. */
   private readonly now = signal(new Date());

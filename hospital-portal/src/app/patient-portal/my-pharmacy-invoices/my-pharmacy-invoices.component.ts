@@ -3,7 +3,7 @@ import { map } from 'rxjs';
 import { allRows } from '../../shared/all-pages';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../../core/enum-label.service';
 import {
   PharmacyClaimResponse,
@@ -22,7 +22,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-my-pharmacy-invoices',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, CommonModule, TranslateModule, CfaPipe],
+  imports: [DateTimePipe, ServerTimePipe, CommonModule, TranslatePipe, CfaPipe],
   templateUrl: './my-pharmacy-invoices.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-pharmacy-invoices.component.scss', '../patient-portal-pages.scss'],

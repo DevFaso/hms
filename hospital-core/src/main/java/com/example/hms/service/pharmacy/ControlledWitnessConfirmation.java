@@ -59,6 +59,16 @@ public class ControlledWitnessConfirmation {
     static final String FIELD_SECRET = "secret";
 
     static final String ACTION = "controlled-drug movement witness confirmation";
+    static final String ADMINISTRATION_ACTION = "controlled-dose witness confirmation";
+    static final String ADJUSTMENT_ACTION = "stock adjustment second-person confirmation";
+
+    /** What the authenticator code is asked for, as the step-up's own audit names it: one name per purpose. */
+    static String actionFor(WitnessConfirmationPurpose purpose) {
+        if (purpose == WitnessConfirmationPurpose.STOCK_ADJUSTMENT) {
+            return ADJUSTMENT_ACTION;
+        }
+        return purpose == WitnessConfirmationPurpose.ADMINISTRATION ? ADMINISTRATION_ACTION : ACTION;
+    }
     static final String AUDIT_ENTITY = "ControlledStockWitness";
 
     public static final String METHOD_TOTP = "TOTP";
@@ -100,6 +110,18 @@ public class ControlledWitnessConfirmation {
         return standsFor(WitnessConfirmationPurpose.ADMINISTRATION, witnessId, performerId, hospitalId);
     }
 
+    /**
+     * QA R117-D-13: spends the second person's confirmation on the one adjustment being recorded, in that
+     * adjustment's transaction. False when none stands; a refusal later in the transaction gives it back.
+     * A confirmation given as the witness of a controlled drug, or at the bedside, is not one and is not spent;
+     * nor does this one witness a controlled drug.
+     */
+    public boolean consumeAdjustment(UUID secondPersonId, UUID performerId, UUID hospitalId) {
+        return secondPersonId != null && performerId != null && hospitalId != null
+            && confirmationRepository.consumeStockAdjustment(secondPersonId, performerId, hospitalId,
+                LocalDateTime.now(clock)) > 0;
+    }
+
     /** Consume all outstanding approvals for this pair atomically, in the dose transaction. */
     public boolean consumeAdministration(UUID witnessId, UUID performerId, UUID hospitalId) {
         return witnessId != null && performerId != null && hospitalId != null
@@ -137,23 +159,33 @@ public class ControlledWitnessConfirmation {
         return confirmFor(WitnessConfirmationPurpose.ADMINISTRATION, witness, performer, hospitalId, secret);
     }
 
+    /**
+     * QA R117-D-13: the second person's own confirmation for the stock adjustments {@code performer} records at
+     * {@code hospitalId} in the next {@link #VALIDITY}: the same factor, lockout and audit as {@link #confirm},
+     * kept for that purpose only. The caller has already checked that this colleague may be the second person.
+     */
+    public StockWitnessConfirmation confirmForAdjustment(User secondPerson, User performer, UUID hospitalId,
+                                                         String secret) {
+        return confirmFor(WitnessConfirmationPurpose.STOCK_ADJUSTMENT, secondPerson, performer, hospitalId, secret);
+    }
+
     private StockWitnessConfirmation confirmFor(WitnessConfirmationPurpose purpose, User witness, User performer,
                                                 UUID hospitalId, String secret) {
         // Support acting as a pharmacist never has a colleague's secret typed for them.
         if (com.example.hms.security.context.ImpersonationContextHolder.isImpersonating()) {
-            throw refused(witness, performer, hospitalId, null, "IMPERSONATION", "witnessConfirmation.impersonation");
+            throw refused(purpose, witness, performer, hospitalId, null, "IMPERSONATION", "witnessConfirmation.impersonation");
         }
         String method = methodFor(witness);
         if (METHOD_UNAVAILABLE.equals(method)) {
-            throw refused(witness, performer, hospitalId, null, METHOD_UNAVAILABLE, "witnessConfirmation.unavailable");
+            throw refused(purpose, witness, performer, hospitalId, null, METHOD_UNAVAILABLE, "witnessConfirmation.unavailable");
         }
         if (!StringUtils.hasText(secret)) {
-            throw refused(witness, performer, hospitalId, method, "REQUIRED", "witnessConfirmation.required");
+            throw refused(purpose, witness, performer, hospitalId, method, "REQUIRED", "witnessConfirmation.required");
         }
         if (METHOD_TOTP.equals(method)) {
-            requireAuthenticatorCode(witness, performer, hospitalId, secret);
+            requireAuthenticatorCode(purpose, witness, performer, hospitalId, secret);
         } else {
-            requirePassword(witness, performer, hospitalId, secret);
+            requirePassword(purpose, witness, performer, hospitalId, secret);
         }
         LocalDateTime now = LocalDateTime.now(clock);
         StockWitnessConfirmation saved = confirmationRepository.save(StockWitnessConfirmation.builder()
@@ -165,34 +197,34 @@ public class ControlledWitnessConfirmation {
             .confirmedAt(now)
             .expiresAt(now.plus(VALIDITY))
             .build());
-        audit(witness, performer, hospitalId, method, AuditStatus.SUCCESS, null);
+        audit(purpose, witness, performer, hospitalId, method, AuditStatus.SUCCESS, null);
         return saved;
     }
 
-    private void requireAuthenticatorCode(User witness, User performer, UUID hospitalId, String code) {
+    private void requireAuthenticatorCode(WitnessConfirmationPurpose purpose, User witness, User performer, UUID hospitalId, String code) {
         try {
-            mfaService.requireWitnessStepUp(witness.getId(), code.trim(), ACTION);
+            mfaService.requireWitnessStepUp(witness.getId(), code.trim(), actionFor(purpose));
         } catch (MfaStepUpRefusedException ex) {
             String reason = ex.getReason().name();
             throw switch (ex.getReason()) {
-                case LOCKED -> refused(witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.locked");
-                case REUSED -> refused(witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.reused");
+                case LOCKED -> refused(purpose, witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.locked");
+                case REUSED -> refused(purpose, witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.reused");
                 case NOT_ENROLLED, UNAVAILABLE, UNIDENTIFIED ->
-                    refused(witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.unavailable");
-                default -> refused(witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.invalid");
+                    refused(purpose, witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.unavailable");
+                default -> refused(purpose, witness, performer, hospitalId, METHOD_TOTP, reason, "witnessConfirmation.invalid");
             };
         }
     }
 
-    private void requirePassword(User witness, User performer, UUID hospitalId, String password) {
+    private void requirePassword(WitnessConfirmationPurpose purpose, User witness, User performer, UUID hospitalId, String password) {
         // As at transfusion, bedside attempts must not lock a colleague out of sign-in.
         LoginAttemptService.PasswordCheck check = loginAttemptService.checkColleaguePassword(witness.getId(),
             () -> passwordEncoder.matches(password, witness.getPasswordHash()));
         if (check == LoginAttemptService.PasswordCheck.LOCKED) {
-            throw refused(witness, performer, hospitalId, METHOD_PASSWORD, "PASSWORD_LOCKED", "witnessConfirmation.locked");
+            throw refused(purpose, witness, performer, hospitalId, METHOD_PASSWORD, "PASSWORD_LOCKED", "witnessConfirmation.locked");
         }
         if (check != LoginAttemptService.PasswordCheck.ACCEPTED) {
-            throw refused(witness, performer, hospitalId, METHOD_PASSWORD, "PASSWORD_INVALID", "witnessConfirmation.invalid");
+            throw refused(purpose, witness, performer, hospitalId, METHOD_PASSWORD, "PASSWORD_INVALID", "witnessConfirmation.invalid");
         }
     }
 
@@ -201,19 +233,22 @@ public class ControlledWitnessConfirmation {
         return "internal".equals(source) && StringUtils.hasText(witness.getPasswordHash());
     }
 
-    private FieldBusinessException refused(User witness, User performer, UUID hospitalId, String method,
-                                           String reasonCode, String messageKey) {
-        audit(witness, performer, hospitalId, method, AuditStatus.FAILURE, reasonCode);
+    private FieldBusinessException refused(WitnessConfirmationPurpose purpose, User witness, User performer,
+                                           UUID hospitalId, String method, String reasonCode, String messageKey) {
+        audit(purpose, witness, performer, hospitalId, method, AuditStatus.FAILURE, reasonCode);
         return new FieldBusinessException(FIELD_SECRET, messageKey);
     }
 
     /** The outcome, against the witness: the method and who they confirmed for; never the secret. */
-    private void audit(User witness, User performer, UUID hospitalId, String method, AuditStatus status,
-                       String reasonCode) {
+    private void audit(WitnessConfirmationPurpose purpose, User witness, User performer, UUID hospitalId,
+                       String method, AuditStatus status, String reasonCode) {
         try {
+            // QA R117-D-13: the second person of an adjustment is no witness of a controlled drug; the row says which.
+            String what = purpose == WitnessConfirmationPurpose.STOCK_ADJUSTMENT
+                ? "Stock adjustment second person" : "Controlled-drug movement witness";
             String description = status == AuditStatus.SUCCESS
-                ? "Controlled-drug movement witness confirmed by " + method
-                : "Controlled-drug movement witness confirmation refused (" + reasonCode + ")";
+                ? what + " confirmed by " + method
+                : what + " confirmation refused (" + reasonCode + ")";
             java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
             details.put("performedBy", performer == null || performer.getId() == null ? null : performer.getId().toString());
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
@@ -222,7 +257,8 @@ public class ControlledWitnessConfirmation {
                 .eventType(status == AuditStatus.SUCCESS ? AuditEventType.MFA_VERIFIED : AuditEventType.MFA_FAILURE)
                 .status(status)
                 .eventDescription(description)
-                .entityType(AUDIT_ENTITY)
+                .entityType(purpose == WitnessConfirmationPurpose.STOCK_ADJUSTMENT
+                    ? "StockAdjustmentConfirmation" : AUDIT_ENTITY)
                 .resourceId(witness.getId().toString())
                 .details(details)
                 .build());

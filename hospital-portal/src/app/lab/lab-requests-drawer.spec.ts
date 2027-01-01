@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { LabComponent } from './lab';
@@ -26,6 +26,7 @@ import {
   isLabOrderOpen,
   labOrderState,
 } from './shared/lab-order-state';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Laboratoire → Demandes: one status vocabulary, the prescriber and hospital
@@ -154,7 +155,7 @@ describe('LabComponent — lab requests list and drawer', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [LabComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { UsersTabComponent } from './users-tab';
 import { SuperAdminGovernanceService } from '../services/super-admin-governance.service';
@@ -7,6 +7,7 @@ import { HospitalService } from '../services/hospital.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('password rotation age labels', () => {
   for (const [language, bundle, labels] of [
@@ -23,7 +24,7 @@ describe('password rotation age labels', () => {
         status: 'HEALTHY',
       }));
       TestBed.configureTestingModule({
-        imports: [UsersTabComponent, TranslateModule.forRoot()],
+        imports: [UsersTabComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: SuperAdminGovernanceService, useValue: { passwordRotation: () => of(rows) } },
           { provide: HospitalService, useValue: { list: () => of([]) } },
@@ -76,7 +77,7 @@ describe('password rotation status says the real reason (QA r82 D4710)', () => {
       },
     ];
     TestBed.configureTestingModule({
-      imports: [UsersTabComponent, TranslateModule.forRoot()],
+      imports: [UsersTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: SuperAdminGovernanceService, useValue: { passwordRotation: () => of(rows) } },
         { provide: HospitalService, useValue: { list: () => of([]) } },

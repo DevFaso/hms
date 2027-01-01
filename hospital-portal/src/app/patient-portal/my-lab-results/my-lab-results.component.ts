@@ -8,7 +8,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import {
   PatientPortalService,
@@ -34,7 +34,7 @@ import { PatientLabTrendComponent } from './patient-lab-trend.component';
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     PatientLabRangeBarComponent,
     PatientLabTrendComponent,
   ],

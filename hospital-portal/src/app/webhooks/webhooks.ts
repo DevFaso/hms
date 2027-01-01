@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, Subscription, forkJoin, of, switchMap } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
@@ -64,7 +64,7 @@ interface RevealedSecret {
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
   ],
   templateUrl: './webhooks.html',

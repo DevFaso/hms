@@ -3,7 +3,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 import { ConsultationsComponent } from '../consultations/consultations';
 import { TreatmentPlansComponent } from '../treatment-plans/treatment-plans';
@@ -14,6 +13,7 @@ import { ReferralService } from '../services/referral.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface Dashboard {
   ngOnInit(): void;
@@ -53,7 +53,7 @@ for (const entry of [
       reads = jasmine.createSpy('getAll').and.returnValue(of([]));
       toast = jasmine.createSpyObj('ToastService', ['error', 'success', 'info']);
       TestBed.configureTestingModule({
-        imports: [entry.component, TranslateModule.forRoot()],
+        imports: [entry.component, TranslateTestingModule.forRoot()],
         providers: [
           provideRouter([]),
           provideHttpClient(withXhr()),

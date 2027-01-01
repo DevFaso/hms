@@ -27,7 +27,7 @@ import { AuthService } from '../auth/auth.service';
 import { ActivatedRoute } from '@angular/router';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, catchError, forkJoin, of } from 'rxjs';
 
 import { currentLocale } from '../shared/i18n/app-locale';
@@ -168,7 +168,7 @@ function clinicianTarget(c: MessageableClinician): ChatTarget {
     PortalWriteDirective,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
     FocusOnRenderDirective,
   ],

@@ -129,6 +129,29 @@ class LabOrderRoutingNotifierTest {
             eq(LabOrderRoutingNotifier.NOTIFICATION_TYPE));
     }
 
+    @Test
+    void aMissingDestinationOrAFailedLookupDoesNotInterruptTheCorrection() {
+        UUID author = UUID.randomUUID();
+        UUID site = ordering.getId();
+        notifier.notifyReturnedResult(null, author);
+        notifier.notifyReturnedResult(site, null);
+        org.mockito.Mockito.verifyNoInteractions(staffRepository);
+        when(staffRepository.findActiveResultAuthor(site, author)).thenThrow(new IllegalStateException());
+        assertThatCode(() -> notifier.notifyReturnedResult(site, author)).doesNotThrowAnyException();
+        org.mockito.Mockito.verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void aCorrectionGoesOnlyToTheActiveAuthorAtTheLab() {
+        UUID author = UUID.randomUUID();
+        when(staffRepository.findActiveResultAuthor(ordering.getId(), author))
+            .thenReturn(java.util.Optional.of("tech1"), java.util.Optional.empty());
+        notifier.notifyReturnedResult(ordering.getId(), author);
+        notifier.notifyReturnedResult(ordering.getId(), author);
+        verify(notificationService).createNotification("lab.result.returnedToAuthor", new Object[0],
+            "tech1", "LAB_CORRECTION_REQUESTED");
+    }
+
     /** R116 RT2-L4: a reflex order added in-house is announced to the lab users and the director, once each. */
     @Test
     void r116rt2_aReflexOrderAddedIsAnnouncedToTheLaboratoryAndItsDirector() {

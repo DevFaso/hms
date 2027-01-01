@@ -3,6 +3,7 @@ import { test, expect } from './fixtures/test-fixtures';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { testWidths } from './helpers/suite-widths';
+import { animationsSettled } from './helpers/keyboard-journey';
 
 test.describe('main journey form states', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -37,6 +38,7 @@ test.describe('main journey form states', () => {
     await expect(summary).not.toContainText('Service');
     for (const width of testWidths([390, 768, 1024, 1440])) {
       await page.setViewportSize({ width, height: 900 });
+      await animationsSettled(page);
       const result = await new AxeBuilder({ page })
         .include('[role="dialog"]')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -64,6 +66,7 @@ test.describe('main journey form states', () => {
       await opener.click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
+      await animationsSettled(page);
       const result = await new AxeBuilder({ page })
         .include('[role="dialog"]')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -149,6 +152,7 @@ test.describe('main journey form states', () => {
       await expect(dialog.locator('input, select, textarea').first()).toBeVisible();
       for (const width of testWidths([390, 768, 1024, 1440])) {
         await page.setViewportSize({ width, height: 900 });
+        await animationsSettled(page);
         const result = await new AxeBuilder({ page })
           .include('[role="dialog"]')
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

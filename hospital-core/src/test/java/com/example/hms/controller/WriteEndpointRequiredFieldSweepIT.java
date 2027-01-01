@@ -173,6 +173,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
             "optional identity read: an absent IU means no duplicate; PostgreSQL empty-query regression checks no patient, alias or audit write"),
         Map.entry("POST /patients/national-unique-id/search",
             "optional exact identity read: an absent IU returns no matches; PostgreSQL empty-query regression checks no patient, alias or audit write"),
+        Map.entry("POST /patients/national-health-code/check",
+            "optional identity read: an absent code means no duplicate; a read-only POST that writes nothing"),
+        Map.entry("POST /patients/national-health-code/search",
+            "optional exact identity read: an absent code returns no matches; a read-only POST that writes nothing"),
         Map.entry("POST /billing-invoices/search",
             SEARCH_FILTER),
         Map.entry("POST /departments/filter",
@@ -331,7 +335,6 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         "POST /reports",
         "POST /session-templates",
         "POST /staff/scheduling/shifts/bulk",
-        "POST /super-admin/platform/release-windows",
         "POST /transfusions/administrations/{administrationId}/reaction",
         "POST /webhook-endpoints",
         "PUT /drug-interactions/{id}"
@@ -356,7 +359,15 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /auth/reset-password", "state: the sample token is no live reset link"),
         // Scorecard K4: the activation link carries its token alone; a sample token names no live link.
         Map.entry("POST /auth/verify-email", "state: the sample token is no live activation link"),
+        // No insurer connector exists and the simulated one is off unless a server property turns it on: once
+        // the fields are valid, the check is refused as a whole (one translated 400), not on a field.
+        Map.entry("POST /eligibility/check", "state: no insurer is connected (the simulated connector is off)"),
+        Map.entry("POST /eligibility/prior-auth", "state: no insurer is connected (the simulated connector is off)"),
         Map.entry("POST /high-risk-care-plans", "role: the sweep's caller is not obstetric clinical staff"),
+        // Owner decision 2026-12-26: a patient's education question is refused for now (it reached nobody);
+        // the refusal tells the patient to contact the clinic and names no field.
+        Map.entry("POST /me/patient/education/questions",
+            "state: questions are refused until one really reaches staff (hms.patient-education.questions-enabled)"),
         // QA D4803 (r82): the desk path is a minor's; the sweep's sample patient is an adult.
         Map.entry("POST /patients/{patientId}/guardian-access/holder-code", "state: the sample patient is an adult"),
         Map.entry("POST /patients/{patientId}/guardian-access/grants", "state: the sample patient is an adult"),
@@ -370,8 +381,6 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /patients/{patientId}/postpartum/newborn-assessments",
             "state: no delivery recorded in the last 28 days"),
         Map.entry("POST /mortality/patients/{patientId}/disputes", "state: no death on record for the sample patient"),
-        Map.entry("POST /security-policies",
-            "the sample code collides with the policy the organization bootstrap seeds (integrity, D1301 standing debt)"),
         Map.entry("POST /super-admin/audit-search/saved", "the sample filter is not JSON; the column is jsonb (integrity)"),
         Map.entry("POST /super-admin/hospitals/{hospitalId}/schedule-purge", "state: only an archived hospital"),
         Map.entry("POST /super-admin/organizations/{organizationId}/schedule-purge", "state: only an archived organization")

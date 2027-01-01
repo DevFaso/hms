@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   DeliveryEvent,
@@ -124,7 +124,7 @@ const ACTIVATION_OUTCOMES: ReadonlySet<string> = new Set(['FAILED', 'SKIPPED', '
 @Component({
   selector: 'app-patient-notifications',
   standalone: true,
-  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe, RouterLink],
+  imports: [DateTimePipe, FormsModule, TranslatePipe, ServerTimePipe, RouterLink],
   templateUrl: './patient-notifications.html',
   styleUrl: './patient-notifications.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

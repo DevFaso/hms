@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../hospital-clock';
 import { TimeZoneNoteComponent, utcOffsetLabel } from './time-zone-note.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('TimeZoneNoteComponent', () => {
   let hospitalId: string | null;
@@ -16,7 +17,7 @@ describe('TimeZoneNoteComponent', () => {
   beforeEach(() => {
     hospitalId = null;
     TestBed.configureTestingModule({
-      imports: [TimeZoneNoteComponent, TranslateModule.forRoot()],
+      imports: [TimeZoneNoteComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: RoleContextService,

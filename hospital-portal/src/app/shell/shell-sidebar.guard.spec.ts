@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ShellComponent } from './shell';
 import { routes as appRoutes } from '../app.routes';
@@ -20,6 +19,9 @@ import {
   navGroupForRoute,
 } from './nav-groups';
 import { SHELL_GUARD_ROLES } from './shell-startup-endpoints';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
+import { FEATURE_FLAGS_UI } from '../core/feature-flags-ui';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 
 interface NavItem {
   route: string;
@@ -46,7 +48,7 @@ interface Booted {
  * `shell-startup-endpoints.spec.ts` does, and reads the sidebar it renders.
  */
 describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
-  function bootAs(role: string): Booted {
+  function bootAs(role: string, featureFlagsUi?: boolean, platformRegistryUi?: boolean): Booted {
     const roles = [role];
     const authStub = jasmine.createSpyObj<AuthService>('AuthService', [
       'getUserProfile',
@@ -66,12 +68,20 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
     Object.defineProperty(authStub, 'currentProfile', { value: () => null });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AuthService, useValue: authStub },
+        // The app's own switch unless the test names a state (core/feature-flags-ui.ts).
+        ...(featureFlagsUi === undefined
+          ? []
+          : [{ provide: FEATURE_FLAGS_UI, useValue: featureFlagsUi }]),
+        // Same for the services register (core/platform-registry-ui.ts).
+        ...(platformRegistryUi === undefined
+          ? []
+          : [{ provide: PLATFORM_REGISTRY_UI, useValue: platformRegistryUi }]),
         {
           provide: IdleService,
           useValue: {
@@ -170,10 +180,45 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
     });
   }
 
+  it('lists no feature-flags entry for any role, and the search finds none, while the feature is hidden', () => {
+    for (const role of SHELL_GUARD_ROLES) {
+      const { model, listed, search } = bootAs(role);
+      const all = [...model, ...listed, ...search('flag'), ...search('fonctionnalit')];
+      expect(all.filter((route) => route.includes('feature-flags')))
+        .withContext(`${role} can reach the hidden feature flags from the sidebar`)
+        .toEqual([]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('lists the feature flags once, at the super-admin address, when the switch is on', () => {
+    const { listed } = bootAs('ROLE_SUPER_ADMIN', true);
+    expect(listed).toContain('/super-admin/feature-flags');
+    expect(listed).not.toContain('/feature-flags');
+  });
+
+  it('lists no services-register entry for any role, and the search finds none, while it is hidden', () => {
+    for (const role of SHELL_GUARD_ROLES) {
+      const { model, listed, search } = bootAs(role);
+      const all = [...model, ...listed, ...search('platform'), ...search('plateforme')];
+      expect(all.filter((route) => route === '/platform' || route === '/super-admin/platform'))
+        .withContext(`${role} can reach the hidden services register from the sidebar`)
+        .toEqual([]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('lists the services register once, at the super-admin address, when the switch is on', () => {
+    const { listed } = bootAs('ROLE_SUPER_ADMIN', undefined, true);
+    expect(listed).toContain('/super-admin/platform');
+    expect(listed).not.toContain('/platform');
+  });
+
   it('the super-admin has one entry per platform page, at the address the rewrite guard lands on', () => {
     const { listed } = bootAs('ROLE_SUPER_ADMIN');
-    // Feature flags and analytics were each reachable by two routes.
-    expect(listed).toContain('/super-admin/feature-flags');
+    // Feature flags and analytics were each reachable by two routes. The flags are hidden for
+    // now (core/feature-flags-ui.ts): neither address is listed.
+    expect(listed).not.toContain('/super-admin/feature-flags');
     expect(listed).not.toContain('/feature-flags');
     expect(listed).toContain('/super-admin/analytics');
     expect(listed).not.toContain('/analytics');

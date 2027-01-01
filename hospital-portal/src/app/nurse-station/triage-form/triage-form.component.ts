@@ -28,7 +28,7 @@ import { refuseFields, type FieldRefusal } from '../../shared/forms/invalid-fiel
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   EncounterService,
   EncounterResponse,
@@ -40,7 +40,7 @@ import { RovingFocusDirective } from '../../shared/a11y/roving-focus.directive';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { escapeDiscardConfirmed } from '../../shared/a11y/escape-keeps-typed-text';
 import { PatientService } from '../../services/patient.service';
-import { offersFundalHeight } from '../../shared/patient-measures';
+import { offersFundalHeight, offersMaternalConcerns } from '../../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
@@ -72,7 +72,7 @@ const REQUIRED_VITAL_IDS = TRIAGE_VITAL_IDS.slice(0, 6);
     MaternalConcernsComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RovingFocusDirective,
     ModalDialogDirective,
   ],
@@ -108,6 +108,11 @@ export class TriageFormComponent {
    */
   readonly patientGender = signal<string | null>(null);
   readonly showFundalHeight = computed(() => offersFundalHeight(this.patientGender()));
+  /**
+   * The « Grossesse ou post-partum » block is offered unless the patient is recorded male; never
+   * hidden on age (the form does not know of a pregnancy or postpartum record: review of #1948).
+   */
+  readonly showMaternalConcerns = computed(() => offersMaternalConcerns(this.patientGender()));
 
   private loadPatientSex(value: EncounterResponse | null): void {
     this.patientGender.set(null);
@@ -118,11 +123,28 @@ export class TriageFormComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (p) => {
-          if (this._encounter?.patientId === asked) this.patientGender.set(p?.gender ?? null);
+          if (this._encounter?.patientId === asked) {
+            this.patientGender.set(p?.gender ?? null);
+            this.dropWhatIsNoLongerOffered();
+          }
         },
         // Unknown sex keeps the field: the server refuses it for a male patient.
         error: () => undefined,
       });
+  }
+
+  /**
+   * QA r128: what was ticked or typed before the patient's sex was read does not stay behind a block
+   * the form then hides (it counted as an answer, and was sent). The save filters it again.
+   */
+  private dropWhatIsNoLongerOffered(): void {
+    if (!this.showMaternalConcerns()) this.maternalConcerns.set([]);
+    if (!this.showFundalHeight()) this.fundalHeightCm.set(null);
+  }
+
+  /** The maternal concerns the save sends: none from a block the form does not show. */
+  private offeredMaternalConcerns(): MaternalConcern[] {
+    return this.showMaternalConcerns() ? this.maternalConcerns() : [];
   }
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -374,7 +396,10 @@ export class TriageFormComponent {
       organDamageSymptoms: this.organDamageSymptoms().length
         ? this.organDamageSymptoms()
         : undefined,
-      maternalConcerns: this.maternalConcerns().length ? this.maternalConcerns() : undefined,
+      // QA r128: a concern ticked before the patient was read as male is hidden, so it is not sent.
+      maternalConcerns: this.offeredMaternalConcerns().length
+        ? this.offeredMaternalConcerns()
+        : undefined,
       fundalHeightCm: this.showFundalHeight() ? (this.fundalHeightCm() ?? undefined) : undefined,
       fallRisk: this.fallRisk() || undefined,
       fallRiskScore: this.fallRiskScore() ?? undefined,

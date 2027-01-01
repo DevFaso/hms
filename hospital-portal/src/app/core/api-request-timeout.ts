@@ -19,6 +19,16 @@ export const API_TIMEOUT_BUDGETS: Record<ApiTimeoutProfile, number> = {
   export: API_EXPORT_TIMEOUT_MS,
 };
 
+/**
+ * QA OFF-02: the caller deals with a request that gets no answer itself (a set of vital signs sent
+ * under its own identifier is kept on the device and sent again, stored once by the server): its
+ * timeout raises no notice saying the action « may have been saved ».
+ */
+export const API_TIMEOUT_OUTCOME_HANDLED = new HttpContextToken<boolean>(() => false);
+
+/** The one question asked of the server after a request got no answer: never followed by another. */
+export const API_REACHABILITY_PROBE = new HttpContextToken<boolean>(() => false);
+
 /** All multipart/raw file uploads and binary downloads inherit their transfer budget. */
 export function withApiTimeoutProfile(req: HttpRequest<unknown>): HttpRequest<unknown> {
   let profile = req.context.has(API_TIMEOUT_PROFILE) ? req.context.get(API_TIMEOUT_PROFILE) : null;
@@ -58,6 +68,8 @@ export function isSignInRequest(req: HttpRequest<unknown>): boolean {
 
 /** Session protocol POSTs are not uncertain clinical or financial writes. */
 export function timeoutNoticeMethod(req: HttpRequest<unknown>): string | null {
+  if (req.context.get(API_TIMEOUT_OUTCOME_HANDLED) || req.context.get(API_REACHABILITY_PROBE))
+    return null;
   if (/(?:^|\/)auth\/logout\/?(?:[?#]|$)/i.test(req.url)) return null;
   if (
     isSignInRequest(req) ||

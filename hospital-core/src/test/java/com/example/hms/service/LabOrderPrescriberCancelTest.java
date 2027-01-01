@@ -96,6 +96,7 @@ class LabOrderPrescriberCancelTest {
             " Bilan déjà fait hier ", Locale.FRENCH);
 
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.CANCELLED);
+        assertThat(order.getCancelledAt()).isNotNull();
         assertThat(dto.getCancellationReason()).isEqualTo("Bilan déjà fait hier");
         // The notifier is handed who acted: it tells nobody of their own cancellation.
         verify(resultReleaseNotifier).prescriberOrderWithdrawn(order, false, prescriberId);

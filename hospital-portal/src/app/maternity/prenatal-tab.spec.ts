@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError, Subject } from 'rxjs';
 import { provideRouter } from '@angular/router';
@@ -17,6 +17,7 @@ import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { earliestPlausibleLmp } from './pregnancy-dates';
 import { crossMidnight } from '../testing/local-day-clock';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The prenatal schedule generator. Asserted through the rendered DOM in French
@@ -83,7 +84,7 @@ describe('PrenatalTabComponent', () => {
     auth.getUserProfile.and.returnValue(null);
 
     TestBed.configureTestingModule({
-      imports: [PrenatalTabComponent, TranslateModule.forRoot()],
+      imports: [PrenatalTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -880,7 +881,7 @@ describe('PrenatalTabComponent: the front desk (RCPT-CLIN)', () => {
   function create(roles: string[]) {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      imports: [PrenatalTabComponent, TranslateModule.forRoot()],
+      imports: [PrenatalTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

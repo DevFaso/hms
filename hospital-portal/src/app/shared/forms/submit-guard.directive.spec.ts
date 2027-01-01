@@ -1,10 +1,11 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { SubmitGuardDirective } from './submit-guard.directive';
 import { PhoneFieldDirective } from './phone-field.directive';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -45,7 +46,7 @@ describe('SubmitGuardDirective (QA D1124 / D1089)', () => {
   let el: HTMLElement;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
       COMMON: {
@@ -256,7 +257,7 @@ class RepeatedLabelHostComponent {
 describe('SubmitGuardDirective repeated labels (QA D1410)', () => {
   it('says a repeated label once, and marks both fields', fakeAsync(() => {
     TestBed.configureTestingModule({
-      imports: [RepeatedLabelHostComponent, TranslateModule.forRoot()],
+      imports: [RepeatedLabelHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
@@ -287,7 +288,7 @@ describe('SubmitGuardDirective submitGuardRequired (QA D1193)', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [RequiredFormHostComponent, TranslateModule.forRoot()],
+      imports: [RequiredFormHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
@@ -417,7 +418,9 @@ describe('SubmitGuardDirective outside a form (QA D1245)', () => {
   const msg = () => el.querySelector('#rx-create + [data-testid="submit-guard-reason"]');
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [DialogHostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({
+      imports: [DialogHostComponent, TranslateTestingModule.forRoot()],
+    });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
       COMMON: {
@@ -528,7 +531,7 @@ describe('SubmitGuardDirective, round 27 (QA D1277, D1289)', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [RoundTwentySevenHostComponent, TranslateModule.forRoot()],
+      imports: [RoundTwentySevenHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {

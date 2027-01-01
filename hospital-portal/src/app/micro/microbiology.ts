@@ -12,7 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
@@ -83,7 +83,7 @@ export function takesNewCulture(order: LabOrderResponse): boolean {
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
   ],
@@ -459,7 +459,7 @@ export class MicrobiologyComponent implements OnInit {
     );
   }
 
-  finalize(): void {
+  async finalize(): Promise<void> {
     const culture = this.selected();
     if (!culture || this.finalizing()) return;
     const blocked = this.finalizeBlockedKey();
@@ -470,6 +470,20 @@ export class MicrobiologyComponent implements OnInit {
       this.toast.error(message);
       return;
     }
+    if (
+      !(await this.confirm.ask({
+        titleKey: 'MICRO.FINALIZE',
+        messageKey: 'MICRO.CONFIRM_FINAL',
+        params: {
+          patient: culture.patientName || '—',
+          specimen:
+            [culture.specimenSource, culture.specimenAccessionNumber].filter(Boolean).join(' · ') ||
+            '—',
+        },
+      }))
+    )
+      return;
+    if (this.selected() !== culture || this.finalizing() || this.finalizeBlockedKey()) return;
     this.finalizing.set(true);
     this.microService.finalize(culture.id).subscribe({
       next: (updated) => {

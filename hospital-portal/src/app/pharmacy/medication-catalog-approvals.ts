@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import {
@@ -82,7 +82,7 @@ const DOSE_FIELDS: readonly (keyof DoseLimitSnapshot)[] = [
 @Component({
   selector: 'app-medication-catalog-approvals',
   standalone: true,
-  imports: [DateTimePipe, KeyLabelPipe, TranslateModule, ServerTimePipe, ReasonDialogComponent],
+  imports: [DateTimePipe, KeyLabelPipe, TranslatePipe, ServerTimePipe, ReasonDialogComponent],
   templateUrl: './medication-catalog-approvals.html',
   styleUrl: './medication-catalog-approvals.scss',
   changeDetection: ChangeDetectionStrategy.Eager,

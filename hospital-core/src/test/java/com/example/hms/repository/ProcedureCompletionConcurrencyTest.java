@@ -41,6 +41,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest
 @ActiveProfiles("test")
 @Import(com.example.hms.security.EncryptionKeyHolder.class)
+// The rows are committed: the database goes with this class, so a class sharing the slice starts empty.
+@org.springframework.test.annotation.DirtiesContext(
+    classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ProcedureCompletionConcurrencyTest {
     @Autowired private TestEntityManager em;

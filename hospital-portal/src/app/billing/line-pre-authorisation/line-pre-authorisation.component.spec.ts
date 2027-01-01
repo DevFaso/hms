@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { LinePreAuthorisationComponent } from './line-pre-authorisation.component';
@@ -8,6 +7,7 @@ import { BillingService, InvoiceItemResponse } from '../../services/billing.serv
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Insurer claims PR 1 (QA D3984): the desk and billing record an act's insurer pre-authorisation number. */
 describe('Pre-authorisation number (claims PR 1, QA D3984)', () => {
@@ -49,7 +49,7 @@ describe('Pre-authorisation number (claims PR 1, QA D3984)', () => {
       imports: [
         LinePreAuthorisationComponent,
         ImagingPreAuthEntryComponent,
-        TranslateModule.forRoot(),
+        TranslateTestingModule.forRoot(),
       ],
       providers: [
         { provide: BillingService, useValue: billing },

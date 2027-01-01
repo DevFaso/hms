@@ -51,7 +51,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { CdsCard, CdsSuggestion } from '../shared/cds-card/cds-card.model';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
@@ -285,7 +285,7 @@ const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CdsCardListComponent,
     HospitalScopeChipComponent,
     EnumLabelPipe,
@@ -1468,7 +1468,11 @@ export class PrescriptionsComponent implements OnInit {
         this.load();
         if (session !== this.formSession) return;
         this.saving.set(false);
-        this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
+        this.toast.success(
+          this.translate.instant(
+            body.status === 'CANCELLED' ? 'PRESCRIPTIONS.CANCELLED_OK' : 'PRESCRIPTIONS.STOPPED_OK',
+          ),
+        );
         this.closeModal();
       },
       error: (err: unknown) => {
@@ -1518,6 +1522,8 @@ export class PrescriptionsComponent implements OnInit {
    * the caller's language (a 403 used to replace the page with /error/403
    * and lose the form; a 400 showed only in a toast).
    */
+  private blockedSaveToast?: number;
+
   protected readonly formError = signal('');
 
   /**
@@ -1706,6 +1712,10 @@ export class PrescriptionsComponent implements OnInit {
         if (session !== this.formSession) return;
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
+        if (this.cdsCriticalBlocked() && this.blockedSaveToast != null) {
+          this.toast.dismiss(this.blockedSaveToast);
+        }
+        this.blockedSaveToast = undefined;
         this.cdsCriticalBlocked.set(false);
         this.clearStrengthConflictAnswer();
         this.toast.success(
@@ -1743,10 +1753,13 @@ export class PrescriptionsComponent implements OnInit {
           // Checked again and refused: whatever was answered or being chosen is behind us.
           this.choosingOtherItem.set(null);
           this.strengthAnswerPending.set(false);
-          this.toast.error(
+          const message =
             this.extractErrorMessage(err) ||
-              this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED'),
-          );
+            this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          this.toast.error(message);
+          this.blockedSaveToast = this.toast
+            .toasts?.()
+            .find((t) => t.type === 'error' && t.message === message)?.id;
         } else {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else
@@ -1998,6 +2011,19 @@ export class PrescriptionsComponent implements OnInit {
     // CR-01: the signer of an urgent exception is not its second pair of eyes.
     if (p.pediatricDoseUrgentExceptionAt && this.signedIt(p)) return false;
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
+  }
+
+  /**
+   * QA r126 A-02: the reviewer's patient band. A pharmacist or a physician reads the chart's safety header; the
+   * pharmacy verifier is refused that read and gets the order's strip (age, sex, weight, allergies), as on the
+   * dispense form.
+   */
+  reviewReadsChart(): boolean {
+    return this.roleContext.hasAnyActiveRole([
+      'ROLE_PHARMACIST',
+      'ROLE_DOCTOR',
+      'ROLE_SUPER_ADMIN',
+    ]);
   }
 
   openDoseReview(p: PrescriptionResponse): void {

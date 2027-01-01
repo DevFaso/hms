@@ -7,7 +7,7 @@ import {
   input,
   untracked,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ClinicalRulesService, ruleText } from '../../services/clinical-rules.service';
@@ -31,7 +31,7 @@ import { DayMonthPipe } from '../pipes/day-month.pipe';
 @Component({
   selector: 'app-rule-status',
   standalone: true,
-  imports: [TranslateModule, DayMonthPipe],
+  imports: [TranslatePipe, DayMonthPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (status(); as rule) {

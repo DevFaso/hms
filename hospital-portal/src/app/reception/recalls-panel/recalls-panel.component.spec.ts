@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { RecallsPanelComponent } from './recalls-panel.component';
 import { SUBLINE_AWA, SUBLINE_FATIMATA } from '../../testing/patient-subline.fixtures';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ReceptionService, RecallResponse } from '../reception.service';
@@ -14,6 +13,7 @@ import { provideRouter } from '@angular/router';
 import { localDateString } from '../../shared/date-utils';
 import { crossMidnight } from '../../testing/local-day-clock';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** A due date the form accepts: a past one is refused since QA D1215. */
 const FUTURE_DUE = localDateString(new Date(Date.now() + 30 * 86_400_000));
@@ -77,7 +77,7 @@ describe('RecallsPanelComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [RecallsPanelComponent, TranslateModule.forRoot()],
+      imports: [RecallsPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

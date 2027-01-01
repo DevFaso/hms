@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription, debounceTime, switchMap } from 'rxjs';
 
 import { OrderSetService, OrderSetSummary } from '../../services/order-set.service';
@@ -31,7 +31,7 @@ import { refusalReason } from '../../shared/refusal-reason';
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -133,6 +133,8 @@ import { refusalReason } from '../../shared/refusal-reason';
         padding: 1.5rem;
       }
       .order-set-admin__header {
+        flex-wrap: wrap;
+        gap: 1rem;
         display: flex;
         justify-content: space-between;
         align-items: center;

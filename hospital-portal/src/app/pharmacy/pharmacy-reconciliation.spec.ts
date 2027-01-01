@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, takeUntil, throwError } from 'rxjs';
 
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
@@ -9,6 +8,7 @@ import { DocumentContextService } from '../core/document-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { crossMidnight } from '../testing/local-day-clock';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA R101-18 / r101 follow-up: the reconciliation's day picker always holds a day. */
 describe('PharmacyReconciliationComponent (QA R101-18)', () => {
@@ -35,7 +35,7 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     money.reconciliation.and.returnValue(of({ data: null }) as never);
     money.refunds.and.returnValue(of({ data: [] }) as never);
     await TestBed.configureTestingModule({
-      imports: [PharmacyReconciliationComponent, TranslateModule.forRoot()],
+      imports: [PharmacyReconciliationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyMoneyService, useValue: money },
         {

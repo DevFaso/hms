@@ -4,7 +4,7 @@ import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import {
@@ -24,6 +24,7 @@ import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The ultrasound worklists of the maternity page. Asserted through the rendered
@@ -90,7 +91,7 @@ describe('UltrasoundTabComponent', () => {
     const auth = jasmine.createSpyObj<AuthService>('AuthService', ['getHospitalId']);
 
     TestBed.configureTestingModule({
-      imports: [UltrasoundTabComponent, TranslateModule.forRoot()],
+      imports: [UltrasoundTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

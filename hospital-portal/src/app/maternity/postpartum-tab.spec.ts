@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { PostpartumTabComponent } from './postpartum-tab';
@@ -24,6 +24,7 @@ import { enterDateTime } from '../testing/date-time-entry';
 import { toServerDateTime } from '../shared/date-utils';
 import { ToastService } from '../core/toast.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Covers the mental-health screening card (Tier 2 item 47). The instrument
@@ -134,7 +135,7 @@ describe('PostpartumTabComponent — screening', () => {
     authSpy.getUserProfile.and.returnValue({ staffId: 's1' });
 
     await TestBed.configureTestingModule({
-      imports: [PostpartumTabComponent, TranslateModule.forRoot()],
+      imports: [PostpartumTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PostpartumService, useValue: postpartumSpy },
         { provide: LaborService, useValue: laborSpy },
@@ -171,6 +172,27 @@ describe('PostpartumTabComponent — screening', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('POSTPARTUM.PICK_PATIENT_HINT');
     expect(text).not.toContain('MATERNITY.PICK_PATIENT_HINT');
+  });
+
+  it('combines the saved observation and its alerts in one urgent toast', () => {
+    postpartumSpy.createObservation.and.returnValue(
+      of({
+        alerts: [
+          { severity: 'URGENT', message: 'first' },
+          { severity: 'WARNING', message: 'second' },
+        ],
+      } as unknown as PostpartumObservationResponse),
+    );
+    component.onPatientPicked({ id: 'p1' } as PatientResponse);
+    component.openObservation();
+    component.observationForm.pulseBpm = 88;
+    component.submitObservation();
+    expect(toastSpy.error).toHaveBeenCalledOnceWith(
+      'POSTPARTUM.OBSERVATION_SAVED • first • second',
+    );
+    expect(toastSpy.success).not.toHaveBeenCalled();
+    expect(toastSpy.info).not.toHaveBeenCalled();
+    expect(toastSpy.warning).not.toHaveBeenCalled();
   });
 
   it('D86: the first postpartum observation carries the selected hospital instead of the primary', () => {

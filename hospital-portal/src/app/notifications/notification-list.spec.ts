@@ -1,10 +1,11 @@
+import { RoleContextService } from '../core/role-context.service';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { NotificationListComponent } from './notification-list';
 import { NotificationService } from '../services/notification.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 it('shows a notification message once when its title is missing or repeats it', () => {
   const rows = [
@@ -18,10 +19,17 @@ it('shows a notification message once when its title is missing or repeats it', 
     recipientUsername: 'test',
     createdAt: '2026-11-27T10:00:00Z',
   }));
+  let patient = false;
   TestBed.configureTestingModule({
-    imports: [NotificationListComponent, TranslateModule.forRoot()],
+    imports: [NotificationListComponent, TranslateTestingModule.forRoot()],
     providers: [
       provideRouter([]),
+      {
+        provide: RoleContextService,
+        useValue: {
+          hasAnyActiveRoleExactly: (roles: string[]) => patient && roles.includes('ROLE_PATIENT'),
+        },
+      },
       {
         provide: NotificationService,
         useValue: {
@@ -34,6 +42,12 @@ it('shows a notification message once when its title is missing or repeats it', 
   });
   const fixture = TestBed.createComponent(NotificationListComponent);
   fixture.detectChanges();
+  const settingsLink = () =>
+    (fixture.nativeElement as HTMLElement).querySelector('a[href="/notification-settings"]');
+  expect(settingsLink()).toBeNull();
+  patient = true;
+  fixture.detectChanges();
+  expect(settingsLink()).not.toBeNull();
   const cards = fixture.nativeElement.querySelectorAll('.notif-card') as NodeListOf<HTMLElement>;
   expect(cards.length).toBe(3);
   expect(cards[0].querySelectorAll('.notif-message').length).toBe(0);

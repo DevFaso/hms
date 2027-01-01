@@ -46,7 +46,7 @@ import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounte
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { actionRoles } from '../core/action-permissions';
@@ -241,7 +241,7 @@ const ORDER_FIELD_LABELS: Readonly<Record<string, string>> = {
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientPickerComponent,
     InlineSubFormDirective,
@@ -2024,6 +2024,26 @@ export class ImagingComponent implements OnInit {
 
   isCritical(report: ImagingReportResponse): boolean {
     return !!report.criticalResultFlaggedAt;
+  }
+
+  earlierCritical(report: ImagingReportResponse): ImagingReportResponse | undefined {
+    // loadVersions sorts oldest first. Keep the newest match in each group.
+    let outstanding: ImagingReportResponse | undefined;
+    let acknowledged: ImagingReportResponse | undefined;
+    for (const version of this.selectedReportVersions()) {
+      if (
+        version.imagingOrderId !== report.imagingOrderId ||
+        version.reportVersion >= report.reportVersion
+      ) {
+        continue;
+      }
+      if (this.isCriticalUnacked(version)) {
+        outstanding = version;
+      } else if (this.isCritical(version)) {
+        acknowledged = version;
+      }
+    }
+    return outstanding ?? acknowledged;
   }
 
   isCriticalUnacked(report: ImagingReportResponse): boolean {

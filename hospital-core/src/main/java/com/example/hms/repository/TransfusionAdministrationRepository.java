@@ -28,6 +28,8 @@ public interface TransfusionAdministrationRepository extends JpaRepository<Trans
     Optional<LockTarget> findLockTarget(@Param("id") UUID id);
 
     /** Blood is running on this request right now. */
+    boolean existsByRequest_Id(UUID requestId);
+
     boolean existsByRequest_IdAndStatus(UUID requestId, TransfusionAdministrationStatus status);
 
     List<TransfusionAdministration> findByPatient_IdAndHospital_IdOrderByStartedAtDesc(

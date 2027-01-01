@@ -77,12 +77,12 @@ class Dhis2AdminControllerTest {
     }
 
     @Test
-    void getFacilityReturns404WhenConfigMissing() throws Exception {
+    void getFacilityReturnsNoContentWhenConfigMissing() throws Exception {
         when(configService.getFacilityConfig(hospitalId)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString()))
-            .andExpect(status().isNotFound());
+            .andExpect(status().isNoContent());
     }
 
     @Test
@@ -101,7 +101,7 @@ class Dhis2AdminControllerTest {
 
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -113,11 +113,41 @@ class Dhis2AdminControllerTest {
     }
 
     @Test
+    void facilityCarriesTheHospitalsOrganisationUnit() throws Exception {
+        when(configService.upsertFacilityConfig(eq(hospitalId), any())).thenReturn(facilityResponse());
+        Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
+            "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
+
+        mockMvc.perform(put("/admin/integrations/dhis2/facility")
+                .param("hospitalId", hospitalId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.dhis2OrgUnitUid").value("OU000000001"));
+    }
+
+    @Test
+    void putFacilityRefusesAMalformedOrganisationUnitOnTheField() throws Exception {
+        Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
+            "https://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "not-a-uid", null, true);
+
+        mockMvc.perform(put("/admin/integrations/dhis2/facility")
+                .param("hospitalId", hospitalId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.dhis2OrgUnitUid").exists());
+        verify(configService, never()).upsertFacilityConfig(any(), any());
+    }
+
+    @Test
     void putFacilityRefusesPlainHttpBaseUrlOnTheField() throws Exception {
         // QA D898: the export sends the DHIS2 token, so http:// is refused at the DTO.
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "http://dhis2.example.org", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -135,7 +165,7 @@ class Dhis2AdminControllerTest {
             new FieldBusinessException("baseUrl", "dhis2FacilityConfig.baseUrl.publicHostRequired"));
         Dhis2FacilityConfigRequestDTO body = new Dhis2FacilityConfigRequestDTO(
             "https://169.254.169.254/latest", Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true);
 
         mockMvc.perform(put("/admin/integrations/dhis2/facility")
                 .param("hospitalId", hospitalId.toString())
@@ -200,7 +230,7 @@ class Dhis2AdminControllerTest {
         return new Dhis2FacilityConfigResponseDTO(
             UUID.randomUUID(), hospitalId, "https://dhis2.example.org",
             Dhis2AuthMode.PAT, "DHIS2_TOKEN", true,
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", null, true,
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", "OU000000001", null, true,
             LocalDateTime.now(), LocalDateTime.now());
     }
 

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ImagingExamRecordComponent } from './imaging-exam-record.component';
 import { ImagingOrderResponse, ImagingService } from '../../services/imaging.service';
@@ -12,6 +11,7 @@ import {
 } from '../../testing/form-refusal-behaviour';
 import { answerReasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 import { formatMeasure, resetStoredLangForTests } from '../../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Policy rule 3 (2026-11-20, provisional): the exam record of an imaging order. */
 describe('ImagingExamRecordComponent (policy rule 3)', () => {
@@ -24,7 +24,7 @@ describe('ImagingExamRecordComponent (policy rule 3)', () => {
 
   function render(o: ImagingOrderResponse): ComponentFixture<ImagingExamRecordComponent> {
     TestBed.configureTestingModule({
-      imports: [ImagingExamRecordComponent, TranslateModule.forRoot()],
+      imports: [ImagingExamRecordComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingService, useValue: imaging },
         {

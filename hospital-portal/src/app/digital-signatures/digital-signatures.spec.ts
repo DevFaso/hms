@@ -1,6 +1,6 @@
 import fr from '../../assets/i18n/fr.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { DigitalSignaturesComponent } from './digital-signatures';
@@ -13,6 +13,7 @@ import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { EnumLabelService } from '../core/enum-label.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA D627: the sign modal picks a report; it never asks for, nor shows, a raw id. */
 describe('DigitalSignaturesComponent sign picker (QA D627)', () => {
@@ -43,7 +44,7 @@ describe('DigitalSignaturesComponent sign picker (QA D627)', () => {
     svc.listAll.and.returnValue(of([]));
     svc.sign.and.returnValue(of({ id: 's1' } as unknown as SignatureResponse));
     TestBed.configureTestingModule({
-      imports: [DigitalSignaturesComponent, TranslateModule.forRoot()],
+      imports: [DigitalSignaturesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: DigitalSignatureService, useValue: svc },
         {

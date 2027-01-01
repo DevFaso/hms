@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { GoodsReceiptComponent } from './goods-receipt';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D655: POST /pharmacy/inventory/lots for morphine (10 units) was taken
@@ -46,6 +47,10 @@ describe('GoodsReceiptComponent', () => {
     expect(component.witnessLoadFailed()).toBeFalse();
   });
 
+  it('warns on short dated deliveries across a year boundary', () => {
+    expect(component.shortDated('2027-01-01', new Date(2026, 11, 31))).toBeTrue();
+    expect(component.shortDated('2027-02-01', new Date(2026, 11, 31))).toBeFalse();
+  });
   it('keeps lot medication search local to loaded rows', () => {
     component.inventoryItems.set(items as any);
     component.recentLots.set([
@@ -144,7 +149,7 @@ describe('GoodsReceiptComponent', () => {
     svc.receiveStock.and.returnValue(of({ data: { id: 'lot-new' } } as any));
 
     await TestBed.configureTestingModule({
-      imports: [GoodsReceiptComponent, TranslateModule.forRoot()],
+      imports: [GoodsReceiptComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

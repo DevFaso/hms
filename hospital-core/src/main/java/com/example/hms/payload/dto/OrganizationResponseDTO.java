@@ -41,7 +41,6 @@ public class OrganizationResponseDTO {
      */
     private OrganizationRegion region;
 
-    private List<OrganizationSecurityPolicyResponseDTO> securityPolicies;
     private List<HospitalMinimalDTO> hospitals;
     
     @Data

@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import * as axe from 'axe-core';
 import { AfterVisitSummary } from '../../services/encounter.service';
 import { PRINT_ISOLATED_CLASS, PRINT_ROOT_CLASS } from '../../shared/print/print-only';
 import { VisitSummaryDialogComponent } from './visit-summary-dialog.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('VisitSummaryDialogComponent', () => {
   const summary: AfterVisitSummary = {
@@ -26,7 +27,7 @@ describe('VisitSummaryDialogComponent', () => {
 
   beforeEach(() =>
     TestBed.configureTestingModule({
-      imports: [VisitSummaryDialogComponent, TranslateModule.forRoot()],
+      imports: [VisitSummaryDialogComponent, TranslateTestingModule.forRoot()],
     }),
   );
 

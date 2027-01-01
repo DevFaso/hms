@@ -63,6 +63,8 @@ public class IsolationServiceImpl implements IsolationService {
             throw new com.example.hms.exception.FieldBusinessException("reason", "isolation.precaution.reasonRequired");
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
+        // Review of #1944: before the patient is judged under care, and before the named stay is read.
+        String namedStayStatus = lockStays(admissionRepository, patient.getId(), hospitalId, request.getAdmissionId());
         // QA D1477: a precaution is for a patient under care here. Lifting one stays open.
         dischargedPatientGuard.requireNotDischargedWithoutVisit(patient.getId(), hospitalId,
             "isolation.precaution.patientDischarged");
@@ -75,7 +77,7 @@ public class IsolationServiceImpl implements IsolationService {
         IsolationPrecaution precaution = IsolationPrecaution.builder()
             .hospital(hospitalRef(hospitalId))
             .patient(patient)
-            .admission(resolveAdmission(request.getAdmissionId(), patient.getId(), hospitalId))
+            .admission(resolveAdmission(request.getAdmissionId(), patient.getId(), hospitalId, namedStayStatus))
             .precautionType(request.getPrecautionType())
             .reason(request.getReason())
             .suspectedOrganism(request.getSuspectedOrganism())
@@ -102,6 +104,7 @@ public class IsolationServiceImpl implements IsolationService {
         if (!StringUtils.hasText(request.getDiscontinuationReason())) {
             throw new com.example.hms.exception.FieldBusinessException("discontinuationReason", "isolation.precaution.liftReasonRequired");
         }
+        // Review of #1944: under the row lock a closing stay also takes, so the two never write over each other.
         IsolationPrecaution precaution = loadScoped(precautionId);
         if (!precaution.isActive()) {
             throw new BusinessException("isolation.precaution.alreadyDiscontinued");
@@ -124,7 +127,7 @@ public class IsolationServiceImpl implements IsolationService {
         UUID hospitalId = requireHospital();
         patientChartAccess.require(patientId, hospitalId);
         return precautionRepository.findActiveForPatient(patientId).stream()
-            .map(mapper::toDto)
+            .map(precaution -> toDto(precaution, hospitalId))
             .toList();
     }
 
@@ -134,15 +137,28 @@ public class IsolationServiceImpl implements IsolationService {
         UUID hospitalId = requireHospital();
         patientChartAccess.require(patientId, hospitalId);
         return precautionRepository.findAllForPatient(patientId).stream()
-            .map(mapper::toDto)
+            .map(precaution -> toDto(precaution, hospitalId))
             .toList();
     }
 
     // ── Guards and helpers ──────────────────────────────────────────────
 
-    /** 404-not-403 — another hospital's precaution reads as a missing one. */
+    /** QA r126 A-04: a row still in force is lifted only where it was raised ({@link #loadScoped}). */
+    private IsolationPrecautionResponseDTO toDto(IsolationPrecaution precaution, UUID actingHospitalId) {
+        IsolationPrecautionResponseDTO dto = mapper.toDto(precaution);
+        if (dto != null) {
+            dto.setEndableHere(precaution.isActive() && precaution.getHospital() != null
+                && Objects.equals(precaution.getHospital().getId(), actingHospitalId));
+        }
+        return dto;
+    }
+
+    /**
+     * 404-not-403 — another hospital's precaution reads as a missing one. Read under its row lock
+     * ({@code IsolationAtStayEnd} takes the same one): the row is as committed, never an earlier copy.
+     */
     private IsolationPrecaution loadScoped(UUID precautionId) {
-        IsolationPrecaution precaution = precautionRepository.findById(precautionId)
+        IsolationPrecaution precaution = precautionRepository.findByIdForUpdate(precautionId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, precautionId));
         UUID scope = roleValidator.requireActiveHospitalId();
         if (scope != null && precaution.getHospital() != null
@@ -153,11 +169,49 @@ public class IsolationServiceImpl implements IsolationService {
     }
 
     /**
+     * Review of #1944: a stay that closes ends the precautions in force ({@code IsolationAtStayEnd}), under the
+     * stay's row lock. A precaution validated against an open stay and inserted after that read outlived the
+     * stay, and blocked the same type from being raised again. Ordering one therefore takes the same lock
+     * first: every open stay of the patient here, the most recent one and the stay named, in id order (the
+     * order an approved discharge takes several in). Static and public so the PostgreSQL test runs this very
+     * code against a closing stay. Held to the commit, so the closure waits and then reads this precaution; or
+     * this waits, and the checks that follow read the stay as the closure committed it. Answers the named
+     * stay's status as the lock read it, which {@link #resolveAdmission} judges once the stay is known to be
+     * this patient's here (a stay of another hospital is still a missing one, whatever its status).
+     */
+    public static String lockStays(AdmissionRepository admissionRepository, UUID patientId, UUID hospitalId,
+                                   UUID namedAdmissionId) {
+        java.util.TreeSet<UUID> stays = new java.util.TreeSet<>();
+        // Every open stay, not only the most recently dated one: an admission time is stated, so a readmission
+        // backdated before a cancelled stay is the open one and is not the latest.
+        List<UUID> open = admissionRepository.findIdsByPatientAtHospitalInStatuses(patientId, hospitalId,
+            com.example.hms.enums.AdmissionStatus.OPEN);
+        if (open != null) {
+            stays.addAll(open);
+        }
+        List<UUID> here = admissionRepository.findIdsByPatientAtHospitalMostRecentFirst(patientId, hospitalId);
+        if (here != null && !here.isEmpty()) {
+            stays.add(here.get(0));
+        }
+        if (namedAdmissionId != null) {
+            stays.add(namedAdmissionId);
+        }
+        String namedStayStatus = null;
+        for (UUID stay : stays) {
+            String status = admissionRepository.lockStatusById(stay).orElse(null);
+            if (stay.equals(namedAdmissionId)) {
+                namedStayStatus = status;
+            }
+        }
+        return namedStayStatus;
+    }
+
+    /**
      * The admission is optional, but if one is named it must belong to this
      * patient at this hospital — otherwise a precaution could be hung off
      * somebody else's stay.
      */
-    private Admission resolveAdmission(UUID admissionId, UUID patientId, UUID hospitalId) {
+    private Admission resolveAdmission(UUID admissionId, UUID patientId, UUID hospitalId, String lockedStatus) {
         if (admissionId == null) {
             return null;
         }
@@ -172,6 +226,13 @@ public class IsolationServiceImpl implements IsolationService {
         }
         // QA D1477: named on a stay that has ended, while another is open.
         admission.requireOpen();
+        // Review of #1944: and on the status its row lock answered, should the entity be an earlier copy.
+        if (lockedStatus != null && com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(lockedStatus))) {
+            throw new com.example.hms.exception.ConflictException(
+                com.example.hms.enums.AdmissionStatus.CANCELLED.name().equals(lockedStatus)
+                    ? "admission.cancelled.readOnly" : "admission.closed.readOnly");
+        }
         return admission;
     }
 

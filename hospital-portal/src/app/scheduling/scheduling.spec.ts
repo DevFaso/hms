@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { formatClockTime, resetStoredLangForTests } from '../shared/i18n/app-locale';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { SchedulingComponent } from './scheduling';
@@ -21,6 +21,7 @@ import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockShift(overrides: Partial<StaffShiftResponse> = {}): StaffShiftResponse {
   return {
@@ -88,7 +89,7 @@ describe('SchedulingComponent', () => {
     permissionSpy.hasAnyPermission.and.returnValue(true);
 
     await TestBed.configureTestingModule({
-      imports: [SchedulingComponent, TranslateModule.forRoot()],
+      imports: [SchedulingComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

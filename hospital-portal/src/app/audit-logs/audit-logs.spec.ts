@@ -1,17 +1,18 @@
 import { EnumLabelService } from '../core/enum-label.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AuditLogService, AuditEventLog } from '../services/audit-log.service';
 import { ToastService } from '../core/toast.service';
 import { AuditLogsComponent } from './audit-logs';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('AuditLogsComponent (QA D330)', () => {
   let component: AuditLogsComponent;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -190,7 +191,7 @@ describe('AuditLogsComponent (QA D794: the server searches every page)', () => {
   beforeEach(() => {
     list = jasmine.createSpy('list').and.returnValue(page([]));
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuditLogService, useValue: { list, getEventTypeStatus: () => of([]) } },
         {
@@ -290,7 +291,7 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
 
   function mount(first: AuditEventLog = mailed) {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -330,8 +331,8 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     const fixture = mount();
     const host = fixture.nativeElement as HTMLElement;
     const toggles = host.querySelectorAll<HTMLButtonElement>('button.desc-toggle');
-    // Only the row that keeps a detail has something to open.
-    expect(toggles.length).toBe(1);
+    // Every row opens: the description, cut to the column's width, is read whole in the detail.
+    expect(toggles.length).toBe(2);
     expect(toggles[0].getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
 
@@ -349,12 +350,78 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
   });
+
+  it('a row that keeps no detail still opens, on its whole description', () => {
+    const long =
+      'Hospital suspended: reason="Unpaid for three months, decided by the board after two reminders went unanswered"';
+    const fixture = mount({ ...plain, eventDescription: long, entityType: 'HOSPITAL' });
+    const host = fixture.nativeElement as HTMLElement;
+    const toggle = host.querySelector<HTMLButtonElement>('button.desc-toggle')!;
+    toggle.click();
+    fixture.detectChanges();
+
+    const detail = host.querySelector('[data-testid="audit-detail"]')!;
+    expect(toggle.getAttribute('aria-controls')).toBe(detail.id);
+    expect(detail.querySelector('[data-testid="audit-detail-description"]')?.textContent).toBe(
+      fixture.componentInstance.describe({ ...plain, eventDescription: long }),
+    );
+    // Nothing else is made up for a row that keeps nothing else.
+    expect(detail.querySelectorAll('dt').length).toBe(1);
+  });
+
+  it('names the hospital a row is about, in the row and in its detail; a row without a name shows none', () => {
+    const fixture = mount({
+      ...plain,
+      eventType: 'HOSPITAL_SUSPENDED',
+      eventDescription: 'Hospital suspended',
+      entityType: 'HOSPITAL',
+      entityName: ' Clinique du Fleuve ',
+    });
+    const host = fixture.nativeElement as HTMLElement;
+    const names = host.querySelectorAll('[data-testid="audit-entity-name"]');
+    // The second row (no entityName) shows its entity alone.
+    expect(names.length).toBe(1);
+    expect(names[0].textContent).toBe('Clinique du Fleuve');
+    expect(names[0].closest('tr')).toBe(host.querySelector<HTMLTableRowElement>('tr.data-row'));
+
+    host.querySelector<HTMLButtonElement>('button.desc-toggle')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="audit-detail-entity"]')?.textContent).toBe(
+      'Clinique du Fleuve',
+    );
+  });
+
+  it('closes the open detail when the rows are replaced (another page, another filter)', () => {
+    const fixture = mount();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('button.desc-toggle')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="audit-detail"]')).not.toBeNull();
+
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.openDetail()).toBeNull();
+    expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
+  });
+
+  it('never reads a name from the resource columns: only the server-named entity is shown', () => {
+    const fixture = mount({
+      ...plain,
+      entityType: 'PATIENT',
+      resourceId: 'p1',
+      resourceName: 'Awa Traoré',
+      entityName: null,
+    });
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="audit-entity-name"]')).toBeNull();
+    expect(host.querySelector('.entity-cell')?.textContent).not.toContain('Awa');
+  });
 });
 
 describe('r94 audit count presentation', () => {
   it('groups the KPI and renders a complete total sentence', () => {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -417,7 +484,7 @@ describe('AuditLogsComponent date-time filters (review of #1674)', () => {
       .createSpy('list')
       .and.returnValue(of({ content: [], totalElements: 60, totalPages: 3 }));
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuditLogService, useValue: { list, getEventTypeStatus: () => of([]) } },
         {

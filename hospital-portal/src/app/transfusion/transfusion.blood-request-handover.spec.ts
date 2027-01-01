@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -12,6 +11,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { bloodRequestState } from '../shared/blood-request-handoff';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D3220: « Demander du sang » on the labour card, the post-partum watch or the prescription dialog lands on
@@ -37,7 +37,7 @@ describe('TransfusionComponent: a request handed over from a clinical card (QA D
     patients.getById.and.returnValue(of(mother));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

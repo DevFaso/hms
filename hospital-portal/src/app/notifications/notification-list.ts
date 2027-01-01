@@ -1,9 +1,10 @@
+import { RoleContextService } from '../core/role-context.service';
 import { allRows } from '../shared/all-pages';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { isCriticalNotification, notificationIcon } from '../core/notification-icon';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { Notification, NotificationService } from '../services/notification.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -21,7 +22,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     UnbrokenIdsPipe,
   ],
   templateUrl: './notification-list.html',
@@ -29,6 +30,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
   styleUrl: './notification-list.scss',
 })
 export class NotificationListComponent implements OnInit {
+  readonly roles = inject(RoleContextService);
   private readonly notifService = inject(NotificationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);

@@ -136,6 +136,7 @@
       </div>
       <div class="header-actions">
         <app-national-unique-id-view [patientId]="p.id" [masked]="p.nationalUniqueIdMasked" />
+        <app-national-health-code-view [patientId]="p.id" [masked]="p.nationalHealthCodeMasked" />
         @if (canEditDemographics()) {
           <!-- QA D926: the desk corrects the identity, contact and guardian. -->
           <button
@@ -860,6 +861,9 @@
         <div class="vitals-grid">
           @for (v of vitals(); track v.id) {
             <div class="vital-card">
+              @if (v.hospitalName) {
+                <strong>{{ v.hospitalName }}</strong>
+              }
               <div class="vital-header">
                 <span class="vital-date">{{ v.recordedAt | serverTime | dateTime }}</span>
                 <span class="vital-by"
@@ -1093,6 +1097,14 @@
                     <span class="encounter-type">{{
                       enc.encounterType | enumLabel: 'encounterType'
                     }}</span>
+                    <!-- QA r125: a visit of another hospital, or any visit in a list that mixes
+                         hospitals or is read at no single hospital, names its hospital. -->
+                    <app-source-hospital-chip
+                      [hospitalId]="enc.hospitalId"
+                      [hospitalName]="enc.hospitalName"
+                      [readerHospitalId]="scopedHospitalId()"
+                      [mixed]="encountersMixed()"
+                    />
                   </td>
                   <td>{{ enc.staffFullName || enc.staffName || '—' }}</td>
                   <td>{{ enc.departmentName || '—' }}</td>
@@ -1175,7 +1187,15 @@
                     {{ appt.appointmentDate | serverTime | dateTime: 'date' }}
                   </td>
                   <td>{{ appt.startTime | clockTime }} – {{ appt.endTime | clockTime }}</td>
-                  <td>{{ appt.staffName || '—' }}</td>
+                  <td>
+                    {{ appt.staffName || '—' }}
+                    <app-source-hospital-chip
+                      [hospitalId]="appt.hospitalId"
+                      [hospitalName]="appt.hospitalName"
+                      [readerHospitalId]="scopedHospitalId()"
+                      [mixed]="appointmentsMixed()"
+                    />
+                  </td>
                   <td>{{ appt.reason || '—' }}</td>
                   <td>
                     <span [class]="getApptStatusClass(appt.status)">{{

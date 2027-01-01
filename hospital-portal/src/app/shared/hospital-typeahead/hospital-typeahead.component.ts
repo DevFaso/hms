@@ -15,7 +15,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   Subject,
   catchError,
@@ -48,7 +48,7 @@ import { HospitalResponse, HospitalService } from '../../services/hospital.servi
 @Component({
   selector: 'app-hospital-typeahead',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hospital-typeahead.component.html',
   styleUrl: './hospital-typeahead.component.scss',

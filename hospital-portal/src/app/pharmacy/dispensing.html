@@ -150,6 +150,16 @@
         [dispensePrescriptionId]="readsChart() ? null : selectedPrescription?.id"
       />
 
+      @if (review(); as check) {
+        @for (alert of check.alerts; track $index) {
+          <p role="status" data-testid="dispense-preview">{{ alert }}</p>
+        }
+        @if (check.prescriberReason; as explanation) {
+          <p>{{ 'PHARMACY.PRESCRIBER_REASON' | translate }} {{ explanation }}</p>
+        }
+      } @else if (reviewFailed()) {
+        <p role="alert">{{ 'PHARMACY.REVIEW_UNAVAILABLE' | translate }}</p>
+      }
       <!-- QA D1555: the order's allergy cards against the patient's current allergies. -->
       @if (selectedPrescription?.allergyAlerts?.length) {
         <section
@@ -660,9 +670,9 @@
         <strong data-testid="ready-product">{{ preparedProduct(action.rx) }}</strong>
         @if (action.rx.readyForCollection?.quantity; as qty) {
           {{ ' '
-          }}<span class="rx-meta" data-testid="ready-quantity"
-            >{{ qty }} {{ action.rx.readyForCollection?.unit ?? '' }}</span
-          >
+          }}<span class="rx-meta" data-testid="ready-quantity">{{
+            qty | countUnit: action.rx.readyForCollection?.unit
+          }}</span>
         }
         {{ ' '
         }}<span class="rx-meta">
@@ -997,7 +1007,7 @@
             | translate
               : {
                   name: claimShownFor(action.rx)?.claimedByName ?? '',
-                  time: (claimShownFor(action.rx)?.claimedAt | serverTime | dateTime: 'time') ?? '',
+                  time: (claimShownFor(action.rx)?.claimedAt | serverTime | dateTime) ?? '',
                 }
         }}
       </p>
@@ -1264,7 +1274,7 @@
                       ·
                       {{
                         'PHARMACY.QUEUE_CLAIM.SINCE'
-                          | translate: { time: (claim.claimedAt | serverTime | dateTime: 'time') }
+                          | translate: { time: (claim.claimedAt | serverTime | dateTime) }
                       }}
                     </span>
                   }

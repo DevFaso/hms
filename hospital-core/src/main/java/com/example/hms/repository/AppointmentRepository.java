@@ -414,22 +414,28 @@ public interface AppointmentRepository
 
     /** QA CX-002: appointments per department, by the database. */
     @org.springframework.data.jpa.repository.Query("SELECT a.department.id AS ownerId, COUNT(a) AS total FROM Appointment a "
-        + "WHERE a.department IS NOT NULL GROUP BY a.department.id")
-    java.util.List<PlatformCountRows.IdCount> countPerDepartment();
+        + "WHERE a.department IS NOT NULL AND (:hospitalId IS NULL OR a.hospital.id = :hospitalId) GROUP BY a.department.id")
+    java.util.List<PlatformCountRows.IdCount> countPerDepartment(@org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId);
 
     /** QA CX-002: appointments per hospital, by the database. */
     @org.springframework.data.jpa.repository.Query("SELECT a.hospital.id AS ownerId, COUNT(a) AS total FROM Appointment a "
-        + "WHERE a.hospital IS NOT NULL GROUP BY a.hospital.id")
-    java.util.List<PlatformCountRows.IdCount> countPerHospital();
+        + "WHERE a.hospital IS NOT NULL AND (:hospitalId IS NULL OR a.hospital.id = :hospitalId) GROUP BY a.hospital.id")
+    java.util.List<PlatformCountRows.IdCount> countPerHospital(@org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId);
+
+    /** The analytics' appointment total: one hospital's, or with a null hospital the platform's. */
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(a) FROM Appointment a WHERE (:hospitalId IS NULL OR a.hospital.id = :hospitalId)")
+    long countForAnalytics(@org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId);
 
     /** QA CX-002: appointments per status, by the database. */
-    @org.springframework.data.jpa.repository.Query("SELECT CAST(a.status AS string) AS label, COUNT(a) AS total FROM Appointment a GROUP BY a.status")
-    java.util.List<PlatformCountRows.StatusCount> countPerStatus();
+    @org.springframework.data.jpa.repository.Query("SELECT CAST(a.status AS string) AS label, COUNT(a) AS total FROM Appointment a "
+        + "WHERE (:hospitalId IS NULL OR a.hospital.id = :hospitalId) GROUP BY a.status")
+    java.util.List<PlatformCountRows.StatusCount> countPerStatus(@org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId);
 
     /** QA CX-002: appointments per day of a window, both ends included. */
     @org.springframework.data.jpa.repository.Query("SELECT a.appointmentDate AS day, COUNT(a) AS total FROM Appointment a "
-        + "WHERE a.appointmentDate BETWEEN :from AND :to GROUP BY a.appointmentDate")
+        + "WHERE a.appointmentDate BETWEEN :from AND :to AND (:hospitalId IS NULL OR a.hospital.id = :hospitalId) GROUP BY a.appointmentDate")
     java.util.List<PlatformCountRows.DayCount> countPerDay(
         @org.springframework.data.repository.query.Param("from") java.time.LocalDate from,
-        @org.springframework.data.repository.query.Param("to") java.time.LocalDate to);
+        @org.springframework.data.repository.query.Param("to") java.time.LocalDate to,
+        @org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId);
 }

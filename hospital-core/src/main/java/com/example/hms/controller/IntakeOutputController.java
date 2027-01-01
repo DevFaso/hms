@@ -38,6 +38,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/patients/{patientId}/intake-output")
+// QA DF-04: named for what is written; the route's first segment would file it as « Patient ».
+@com.example.hms.security.audit.WriteAudited(entity = "INTAKE_OUTPUT")
 @RequiredArgsConstructor
 @Tag(name = "Intake / Output", description = "Fluid intake and output entries with window totals")
 public class IntakeOutputController {

@@ -50,6 +50,13 @@ import com.example.hms.utility.RoleValidator;
 @Transactional
 @ProvisionalRule(ClinicalRuleSetKey.LEGACY_ULTRASOUND_REPORTS)
 public class UltrasoundServiceImpl implements UltrasoundService {
+    private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUrgentOrderNotices(com.example.hms.service.notification.UrgentOrderNotices notices) {
+        this.urgentOrderNotices = notices;
+    }
+
 
     /**
      * V312: the result-available SMS / email once a report is released to the
@@ -150,6 +157,7 @@ public class UltrasoundServiceImpl implements UltrasoundService {
         }
 
         UltrasoundOrder saved = orderRepository.save(entity);
+        if (urgentOrderNotices != null) urgentOrderNotices.ultrasoundSaved(saved, null);
         if (ruleSkipped) {
             skipRecorder.record(patient, saved.getPriority(), AUDIT_ENTITY_ULTRASOUND_ORDER, saved.getId(), hospital.getId());
         }
@@ -285,10 +293,12 @@ public class UltrasoundServiceImpl implements UltrasoundService {
         request.setPriority(normalisedPriority(request.getPriority(), null));
         boolean wasFlagged = order.isObstetricRuleSkipped();
         boolean flagged = requireObstetricPatientOnEdit(order, request);
+        String previousPriority = order.getPriority();
         ultrasoundMapper.updateOrderFromRequest(order, request);
         order.setObstetricRuleSkipped(flagged);
 
         UltrasoundOrder saved = orderRepository.save(order);
+        if (urgentOrderNotices != null) urgentOrderNotices.ultrasoundSaved(saved, previousPriority);
         UUID savedHospitalId = saved.getHospital() != null ? saved.getHospital().getId() : null;
         if (flagged && !wasFlagged) {
             skipRecorder.record(saved.getPatient(), saved.getPriority(), AUDIT_ENTITY_ULTRASOUND_ORDER, saved.getId(),

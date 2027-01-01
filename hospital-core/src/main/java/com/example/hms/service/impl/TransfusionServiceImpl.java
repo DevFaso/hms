@@ -228,6 +228,22 @@ public class TransfusionServiceImpl implements TransfusionService {
         this.severeReactions = severeReactions;
     }
 
+    /** QA r125 I-01: what another hospital typed, to show only; null in a hand-built unit test. */
+    private com.example.hms.service.transfusion.PatientBloodGroupStatusService groupStatus;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGroupStatus(com.example.hms.service.transfusion.PatientBloodGroupStatusService groupStatus) {
+        this.groupStatus = groupStatus;
+    }
+
+    /**
+     * QA r125 I-01: for display. Every rule of this class keeps reading this hospital's grouping
+     * ({@code bloodGroupRepository}), never this.
+     */
+    private com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO groupKnownElsewhere(UUID patientId, UUID hospitalId) {
+        return groupStatus == null ? null : groupStatus.knownElsewhere(patientId, hospitalId).orElse(null);
+    }
+
     /** QA R117: tells the blood bank and the doctors, after the commit; null in a hand-built unit test. */
     private com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices;
 
@@ -238,7 +254,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     /** QA R117: an emergency request that is answered (a bag out, or cancelled) waits on nobody any more. */
     private void emergencyAnswered(TransfusionRequest request) {
-        if (bloodBankNotices != null && request.isEmergency()) {
+        if (bloodBankNotices != null && (request.isEmergency() || request.getUrgency() == TransfusionUrgency.URGENT)) {
             bloodBankNotices.emergencyAnswered(request.getId());
         }
     }
@@ -273,6 +289,10 @@ public class TransfusionServiceImpl implements TransfusionService {
             status.setPreviousReactions(severeReactions.previousAt(patient.getId(), hospitalId, severe
                 .map(com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction::hospitalId)
                 .orElse(null)));
+        }
+        if (status != null) {
+            // QA r125 I-01: the new-request form reads it before any grouping here.
+            status.setGroupKnownElsewhere(groupKnownElsewhere(patient.getId(), hospitalId));
         }
         return status;
     }
@@ -685,7 +705,7 @@ public class TransfusionServiceImpl implements TransfusionService {
             log.warn("EMERGENCY transfusion request {} raised with no type and screen on file; "
                 + "only group O red cells can be released", saved.getId());
         }
-        if (emergency && bloodBankNotices != null) {
+        if ((emergency || urgency == TransfusionUrgency.URGENT) && bloodBankNotices != null) {
             notifySafely(() -> bloodBankNotices.emergencyRequested(saved), saved.getId());
         }
         return toDetail(saved);
@@ -866,9 +886,14 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     public BloodUnitResponseDTO recordUnitReturn(UUID unitId,
             com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO request) {
+        UUID requestId = unitRepository.findRequestIdForReturn(unitId).orElse(null);
+        if (requestId != null) {
+            requestRepository.lockById(requestId);
+        }
         unitRepository.lockById(unitId);
         BloodUnit unit = loadUnitScoped(unitId);
-        if (unit.getStatus() != BloodUnitStatus.ISSUED) {
+        UUID currentRequestId = unit.getRequest() == null ? null : unit.getRequest().getId();
+        if (!Objects.equals(requestId, currentRequestId) || unit.getStatus() != BloodUnitStatus.ISSUED) {
             throw new BusinessException("transfusion.unit.return.notIssued", unit.getUnitNumber());
         }
         // A bag that was hung is opened: it is stopped or completed at the bedside, never returned.
@@ -911,6 +936,10 @@ public class TransfusionServiceImpl implements TransfusionService {
             .map(com.example.hms.mapper.TransfusionMapper::userName).orElse(null));
         unit.setReturnNote(note);
         BloodUnit saved = unitRepository.save(unit);
+        TransfusionRequest parent = saved.getRequest();
+        if (parent != null && parent.getStatus() == TransfusionRequestStatus.ISSUED) {
+            completeRequestIfDone(parent);
+        }
         // The « bag to recover » task is done: the laboratory has recorded what became of the bag.
         inBasketService.removeOpenItemsForReference(saved.getId(), UNIT_REFERENCE_TYPE);
         return mapper.toDto(saved);
@@ -2567,7 +2596,13 @@ public class TransfusionServiceImpl implements TransfusionService {
         List<BloodUnit> units = unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId());
         boolean anyOutstanding = units.stream().anyMatch(u ->
             u.getStatus() == BloodUnitStatus.CROSSMATCHED || u.getStatus() == BloodUnitStatus.ISSUED);
-        if (!units.isEmpty() && !anyOutstanding) {
+        long accounted = units.stream().filter(this::reachedThePatientSide).count();
+        if (accounted == 0 && request.getStatus() == TransfusionRequestStatus.ISSUED) {
+            request.setStatus(anyOutstanding ? TransfusionRequestStatus.CROSSMATCHED : TransfusionRequestStatus.REQUESTED);
+            requestRepository.save(request);
+        }
+        // An unrecovered bag counts toward exposure, but is not evidence of administration.
+        if (!anyOutstanding && accounted > 0 && administrationRepository.existsByRequest_Id(request.getId())) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
             if (eventPublisher != null && request.getHospital() != null) {
@@ -2607,6 +2642,11 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (severeReactions != null && request.getPatient() != null && request.getHospital() != null) {
             // QA R117: read again at issue and at the bedside, where this detail is what is on screen.
             detail.setPreviousReactions(severeReactions.previousAt(request.getPatient().getId(),
+                request.getHospital().getId()));
+        }
+        if (detail.getPatientAboGroup() == null && request.getPatient() != null && request.getHospital() != null) {
+            // QA r125 I-01: read on the panel, at the emergency release and at the bedside.
+            detail.setGroupKnownElsewhere(groupKnownElsewhere(request.getPatient().getId(),
                 request.getHospital().getId()));
         }
         return detail;
@@ -2654,25 +2694,61 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     @Transactional(readOnly = true)
     public List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> listPositiveReleases(boolean openOnly) {
-        return positiveAuthority.list(requireHospital(), openOnly);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.list(hospitalId, openOnly), hospitalId);
+    }
+
+    /**
+     * QA r125 I-01: the exposure follow-up says what another hospital typed; one read per patient. Review of
+     * #1924: only on a release that still owes something (a signature, a review, the follow-up), which is where
+     * it is read to decide; the history of releases with nothing owed is not looked up, so the whole list of a
+     * hospital never costs one read per patient. The answer of an action on a release goes through here too, so
+     * the note stays on the card that the answer replaces.
+     */
+    private List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> withGroupKnownElsewhere(
+            List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> rows, UUID hospitalId) {
+        Map<UUID, com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO> known = new java.util.HashMap<>();
+        for (com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO row : rows) {
+            UUID patientId = row.getPatientId();
+            if (patientId == null
+                    || !com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.owesSomething(row)) {
+                continue;
+            }
+            if (!known.containsKey(patientId)) {
+                known.put(patientId, groupKnownElsewhere(patientId, hospitalId));
+            }
+            row.setGroupKnownElsewhere(known.get(patientId));
+        }
+        return rows;
+    }
+
+    private com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO withGroupKnownElsewhere(
+            com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO row, UUID hospitalId) {
+        if (row != null) {
+            withGroupKnownElsewhere(List.of(row), hospitalId);
+        }
+        return row;
     }
 
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO countersignPositiveRelease(UUID decisionId,
             boolean noOtherPersonReachable) {
-        return positiveAuthority.countersign(decisionId, requireHospital(), noOtherPersonReachable);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.countersign(decisionId, hospitalId, noOtherPersonReachable), hospitalId);
     }
 
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO reviewPositiveRelease(UUID decisionId, String note,
             boolean noOtherPersonReachable) {
-        return positiveAuthority.review(decisionId, requireHospital(), note, noOtherPersonReachable);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.review(decisionId, hospitalId, note, noOtherPersonReachable), hospitalId);
     }
 
     @Override
     public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO recordPositiveFollowUp(UUID decisionId,
             com.example.hms.payload.dto.transfusion.OPositiveFollowUpRequestDTO request) {
-        return positiveAuthority.recordFollowUp(decisionId, requireHospital(), request);
+        UUID hospitalId = requireHospital();
+        return withGroupKnownElsewhere(positiveAuthority.recordFollowUp(decisionId, hospitalId, request), hospitalId);
     }
 
     // ── Release despite an incompatible crossmatch (V381) ───────────────

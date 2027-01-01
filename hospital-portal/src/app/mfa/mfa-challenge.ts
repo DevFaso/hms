@@ -2,7 +2,7 @@ import { Component, ElementRef, inject, signal, ChangeDetectionStrategy } from '
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService, type LoginUserProfile } from '../auth/auth.service';
 import { MfaService } from '../auth/mfa.service';
@@ -21,7 +21,7 @@ const CODE_FIELD_IDS = ['mfa-challenge-code'];
 @Component({
   selector: 'app-mfa-challenge',
   standalone: true,
-  imports: [FormsModule, TranslateModule, BrandMarkComponent],
+  imports: [FormsModule, TranslatePipe, BrandMarkComponent],
   templateUrl: './mfa-challenge.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./mfa-enroll.scss', './mfa-challenge.scss'], // the enrolment page's styles, plus its own

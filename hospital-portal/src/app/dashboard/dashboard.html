@@ -118,7 +118,10 @@
           </svg>
           <div class="ring-label">
             <!-- QA D1166: the sign from the formatter ("0 %" in FR/ES, "0%" in EN). -->
-            <span class="ring-pct">{{ scheduleProgress() | measure: '%' : 0 }}</span>
+            <!-- QA OFF-04 (round 2): a schedule that could not be read is not « 0 % done ». -->
+            <span class="ring-pct" data-testid="schedule-progress">{{
+              unreadOf('appointments') ? '—' : (scheduleProgress() | measure: '%' : 0)
+            }}</span>
             {{ ' ' }}<span class="ring-sub">{{ 'DASHBOARD.DONE' | translate }}</span>
           </div>
         </div>
@@ -180,6 +183,17 @@
 
   <!-- QA D4101 (r81): the urgent alerts waiting on the reader, first on every clinician's dashboard. -->
   <app-urgent-alerts-banner mode="summary" />
+
+  @if (dataUnread()) {
+    <!-- QA OFF-04: a figure that could not be read is never shown as zero. -->
+    <div class="dashboard-unread" role="status" data-testid="dashboard-unread">
+      <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+      <p>{{ 'DASHBOARD.DATA_UNREAD' | translate }}</p>
+      <button type="button" class="btn-outline" (click)="reloadDashboard()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
 
   <!-- Critical alert banner -->
   @if (criticalAlerts().length > 0) {
@@ -285,9 +299,11 @@
             }}</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ card.value }}</span><span class="stat-label">{{
-              card.label
-            }}</span>
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('hospitalAdmin')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ card.value }}</span><span class="stat-label">{{ card.label }}</span>
           </div>
         </a>
       }
@@ -297,10 +313,13 @@
             <span class="material-symbols-outlined stat-icon">calendar_today</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ todayAppointments().length }}</span><span
-              class="stat-label"
-              >{{ 'DASHBOARD.TODAYS_APPOINTMENTS' | translate }}</span
-            >
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('appointments')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ todayAppointments().length }}</span><span class="stat-label">{{
+              'DASHBOARD.TODAYS_APPOINTMENTS' | translate
+            }}</span>
           </div>
         </a>
         <a class="stat-card" [routerLink]="linkFor('/appointments')">
@@ -308,7 +327,11 @@
             <span class="material-symbols-outlined stat-icon">task_alt</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ completedToday() }}</span><span class="stat-label">{{
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('appointments')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ completedToday() }}</span><span class="stat-label">{{
               'DASHBOARD.COMPLETED_TODAY' | translate
             }}</span>
           </div>
@@ -318,7 +341,11 @@
             <span class="material-symbols-outlined stat-icon">people</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ recentPatients().length }}</span><span class="stat-label">{{
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('recentPatients')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ recentPatients().length }}</span><span class="stat-label">{{
               'DASHBOARD.RECENT_PATIENTS' | translate
             }}</span>
           </div>
@@ -328,7 +355,11 @@
             <span class="material-symbols-outlined stat-icon">pending</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ pendingToday() }}</span><span class="stat-label">{{
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('appointments')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ pendingToday() }}</span><span class="stat-label">{{
               'DASHBOARD.PENDING' | translate
             }}</span>
           </div>
@@ -338,7 +369,11 @@
             <span class="material-symbols-outlined stat-icon">person_play</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ inProgressNow() }}</span><span class="stat-label">{{
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('appointments')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ inProgressNow() }}</span><span class="stat-label">{{
               'DASHBOARD.IN_PROGRESS' | translate
             }}</span>
           </div>
@@ -385,7 +420,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.TODAYS_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <a
               [routerLink]="linkFor('/appointments')"
@@ -394,7 +431,14 @@
               >{{ 'COMMON.VIEW_ALL' | translate }}</a
             >
           </div>
-          @if (scheduleSlots().length === 0) {
+          @if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
+          } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_APPOINTMENTS_TODAY' | translate }}</p>
@@ -1253,9 +1297,7 @@
           <div class="audit-list">
             @for (evt of hospitalAdminAuditEvents(); track evt.id) {
               <div class="audit-row">
-                <span class="audit-time">{{
-                  evt.eventTimestamp | serverTime | dateTime: 'time'
-                }}</span>
+                <span class="audit-time">{{ evt.eventTimestamp | serverTime | dateTime }}</span>
                 <div class="audit-body">
                   <span class="audit-actor">{{
                     evt.userName ?? ('COMMON.SYSTEM' | translate)
@@ -1312,7 +1354,12 @@
             <span class="material-symbols-outlined stat-icon">{{ stat.icon }}</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value">{{ stat.value }}</span>
+            <span
+              class="stat-value"
+              [appUnreadZero]="statUnread(stat.key)"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              >{{ stat.value }}</span
+            >
             <span class="stat-label">{{ stat.label }}</span>
           </div>
         </a>
@@ -1353,6 +1400,8 @@
         <app-doctor-worklist
           [items]="worklistItems()"
           [shownDay]="worklistDay"
+          [unavailable]="unreadOf('worklist')"
+          (readAgain)="reloadDashboard()"
           (patientSelected)="openPatientSnapshot($event)"
           (encounterStarted)="onStartEncounter($event)"
           (dateChanged)="reloadWorklistForDate($event)"
@@ -1361,6 +1410,8 @@
         <!-- ── Patient Flow Board ── -->
         <app-doctor-patient-flow
           [flowData]="patientFlowData()"
+          [unavailable]="unreadOf('patientFlow')"
+          (readAgain)="reloadDashboard()"
           (patientSelected)="openPatientSnapshot($event)"
         />
 
@@ -1370,7 +1421,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.TODAYS_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <div class="card-head-right">
               <span class="schedule-date-pill">{{ todayLabel() }}</span>
@@ -1394,6 +1447,13 @@
                 </div>
               }
             </div>
+          } @else if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
           } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
@@ -1454,6 +1514,15 @@
         <!-- QA D6002 (r94): shown only with items. Empty, it said « Boîte de réception vide » beside the
              in-basket panel below counting 9 unread: the in-basket is the inbox of record and carries the
              all-clear itself. -->
+        @if (unreadOf('inbox')) {
+          <!-- Rex F5 on #1940: the inbox could not be read: said here, rather than left out as if empty. -->
+          <app-list-load-failed
+            data-testid="clinical-inbox-unread"
+            [compact]="true"
+            [stale]="inboxItems().length > 0"
+            (retry)="reloadDashboard()"
+          />
+        }
         @if (inboxItems().length > 0) {
           <section class="card inbox-card">
             <div class="card-head">
@@ -1650,9 +1719,7 @@
                         [class]="'sev-' + (alert.severity | lowercase)"
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
-                      <span class="alert-time">{{
-                        alert.timestamp | serverTime | dateTime: 'time'
-                      }}</span>
+                      <span class="alert-time">{{ alert.timestamp | serverTime | dateTime }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
                     <p class="alert-msg">{{ alert.message }}</p>
@@ -1710,11 +1777,14 @@
           <span class="material-symbols-outlined stat-icon">calendar_today</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{
-            nurseQueueUnavailable() ? '—' : patientsTodayCount()
-          }}</span><span class="stat-label">{{
-            'DASHBOARD.APPOINTMENTS_AND_TRIAGE' | translate
-          }}</span>
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('appointments')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ nurseQueueUnavailable() ? '—' : patientsTodayCount() }}</span><span
+            class="stat-label"
+            >{{ 'DASHBOARD.APPOINTMENTS_AND_TRIAGE' | translate }}</span
+          >
         </div>
       </a>
       <a
@@ -1727,7 +1797,11 @@
           <span class="material-symbols-outlined stat-icon">hotel</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ roomedPatients().length }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('clinical')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ roomedPatients().length }}</span><span class="stat-label">{{
             'DASHBOARD.ROOMED' | translate
           }}</span>
         </div>
@@ -1742,7 +1816,11 @@
           <span class="material-symbols-outlined stat-icon">notification_important</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ alertsWaiting() }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('clinical', 'urgentAlerts')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ alertsWaiting() }}</span><span class="stat-label">{{
             'DASHBOARD.ALERTS' | translate
           }}</span>
         </div>
@@ -1757,7 +1835,11 @@
           <span class="material-symbols-outlined stat-icon">task_alt</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ completedToday() }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('appointments')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ completedToday() }}</span><span class="stat-label">{{
             'ENCOUNTERS.COMPLETED' | translate
           }}</span>
         </div>
@@ -1773,7 +1855,11 @@
           <span class="material-symbols-outlined stat-icon">checklist</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ tasksToComplete() }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('clinical')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ tasksToComplete() }}</span><span class="stat-label">{{
             'DASHBOARD.TASKS' | translate
           }}</span>
         </div>
@@ -2009,9 +2095,7 @@
                         [class]="'sev-' + (alert.severity | lowercase)"
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
-                      <span class="alert-time">{{
-                        alert.timestamp | serverTime | dateTime: 'time'
-                      }}</span>
+                      <span class="alert-time">{{ alert.timestamp | serverTime | dateTime }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
                     <p class="alert-msg">{{ alert.message }}</p>
@@ -2078,10 +2162,13 @@
           <span class="material-symbols-outlined stat-icon">calendar_today</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ todayAppointments().length }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.TODAYS_APPOINTMENTS' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('appointments')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ todayAppointments().length }}</span><span class="stat-label">{{
+            'DASHBOARD.TODAYS_APPOINTMENTS' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/appointments')">
@@ -2090,7 +2177,11 @@
         </div>
         <div class="stat-body">
           <!-- QA D945: the tile says "checked in", so it counts the checked-in visits. -->
-          <span class="stat-value">{{ checkedInToday() }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('appointments')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ checkedInToday() }}</span><span class="stat-label">{{
             'DASHBOARD.CHECKED_IN' | translate
           }}</span>
         </div>
@@ -2100,7 +2191,11 @@
           <span class="material-symbols-outlined stat-icon">pending</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ pendingToday() }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('appointments')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ pendingToday() }}</span><span class="stat-label">{{
             'DASHBOARD.AWAITING_CHECKIN' | translate
           }}</span>
         </div>
@@ -2110,7 +2205,11 @@
           <span class="material-symbols-outlined stat-icon">people</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ recentPatients().length }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('recentPatients')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ recentPatients().length }}</span><span class="stat-label">{{
             'DASHBOARD.RECENT_PATIENTS' | translate
           }}</span>
         </div>
@@ -2158,7 +2257,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">queue</span>
               <h2 class="card-title">{{ 'DASHBOARD.APPOINTMENT_QUEUE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              @if (!unreadOf('appointments') || todayAppointments().length > 0) {
+                <span class="count-badge">{{ todayAppointments().length }}</span>
+              }
             </div>
             <a
               [routerLink]="linkFor('/appointments')"
@@ -2167,7 +2268,14 @@
               >{{ 'DASHBOARD.MANAGE' | translate }}</a
             >
           </div>
-          @if (scheduleSlots().length === 0) {
+          @if (scheduleSlots().length === 0 && unreadOf('appointments')) {
+            <!-- Rex F5 on #1940: a schedule that could not be read is not « no appointments today ». -->
+            <app-list-load-failed
+              data-testid="schedule-unread"
+              [compact]="true"
+              (retry)="reloadDashboard()"
+            />
+          } @else if (scheduleSlots().length === 0) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_APPOINTMENTS_TODAY' | translate }}</p>
@@ -2261,7 +2369,13 @@
             }}</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value" [style.color]="card.color">{{ card.value }}</span>
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('labDirector')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              [style.color]="card.color"
+              >{{ card.value }}</span
+            >
             <span class="stat-label">{{ card.label }}</span>
           </div>
         </a>
@@ -2299,7 +2413,10 @@
               >{{ 'DASHBOARD.OPEN_LAB_MODULE' | translate }}</a
             >
           </div>
-          @if ((labDirectorDashboard()?.pendingDirectorApproval ?? 0) === 0) {
+          @if (unreadOf('labDirector')) {
+            <!-- Rex F5 on #1940: approvals that could not be read are not « all approvals current ». -->
+            <app-list-load-failed data-testid="lab-director-unread" (retry)="reloadDashboard()" />
+          } @else if ((labDirectorDashboard()?.pendingDirectorApproval ?? 0) === 0) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon-lg">check_circle</span>
               <h3>{{ 'DASHBOARD.ALL_APPROVALS_CURRENT' | translate }}</h3>
@@ -2349,9 +2466,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  labDirectorDashboard()?.validationStudiesPendingApproval ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.validationStudiesPendingApproval ?? 0 }}</span
+                >
                 <span class="stat-label">{{
                   'DASHBOARD.VALIDATION_STUDIES_PENDING' | translate
                 }}</span>
@@ -2364,9 +2484,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  labDirectorDashboard()?.validationStudiesLast30Days ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.validationStudiesLast30Days ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.VALIDATION_STUDIES_30D' | translate }}</span>
               </div>
             </div>
@@ -2421,7 +2544,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{ labDirectorDashboard()?.ordersToday ?? 0 }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.ordersToday ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.ORDERS_TODAY' | translate }}</span>
               </div>
             </div>
@@ -2435,9 +2563,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  labDirectorDashboard()?.ordersCompletedToday ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.ordersCompletedToday ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.COMPLETED_TODAY' | translate }}</span>
               </div>
             </div>
@@ -2451,7 +2582,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{ labDirectorDashboard()?.ordersInProgress ?? 0 }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.ordersInProgress ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.IN_PROGRESS' | translate }}</span>
               </div>
             </div>
@@ -2465,9 +2601,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  labDirectorDashboard()?.ordersCancelledThisWeek ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ labDirectorDashboard()?.ordersCancelledThisWeek ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.CANCELLED_THIS_WEEK' | translate }}</span>
               </div>
             </div>
@@ -2483,7 +2622,11 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('labDirector')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                >
                   @if ((labDirectorDashboard()?.avgTurnaroundMinutesToday ?? null) !== null) {
                     {{ labDirectorDashboard()!.avgTurnaroundMinutesToday! | number: '1.0-0' }}
                   } @else {
@@ -2512,7 +2655,13 @@
             }}</span>
           </div>
           <div class="stat-body">
-            <span class="stat-value" [style.color]="card.color">{{ card.value }}</span>
+            <span
+              class="stat-value"
+              [appUnreadZero]="unreadOf('quality')"
+              [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+              [style.color]="card.color"
+              >{{ card.value }}</span
+            >
             <span class="stat-label">{{ card.label }}</span>
           </div>
         </a>
@@ -2550,7 +2699,9 @@
               >{{ 'DASHBOARD.OPEN_LAB_MODULE' | translate }}</a
             >
           </div>
-          @if ((qualityManagerDashboard()?.pendingQaReview ?? 0) === 0) {
+          @if (unreadOf('quality')) {
+            <app-list-load-failed data-testid="quality-unread" (retry)="reloadDashboard()" />
+          } @else if ((qualityManagerDashboard()?.pendingQaReview ?? 0) === 0) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon-lg">check_circle</span>
               <h3>{{ 'DASHBOARD.ALL_QA_CURRENT' | translate }}</h3>
@@ -2598,9 +2749,13 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value" style="color: var(--success-text)">{{
-                  qualityManagerDashboard()?.passedValidationStudies ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  style="color: var(--success-text)"
+                  >{{ qualityManagerDashboard()?.passedValidationStudies ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.PASSED' | translate }}</span>
               </div>
             </div>
@@ -2611,9 +2766,13 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value" style="color: var(--danger)">{{
-                  qualityManagerDashboard()?.failedValidationStudies ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  style="color: var(--danger)"
+                  >{{ qualityManagerDashboard()?.failedValidationStudies ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.FAILED' | translate }}</span>
               </div>
             </div>
@@ -2624,7 +2783,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value" style="color: var(--success-text)">
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  style="color: var(--success-text)"
+                >
                   @if ((qualityManagerDashboard()?.qualityPassRate ?? null) !== null) {
                     {{ qualityManagerDashboard()!.qualityPassRate! | measure: '%' }}
                   } @else {
@@ -2691,9 +2855,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  qualityManagerDashboard()?.pendingDirectorApproval ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ qualityManagerDashboard()?.pendingDirectorApproval ?? 0 }}</span
+                >
                 <span class="stat-label">{{
                   'DASHBOARD.PENDING_DIRECTOR_APPROVAL' | translate
                 }}</span>
@@ -2709,9 +2876,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  qualityManagerDashboard()?.activeDefinitions ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ qualityManagerDashboard()?.activeDefinitions ?? 0 }}</span
+                >
                 <span class="stat-label">{{
                   'DASHBOARD.ACTIVE_TEST_DEFINITIONS' | translate
                 }}</span>
@@ -2727,9 +2897,12 @@
                 >
               </div>
               <div class="stat-body">
-                <span class="stat-value">{{
-                  qualityManagerDashboard()?.ordersCancelledThisWeek ?? 0
-                }}</span>
+                <span
+                  class="stat-value"
+                  [appUnreadZero]="unreadOf('quality')"
+                  [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+                  >{{ qualityManagerDashboard()?.ordersCancelledThisWeek ?? 0 }}</span
+                >
                 <span class="stat-label">{{ 'DASHBOARD.CANCELLED_THIS_WEEK' | translate }}</span>
               </div>
             </div>
@@ -2749,7 +2922,11 @@
           <span class="material-symbols-outlined stat-icon">science</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ labPendingCount() ?? '—' }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('labOps')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ labPendingCount() ?? '—' }}</span><span class="stat-label">{{
             'LAB.STATE_GROUP.OPEN' | translate
           }}</span>
         </div>
@@ -2759,10 +2936,13 @@
           <span class="material-symbols-outlined stat-icon">task_alt</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ labOpsSummary()?.completedToday ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.COMPLETED_TODAY' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('labOps')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ labOpsSummary()?.completedToday ?? '—' }}</span><span class="stat-label">{{
+            'DASHBOARD.COMPLETED_TODAY' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/lab')">
@@ -2771,10 +2951,13 @@
         </div>
         <div class="stat-body">
           <!-- QA D6105 (r94): the lab page's own cards and words: « En cours », « En attente de validation ». -->
-          <span class="stat-value">{{ labAwaitingValidationCount() ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'LAB.STATE.AWAITING_VALIDATION' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('labOps')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ labAwaitingValidationCount() ?? '—' }}</span><span class="stat-label">{{
+            'LAB.STATE.AWAITING_VALIDATION' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/patients')">
@@ -2782,7 +2965,11 @@
           <span class="material-symbols-outlined stat-icon">people</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ recentPatients().length }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('recentPatients')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ recentPatients().length }}</span><span class="stat-label">{{
             'DASHBOARD.RECENT_PATIENTS' | translate
           }}</span>
         </div>
@@ -2898,10 +3085,13 @@
           <span class="material-symbols-outlined stat-icon">local_pharmacy</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ dispenseQueueCount() ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.PENDING_PRESCRIPTIONS' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('dispense')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ dispenseQueueCount() ?? '—' }}</span><span class="stat-label">{{
+            'DASHBOARD.PENDING_PRESCRIPTIONS' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/prescriptions')">
@@ -2909,10 +3099,13 @@
           <span class="material-symbols-outlined stat-icon">loop</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ refillPendingCount() ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.REFILL_REQUESTS' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('refill')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ refillPendingCount() ?? '—' }}</span><span class="stat-label">{{
+            'DASHBOARD.REFILL_REQUESTS' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/patients')">
@@ -2920,7 +3113,11 @@
           <span class="material-symbols-outlined stat-icon">people</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ recentPatients().length }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('recentPatients')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ recentPatients().length }}</span><span class="stat-label">{{
             'DASHBOARD.RECENT_PATIENTS' | translate
           }}</span>
         </div>
@@ -3036,10 +3233,13 @@
           <span class="material-symbols-outlined stat-icon">radiology</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ imagingPendingCount() ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.PENDING_STUDIES' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('imaging')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ imagingPendingCount() ?? '—' }}</span><span class="stat-label">{{
+            'DASHBOARD.PENDING_STUDIES' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/imaging')">
@@ -3047,10 +3247,13 @@
           <span class="material-symbols-outlined stat-icon">pending</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ imagingAwaitingReportCount() ?? '—' }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.AWAITING_REPORT' | translate }}</span
-          >
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('imaging')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ imagingAwaitingReportCount() ?? '—' }}</span><span class="stat-label">{{
+            'DASHBOARD.AWAITING_REPORT' | translate
+          }}</span>
         </div>
       </a>
       <a class="stat-card" [routerLink]="linkFor('/patients')">
@@ -3058,7 +3261,11 @@
           <span class="material-symbols-outlined stat-icon">people</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ recentPatients().length }}</span><span class="stat-label">{{
+          <span
+            class="stat-value"
+            [appUnreadZero]="unreadOf('recentPatients')"
+            [unreadLabel]="'DASHBOARD.VALUE_UNREAD' | translate"
+            >{{ recentPatients().length }}</span><span class="stat-label">{{
             'DASHBOARD.RECENT_PATIENTS' | translate
           }}</span>
         </div>
@@ -3202,7 +3409,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (upcomingAppointments().length === 0) {
+          @if (unreadOf('portalAppointments')) {
+            <app-list-load-failed
+              data-testid="my-appointments-unread"
+              [compact]="true"
+              [stale]="upcomingAppointments().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (upcomingAppointments().length === 0 && !unreadOf('portalAppointments')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_UPCOMING_APPOINTMENTS' | translate }}</p>
@@ -3263,7 +3478,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myMedications().length === 0) {
+          @if (unreadOf('portalMedications')) {
+            <app-list-load-failed
+              data-testid="my-medications-unread"
+              [compact]="true"
+              [stale]="myMedications().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myMedications().length === 0 && !unreadOf('portalMedications')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">medication</span>
               <p>{{ 'DASHBOARD.NO_ACTIVE_MEDICATIONS' | translate }}</p>
@@ -3317,7 +3540,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myLabResults().length === 0) {
+          @if (unreadOf('portalLabResults')) {
+            <app-list-load-failed
+              data-testid="my-lab-results-unread"
+              [compact]="true"
+              [stale]="myLabResults().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myLabResults().length === 0 && !unreadOf('portalLabResults')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">biotech</span>
               <p>{{ 'DASHBOARD.NO_TEST_RESULTS' | translate }}</p>
@@ -3404,7 +3635,15 @@
           >
         </div>
         <div class="patient-card-body">
-          @if (myInvoices().length === 0) {
+          @if (unreadOf('portalInvoices')) {
+            <app-list-load-failed
+              data-testid="my-invoices-unread"
+              [compact]="true"
+              [stale]="myInvoices().length > 0"
+              (retry)="reloadDashboard()"
+            />
+          }
+          @if (myInvoices().length === 0 && !unreadOf('portalInvoices')) {
             <div class="patient-empty-state">
               <span class="material-symbols-outlined empty-icon">payments</span>
               <p>{{ 'DASHBOARD.NO_OUTSTANDING_BILLS' | translate }}</p>
@@ -3734,7 +3973,7 @@
           </div>
         </section>
       }
-      @if (billingSnapshotLoaded()) {
+      @if (billingSnapshotLoaded() || unreadOf('billing', 'billingOverdue')) {
         <section class="card">
           <div class="card-head">
             <div class="card-title-group">
@@ -3749,7 +3988,15 @@
             >
           </div>
           <div class="schedule-list">
-            @if (canReadOverdue()) {
+            @if (canReadOverdue() && unreadOf('billingOverdue')) {
+              <!-- Rex F6 on #1940: overdue invoices that could not be read are not « 0 overdue ». -->
+              <p class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</p>
+              <app-list-load-failed
+                data-testid="billing-overdue-unread"
+                [compact]="true"
+                (retry)="reloadDashboard()"
+              />
+            } @else if (canReadOverdue()) {
               <div class="sched-row">
                 <div class="sched-info">
                   <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
@@ -3801,7 +4048,14 @@
               </a>
             }
             <h3 class="sched-subheading">{{ 'DASHBOARD.BILLING_RECENT_INVOICES' | translate }}</h3>
-            @for (inv of billingRecentInvoices(); track inv.id) {
+            @if (unreadOf('billing')) {
+              <app-list-load-failed
+                data-testid="billing-recent-unread"
+                [compact]="true"
+                (retry)="reloadDashboard()"
+              />
+            }
+            @for (inv of unreadOf('billing') ? [] : billingRecentInvoices(); track inv.id) {
               <a [routerLink]="linkFor('/billing')" class="sched-row">
                 <div class="sched-info">
                   <span class="sched-name"
@@ -3815,7 +4069,9 @@
                 <span class="material-symbols-outlined chevron">chevron_right</span>
               </a>
             } @empty {
-              <p class="sched-reason">{{ 'BILLING.NO_INVOICES' | translate }}</p>
+              @if (!unreadOf('billing')) {
+                <p class="sched-reason">{{ 'BILLING.NO_INVOICES' | translate }}</p>
+              }
             }
           </div>
         </section>
@@ -3885,6 +4141,7 @@
         </section>
       }
       @if (
+        !dataUnread() &&
         todayAppointments().length === 0 &&
         recentPatients().length === 0 &&
         quickActions().length === 0 &&

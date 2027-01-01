@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import {
   WatchAgentName,
@@ -62,7 +62,7 @@ interface AgentCard {
 @Component({
   selector: 'app-watch-data-checks',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, KeyLabelPipe, ServerTimePipe],
+  imports: [TranslatePipe, DateTimePipe, KeyLabelPipe, ServerTimePipe],
   templateUrl: './watch-data-checks.html',
   styleUrl: './watch-data-checks.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

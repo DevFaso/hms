@@ -27,6 +27,10 @@ public final class VitalSignNotes {
             return null;
         }
         List<String> parts = new ArrayList<>();
+        if (vital.isTimeUncertain()) {
+            // Offline capture: wherever the set is read, its reader is told its time is an estimate.
+            parts.add(MessageUtil.resolveOrRaw("triage.vitals.timeUncertain"));
+        }
         if (vital.getPainScore() != null) {
             parts.add(MessageUtil.resolveOrRaw("triage.vitals.painScale", vital.getPainScore()));
         }

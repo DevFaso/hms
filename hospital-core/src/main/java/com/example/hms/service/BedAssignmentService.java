@@ -79,6 +79,23 @@ public class BedAssignmentService {
         this.newbornCare = newbornCare;
     }
 
+    /** QA r126 A-04: a closing stay ends its isolation precautions. Set after construction, as the two above. */
+    private org.springframework.beans.factory.ObjectProvider<IsolationAtStayEnd> isolationAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setIsolationAtStayEnd(org.springframework.beans.factory.ObjectProvider<IsolationAtStayEnd> isolationAtStayEnd) {
+        this.isolationAtStayEnd = isolationAtStayEnd;
+    }
+
+    /** QA r127 A-03: a closing stay closes the discharge requests it leaves without an object. */
+    private org.springframework.beans.factory.ObjectProvider<DischargeRequestsAtStayEnd> dischargeRequestsAtStayEnd;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDischargeRequestsAtStayEnd(
+            org.springframework.beans.factory.ObjectProvider<DischargeRequestsAtStayEnd> dischargeRequestsAtStayEnd) {
+        this.dischargeRequestsAtStayEnd = dischargeRequestsAtStayEnd;
+    }
+
     /**
      * Every way a stay stops holding a bed comes through here: a move, an unassignment, a
      * discharge. {@code movedTo} is the bed the stay takes instead, null when it takes none.
@@ -203,6 +220,15 @@ public class BedAssignmentService {
         Integer age = patient.getDateOfBirth() == null ? null
             : java.time.Period.between(patient.getDateOfBirth(), java.time.LocalDate.now(java.time.ZoneId.systemDefault())).getYears();
         com.example.hms.enums.WardType type = bed.getWard().getWardType();
+        if (type != com.example.hms.enums.WardType.NICU && isCot(bed)) {
+            // An incomplete record does not rule out a baby in a rooming-in cot.
+            if (age == null) {
+                return;
+            }
+            if (!isInfant(age)) {
+                throw refusal(field, "bed.ward.infantOnly", bedLabel(bed));
+            }
+        }
         boolean mismatch = switch (type) {
             // Policy rule 2 (2026-11-20, provisional): a baby under one year (the NICU ward's own
             // bound) takes a maternity cot beside its mother; the D431 child is still refused.
@@ -264,9 +290,13 @@ public class BedAssignmentService {
         return rank * 2 + (type == com.example.hms.enums.WardType.MATERNITY && !isCot(bed) ? 1 : 0);
     }
 
+    // Keep word boundaries in sync with newbornBed in bed.service.ts.
+    private static final java.util.regex.Pattern COT_WORD = java.util.regex.Pattern.compile(
+        "(?:^|[^\\p{L}\\p{M}\\p{N}_])(?:cots?|cribs?|bassinets?|berceaux?|cunas?|nursery|n[e\\x{E9}]onat(?:al|ology)?|infant|nourrissons?)(?![\\p{L}\\p{M}\\p{N}_])",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
     private static boolean isCot(Bed bed) {
-        String bedType = bed.getBedType() == null ? "" : bed.getBedType().toLowerCase(java.util.Locale.ROOT);
-        return bedType.matches(".*(cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson).*");
+        return bed.getBedType() != null && COT_WORD.matcher(bed.getBedType()).find();
     }
 
     /**
@@ -307,6 +337,14 @@ public class BedAssignmentService {
     @Transactional
     public void releaseBed(Admission admission) {
         cancelPendingTransfer(admission);
+        // QA r126 A-04: and it stops holding the patient in isolation (see IsolationAtStayEnd for which rows).
+        if (isolationAtStayEnd != null) {
+            isolationAtStayEnd.ifAvailable(isolation -> isolation.end(admission));
+        }
+        // QA r127 A-03: and a discharge request still pending for it is closed, not left to be refused later.
+        if (dischargeRequestsAtStayEnd != null) {
+            dischargeRequestsAtStayEnd.ifAvailable(requests -> requests.closeOvertaken(admission));
+        }
         // QA R101-04: the stay stops holding its bed (or its typed room) when it closes.
         closeBedStay(admission, closedAt(admission));
         Bed bed = admission.getBed();

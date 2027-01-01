@@ -247,12 +247,9 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("MedicationReconciliationEntry.medicationName", THING_NAME);
         allowed.put("MicroIsolate.organismName", THING_NAME);
         allowed.put("MicroSusceptibility.antibioticName", THING_NAME);
-        allowed.put("OrganizationSecurityPolicy.name", THING_NAME);
-        allowed.put("OrganizationSecurityRule.name", THING_NAME);
         allowed.put("PendingTestResultEntry.testName", THING_NAME);
         allowed.put("Permission.name", THING_NAME);
         allowed.put("PharmacyFill.medicationName", THING_NAME);
-        allowed.put("PlatformReleaseWindow.name", THING_NAME);
         allowed.put("Prescription.medicationDisplayName", THING_NAME);
         allowed.put("Prescription.medicationName", THING_NAME);
         allowed.put("ProInstrument.name", THING_NAME);
@@ -260,8 +257,6 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("ReferenceCatalog.name", THING_NAME);
         allowed.put("ReportDefinition.name", THING_NAME);
         allowed.put("Role.name", THING_NAME);
-        allowed.put("SecurityPolicyApproval.policyName", THING_NAME);
-        allowed.put("SecurityRuleSet.name", THING_NAME);
         allowed.put("ServiceTranslation.name", THING_NAME);
         allowed.put("StockCount.medicationNameEn", THING_NAME);
         allowed.put("StockCount.medicationNameFr", THING_NAME);
@@ -289,6 +284,7 @@ class IdentifierColumnEncryptionGuardTest {
         // one way
         allowed.put("EmailChangeSend.addressHash", ONE_WAY);
         allowed.put("Patient.nationalUniqueIdHash", ONE_WAY);
+        allowed.put("Patient.nationalHealthCodeBidx", ONE_WAY);
         // The blind-index entries of the patient's e-mail address and phone numbers: keyed hashes.
         allowed.put("User.emailBidx", ONE_WAY);
         allowed.put("User.nameBidx", ONE_WAY);

@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { RecordRightsComponent } from './record-rights.component';
 import { RoleContextService } from '../../core/role-context.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('RecordRightsComponent own-account requests', () => {
   let http: HttpTestingController;
@@ -12,7 +12,7 @@ describe('RecordRightsComponent own-account requests', () => {
   beforeEach(() => {
     allowed = true;
     TestBed.configureTestingModule({
-      imports: [RecordRightsComponent, TranslateModule.forRoot()],
+      imports: [RecordRightsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

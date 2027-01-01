@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import fr from '../../assets/i18n/fr.json';
@@ -31,6 +31,7 @@ import {
 } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
 import { PrescriptionsComponent } from './prescriptions';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const order = (over: Partial<PrescriptionResponse>): PrescriptionResponse =>
   ({
@@ -140,7 +141,7 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
       of({ content: ORDERS, totalElements: ORDERS.length, totalPages: 1, number: 0, size: 20 }),
     );
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

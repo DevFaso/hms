@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   PatientInsuranceService,
@@ -66,7 +66,7 @@ import { DateFieldDirective } from '../../shared/forms/date-field.directive';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './coverage-tab.component.html',
   styleUrl: './coverage-tab.component.scss',

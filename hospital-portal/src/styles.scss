@@ -387,6 +387,12 @@ fieldset {
   max-width: 100%;
 }
 
+/* QA r127 A-16: a one-line field cannot wrap its hint; one too long for a phone ends in « … »
+   instead of being cut in the middle of a letter. */
+:where(input:placeholder-shown) {
+  text-overflow: ellipsis;
+}
+
 /* 3. A page header's toolbar wraps onto a second line instead of overlapping. */
 :where(.page-actions, .header-actions, .page-header-actions, .toolbar-actions, .hero-actions) {
   flex-wrap: wrap;
@@ -471,6 +477,65 @@ fieldset {
 }
 :where(td, th) :where(button, .btn-sm, .btn-secondary, .btn-primary, .btn-link) {
   white-space: normal;
+}
+
+/* A row's menu (« Actions » in a table row: `cdkMenuTriggerFor` on an icon button of the
+   actions cell, `cdkMenu` on a `.row-menu`). It opens in the CDK overlay, above the table and
+   its scroll box, so the rows below can never cover it; the CDK closes it on an outside click,
+   on Escape and once an item is chosen, and keeps a single one open. */
+.row-menu {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 11rem;
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 16%);
+  /* A little air between the menu and its button, and on a phone between the menu and the
+     edge of the screen (the overlay pushes the whole box, margin included, into the window). */
+  margin-block: 4px;
+}
+@media (max-width: 640px) {
+  .row-menu {
+    margin-inline: 8px;
+  }
+}
+.row-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.row-menu-item .material-symbols-outlined {
+  flex: none;
+  font-size: 18px;
+  color: var(--primary);
+}
+.row-menu-item:hover,
+.row-menu-item:focus {
+  background: var(--primary-soft);
+}
+.row-menu-item:focus-visible {
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 
 /* 1. A table that can still be wider than a narrow drawer scrolls inside its
@@ -627,12 +692,30 @@ textarea {
     padding-left: 0.375rem !important;
     padding-right: 0.375rem !important;
   }
-  /* A one-word header (« RENOUVELLEMENT ») hyphenates in the page's language
-     rather than setting its column's width. */
+  /* A header of several words wraps at its spaces rather than setting its column's width. */
   table:not(.fc table, .fc) > thead > tr > th {
     white-space: normal !important;
-    hyphens: auto;
   }
+}
+/* QA r127 A-20 / B-06 / B-07: a column heading is never cut inside a word, at any width.
+   The compact rule above hyphenated every one-word heading (r64) and a few lists let a heading
+   break anywhere: « Atten-te », « Ré-gion », « Deman-dé », « Ac-tions », « Dis-pensé » at
+   1024 px, « Préautorisatio / n » at 1440 px.
+   A heading wraps at its spaces only: no automatic hyphenation (`hyphens`), no break at an
+   arbitrary letter (`overflow-wrap`, `word-break`). A column is at least as wide as its heading's
+   longest word. !important: it outranks a page's own rules on its cells.
+   Why not hyphenate long words only (`hyphenate-limit-chars`): a browser sizes a column as if
+   every word could be hyphenated, whatever limit is set, so a word the limit kept whole spilled
+   out of its cell (« Tentatives », e2e `text-overflow`).
+   The lists that needed the hyphenation to fit a 1024 px laptop (D2462) make their room
+   themselves (`desktop-fit.tight`: the dispensing queue, the lab outbox, the organisations);
+   e2e/layout-overflow.spec.ts (`hidden-columns`) fails for the next one that does not fit.
+   FullCalendar's and the date picker's layout tables are left alone. Guarded by
+   shared/styles/overflow-class.spec.ts and shared/styles/design-layer.spec.ts. */
+table:not(.fc table, .fc, .mat-calendar table) > thead > tr > th {
+  hyphens: manual !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -762,6 +845,38 @@ textarea {
   > :where(button, a, .btn-primary, .btn-secondary, .btn-danger) {
   max-width: 100%;
   white-space: normal;
+}
+/* QA r127 A-13: the gap of a dialog body separates its lines; a paragraph's own margins came on top
+   of it (48 px between two lines of text). Zero specificity: a page that sets a margin keeps it.
+   Here and not in _page-common.scss, which every page's own stylesheet carries a copy of
+   (nurse-station.scss stood 78 bytes over the 50 kB component budget with it). */
+:where(.modal-body) > :where(p) {
+  margin: 0;
+}
+/* QA r127 A-13: on a phone each button of a dialog's action row takes the row's width, whatever
+   its class. The shared primary and secondary buttons already did (_page-common.scss); beside
+   them a red confirm button (« Lever ») or a page's own button (« Enregistrer les signes
+   vitaux », « Enregistrer la transmission ») stood at its text's width. Zero specificity: a
+   button a page sizes on purpose keeps its size; icon and link buttons are not stretched. */
+@media (max-width: 640px) {
+  :where(
+      .modal,
+      .modal-content,
+      .modal-panel,
+      .modal-card,
+      .modal-box,
+      .dialog-box,
+      .dialog-panel,
+      [role='dialog']
+    )
+    :where(.modal-actions, .modal-footer, .dialog-actions, .dialog-footer)
+    > :where(button, a[class*='btn']):where(
+      :not(.btn-icon, .btn-close, .btn-link, .icon-btn, .modal-close)
+    ) {
+    box-sizing: border-box;
+    width: 100%;
+    justify-content: center;
+  }
 }
 /* A select's automatic minimum is its longest option (« M1-04 · Médecine
    interne B · chambre 12 »): in a dialog it shrinks to the dialog instead
@@ -940,6 +1055,16 @@ textarea {
     right: 1rem;
     left: 1rem;
   }
+}
+/* QA r127 A-14: the same for the notices that are fixed to the bottom of the screen (« Pas de
+   connexion Internet / Réessayer », a blocked PDF). Offline, the toast « gardés sur cet
+   appareil » covered the connection notice and its retry button, at 390 and at 1440 px. While
+   one of them is shown the toasts sit at the top, on the right where the screen is wide. */
+:root:has(:is(app-connectivity-banner .connectivity-banner, app-blocked-pdf-offer .blocked-pdf))
+  .toast-container {
+  top: 1rem;
+  bottom: auto;
+  flex-direction: column;
 }
 /* A composite field (a date and time pair) that carries .filter-input on its host is a group of
    fields, each with its own border: the group itself draws none (r104: /audit-logs « Date de début »
@@ -1530,5 +1655,41 @@ textarea {
   .kpi-label,
   .card-label {
     hyphens: manual !important;
+  }
+}
+
+// QA OFF-04: a figure whose read failed is unknown, never zero (UnreadZeroDirective).
+// Global, not in a component sheet: the dashboard sheet is carried by others at the style budget.
+[data-unread] {
+  position: relative;
+  visibility: hidden;
+
+  &::before {
+    content: '—';
+    position: absolute;
+    inset-inline-start: 0;
+    visibility: visible;
+  }
+}
+
+.dashboard-unread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning-text, #92400e);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+
+  p {
+    flex: 1 1 240px;
+    margin: 0;
+  }
+
+  button {
+    min-height: 44px;
   }
 }

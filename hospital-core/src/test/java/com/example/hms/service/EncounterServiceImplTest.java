@@ -2530,6 +2530,112 @@ class EncounterServiceImplTest {
     }
 
     @Test
+    void updateEncounter_keepingTheDepartmentOfATransferredVisit_keepsWhereItsConsultationWasHeld_R127() {
+        com.example.hms.model.Department heldIn = new com.example.hms.model.Department();
+        heldIn.setId(UUID.randomUUID());
+
+        Encounter saved = editATransferredVisit(heldIn, false);
+
+        assertThat(saved.consultationDepartment()).isSameAs(heldIn);
+    }
+
+    @Test
+    void updateEncounter_changingTheDepartmentByHand_isACorrectionOfWhereTheVisitWasHeld_R127() {
+        com.example.hms.model.Department heldIn = new com.example.hms.model.Department();
+        heldIn.setId(UUID.randomUUID());
+
+        Encounter saved = editATransferredVisit(heldIn, true);
+
+        assertThat(saved.getOriginDepartment()).isNull();
+        assertThat(saved.consultationDepartment()).isSameAs(saved.getDepartment());
+    }
+
+    /** A visit a transfer moved out of {@code heldIn}, edited with its current department or with another one. */
+    private Encounter editATransferredVisit(com.example.hms.model.Department heldIn, boolean anotherDepartment) {
+        UUID encounterId = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        com.example.hms.model.Department current = new com.example.hms.model.Department();
+        current.setId(UUID.randomUUID());
+        current.setHospital(hospital);
+        com.example.hms.model.Department corrected = new com.example.hms.model.Department();
+        corrected.setId(UUID.randomUUID());
+        corrected.setHospital(hospital);
+        heldIn.setHospital(hospital);
+        hospital.setDepartments(java.util.Set.of(current, corrected, heldIn));
+        com.example.hms.model.Department sent = anotherDepartment ? corrected : current;
+
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        User staffUser = User.builder().username("dr.smith").build();
+        staffUser.setId(UUID.randomUUID());
+        Staff staff = Staff.builder().user(staffUser).hospital(hospital).build();
+        staff.setId(staffId);
+        UserRoleHospitalAssignment assignment = new UserRoleHospitalAssignment();
+        assignment.setId(UUID.randomUUID());
+
+        Encounter existing = new Encounter();
+        existing.setId(encounterId);
+        existing.setStatus(EncounterStatus.IN_PROGRESS);
+        existing.setHospital(hospital);
+        existing.setPatient(patient);
+        existing.setStaff(staff);
+        existing.setAssignment(assignment);
+        existing.setEncounterDate(LocalDateTime.now().minusHours(1));
+        existing.setDepartment(current);
+        existing.setOriginDepartment(heldIn);
+
+        // The mapper merges into the row it was given: the origin a transfer wrote is still on it.
+        Encounter merged = new Encounter();
+        merged.setId(encounterId);
+        merged.setStatus(EncounterStatus.IN_PROGRESS);
+        merged.setHospital(hospital);
+        merged.setPatient(patient);
+        merged.setStaff(staff);
+        merged.setAssignment(assignment);
+        merged.setEncounterDate(existing.getEncounterDate());
+        merged.setDepartment(sent);
+        merged.setOriginDepartment(heldIn);
+
+        com.example.hms.payload.dto.EncounterRequestDTO request =
+            new com.example.hms.payload.dto.EncounterRequestDTO();
+        request.setPatientId(patientId);
+        request.setStaffId(staffId);
+        request.setHospitalId(hospitalId);
+        request.setDepartmentId(sent.getId());
+        request.setEncounterDate(existing.getEncounterDate());
+
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(existing));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(patientHospitalRegistrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId))
+            .thenReturn(true);
+        when(encounterMapper.mergeEncounter(
+                any(com.example.hms.payload.dto.EncounterRequestDTO.class),
+                any(Encounter.class),
+                any(Patient.class),
+                any(Staff.class),
+                any(Hospital.class),
+                org.mockito.ArgumentMatchers.<Appointment>isNull(),
+                any(UserRoleHospitalAssignment.class)))
+            .thenReturn(merged);
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterMapper.toEncounterResponseDTO(any(Encounter.class)))
+            .thenReturn(new EncounterResponseDTO());
+        lenient().when(patientLocaleResolver.resolve(any(), any())).thenReturn(Locale.FRENCH);
+        lenient().when(messageSource.getMessage(anyString(), any(), any(Locale.class)))
+            .thenReturn("Votre résumé de visite est disponible.");
+
+        service.updateEncounter(encounterId, request, locale, true, null);
+        return merged;
+    }
+
+    @Test
     void updateEncounter_noTransitionToCompleted_doesNotPersistDischargeSummary() {
         UUID encounterId = UUID.randomUUID();
         UUID patientId = UUID.randomUUID();
@@ -3674,6 +3780,43 @@ class EncounterServiceImplTest {
 
         verify(appointmentRepository, never()).save(any(Appointment.class));
         verify(slotPolicy, never()).takeSlot(any(), any());
+        verify(patientRecallRepository).save(any(com.example.hms.model.scheduling.PatientRecall.class));
+    }
+
+    @Test
+    void aFollowUpOnADayWithNoPublishedSlotNeverLandsInsideAnApprovedLeave() {
+        // Review of #1864: leave approved before generation leaves the day with no published slot, and the
+        // placeholder grid booked 08:00 inside the leave.
+        UUID encounterId = UUID.randomUUID();
+        Encounter encounter = followUpEncounter(encounterId);
+        LocalDate preferred = LocalDate.now().plusDays(7);
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment a = inv.getArgument(0);
+            a.setId(UUID.randomUUID());
+            return a;
+        });
+        // On leave until noon that day, at this hospital.
+        when(slotPolicy.onApprovedLeave(eq(encounter.getStaff().getId()), eq(encounter.getHospital().getId()),
+            any(), any())).thenAnswer(inv ->
+                ((java.time.LocalDateTime) inv.getArgument(2)).isBefore(preferred.atTime(12, 0)));
+
+        service.checkOut(encounterId, followUpOn(preferred), "doctor1", true, null);
+
+        org.mockito.ArgumentCaptor<Appointment> booked = org.mockito.ArgumentCaptor.forClass(Appointment.class);
+        verify(appointmentRepository).save(booked.capture());
+        assertThat(booked.getValue().getStartTime()).isEqualTo(java.time.LocalTime.of(12, 0));
+    }
+
+    @Test
+    void aFollowUpOnADayWhollyInsideAnApprovedLeaveBooksNothingAndKeepsTheRecall() {
+        UUID encounterId = UUID.randomUUID();
+        followUpEncounter(encounterId);
+        LocalDate preferred = LocalDate.now().plusDays(7);
+        when(slotPolicy.onApprovedLeave(any(), any(), any(), any())).thenReturn(true);
+
+        service.checkOut(encounterId, followUpOn(preferred), "doctor1", true, null);
+
+        verify(appointmentRepository, never()).save(any(Appointment.class));
         verify(patientRecallRepository).save(any(com.example.hms.model.scheduling.PatientRecall.class));
     }
 

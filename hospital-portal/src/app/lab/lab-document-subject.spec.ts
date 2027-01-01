@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
@@ -18,6 +18,7 @@ import { BlockedPdfOfferComponent } from '../shared/blocked-pdf/blocked-pdf-offe
 import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { LabComponent } from './lab';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Review of #1729 (High): the lab's specimen dialog switches order on the same
@@ -91,7 +92,7 @@ describe('Lab: a specimen label belongs to the order it was printed from (review
     } as unknown as ReturnType<AuthService['getUserProfile']>);
 
     await TestBed.configureTestingModule({
-      imports: [LabComponent, BlockedPdfOfferComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, BlockedPdfOfferComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([sessionDocumentInterceptor])),
         provideHttpClientTesting(),

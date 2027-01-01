@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { InsuranceIssuesPanelComponent } from './insurance-issues-panel.component';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('InsuranceIssuesPanelComponent', () => {
   let component: InsuranceIssuesPanelComponent;
@@ -8,7 +8,7 @@ describe('InsuranceIssuesPanelComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [InsuranceIssuesPanelComponent, TranslateModule.forRoot()],
+      imports: [InsuranceIssuesPanelComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(InsuranceIssuesPanelComponent);

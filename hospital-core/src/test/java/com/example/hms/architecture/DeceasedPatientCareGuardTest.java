@@ -142,6 +142,7 @@ class DeceasedPatientCareGuardTest {
         Appointment#runReminderSweep | the sweep already skips the deceased
         PatientNotificationDelivery#retry | requeues a notice about care given before; the sweep skips a deceased patient (PATIENT_DECEASED)
         Appointment#searchAppointments | a read over POST
+        PatientNationalHealthCode#check,search,reveal | V810 identity reads only (@ReadsOnly), including after a death: the code identifies the record, no care is given
         PatientNationalUniqueId#check,search,reveal | X8 identity reads only, including after a death; ReadsOnlyPostGuardTest drives the filter and PatientNationalUniqueIdPostgresIT proves no death/identity mutation
         BirthPlan#updateBirthPlan,providerReview,deleteBirthPlan | an existing record, late documentation
         Consultation#acknowledgeConsultation,updateConsultation,completeConsultation,declineConsultation,cancelConsultation,assignConsultation,reassignConsultation | closes or documents a request made before the death
@@ -239,6 +240,7 @@ class DeceasedPatientCareGuardTest {
 
     /** Controller -> why none of its writes is new care. */
     private static final Map<String, String> WHOLE_CONTROLLER = Map.ofEntries(
+        Map.entry("VisitQuestionnaire", "Hospital questionnaire templates, independent of individual patient care."),
         Map.entry("UnbilledOrder", BILLING), Map.entry("BillingInvoice", BILLING), Map.entry("Eligibility", BILLING), Map.entry("InvoiceEmail", BILLING),
         Map.entry("InvoiceItem", BILLING), Map.entry("InvoiceRefund", BILLING), Map.entry("InvoicePayerShare", BILLING), Map.entry("InsurerClaim", BILLING), Map.entry("PriceList", BILLING), Map.entry("Payer", BILLING), Map.entry("PatientGuarantor", BILLING), Map.entry("PatientInsurance", BILLING),
         Map.entry("PharmacyClaim", BILLING), Map.entry("PharmacyPayment", BILLING), Map.entry("PharmacyRefund", BILLING),
@@ -282,10 +284,9 @@ class DeceasedPatientCareGuardTest {
         Map.entry("LabQcEvent", NOT_CARE), Map.entry("LabQcTarget", NOT_CARE), Map.entry("LabReflexRule", NOT_CARE), Map.entry("LabTestDefinition", NOT_CARE),
         Map.entry("LabTestValidationStudy", NOT_CARE), Map.entry("Me", NOT_CARE), Map.entry("MedicationCatalog", NOT_CARE),
         Map.entry("LoginPreference", NOT_CARE), Map.entry("Mfa", NOT_CARE), Map.entry("MllpAllowedSender", NOT_CARE), Map.entry("Notification", NOT_CARE),
-        Map.entry("OnCallSchedule", NOT_CARE), Map.entry("Organization", NOT_CARE), Map.entry("OrganizationSecurity", NOT_CARE),
-        Map.entry("OrganizationSecurityPolicy", NOT_CARE), Map.entry("OrganizationSecurityRule", NOT_CARE),
+        Map.entry("OnCallSchedule", NOT_CARE), Map.entry("Organization", NOT_CARE),
         Map.entry("OwnEmailChange", NOT_CARE), Map.entry("PasswordReset", NOT_CARE), Map.entry("Permission", NOT_CARE),
-        Map.entry("PermissionMatrix", NOT_CARE), Map.entry("PharmacyRegistry", NOT_CARE), Map.entry("PhoneVerification", NOT_CARE),
+        Map.entry("PharmacyRegistry", NOT_CARE), Map.entry("PhoneVerification", NOT_CARE),
         Map.entry("PlatformRegistry", NOT_CARE), Map.entry("ProInstrument", NOT_CARE), Map.entry("ProviderAdmin", NOT_CARE),
         Map.entry("ReferenceCatalog", NOT_CARE), Map.entry("Report", NOT_CARE), Map.entry("Role", NOT_CARE),
         Map.entry("ServiceTranslation", NOT_CARE), Map.entry("SessionTemplate", NOT_CARE), Map.entry("SmartPhrase", NOT_CARE),
@@ -295,9 +296,9 @@ class DeceasedPatientCareGuardTest {
         Map.entry("SuperAdminEncryptionKey", NOT_CARE),
         Map.entry("SuperAdminHospitalLifecycle", NOT_CARE), Map.entry("SuperAdminImpersonation", NOT_CARE),
         Map.entry("SuperAdminIntegrationHealth", NOT_CARE), Map.entry("SuperAdminOrganization", NOT_CARE),
-        Map.entry("SuperAdminPlatformRegistry", NOT_CARE), Map.entry("SuperAdminProvider", NOT_CARE),
-        Map.entry("SuperAdminRegionPolicy", NOT_CARE), Map.entry("SuperAdminSecurityPolicy", NOT_CARE),
-        Map.entry("SuperAdminSecurityRule", NOT_CARE), Map.entry("SuperAdminSubscription", NOT_CARE),
+        Map.entry("SuperAdminProvider", NOT_CARE),
+        Map.entry("SuperAdminRegionPolicy", NOT_CARE),
+        Map.entry("SuperAdminSubscription", NOT_CARE),
         Map.entry("SuperAdminUserGovernance", NOT_CARE), Map.entry("SuperAdminWatch", NOT_CARE),
         Map.entry("TenantProvisioning", NOT_CARE),
         Map.entry("TenantSchemaCache", NOT_CARE), Map.entry("Treatment", NOT_CARE), Map.entry("User", NOT_CARE),

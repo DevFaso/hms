@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { ProviderContextService } from '../../core/provider-context.service';
@@ -25,7 +25,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-provider-audit',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, TranslateModule, EnumLabelPipe, RoleLabelPipe],
+  imports: [DateTimePipe, ServerTimePipe, TranslatePipe, EnumLabelPipe, RoleLabelPipe],
   templateUrl: './provider-audit.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: '../provider-pages.scss',

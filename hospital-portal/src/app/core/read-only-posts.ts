@@ -35,6 +35,9 @@ export const READ_ONLY_POST_ROUTES: readonly string[] = [
   '/me/patient/notifications/term-search',
   '/notifications/term-search',
   '/patients/lookup',
+  '/patients/national-health-code/check',
+  '/patients/national-health-code/search',
+  '/patients/national-health-code/{patientId}/reveal',
   '/patients/national-unique-id/check',
   '/patients/national-unique-id/search',
   '/patients/national-unique-id/{patientId}/reveal',
@@ -56,7 +59,6 @@ export const READ_ONLY_POST_ROUTES: readonly string[] = [
   '/super-admin/audit-search/csv',
   '/super-admin/organizations/hierarchy/term-search',
   '/super-admin/providers/search',
-  '/super-admin/security/rules/simulations',
   '/users/search',
 ];
 

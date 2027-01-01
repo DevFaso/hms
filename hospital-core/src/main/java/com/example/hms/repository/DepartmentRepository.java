@@ -128,6 +128,7 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID>, J
         + "OR EXISTS (SELECT 1 FROM StaffShift r16 WHERE r16.department.id = :departmentId) "
         + "OR EXISTS (SELECT 1 FROM Treatment r17 WHERE r17.department.id = :departmentId) "
         + "OR EXISTS (SELECT 1 FROM Ward r18 WHERE r18.department.id = :departmentId) "
+        + "OR EXISTS (SELECT 1 FROM Encounter r19 WHERE r19.originDepartment.id = :departmentId) "
         + ")")
     boolean existsByClinicalReference(@Param("departmentId") UUID departmentId);
 
@@ -154,6 +155,6 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID>, J
     boolean existsByHeadOfDepartment_Id(UUID staffId);
 
     /** QA CX-003: every department with its hospital, for the analytics table (no lazy read per row). */
-    @Query("SELECT d FROM Department d JOIN FETCH d.hospital")
-    List<Department> findAllForAnalytics();
+    @Query("SELECT d FROM Department d JOIN FETCH d.hospital h WHERE (:hospitalId IS NULL OR h.id = :hospitalId)")
+    List<Department> findAllForAnalytics(@Param("hospitalId") UUID hospitalId);
 }

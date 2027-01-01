@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { PasswordRulesComponent } from './password-rules.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -21,7 +21,7 @@ describe('PasswordRulesComponent — one statement of the password rules for eve
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
   });

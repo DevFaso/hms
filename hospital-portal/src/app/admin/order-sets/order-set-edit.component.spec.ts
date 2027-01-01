@@ -5,7 +5,6 @@ import type { Page } from '../../services/pharmacy.service';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OrderSetEditComponent } from './order-set-edit.component';
@@ -13,6 +12,7 @@ import { OrderSetService, OrderSetSummary } from '../../services/order-set.servi
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('OrderSetEditComponent', () => {
   let fixture: ComponentFixture<OrderSetEditComponent>;
@@ -72,7 +72,7 @@ describe('OrderSetEditComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [OrderSetEditComponent, TranslateModule.forRoot()],
+      imports: [OrderSetEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrderSetService, useValue: svc },
@@ -103,6 +103,45 @@ describe('OrderSetEditComponent', () => {
     expect(items[0]._synonymsText).toBe('paracetamol, Tylenol');
     expect(items[0].doseRangeMin).toBe(500);
     expect(items[0].doseRangeMax).toBe(1000);
+  });
+
+  it('clears medication fields when switching to monitoring and filters them again on save', async () => {
+    await configure('new');
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture = TestBed.createComponent(OrderSetEditComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const c = fixture.componentInstance;
+    c['form'].name = 'Observations';
+    c['form'].admissionType = 'ELECTIVE';
+    const medication = {
+      medicationName: 'Example',
+      frequency: 'Q6H',
+      route: 'PO',
+      dose: '10',
+      quantity: 2,
+      medicationCatalogItemId: 'catalog',
+      asNeeded: true,
+      prnMinIntervalHours: 6,
+      frequencyConfirmed: true,
+    };
+    Object.assign(c['items']()[0], medication, { _synonymsText: 'alias' });
+    const select = fixture.nativeElement.querySelector(
+      '[data-testid="order-set-item-type-0"]',
+    ) as HTMLSelectElement;
+    select.value = 'MONITORING';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const row = c['items']()[0];
+    expect(row).toEqual({ orderType: 'MONITORING', _synonymsText: '' });
+    Object.assign(row, medication);
+    c['save']();
+    expect(svc.create).not.toHaveBeenCalled();
+    row.monitoringType = 'Telemetry';
+    c['save']();
+    expect(svc.create.calls.mostRecent().args[0].orderItems).toEqual([
+      { orderType: 'MONITORING', monitoringType: 'Telemetry' },
+    ]);
   });
 
   it('persists synonyms (parsed from comma list) and dose-range fields on save', async () => {
@@ -400,7 +439,7 @@ describe('OrderSetEditComponent', () => {
         (o) => (o as HTMLOptionElement).value,
       );
 
-    // TranslateModule.forRoot() with no translations answers the key itself,
+    // TranslateTestingModule.forRoot() with no translations answers the key itself,
     // so a translated option shows its key here and a raw one its code.
     expect(labels('order-set-item-type-0')).toContain('ORDER_SETS.ITEM_TYPE.MEDICATION');
     expect(labels('order-set-item-type-0')).not.toContain('MEDICATION');

@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { finalize, Subscription } from 'rxjs';
 
 import { DocumentContextService } from '../../core/document-context.service';
@@ -37,7 +37,7 @@ export type ImagingViewerUiState = 'IDLE' | 'LOADING' | 'ERROR' | ImagingViewerS
 @Component({
   selector: 'app-imaging-study-viewer',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   templateUrl: './imaging-study-viewer.component.html',
   styleUrl: './imaging-study-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

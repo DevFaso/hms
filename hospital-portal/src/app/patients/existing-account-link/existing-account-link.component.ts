@@ -11,7 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -49,7 +49,7 @@ interface CodeSent {
 @Component({
   selector: 'app-existing-account-link',
   standalone: true,
-  imports: [FormsModule, TranslateModule, SubmitGuardDirective],
+  imports: [FormsModule, TranslatePipe, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canLink) {

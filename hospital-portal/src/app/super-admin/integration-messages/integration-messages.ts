@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import { IntegrationMessagesService } from '../../services/integration-messages.service';
@@ -78,7 +78,7 @@ interface AllowedSender {
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
     ModalDialogDirective,
   ],
@@ -111,6 +111,8 @@ export class IntegrationMessagesComponent implements OnInit {
 
   integrationName(integrationId: string | null | undefined): string {
     if (!integrationId) return '—';
+    if (integrationId === 'MLLP:?/?')
+      return this.translate.instant('INTEGRATION_MESSAGES.SENDER_UNAVAILABLE');
     return this.integrationNames().get(integrationId) ?? integrationId;
   }
 

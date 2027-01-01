@@ -2,13 +2,14 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ClinicalRuleStatus, ClinicalRulesOverview } from '../../services/clinical-rules.service';
 import { RuleStatusComponent, withoutFinalStop, ruleDetailSentence } from './rule-status.component';
 import fr from '../../../assets/i18n/fr.json';
 import { useTestLanguage } from '../../testing/test-language';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -84,7 +85,7 @@ describe('RuleStatusComponent (V356)', () => {
 
   async function setUp(hospitalId: string | null): Promise<void> {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);

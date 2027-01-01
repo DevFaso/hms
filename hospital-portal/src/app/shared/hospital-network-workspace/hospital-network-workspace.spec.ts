@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { HospitalNetworkWorkspaceComponent } from './hospital-network-workspace';
 import { HospitalService, HospitalResponse } from '../../services/hospital.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const hospitals = [
   { id: 'h1', name: 'Cdx North', city: 'North', code: 'CDX-N', active: true },
@@ -17,7 +17,7 @@ describe('HospitalNetworkWorkspaceComponent', () => {
     svc = jasmine.createSpyObj<HospitalService>('HospitalService', ['list']);
     svc.list.and.returnValue(of(hospitals));
     TestBed.configureTestingModule({
-      imports: [HospitalNetworkWorkspaceComponent, TranslateModule.forRoot()],
+      imports: [HospitalNetworkWorkspaceComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: HospitalService, useValue: svc }],
     });
     router = TestBed.inject(Router);

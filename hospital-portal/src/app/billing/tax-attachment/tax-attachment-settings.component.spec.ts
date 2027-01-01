@@ -2,7 +2,6 @@ import { provideRouter } from '@angular/router';
 import { throwError } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import {
   BillingDeferralService,
@@ -10,6 +9,7 @@ import {
 } from '../../services/billing-deferral.service';
 import { TaxAttachmentSettingsComponent } from './tax-attachment-settings.component';
 import { routes } from '../../app.routes';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function policy(overrides: Partial<HospitalBillingPolicy> = {}): HospitalBillingPolicy {
   return {
@@ -30,7 +30,7 @@ describe('TaxAttachmentSettingsComponent (scorecard M6)', () => {
     api = jasmine.createSpyObj('BillingDeferralService', ['policy', 'updatePolicy']);
     api.policy.and.returnValue(of({ data: p }) as never);
     TestBed.configureTestingModule({
-      imports: [TaxAttachmentSettingsComponent, TranslateModule.forRoot()],
+      imports: [TaxAttachmentSettingsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: BillingDeferralService, useValue: api },

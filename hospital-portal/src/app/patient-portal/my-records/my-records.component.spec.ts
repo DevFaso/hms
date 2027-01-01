@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -13,6 +13,7 @@ import {
   MedicationSummary,
   PatientPortalService,
 } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The patient's health-summary dashboard. Asserted through the rendered DOM in
@@ -62,7 +63,7 @@ describe('MyRecordsComponent', () => {
     portal.getMyImmunizations.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [MyRecordsComponent, TranslateModule.forRoot()],
+      imports: [MyRecordsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         provideRouter([]),

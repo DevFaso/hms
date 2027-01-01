@@ -1,16 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { DoctorPatientFlowComponent } from './doctor-patient-flow';
 import { PatientFlowItem } from '../../services/dashboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('DoctorPatientFlowComponent — card source label (QA D994)', () => {
   let component: DoctorPatientFlowComponent;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     component = TestBed.createComponent(DoctorPatientFlowComponent).componentInstance;
@@ -55,7 +55,7 @@ describe('DoctorPatientFlowComponent — card source label (QA D994)', () => {
 describe('DoctorPatientFlowComponent — empty columns (QA D2267)', () => {
   it('shows the stage name of an empty column on screen, not only in a tooltip', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
@@ -79,7 +79,7 @@ describe('DoctorPatientFlowComponent — empty columns (QA D2267)', () => {
 describe('r94 completed patient flow', () => {
   it('keeps completed cards visible without a running waiting-time alert', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
@@ -109,7 +109,7 @@ describe('r94 completed patient flow', () => {
 describe('flow card recorded starts', () => {
   it('distinguishes repeated patients without deduplicating visits or inventing dates', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
@@ -138,5 +138,37 @@ describe('flow card recorded starts', () => {
     );
     expect(dates.length).toBe(2);
     expect(dates[0]).not.toEqual(dates[1]);
+  });
+});
+
+describe('DoctorPatientFlowComponent: a board that could not be read (Rex F5 on #1940)', () => {
+  it('says so and shows no count of zero; a board that was read shows its count', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    let asked = 0;
+    fixture.componentInstance.readAgain.subscribe(() => asked++);
+    fixture.componentRef.setInput('flowData', {});
+    fixture.detectChanges();
+    expect(el.querySelector('.count-badge')?.textContent?.trim()).toBe('0');
+    expect(el.querySelector('[data-testid="patient-flow-unread"]')).toBeNull();
+
+    fixture.componentRef.setInput('unavailable', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.count-badge')).toBeNull();
+    // No stage counts either, on screen or in the accessible names.
+    expect(el.querySelector('.flow-col-count')).toBeNull();
+    for (const header of Array.from(el.querySelectorAll('.flow-col-header'))) {
+      expect(header.getAttribute('aria-label')).not.toMatch(/\(\d+\)/);
+    }
+    const notice = el.querySelector('[data-testid="patient-flow-unread"]');
+    expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    // One line inside the card (the build types the input: a bare attribute is not `true`).
+    expect(notice?.querySelector('.notice.compact')).not.toBeNull();
+    notice?.querySelector('button')?.click();
+    expect(asked).toBe(1);
   });
 });

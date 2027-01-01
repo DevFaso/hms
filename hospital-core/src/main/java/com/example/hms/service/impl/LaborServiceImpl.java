@@ -658,6 +658,7 @@ public class LaborServiceImpl implements LaborService {
             .documentedBy(documentedBy)
             .laborOnsetAt(source.getLaborOnsetAt())
             .admittedAt(admittedAt)
+            .riskNotes(source.getRiskNotes())
             .membraneStatus(source.getMembraneStatus())
             .membraneRuptureAt(source.getMembraneRuptureAt())
             .gestationalAgeWeeks(source.getGestationalAgeWeeks())

@@ -517,6 +517,7 @@
     <string name="urgent">Urgent</string>
     <string name="education_answer">Answer from your care team</string>
     <string name="awaiting_answer">Waiting for your care team to answer</string>
+    <string name="question_no_answer">No answer recorded. To get an answer, contact the clinic directly. If it is urgent, go to the clinic or call the emergency services.</string>
     <string name="edu_status_not_started">Not started</string>
     <string name="edu_status_in_progress">In progress</string>
     <string name="edu_status_completed">Completed</string>

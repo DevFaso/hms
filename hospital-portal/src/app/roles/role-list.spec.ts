@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { RoleListComponent } from './role-list';
 import { RoleResponse, RoleService } from '../services/role.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D868: the role cards were titled 'ROLE_DOCTOR ROLE_DOCTOR' and every role
@@ -42,7 +43,7 @@ describe('RoleListComponent (QA D868)', () => {
     );
     roles.listPermissions.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [RoleListComponent, TranslateModule.forRoot()],
+      imports: [RoleListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: RoleService, useValue: roles },
         {
@@ -115,12 +116,13 @@ describe('RoleListComponent (QA D868)', () => {
     expect(counts.join(' ')).not.toContain('0 permissions');
   });
 
-  it('explains the empty catalogue in the permissions dialog and offers no save', () => {
+  it('keeps role metadata editable without a permission editor', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.btn-sm.edit')).not.toBeNull();
+    expect(host.textContent).not.toContain('settings');
     fixture.componentInstance.openPermissions(role({}));
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('[data-testid="role-access"] li').length).toBeGreaterThan(0);
-    expect(el.querySelector('.modal-actions .btn-primary')).toBeNull();
+    expect(host.querySelector('[data-testid="role-access"]')).toBeNull();
   });
   it('locks the code of a built-in role and always sends its stored code (QA D902, #968 review)', () => {
     const component = fixture.componentInstance;

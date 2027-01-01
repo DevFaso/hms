@@ -71,6 +71,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -715,6 +716,7 @@ class TransfusionServiceImplTest {
             .build();
         admin.setId(UUID.randomUUID());
         when(administrationRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        when(administrationRepository.existsByRequest_Id(req.getId())).thenReturn(true);
         return admin;
     }
 
@@ -1595,6 +1597,7 @@ class TransfusionServiceImplTest {
     @Test
     void completingTheLastOutstandingUnitCompletesTheRequest() {
         TransfusionAdministration admin = inProgress();
+        admin.getRequest().setUnitsRequested(1);
         BloodUnit unitOnRequest = admin.getBloodUnit();
         // After completion the unit is TRANSFUSED, so nothing is outstanding.
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
@@ -1609,6 +1612,89 @@ class TransfusionServiceImplTest {
         // QA r115: a finished transfusion is handed to billing, for a request no visit bills.
         verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
             com.example.hms.service.billing.BillableOrderType.TRANSFUSION, admin.getRequest().getId(), hospitalId));
+    }
+
+    @Test
+    void completingOneOfTwoUnitsWithNothingOutstandingCompletesAndBills() {
+        TransfusionAdministration admin = inProgress();
+        admin.getRequest().setUnitsRequested(2);
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
+            .thenReturn(List.of(admin.getBloodUnit()));
+        var events = org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+        service.completeAdministration(admin.getId(), 300);
+        assertThat(admin.getRequest().getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+        verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+            com.example.hms.service.billing.BillableOrderType.TRANSFUSION, admin.getRequest().getId(), hospitalId));
+    }
+
+    @Test
+    void aReassignedBagIsNotReturnedUnderThePreviousRequestLock() {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+        UUID original = UUID.randomUUID();
+        when(unitRepository.findRequestIdForReturn(bag.getId())).thenReturn(Optional.of(original));
+        var fit = returned(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK, true, true, null);
+        assertThatThrownBy(() -> service.recordUnitReturn(bag.getId(), fit)).isInstanceOf(BusinessException.class);
+        var order = org.mockito.Mockito.inOrder(unitRepository, requestRepository);
+        order.verify(unitRepository).findRequestIdForReturn(bag.getId());
+        order.verify(requestRepository).lockById(original);
+        order.verify(unitRepository).lockById(bag.getId());
+        order.verify(unitRepository).findById(bag.getId());
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void unrecoveredAndUnusedStayIssuedInEitherOrder(boolean missingFirst) {
+        BloodUnit missing = issuedBagOfACancelledRequest();
+        var parent = missing.getRequest();
+        parent.setStatus(TransfusionRequestStatus.ISSUED);
+        BloodUnit unused = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        unused.setRequest(parent);
+        when(unitRepository.findRequestIdForReturn(unused.getId())).thenReturn(Optional.of(parent.getId()));
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(parent.getId())).thenReturn(List.of(missing, unused));
+        var events = org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+        var lost = returned(com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED, null, null, "unknown");
+        if (missingFirst) service.recordUnitReturn(missing.getId(), lost);
+        service.recordUnitReturn(unused.getId(), returned(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK,
+            true, true, null));
+        if (!missingFirst) service.recordUnitReturn(missing.getId(), lost);
+        assertThat(parent.getStatus()).isEqualTo(TransfusionRequestStatus.ISSUED);
+        org.mockito.Mockito.verifyNoInteractions(events);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void administeredAndUnrecoveredCompleteOnceInEitherOrder(boolean missingFirst) {
+        var administration = inProgress();
+        var parent = administration.getRequest();
+        parent.setStatus(TransfusionRequestStatus.ISSUED);
+        BloodUnit missing = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        missing.setRequest(parent);
+        when(unitRepository.findRequestIdForReturn(missing.getId())).thenReturn(Optional.of(parent.getId()));
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(parent.getId()))
+            .thenReturn(List.of(administration.getBloodUnit(), missing));
+        var events = org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+        var lost = returned(com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED, null, null, "unknown");
+        if (missingFirst) service.recordUnitReturn(missing.getId(), lost);
+        service.completeAdministration(administration.getId(), 300);
+        if (!missingFirst) service.recordUnitReturn(missing.getId(), lost);
+        assertThat(parent.getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+        verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+            com.example.hms.service.billing.BillableOrderType.TRANSFUSION, parent.getId(), hospitalId));
+    }
+
+    @Test
+    void returningTheOnlyIssuedBagRestoresTheOpenRequest() {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+        TransfusionRequest parent = bag.getRequest();
+        parent.setStatus(TransfusionRequestStatus.ISSUED);
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(parent.getId())).thenReturn(List.of(bag));
+        service.recordUnitReturn(bag.getId(), returned(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK,
+            true, true, null));
+        assertThat(parent.getStatus()).isEqualTo(TransfusionRequestStatus.REQUESTED);
     }
 
     @Test
@@ -1898,6 +1984,8 @@ class TransfusionServiceImplTest {
         running.setId(UUID.randomUUID());
         when(administrationRepository.findById(running.getId())).thenReturn(Optional.of(running));
         when(administrationRepository.save(any(TransfusionAdministration.class))).thenAnswer(call -> call.getArgument(0));
+        when(administrationRepository.existsByRequest_Id(request.getId())).thenReturn(true);
+        when(unitRepository.findRequestIdForReturn(bag.getId())).thenReturn(Optional.of(request.getId()));
         when(administrationRepository.findByBloodUnit_Id(bag.getId())).thenReturn(Optional.of(running));
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId())).thenReturn(List.of(bag));
         return running;
@@ -1921,6 +2009,7 @@ class TransfusionServiceImplTest {
     @Test
     void stoppingDiscardsTheOpenedBagAndClosesARequestWithNothingLeft_CX008() {
         TransfusionAdministration running = running();
+        running.getRequest().setUnitsRequested(2);
 
         service.stopAdministration(running.getId(), "  Voie veineuse perdue  ");
 
@@ -1957,6 +2046,7 @@ class TransfusionServiceImplTest {
     @Test
     void aReactionStopsQuarantinesAndClosesTheRequest_CX008() {
         TransfusionAdministration running = running();
+        running.getRequest().setUnitsRequested(2);
         when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
 
         service.recordReaction(running.getId(), reactionNow());
@@ -2938,6 +3028,83 @@ class TransfusionServiceImplTest {
         verify(recorder).recordReach(eq(patient.getId()), eq(hospitalId), any(), any(), any(), any());
     }
 
+    /**
+     * QA r125 I-01: the group another hospital typed is on the request the blood bank reads, and no rule of an
+     * emergency release reads it: the patient stays untyped here, whatever the other hospital typed.
+     */
+    @Test
+    void r125_theGroupTypedElsewhereIsShownOnTheRequestAndDecidesNothing() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        var known = new com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO("O+", false,
+            LocalDateTime.now().minusDays(2), "Centre Test A");
+        when(elsewhere.knownElsewhere(patientId, hospitalId)).thenReturn(Optional.of(known));
+        TransfusionRequest req = request(null, TransfusionUrgency.EMERGENCY);
+        var optionsWithNothingKnown = service.emergencyReleaseOptions(req.getId());
+
+        service.setGroupStatus(elsewhere);
+        var detail = service.getRequest(req.getId());
+
+        assertThat(detail.getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(detail.getPatientAboGroup()).as("still not typed here").isNull();
+        assertThat(detail.getBloodGroupId()).isNull();
+        org.mockito.Mockito.clearInvocations(elsewhere);
+        assertThat(service.emergencyReleaseOptions(req.getId())).isEqualTo(optionsWithNothingKnown);
+        org.mockito.Mockito.verifyNoInteractions(elsewhere);
+    }
+
+    /**
+     * Review of #1924: the follow-up list reads the group typed elsewhere once per patient and only for a release
+     * that still owes something, and the answer of an action keeps it on the card it replaces.
+     */
+    @Test
+    void r125_theFollowUpReadsItForReleasesThatOweSomethingAndKeepsItAfterAnAction() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        var known = new com.example.hms.payload.dto.transfusion.GroupKnownElsewhereDTO("O-", true,
+            LocalDateTime.now().minusDays(2), "Centre Test A");
+        when(elsewhere.knownElsewhere(any(), eq(hospitalId))).thenReturn(Optional.of(known));
+        service.setGroupStatus(elsewhere);
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService authority =
+            mock(com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class);
+        service.setPositiveAuthority(authority);
+        UUID settledPatient = UUID.randomUUID();
+        var owing = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(patientId).build();
+        var owingAgain = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(patientId).build();
+        var settled = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(UUID.randomUUID()).patientId(settledPatient).reviewedAt(LocalDateTime.now()).build();
+        when(authority.list(hospitalId, false)).thenReturn(List.of(owing, owingAgain, settled));
+
+        var rows = service.listPositiveReleases(false);
+
+        assertThat(rows.get(0).getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(rows.get(1).getGroupKnownElsewhere()).isEqualTo(known);
+        assertThat(rows.get(2).getGroupKnownElsewhere()).as("nothing owed: not looked up").isNull();
+        verify(elsewhere, org.mockito.Mockito.times(1)).knownElsewhere(patientId, hospitalId);
+        verify(elsewhere, never()).knownElsewhere(settledPatient, hospitalId);
+
+        var afterAction = com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO.builder()
+            .id(owing.getId()).patientId(patientId).build();
+        when(authority.countersign(owing.getId(), hospitalId, false)).thenReturn(afterAction);
+
+        assertThat(service.countersignPositiveRelease(owing.getId(), false).getGroupKnownElsewhere()).isEqualTo(known);
+    }
+
+    /** QA r125 I-01: a patient typed here is shown this hospital's group; nothing is asked of another hospital. */
+    @Test
+    void r125_aRequestOfAPatientTypedHereAsksNothingElsewhere() {
+        com.example.hms.service.transfusion.PatientBloodGroupStatusService elsewhere =
+            mock(com.example.hms.service.transfusion.PatientBloodGroupStatusService.class);
+        service.setGroupStatus(elsewhere);
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.ROUTINE);
+
+        assertThat(service.getRequest(req.getId()).getGroupKnownElsewhere()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(elsewhere);
+    }
+
     // ═══ QA D4141 (r81): the second bedside check is a clinician's, and they confirm it themselves ═══
 
     private TransfusionAdministrationRequestDTO hangOfAnIssuedBag(Staff verifier, String secret) {
@@ -3077,6 +3244,7 @@ class TransfusionServiceImplTest {
         req.setStatus(TransfusionRequestStatus.CANCELLED);
         BloodUnit bag = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
         bag.setRequest(req);
+        when(unitRepository.findRequestIdForReturn(bag.getId())).thenReturn(Optional.of(req.getId()));
         when(administrationRepository.findByBloodUnit_Id(bag.getId())).thenReturn(Optional.empty());
         return bag;
     }
@@ -3270,8 +3438,13 @@ class TransfusionServiceImplTest {
         when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
             .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
         service.createRequest(routine);
-
         verify(notices).emergencyRequested(any(TransfusionRequest.class));
+
+        var urgent = anEmergencyRequest().urgency(TransfusionUrgency.URGENT).build();
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        service.createRequest(urgent);
+        verify(notices, times(2)).emergencyRequested(any(TransfusionRequest.class));
     }
 
     @Test
@@ -3666,6 +3839,10 @@ class TransfusionServiceImplTest {
             assertThat(validator.validate(slips)).extracting(violation -> violation.getPropertyPath().toString())
                 .containsExactlyInAnyOrder("baselineTemperatureCelsius", "baselineHeartRateBpm", "baselineSpo2Percent",
                     "bloodPressureOrdered");
+            none.setBaselineTemperatureCelsius(new java.math.BigDecimal("37.25"));
+            assertThat(validator.validate(none)).extracting(v -> v.getPropertyPath().toString())
+                .containsExactly("baselineTemperatureCelsius");
+            none.setBaselineTemperatureCelsius(null);
             assertThat(validator.validate(none)).isEmpty();
         }
     }

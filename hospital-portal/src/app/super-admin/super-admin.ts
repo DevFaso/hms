@@ -16,7 +16,7 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { auditTargetKey, recordedAuditValue } from './audit-presentation';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import {
@@ -27,6 +27,7 @@ import {
 import { IntegrationHealthService } from '../services/integration-health.service';
 import { IntegrationHealthSummary } from '../services/integration-health.model';
 import { ActionPanel, PlatformService, PlatformSummary } from '../services/platform.service';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
@@ -95,7 +96,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
     PluralPipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     TimeZoneNoteComponent,
   ],
@@ -130,6 +131,8 @@ export class SuperAdminComponent implements OnInit {
   }
 
   private readonly platform = inject(PlatformService);
+  /** Whether the services register is offered at all (core/platform-registry-ui.ts). */
+  readonly platformRegistryUi = inject(PLATFORM_REGISTRY_UI);
   private readonly integrationHealth = inject(IntegrationHealthService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -154,6 +157,7 @@ export class SuperAdminComponent implements OnInit {
   ]);
   private loadRequest = 0;
 
+  readonly clinicalScopePinned = signal(false);
   private readonly summary = signal<SuperAdminSummary | null>(null);
   private readonly platformSummary = signal<PlatformSummary | null>(null);
 
@@ -518,13 +522,16 @@ export class SuperAdminComponent implements OnInit {
         this.healthUnavailable.set(health === null);
       });
     const summaryFailed = signal(false);
-    const platformFailed = signal(false);
+    // The register is hidden (core/platform-registry-ui.ts): its counts are neither read nor
+    // shown, so the page stands on the network summary alone and fails with it.
+    const platformFailed = signal(!this.platformRegistryUi);
 
     // takeUntilDestroyed wired on every subscription so navigating away
     // from the super-admin route during an in-flight request tears down
     // the subscription instead of leaking it into the global Subscription
     // tree. Mirrors the pattern used in HospitalScopeChipComponent /
     // HospitalTypeaheadComponent. (Copilot review 2026-05-06.)
+    const pinned = !!this.roleContext.selectedHospitalId();
     this.dashboard
       .getSummary(10)
       .pipe(
@@ -536,6 +543,7 @@ export class SuperAdminComponent implements OnInit {
         if (res === null) {
           summaryFailed.set(true);
         }
+        this.clinicalScopePinned.set(pinned);
         this.summary.set(res);
         this.summaryUnavailable.set(res === null);
         this.errored.set(summaryFailed() && platformFailed());
@@ -545,21 +553,25 @@ export class SuperAdminComponent implements OnInit {
         this.loading.set(false);
       });
 
-    this.platform
-      .getSummary()
-      .pipe(
-        catchError(() => of(null)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((res) => {
-        if (request !== this.loadRequest) return;
-        if (res === null) {
-          platformFailed.set(true);
-        }
-        this.platformSummary.set(res);
-        this.platformUnavailable.set(res?.actions == null);
-        this.errored.set(summaryFailed() && platformFailed());
-      });
+    if (this.platformRegistryUi) {
+      this.platform
+        .getSummary()
+        .pipe(
+          catchError(() => of(null)),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((res) => {
+          if (request !== this.loadRequest) return;
+          if (res === null) {
+            platformFailed.set(true);
+          }
+          this.platformSummary.set(res);
+          this.platformUnavailable.set(res?.actions == null);
+          this.errored.set(summaryFailed() && platformFailed());
+        });
+    } else {
+      this.platformSummary.set(null);
+    }
 
     // A failed aggregate feed is unavailable, not a successful empty response.
     this.dashboard

@@ -1,10 +1,10 @@
 import { fakeAsync, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import fr from '../../assets/i18n/fr.json';
@@ -23,6 +23,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The maternity page's tab strip: which tabs a role sees, where it lands and
@@ -66,6 +67,7 @@ describe('MaternityComponent — tabs', () => {
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
     ]);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
@@ -76,7 +78,7 @@ describe('MaternityComponent — tabs', () => {
     roleCtx = roleContextStub({ superAdmin: false, hospitalId: 'h-1', roles: [] });
 
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -104,6 +106,25 @@ describe('MaternityComponent — tabs', () => {
         POSTPARTUM_TAB: 'Post-partum',
       },
     });
+  });
+
+  it('renders the cancelled referral count beside its label', () => {
+    create(['ROLE_MIDWIFE']);
+    const c = fixture.componentInstance;
+    c.activeTab.set('referrals');
+    c.summary.set({
+      submitted: 1,
+      acknowledged: 2,
+      inProgress: 3,
+      completed: 4,
+      cancelled: 7,
+      overdue: 5,
+    });
+    fixture.detectChanges();
+    const item = Array.from(host().querySelectorAll('.summary-item')).find((el) =>
+      el.textContent?.includes('MATERNITY.SUM_CANCELLED'),
+    );
+    expect(item?.querySelector('.summary-value')?.textContent?.trim()).toBe('7');
   });
 
   it('QA r117: a board that could not be read says so with « Réessayer », never « no record in this list »', () => {
@@ -278,6 +299,21 @@ describe('MaternityComponent — tabs', () => {
     expect(referrals.summary).not.toHaveBeenCalled();
   });
 
+  it('the labour board link (?tab=labor) lands on the labour tab, for a role that has it only', () => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { tab: 'labor' };
+    create(['ROLE_MIDWIFE']);
+    expect(activeTab()).toBe('Travail');
+    expect(host().querySelector('app-labor-tab')).not.toBeNull();
+  });
+
+  it('?tab=labor gives a receptionist nothing more than her prenatal tab', () => {
+    TestBed.inject(ActivatedRoute).snapshot.queryParams = { tab: 'labor' };
+    create(['ROLE_RECEPTIONIST']);
+    expect(tabs()).toEqual(['Prénatal']);
+    expect(activeTab()).toBe('Prénatal');
+    expect(host().querySelector('app-labor-tab')).toBeNull();
+  });
+
   it('gives a midwife the ultrasound tab and renders it on click', () => {
     create(['ROLE_MIDWIFE']);
     expect(tabs()).toContain('Échographies');
@@ -362,7 +398,7 @@ describe('MaternityComponent — new history for a patient who already has one (
     ]);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['error', 'success']);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -821,11 +857,13 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
       'messages',
     ]);
     referrals.messages.and.returnValue(of([]));
     referrals.summary.and.returnValue(of(null) as never);
     referrals.assignedTo.and.returnValue(of(emptyPage) as never);
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
     const auth = jasmine.createSpyObj<AuthService>('AuthService', [
@@ -833,7 +871,7 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
       'getUserProfile',
     ]);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -922,13 +960,16 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
       'summary',
       'byHospital',
       'assignedTo',
+      'awaiting',
       'messages',
       'postMessage',
       'start',
+      'create',
     ]);
     referrals.messages.and.returnValue(of([]));
     referrals.summary.and.returnValue(of(null) as never);
     referrals.assignedTo.and.returnValue(of(emptyPage) as never);
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
     referrals.byHospital.and.returnValue(of(emptyPage) as never);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
@@ -943,7 +984,7 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
       'warning',
     ]);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -964,6 +1005,92 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     });
     fixture = TestBed.createComponent(MaternityComponent);
     fixture.detectChanges();
+  });
+
+  /**
+   * QA r127 A-02: a priority or urgent obstetric referral was refused before it left the form, for
+   * want of an attachment the form cannot take; and a new referral was in nobody's list.
+   */
+  for (const urgency of ['PRIORITY', 'URGENT'] as const) {
+    it(`QA r127 A-02: a ${urgency} referral is sent, never refused for a missing attachment`, () => {
+      const cmp = fixture.componentInstance;
+      referrals.create.and.returnValue(of({ id: 'r-new', status: 'SUBMITTED' }) as never);
+      cmp.openCreateReferral();
+      cmp.referralForm.patientId = 'p-1';
+      cmp.referralForm.referralReason = 'Hémorragie';
+      cmp.referralForm.urgency = urgency;
+
+      cmp.submitReferral();
+
+      expect(referrals.create).toHaveBeenCalledTimes(1);
+      expect(referrals.create.calls.mostRecent().args[0].urgency).toBe(urgency);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(cmp.showReferralModal()).toBeFalse();
+    });
+  }
+
+  it('QA r127 A-02: a doctor opens on the referrals that await a doctor', () => {
+    const cmp = fixture.componentInstance;
+    referrals.awaiting.and.returnValue(of(pageOf(['r-1'])) as never);
+
+    cmp.setTab('referrals');
+
+    expect(cmp.referralMode()).toBe('awaiting');
+    expect(referrals.awaiting).toHaveBeenCalledWith(0);
+    expect(referrals.assignedTo).not.toHaveBeenCalled();
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-1']);
+  });
+
+  it('review of #1945: an acknowledged referral leaves the awaiting queue at once, and a page that no longer exists is replaced by the last one', () => {
+    const cmp = fixture.componentInstance;
+    referrals.awaiting.and.returnValue(of(pageOf(['r-1'])) as never);
+    cmp.setTab('referrals');
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-1']);
+
+    // The doctor acknowledges r-1: the queue is read again and no longer holds it.
+    (referrals as unknown as { acknowledge: jasmine.Spy }).acknowledge = jasmine
+      .createSpy('acknowledge')
+      .and.returnValue(of({ id: 'r-1', status: 'ACKNOWLEDGED', patientId: 'p-r-1' }));
+    referrals.awaiting.calls.reset();
+    referrals.awaiting.and.returnValue(of(emptyPage) as never);
+    cmp.openReferral(referral('r-1'));
+    cmp.openReferralAction('acknowledge');
+    cmp.referralActionText = 'Vue';
+    cmp.submitReferralAction();
+
+    expect(referrals.awaiting).toHaveBeenCalled();
+    expect(cmp.referrals()).toEqual([]);
+    expect(cmp.viewedReferral()?.status).toBe('ACKNOWLEDGED');
+
+    // Page 2 emptied by the change: page 1 is read instead.
+    referrals.awaiting.calls.reset();
+    referrals.awaiting.and.callFake(((p: number) =>
+      of(
+        p === 1
+          ? { ...emptyPage, totalPages: 1, number: 1 }
+          : { ...(pageOf(['r-2']) as object), totalPages: 1 },
+      )) as never);
+    cmp.referralPage.set(1);
+    cmp.loadReferrals();
+
+    expect(referrals.awaiting.calls.allArgs()).toEqual([[1], [0]]);
+    expect(cmp.referralPage()).toBe(0);
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-2']);
+  });
+
+  it('QA r127 A-09: the footer button pressed again keeps the open form and what was typed in it', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openReferral(referral('r-a'));
+    cmp.openReferralAction('acknowledge');
+    cmp.referralActionText = 'Vue ce matin';
+
+    cmp.openReferralAction('acknowledge');
+    expect(cmp.referralAction()).toBe('acknowledge');
+    expect(cmp.referralActionText).toBe('Vue ce matin');
+
+    // Another action is another form: it starts empty.
+    cmp.openReferralAction('cancel');
+    expect(cmp.referralActionText).toBe('');
   });
 
   for (const ending of ['saved', 'failed'] as const) {
@@ -1080,6 +1207,8 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
   // sent from dismissed or not; and a page left and opened again reads it again.
   it('a referral started that ends after its detail was closed and opened again shows it started, and no longer offers to start it', () => {
     const cmp = fixture.componentInstance;
+    // The doctor's own list: a referral started stays on it (the awaiting queue is read again instead).
+    cmp.referralMode.set('assigned');
     cmp.referrals.set([referral('r-a'), referral('r-b')]);
     const pending = new Subject<never>();
     referrals.start.and.returnValue(pending);

@@ -135,9 +135,21 @@ public class News2EscalationService {
         String patientName = vital.getPatient() != null ? vital.getPatient().getFullName() : null;
         // Read by each recipient in their own language (QA D665), never the
         // recorder's request locale.
-        Object[] args = {score.total(), patientName != null ? patientName : "-",
-            observationInterval(score, Duration.ofHours(12)).toMinutes()};
-        String key = score.riskBand() == RiskBand.HIGH ? "news2.escalation.high" : "news2.escalation.medium";
+        String name = patientName != null ? patientName : "-";
+        long intervalMinutes = observationInterval(score, Duration.ofHours(12)).toMinutes();
+        // Offline capture: a set that reached the server long after it was measured says when it was
+        // measured, and that it may no longer be the patient's condition. It still pages: the people
+        // told are the ones who can go and look.
+        String measuredOn = lateMeasureTime(vital);
+        Object[] args = measuredOn == null
+            ? new Object[]{score.total(), name, intervalMinutes}
+            : new Object[]{score.total(), name, intervalMinutes, measuredOn};
+        String key;
+        if (measuredOn == null) {
+            key = score.riskBand() == RiskBand.HIGH ? "news2.escalation.high" : "news2.escalation.medium";
+        } else {
+            key = score.riskBand() == RiskBand.HIGH ? "news2.escalation.high.late" : "news2.escalation.medium.late";
+        }
         Set<String> rang = new LinkedHashSet<>();
         for (String recipient : recipients) {
             notificationService.createNotification(key, args, recipient, NOTIFICATION_TYPE);
@@ -147,6 +159,50 @@ public class News2EscalationService {
             fileForAcknowledgement(vital, score, patientId, hospitalId, rang);
         }
         return score;
+    }
+
+    /** A set kept on a device counts as received late once it is older than this when it is stored. */
+    static final Duration LATE_AFTER = Duration.ofMinutes(10);
+    /** Before the time of a set whose device could not vouch for it: about, in every language. */
+    static final String UNCERTAIN_TIME_MARK = "≈ ";
+    /** The source of a set saved at the nurse station (the only save that takes the age of a set). */
+    public static final String NURSE_STATION_SOURCE = "NURSE_STATION";
+
+    /**
+     * When a set a device kept (it carries the device's identifier) was measured, in the hospital's
+     * time, if it is stored more than {@link #LATE_AFTER} after the measure or if its time is
+     * uncertain (then marked as an estimate); null for every other set.
+     */
+    static String lateMeasureTime(PatientVitalSign vital) {
+        if (!receivedLate(vital)) {
+            return null;
+        }
+        String time = com.example.hms.service.escalation.UrgentAlertReading.timeOf(vital.getRecordedAt(), vital.getHospital());
+        // The device could not vouch for the time: the time is an estimate.
+        return vital.isTimeUncertain() ? UNCERTAIN_TIME_MARK + time : time;
+    }
+
+    /**
+     * Whether a set was received late or with a time its device could not vouch for: the one place that says
+     * so, for every page, notice and alert a set raises and for every later question about them (whatever
+     * message key each of them stores). Read from the set itself, so the answer is the same on the day it is
+     * stored and ever after: the time of the measure against the time the set was stored.
+     */
+    public static boolean receivedLate(PatientVitalSign vital) {
+        if (vital == null || vital.getRecordedAt() == null) {
+            return false;
+        }
+        if (vital.isTimeUncertain()) {
+            // Never read as current, whether or not the set carries a device identifier.
+            return true;
+        }
+        // Lateness is read from the time of the measure, not from the device's identifier: a set of the
+        // nurse station dated earlier than its storing was sent with its age, with or without an identifier.
+        if (vital.getClientRequestId() == null && !NURSE_STATION_SOURCE.equals(vital.getSource())) {
+            return false;
+        }
+        java.time.LocalDateTime stored = vital.getCreatedAt() == null ? java.time.LocalDateTime.now() : vital.getCreatedAt();
+        return vital.getRecordedAt().isBefore(stored.minus(LATE_AFTER));
     }
 
     /**
@@ -165,9 +221,16 @@ public class News2EscalationService {
             String patientName = name == null || name.isBlank()
                 ? localizer.render("patient.fallback.generic", java.util.List.of(), staff) : name;
             // {0} the score, {1} observations every (min).
+            // {2}, for a set received late only: when it was measured.
+            String measuredOn = lateMeasureTime(vital);
             java.util.List<Object> messageArgs = com.example.hms.service.i18n.NotificationLocalizer.storable(
-                new Object[]{score.total(), HIGH_INTERVAL.toMinutes()});
+                measuredOn == null
+                    ? new Object[]{score.total(), HIGH_INTERVAL.toMinutes()}
+                    : new Object[]{score.total(), HIGH_INTERVAL.toMinutes(), measuredOn});
             String messageKey = ITEM_MESSAGE_PREFIX + ALERT_TYPE_HIGH;
+            if (measuredOn != null) {
+                messageKey = "news2.alert.msg.NEWS2_HIGH.late";
+            }
             String typeLabel = localizer.render(ITEM_TYPE_PREFIX + ALERT_TYPE_HIGH, java.util.List.of(), staff);
             String message = localizer.render(messageKey, messageArgs, staff);
             String title = localizer.render(ITEM_TITLE_KEY, java.util.List.of(typeLabel, patientName, message), staff);
@@ -215,6 +278,8 @@ public class News2EscalationService {
                 com.example.hms.enums.AdmissionStatus.OPEN).stream()
             .max(java.util.Comparator.comparing(com.example.hms.model.Admission::getAdmissionDateTime,
                 java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+            // Somebody whose role here has ended, or who works at another hospital now, is not told.
+            .filter(stay -> com.example.hms.service.support.ActivePractitionerGuard.stillAt(responsibleOf(stay), stay.getHospital()))
             .map(News2EscalationService::responsibleOf)
             .filter(s -> s.getUser() != null && s.getUser().getUsername() != null)
             .map(s -> s.getUser().getUsername());

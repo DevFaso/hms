@@ -1,8 +1,9 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { LabCorrectionBadgeComponent } from './lab-correction-badge.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1167 / D1137 (round 21): the in-basket read "12,8 g/dLCorrigéBas" and
@@ -47,7 +48,7 @@ class HostComponent {
 
 describe('LabCorrectionBadgeComponent spacing (QA D1167 / D1137)', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', { LAB_RESULTS: { CORRECTED: 'Corrigé' } });
     translate.use('fr');

@@ -2,13 +2,14 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { ConnectivityBannerComponent, RESTORED_NOTICE_MS } from './connectivity-banner.component';
 import { ConnectivityService } from '../../core/connectivity.service';
 import { ChunkRecoveryService } from '../../core/chunk-recovery.service';
 import { connectivityInterceptor } from '../../interceptors/connectivity.interceptor';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D2352 (r63): with the connection gone, a page failed with nothing on
@@ -25,7 +26,7 @@ describe('Connectivity (QA D2352)', () => {
   beforeEach(() => {
     failedUrl.set(null);
     TestBed.configureTestingModule({
-      imports: [ConnectivityBannerComponent, TranslateModule.forRoot()],
+      imports: [ConnectivityBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([connectivityInterceptor])),
         provideHttpClientTesting(),

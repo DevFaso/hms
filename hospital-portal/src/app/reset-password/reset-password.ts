@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LinkOpenedElsewhereHintComponent } from '../shared/account-link/link-opened-elsewhere-hint.component';
 import { linkToken } from '../shared/account-link/link-token';
 import { refuseFields } from '../shared/forms/invalid-fields';
@@ -26,7 +26,7 @@ import { PasswordRulesComponent } from '../shared/password-rules/password-rules.
     SubmitGuardDirective,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     BrandMarkComponent,
     LegalLinksComponent,
     LinkOpenedElsewhereHintComponent,

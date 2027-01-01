@@ -216,6 +216,7 @@ public class PatientImagingPortalService {
             // QA D2464: a withdrawn image (a wrong image, a wrong patient's) never reaches the patient.
             .filter(image -> !image.isWithdrawn())
             .filter(image -> ImagingStudyImageService.released(image, true))
+            .sorted(StudyImageOrder.BY_CAPTION)
             .map(PatientImagingPortalService::toPatientImage)
             .toList();
         return new PatientImagingStudyDTO(order.getId(), order.getModality(), order.getStudyType(),

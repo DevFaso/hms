@@ -66,6 +66,8 @@ public class PharmacyPaymentController {
         return ResponseEntity.ok(ApiResponseWrapper.success(pharmacyPaymentService.getPayment(id)));
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/dispense/{dispenseId}")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'BILLING_SPECIALIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "List payments by dispense",

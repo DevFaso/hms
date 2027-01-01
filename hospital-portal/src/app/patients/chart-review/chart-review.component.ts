@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 
@@ -44,6 +44,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { IMAGING_PAGE_ROLES } from '../../shared/imaging-access';
 import { ImagingImagesComponent } from '../../imaging/imaging-images/imaging-images.component';
 import { SourceHospitalChipComponent } from '../../shared/source-hospital-chip/source-hospital-chip.component';
+import { mixesHospitals } from '../../shared/source-hospital-chip/mixes-hospitals';
 import { SharedImagingReportComponent } from './shared-imaging-report/shared-imaging-report.component';
 import { isChartRestricted } from '../chart-restricted';
 import { TreatmentDurationPipe } from '../../shared/treatment-duration';
@@ -99,7 +100,7 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
     LabCorrectionBadgeComponent,
     ServerTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     MedicationRoutePipe,
     MedicationLinePipe,
@@ -122,6 +123,25 @@ export class ChartReviewComponent implements OnChanges, OnDestroy {
   protected readonly state = signal<LoadState>('loading');
   protected readonly chart = signal<ChartReview | null>(null);
   protected readonly activeTab = signal<ChartReviewTab>('timeline');
+  /**
+   * QA r125 (owner report): the rows on screen come from more than one hospital, so every row names
+   * its hospital, the reader's own included. Judged over every section loaded, not one page of one tab.
+   */
+  protected readonly mixed = computed(() => {
+    const c = this.chart();
+    return (
+      !!c &&
+      mixesHospitals(
+        c.timeline,
+        c.encounters,
+        c.notes,
+        c.results,
+        c.medications,
+        c.imaging,
+        c.procedures,
+      )
+    );
+  });
 
   protected readonly tabs = TABS;
 

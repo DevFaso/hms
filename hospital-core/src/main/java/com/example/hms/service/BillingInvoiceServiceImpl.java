@@ -178,6 +178,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.episodeFee = episodeFee;
     }
 
+    /**
+     * QA r128: names, to the cashier who cancels or credits, the visits whose care this invoice billed. Read-only.
+     * Optional like the above.
+     */
+    private com.example.hms.service.billing.CountedCareWarning countedCareWarning;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCountedCareWarning(com.example.hms.service.billing.CountedCareWarning countedCareWarning) {
+        this.countedCareWarning = countedCareWarning;
+    }
+
     private void attachCreator(BillingInvoice invoice, UUID creatorId) {
         if (creatorId != null && userRepository != null) {
             userRepository.findById(creatorId).ifPresent(invoice::setCreatedByUser);
@@ -816,6 +827,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_AMOUNT, "billing.adjustment.amountPositive");
         }
         requireWholeAmount(amount);
+        // QA r128: what a line counted for a visit bills before this credit note (null for any other line).
+        Integer actsCountedBefore = creditNote && countedCareWarning != null
+            ? countedCareWarning.actsCounted(line) : null;
         // Earlier discounts may already have lowered the total under the line.
         if (amount.compareTo(total) > 0) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_AMOUNT, "billing.adjustment.moreThanTotal", formatFrancs(total, locale));
@@ -860,11 +874,21 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // beside the payments the patient declared and the cashier has not confirmed (D724).
         creditCheckInCopays(saved, pending);
         auditAdjustmentAfterCommit(staffId, saved, request.getType());
-        return toPortalResponse(saved);
+        BillingInvoiceResponseDTO answer = toPortalResponse(saved);
+        if (answer != null && creditNote && countedCareWarning != null) {
+            // QA r128: the closed visit this line was counted for, when acts came off; the screen warns the cashier.
+            answer.setCountedCareVisits(warned(countedCareWarning.afterCredited(saved, line, actsCountedBefore, amount)));
+        }
+        return answer;
     }
 
     private static BigDecimal nz(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
+    }
+
+    /** No visit to warn about leaves the field out of the answer. */
+    private static List<String> warned(List<String> visits) {
+        return visits == null || visits.isEmpty() ? null : visits;
     }
 
     /** Owner decision 2026-12-05 (V514): the credit notes' own series. Setter-injected, like the other late additions. */
@@ -1336,7 +1360,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         // QA D210: issuing the visit invoice takes over the check-in copay.
         creditCheckInCopays(saved);
-        return invoiceMapper.toBillingInvoiceResponseDTO(saved);
+        BillingInvoiceResponseDTO answer = invoiceMapper.toBillingInvoiceResponseDTO(saved);
+        if (answer != null && cancelling && countedCareWarning != null) {
+            // QA r128: the closed visits this invoice's lines were counted for; the screen warns the cashier.
+            answer.setCountedCareVisits(warned(countedCareWarning.afterCancelled(saved)));
+        }
+        return answer;
     }
 
     /**
@@ -1730,10 +1759,39 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // Insurer claims plan PR 1 (QA D2712): who covered the bill then, under which plan and policy.
         List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen = coverageService != null
             ? coverageService.sharesStandingAt(invoice, receivedAt(row)) : List.of();
+        // QA r127 (B-01): the credit notes and the payers' part of each line at that same moment, so the receipt's
+        // lines add up to its totals. A folded copay's own line carries neither.
+        PdfInvoiceService.ReceiptLines lines = PdfInvoiceService.ReceiptLines.asToday(paidFor);
+        if (!folded) {
+            lines = new PdfInvoiceService.ReceiptLines(paidFor, adjustmentsInForceAt(invoice, receivedAt(row)),
+                coverageService != null ? coverageService.payerByLineAt(invoice, receivedAt(row), paidFor)
+                    : lines.payerByLineThen());
+        }
         byte[] pdf = pdfInvoiceService.generateReceiptPdf(invoice, row, receiptNumber, paidThen, totalThen,
-            payerShareThen, folded, receivedBy != null ? cashierName(receivedBy) : null, paidFor, sharesThen,
+            payerShareThen, folded, receivedBy != null ? cashierName(receivedBy) : null, lines, sharesThen,
             effectiveLocale);
         return new InvoicePdfResponseDTO(pdf, receiptNumber, invoice.getId());
+    }
+
+    /**
+     * QA r127 (B-01): the discounts, waivers and credit notes in force at {@code at}: made by then and not reversed
+     * by then (the rule {@link #totalWhenReceived} puts the total back by). With no moment, those in force today.
+     */
+    List<com.example.hms.model.InvoiceAdjustment> adjustmentsInForceAt(BillingInvoice invoice,
+                                                                      java.time.LocalDateTime at) {
+        if (adjustmentRepository == null || invoice.getId() == null) {
+            return List.of();
+        }
+        List<com.example.hms.model.InvoiceAdjustment> all =
+            adjustmentRepository.findByInvoice_IdOrderByCreatedAtAsc(invoice.getId());
+        if (all == null) {
+            return List.of();
+        }
+        return all.stream()
+            .filter(a -> at == null ? a.getReversedAt() == null
+                : !(a.getCreatedAt() != null && a.getCreatedAt().isAfter(at))
+                    && (a.getReversedAt() == null || a.getReversedAt().isAfter(at)))
+            .toList();
     }
 
     /**

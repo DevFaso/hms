@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** A column the list can be sorted by: its field and the i18n key of its header. */
 export interface CardSortColumn {
@@ -34,7 +34,7 @@ let nextId = 0;
 @Component({
   selector: 'app-card-sort',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="card-sort" role="group" [attr.aria-label]="'CARD_SORT.GROUP' | translate">

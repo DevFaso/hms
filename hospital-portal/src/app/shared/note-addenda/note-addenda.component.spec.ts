@@ -1,14 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { NoteAddendaComponent } from './note-addenda.component';
 import { NoteAddendumView } from './note-addendum-view';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('NoteAddendaComponent (QA D2260)', () => {
   let fixture: ComponentFixture<NoteAddendaComponent>;
 
   function render(addenda: NoteAddendumView[] | null): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [NoteAddendaComponent, TranslateModule.forRoot()],
+      imports: [NoteAddendaComponent, TranslateTestingModule.forRoot()],
     });
     fixture = TestBed.createComponent(NoteAddendaComponent);
     fixture.componentRef.setInput('addenda', addenda);

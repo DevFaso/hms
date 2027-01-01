@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { NursingNotesPanelComponent } from './nursing-notes-panel.component';
 import { NursingNote, NursingNoteService } from '../../services/nursing-note.service';
@@ -11,6 +10,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('NursingNotesPanelComponent (QA D927)', () => {
   let service: jasmine.SpyObj<NursingNoteService>;
@@ -35,7 +35,7 @@ describe('NursingNotesPanelComponent (QA D927)', () => {
 
   function render(since: string | null, until: string | null = null) {
     TestBed.configureTestingModule({
-      imports: [NursingNotesPanelComponent, TranslateModule.forRoot()],
+      imports: [NursingNotesPanelComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: NursingNoteService, useValue: service }],
     });
     const fixture = TestBed.createComponent(NursingNotesPanelComponent);
@@ -63,7 +63,7 @@ describe('NursingNotesPanelComponent (QA D927)', () => {
     hospitals.searchHospitals.and.returnValue(of([{ id: 'h1', name: 'First' }]));
     service.listRecent.and.returnValues(previous, of([dar]));
     TestBed.configureTestingModule({
-      imports: [NursingNotesPanelComponent, TranslateModule.forRoot()],
+      imports: [NursingNotesPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: NursingNoteService, useValue: service },
         { provide: RoleContextService, useValue: role },
@@ -180,7 +180,7 @@ describe('NursingNotesPanelComponent addendum (QA D2583)', () => {
 
   function render() {
     TestBed.configureTestingModule({
-      imports: [NursingNotesPanelComponent, TranslateModule.forRoot()],
+      imports: [NursingNotesPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: NursingNoteService, useValue: service },
         {

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ModalDialogDirective } from '../a11y/modal-dialog.directive';
 import { CdsCardListComponent } from '../cds-card/cds-card.component';
@@ -17,7 +17,7 @@ let nextId = 0;
 @Component({
   selector: 'app-allergy-hold-dialog',
   standalone: true,
-  imports: [TranslateModule, ModalDialogDirective, CdsCardListComponent],
+  imports: [TranslatePipe, ModalDialogDirective, CdsCardListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div

@@ -23,7 +23,7 @@ import {
 } from '../services/patient-tracker.service';
 import { PatientTrackerWsService } from '../services/patient-tracker-ws.service';
 import { AuthService } from '../auth/auth.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { CheckoutDialogComponent } from '../checkout/checkout-dialog/checkout-dialog.component';
 import {
@@ -90,7 +90,7 @@ import { textMatches } from '../shared/person-search';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CheckoutDialogComponent,
     RovingFocusDirective,
     TriageFormComponent,

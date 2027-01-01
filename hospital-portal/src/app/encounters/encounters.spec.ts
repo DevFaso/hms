@@ -1,9 +1,9 @@
 import { SensitivityTag } from '../shared/sensitivity/sensitivity-category';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { EncountersComponent } from './encounters';
@@ -29,6 +29,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockEncounter(overrides: Partial<EncounterResponse> = {}): EncounterResponse {
   return {
@@ -157,7 +158,7 @@ describe('EncountersComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [EncountersComponent, TranslateModule.forRoot()],
+      imports: [EncountersComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -212,6 +213,56 @@ describe('EncountersComponent', () => {
     const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
     component.loadEncounters();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the eligibility check only once the server says a check can be run', () => {
+    const fixture = TestBed.createComponent(EncountersComponent);
+    const c = fixture.componentInstance;
+    c.selectedEncounter.set(mockEncounter());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const button = () => host.querySelector('[data-testid="open-eligibility-check"]');
+
+    // Until the server answers, and when no insurer is connected: no button, no dialog.
+    expect(button()).toBeNull();
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeFalse();
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/eligibility/availability')
+      .flush({ available: false, simulated: true });
+    fixture.detectChanges();
+    expect(button()).toBeNull();
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeFalse();
+    expect(host.querySelector('.elig-dialog__panel')).toBeNull();
+
+    // Available but closed: the dialog is not created, so it reads no saved result in the background.
+    const http = TestBed.inject(HttpTestingController);
+    const dialog = () => host.querySelector('app-eligibility-check-dialog');
+    const latestReads = () => http.match((req) => req.url.includes('/eligibility/patient/'));
+    c.eligibilityAvailability.set({ available: true, simulated: true });
+    fixture.detectChanges();
+    expect(button()).not.toBeNull();
+    expect(dialog()).toBeNull();
+    expect(latestReads().length).toBe(0);
+
+    c.openEligibilityDialog();
+    expect(c.showEligibilityDialog()).toBeTrue();
+    fixture.detectChanges();
+    expect(dialog()).not.toBeNull();
+    const reads = latestReads();
+    expect(reads.length).toBe(1);
+    expect(reads[0].request.url).toContain(`/eligibility/patient/${mockEncounter().patientId}/`);
+
+    // Closed again: gone, with whatever it showed; the next visit starts from nothing.
+    c.closeEligibilityDialog();
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    c.selectedEncounter.set(mockEncounter({ id: 'e-next', patientId: 'p-next' }));
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    expect(latestReads().length).toBe(0);
   });
 
   it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {

@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { AuthService } from '../../auth/auth.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -12,6 +11,7 @@ import { ImpersonationService } from '../../services/impersonation.service';
 import { PrintLabelService, printFileName } from '../../services/print-label.service';
 import { BlockedPdfOfferComponent } from './blocked-pdf-offer.component';
 import { BlockedPdfService } from './blocked-pdf.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({ standalone: true, template: '<h1 data-testid="sign-in">Connexion</h1>' })
 class SignInPageStub {}
@@ -41,7 +41,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([sessionDocumentInterceptor])),
         provideHttpClientTesting(),

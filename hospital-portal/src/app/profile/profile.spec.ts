@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal, WritableSignal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { ProfileComponent, isInternalAddress } from './profile';
 import { NO_BREAK_SPACE } from '../shared/pipes/phone.pipe';
@@ -22,9 +22,7 @@ import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { fieldControlFor, markServerFieldErrors } from '../shared/forms/server-field-errors';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { closeScreens, openScreen } from '../testing/screen-frame';
-import en from '../../assets/i18n/en.json';
-import fr from '../../assets/i18n/fr.json';
-import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const profile = (email: string, firstName = 'Awa'): UserProfile => ({
   id: 'u1',
@@ -106,7 +104,7 @@ describe('ProfileComponent — editing the profile', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [ProfileComponent, TranslateModule.forRoot()],
+      imports: [ProfileComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
@@ -770,7 +768,8 @@ describe('ProfileComponent — editing the profile', () => {
         fixture.detectChanges();
         expect(
           (fixture.nativeElement as HTMLElement).querySelector('#verification-code'),
-        ).not.toBeNull();
+        ).toBeNull();
+        expect(component.verificationCodeSent()).toBeTrue();
         expect(component.verificationCode()).toBe('123456');
         profiles.verifyRecoveryContact.and.returnValue(of({ ...contact, verified: true }));
         profiles.getCredentialHealth.and.returnValue(of(health(true)));
@@ -806,155 +805,27 @@ describe('ProfileComponent — editing the profile', () => {
         ],
         phoneRecoveryAvailable,
       }) as CredentialHealth;
-    const typeOptions = (): string[] =>
-      Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
-          '#recovery-type option',
-        ),
-      ).map((o) => o.value);
-
     beforeEach(() => {
-      component.user.set(profile('awa@example.test'));
+      component.user.set(profile('profile@example.test'));
       component.switchTab('security');
     });
 
-    it('offers PHONE only when the server can text the code', () => {
-      component.credentials.set(health(undefined));
-      component.openAddRecovery();
-      fixture.detectChanges();
-      expect(typeOptions()).toEqual(['EMAIL']);
-      expect(byId('recovery-phone-unavailable')).not.toBeNull();
-
+    it('omits stored contacts and their entry form from the security tab', () => {
       component.credentials.set(health(true));
       fixture.detectChanges();
-      expect(typeOptions()).toEqual(['EMAIL', 'PHONE']);
-      expect(byId('recovery-phone-unavailable')).toBeNull();
-    });
-
-    for (const [language, bundle, phoneLabel, emailLabel] of [
-      ['en', en, 'Phone', 'Email'],
-      ['fr', fr, 'Téléphone', 'E-mail'],
-      ['es', es, 'Teléfono', 'Correo electrónico'],
-    ] as const) {
-      for (const type of ['PHONE', 'EMAIL'] as const) {
-        it(`X7: ${language} ${type} reads back the exact address and sends only after confirmation`, async () => {
-          const translate = TestBed.inject(TranslateService);
-          translate.setTranslation(language, bundle);
-          translate.use(language);
-          const contact = {
-            ...health(true).recoveryContacts[0],
-            contactType: type,
-            contactValue: type === 'PHONE' ? '+22676000000' : 'backup@example.test',
-          };
-          component.credentials.set({ ...health(true), recoveryContacts: [contact] });
-          profiles.sendRecoveryVerificationCode.and.returnValue(
-            of({ message: 'sent', contactType: type }),
-          );
-          fixture.detectChanges();
-          const host = fixture.nativeElement as HTMLElement;
-          expect(host.querySelector('.recovery-type')?.textContent?.trim()).toBe(
-            type === 'PHONE' ? phoneLabel : emailLabel,
-          );
-          component.sendVerificationCode(contact);
-          expect(profiles.sendRecoveryVerificationCode).not.toHaveBeenCalled();
-          host.querySelector<HTMLButtonElement>('.recovery-badges .btn-sm-primary')!.click();
-          expect(profiles.sendRecoveryVerificationCode).not.toHaveBeenCalled();
-          let dialog = document.querySelector<HTMLElement>('[data-testid="confirm-dialog"]')!;
-          expect(dialog.textContent).toContain(contact.contactValue);
-          expect(dialog.textContent).not.toContain('PROFILE.RECOVERY_CONFIRM');
-          dialog.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-cancel"]')!.click();
-          await fixture.whenStable();
-          expect(profiles.sendRecoveryVerificationCode).not.toHaveBeenCalled();
-          host.querySelector<HTMLButtonElement>('.recovery-badges .btn-sm-primary')!.click();
-          dialog = document.querySelector<HTMLElement>('[data-testid="confirm-dialog"]')!;
-          dialog
-            .querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!
-            .click();
-          await fixture.whenStable();
-          expect(profiles.sendRecoveryVerificationCode).toHaveBeenCalledOnceWith(
-            contact.id!,
-            contact.contactValue,
-          );
-          component.sendVerificationCode({ ...contact, contactValue: `${contact.contactValue}0` });
-          expect(profiles.sendRecoveryVerificationCode).toHaveBeenCalledTimes(1);
-          component.cancelVerification();
-          component.sendVerificationCode(contact);
-          expect(profiles.sendRecoveryVerificationCode).toHaveBeenCalledTimes(1);
-        });
-      }
-    }
-
-    it('D2007: offers the local international phone example', () => {
-      const translate = TestBed.inject(TranslateService);
-      translate.setTranslation('fr', fr);
-      translate.use('fr');
-      component.credentials.set(health(true));
-      component.openAddRecovery();
-      component.newRecoveryType.set('PHONE');
-      fixture.detectChanges();
-      expect((byId('recovery-value') as HTMLInputElement).placeholder).toBe('+226 70 12 34 56');
-    });
-
-    it('an existing phone contact cannot ask for a code that would never be texted', async () => {
-      spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
       const host = fixture.nativeElement as HTMLElement;
-      component.credentials.set(health(false));
-      fixture.detectChanges();
-      // No SMS transport: no Verify to press, the reason is said in its place.
-      expect(host.querySelector('.recovery-badges .btn-sm-primary')).toBeNull();
       expect(
-        host.querySelector('[data-testid="recovery-phone-unverifiable"]')?.textContent,
-      ).toContain('PROFILE.RECOVERY_PHONE_UNAVAILABLE');
-
-      component.credentials.set(health(true));
-      fixture.detectChanges();
-      profiles.sendRecoveryVerificationCode.and.returnValue(
-        of({ message: 'sent', contactType: 'PHONE' }),
-      );
-      host.querySelector<HTMLButtonElement>('.recovery-badges .btn-sm-primary')!.click();
-      await fixture.whenStable();
-      expect(profiles.sendRecoveryVerificationCode).toHaveBeenCalledWith('rc1', '+22676000000');
-      expect(host.querySelector('[data-testid="recovery-phone-unverifiable"]')).toBeNull();
-    });
-
-    it('a refused FIRST send (429, 503) says why and offers a retry and a cancel', async () => {
-      spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
-      const host = fixture.nativeElement as HTMLElement;
-      component.credentials.set(health(true));
-      fixture.detectChanges();
-      for (const [status, message] of [
-        [429, 'Un code vient d’être envoyé à ce contact.'],
-        [503, 'Les SMS ne peuvent pas encore être envoyés depuis cette plateforme.'],
-      ] as const) {
-        profiles.sendRecoveryVerificationCode.and.returnValue(
-          throwError(() => new HttpErrorResponse({ status, error: { message } })),
-        );
-        host.querySelector<HTMLButtonElement>('.recovery-badges .btn-sm-primary')!.click();
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const alert = host.querySelector('[data-testid="recovery-send-refused"] [role="alert"]');
-        expect(alert?.textContent).withContext(String(status)).toContain(message);
-        const retry = host.querySelector<HTMLButtonElement>('[data-testid="recovery-send-retry"]');
-        expect(retry).withContext(String(status)).not.toBeNull();
-
-        retry!.click();
-        fixture.detectChanges();
-        expect(
-          host.querySelector('[data-testid="recovery-send-refused"] [role="alert"]')?.textContent,
-        )
-          .withContext(`${status} retried`)
-          .toContain(message);
-
-        component.cancelVerification();
-        fixture.detectChanges();
-        expect(host.querySelector('[data-testid="recovery-send-refused"]')).toBeNull();
-      }
-      expect(profiles.sendRecoveryVerificationCode).toHaveBeenCalledTimes(4);
+        host.querySelector(
+          '.recovery-badges, .recovery-form, [data-testid="recovery-contact-scope"]',
+        ),
+      ).toBeNull();
+      expect(host.textContent).not.toContain('PROFILE.ADD_CONTACT');
+      expect(host.textContent).not.toContain('PROFILE.RECOVERY_CONTACT');
+      expect(profiles.updateRecoveryContacts).not.toHaveBeenCalled();
     });
 
     for (const status of [429, 503]) {
-      it(`D2005: a refused resend (${status}) keeps the first code form and typed code usable`, async () => {
+      it(`D2005: a refused resend (${status}) retains the existing challenge without showing a form`, async () => {
         spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
         const host = fixture.nativeElement as HTMLElement;
         const contact = health(true).recoveryContacts[0];
@@ -972,9 +843,9 @@ describe('ProfileComponent — editing the profile', () => {
         );
         component.sendVerificationCode(contact);
         fixture.detectChanges();
-        expect(host.querySelector('#verification-code')).not.toBeNull();
+        expect(host.querySelector('#verification-code')).toBeNull();
         expect(host.querySelector('[data-testid="recovery-send-refused"]')).toBeNull();
-        expect(host.textContent).toContain('Veuillez patienter.');
+        expect(component.verificationError()).toContain('Veuillez patienter.');
         expect(component.verificationCode()).toBe('123456');
         profiles.verifyRecoveryContact.and.returnValue(of({ ...contact, verified: true }));
         profiles.getCredentialHealth.and.returnValue(of(health(true)));
@@ -996,37 +867,6 @@ describe('ProfileComponent — editing the profile', () => {
       pending.complete();
       expect(component.verificationSending()).toBeFalse();
       expect(component.verificationCodeSent()).toBeTrue();
-    });
-
-    it('refuses the sign-in email or phone as a recovery contact, on the field', () => {
-      component.credentials.set(health(true));
-      component.openAddRecovery();
-      fixture.detectChanges();
-      for (const [type, value] of [
-        ['EMAIL', '  AWA@example.test '],
-        ['PHONE', '70 00 00 00'],
-        ['PHONE', '0022670000000'],
-      ] as const) {
-        component.newRecoveryType.set(type);
-        component.newRecoveryValue.set(value);
-        component.saveRecoveryContact();
-        expect(component.recoveryError())
-          .withContext(value)
-          .toBe('PROFILE.RECOVERY_SAME_AS_SIGN_IN');
-      }
-      expect(profiles.updateRecoveryContacts).not.toHaveBeenCalled();
-    });
-
-    it('accepts a different contact', () => {
-      profiles.updateRecoveryContacts.and.returnValue(of([]));
-      profiles.getCredentialHealth.and.returnValue(of(health(true)));
-      component.credentials.set(health(true));
-      component.openAddRecovery();
-      component.newRecoveryType.set('EMAIL');
-      component.newRecoveryValue.set('backup@example.test');
-      component.saveRecoveryContact();
-      expect(profiles.updateRecoveryContacts).toHaveBeenCalled();
-      expect(component.recoveryError()).toBe('');
     });
   });
 

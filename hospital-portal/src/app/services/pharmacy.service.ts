@@ -308,6 +308,7 @@ export interface InventoryItemRequest {
 }
 
 export interface InventoryItemResponse {
+  sellableQuantity?: number;
   stockRevision?: number;
   id: string;
   pharmacyId: string;
@@ -572,6 +573,7 @@ export interface ReturnableDispense {
 }
 
 export interface StockTransactionResponse {
+  controlled?: boolean;
   id: string;
   inventoryItemId: string;
   stockLotId?: string;
@@ -1117,6 +1119,9 @@ export interface PharmacyPaymentResponse {
   receipt?: PharmacyReceiptDetails | null;
   /** QA D6204 (r94): the hospital's tax office, for the receipt's fiscal notice (absent: the soft notice). */
   taxAttachment?: TaxAttachment | null;
+  /** QA r127 A-19: on the patient's own list, the medicine paid for and the hospital whose pharmacy took it. */
+  medicationName?: string | null;
+  hospitalName?: string | null;
 }
 
 /** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */
@@ -1561,6 +1566,30 @@ export class PharmacyService {
     );
   }
 
+  /**
+   * QA R117-D-13: colleagues of the active hospital who may be the second person of a manual stock adjustment.
+   * Empty where nobody else holds a stock role there: the adjustment is then recorded by one person.
+   */
+  listAdjustmentSecondPersons(): Observable<ApiResponse<StockWitnessCandidate[]>> {
+    return this.http.get<ApiResponse<StockWitnessCandidate[]>>(
+      '/pharmacy/stock-transactions/second-person-candidates',
+    );
+  }
+
+  /**
+   * QA R117-D-13: the second person of an adjustment confirms with their own password, or the code of their
+   * authenticator. The secret is posted in the body of this one call, checked and dropped by the server.
+   */
+  confirmAdjustmentSecondPerson(
+    witnessedBy: string,
+    secret: string,
+  ): Observable<ApiResponse<WitnessConfirmation>> {
+    return this.http.post<ApiResponse<WitnessConfirmation>>(
+      '/pharmacy/stock-transactions/second-person-confirmations',
+      { witnessedBy, secret },
+    );
+  }
+
   /** QA D967: the controlled-drug register (dates are ISO YYYY-MM-DD). */
   getControlledRegister(
     pharmacyId: string,
@@ -1828,6 +1857,12 @@ export class PharmacyService {
   }
 
   /** Prepare a fill (stock set aside) and text the patient that it is ready. */
+  reviewForDispense(prescriptionId: string) {
+    return this.http.get<ApiResponse<{ alerts: string[]; prescriberReason?: string }>>(
+      `/pharmacy/dispense/work-queue/${prescriptionId}/review`,
+    );
+  }
+
   markReady(req: DispenseRequest): Observable<ApiResponse<DispenseResponse>> {
     return this.http.post<ApiResponse<DispenseResponse>>('/pharmacy/dispense/ready', req);
   }

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ConsultationsComponent } from './consultations';
@@ -23,6 +23,7 @@ import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
 } from '../testing/patient-subline.fixtures';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockConsult(overrides: Partial<ConsultationResponse> = {}): ConsultationResponse {
   return {
@@ -113,7 +114,7 @@ describe('ConsultationsComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [ConsultationsComponent, TranslateModule.forRoot()],
+      imports: [ConsultationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -239,7 +240,7 @@ describe('ConsultationsComponent', () => {
         assignedAt: '2026-08-10T09:00:00',
       }),
     );
-    // The labels are translated now. The harness loads TranslateModule.forRoot()
+    // The labels are translated now. The harness loads TranslateTestingModule.forRoot()
     // with no translations, so instant() echoes the key — which still pins the
     // exact label each event carries, and pins the ordering the test is about.
     expect(events.map((e) => e.label)).toEqual([

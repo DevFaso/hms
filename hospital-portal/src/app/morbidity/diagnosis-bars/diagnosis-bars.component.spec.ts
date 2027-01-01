@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { DiagnosisBarsComponent } from './diagnosis-bars.component';
 import { DiagnosisSlice } from '../morbidity.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('DiagnosisBarsComponent', () => {
   let component: DiagnosisBarsComponent;
@@ -10,7 +10,7 @@ describe('DiagnosisBarsComponent', () => {
 
   async function build(slices: DiagnosisSlice[]): Promise<void> {
     await TestBed.configureTestingModule({
-      imports: [DiagnosisBarsComponent, TranslateModule.forRoot()],
+      imports: [DiagnosisBarsComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DiagnosisBarsComponent);
@@ -27,6 +27,17 @@ describe('DiagnosisBarsComponent', () => {
 
     expect(component.widthPercent(400)).toBe(100);
     expect(component.widthPercent(100)).toBe(25);
+  });
+
+  it('draws no bar for a count of zero: its figure is the text', async () => {
+    await build([
+      { code: null, display: 'novembre 2026', count: 4 },
+      { code: null, display: 'décembre 2026', count: 0 },
+    ]);
+
+    expect(component.widthPercent(0)).toBe(0);
+    const counts = fixture.nativeElement.querySelectorAll('.dx-bars__count');
+    expect(counts[1].textContent.trim()).toBe('0');
   });
 
   it('keeps a tiny count visible rather than rendering nothing', async () => {

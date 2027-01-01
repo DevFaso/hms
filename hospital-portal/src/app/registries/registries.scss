@@ -399,8 +399,14 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  /* QA R125-R-03: the sort list shrinks to the toolbar on a phone. Its label and the list are
+     flex items, whose least width was the longest option: the list ran past the card. */
+  min-width: 0;
+  max-width: 100%;
 }
 .care-toolbar select {
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   border: 1px solid #d1d5db;
   border-radius: 8px;

@@ -895,6 +895,8 @@ export interface AfterVisitSummary {
   /** The visit the summary closed: its content sections are read from it (2026-11-12). */
   encounterId?: string | null;
   encounterDate: string;
+  /** QA r127 A-18: the day the visit began, when it is not the day it was closed (the date above). */
+  visitStartDate?: string | null;
   encounterType: string;
   providerName: string;
   hospitalName: string;
@@ -925,6 +927,7 @@ interface DischargeSummaryApiResponse {
   hospitalName: string;
   dischargingProviderName: string;
   dischargeDate: string;
+  visitStartDate?: string | null;
   dischargeTime: string;
   disposition: string;
   dischargeDiagnosis: string;
@@ -1471,10 +1474,17 @@ export class PatientPortalService {
   }
 
   getMyMedications(): Observable<MedicationSummary[]> {
-    return this.http.get<ApiWrapper<MedicationSummary[]>>(`${this.base}/medications`).pipe(
-      map((r) => r.data ?? []),
-      catchError(() => of([])),
-    );
+    return this.readMyMedications().pipe(catchError(() => of([])));
+  }
+
+  /**
+   * Rex F5 on #1940: my medications, with the error. The home page says the read failed; it never
+   * shows « no medicines » for a list it could not read.
+   */
+  readMyMedications(): Observable<MedicationSummary[]> {
+    return this.http
+      .get<ApiWrapper<MedicationSummary[]>>(`${this.base}/medications`)
+      .pipe(map((r) => r.data ?? []));
   }
 
   /**
@@ -1528,12 +1538,14 @@ export class PatientPortalService {
   }
 
   getMyLabResults(limit: number): Observable<LabResultSummary[]> {
+    return this.readMyLabResults(limit).pipe(catchError(() => of([])));
+  }
+
+  /** Rex F5 on #1940: my latest lab results, with the error (a failed read is not « no results »). */
+  readMyLabResults(limit: number): Observable<LabResultSummary[]> {
     return this.http
       .get<ApiWrapper<LabResultApiResponse[]>>(`${this.base}/lab-results`, { params: { limit } })
-      .pipe(
-        map((r) => (r.data ?? []).map(mapLabResult)),
-        catchError(() => of([])),
-      );
+      .pipe(map((r) => (r.data ?? []).map(mapLabResult)));
   }
 
   /**
@@ -1643,9 +1655,13 @@ export class PatientPortalService {
 
   /** Every invoice of mine (QA D1347: was the server's first page). */
   getMyInvoices(): Observable<PortalInvoice[]> {
+    return this.readMyInvoices().pipe(catchError(() => of([])));
+  }
+
+  /** Rex F5 on #1940: every invoice of mine, with the error (a failed read is not « nothing due »). */
+  readMyInvoices(): Observable<PortalInvoice[]> {
     return this.allPortalRows<InvoiceApiResponse>(`${this.base}/billing/invoices`).pipe(
       map((rows) => rows.map(mapPortalInvoice)),
-      catchError(() => of([])),
     );
   }
 
@@ -1832,6 +1848,8 @@ export class PatientPortalService {
             id: d.id,
             encounterId: d.encounterId ?? null,
             encounterDate: d.dischargeDate ?? '',
+            visitStartDate:
+              d.visitStartDate && d.visitStartDate !== d.dischargeDate ? d.visitStartDate : null,
             encounterType: d.encounterType ?? '',
             providerName: d.dischargingProviderName ?? '',
             hospitalName: d.hospitalName ?? '',
@@ -2127,13 +2145,14 @@ export class PatientPortalService {
       .pipe(map((r) => r.data));
   }
 
+  /**
+   * The error propagates (no catchError): a failed read must not look like « no questions »,
+   * which would hide a patient's saved questions and answers.
+   */
   getMyEducationQuestions(): Observable<PatientEducationQuestion[]> {
     return this.http
       .get<ApiWrapper<PatientEducationQuestion[]>>(`${this.base}/education/questions`)
-      .pipe(
-        map((r) => r.data ?? []),
-        catchError(() => of([])),
-      );
+      .pipe(map((r) => r.data ?? []));
   }
 
   submitMyEducationQuestion(

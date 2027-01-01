@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
 
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -20,6 +19,7 @@ import {
 import { StaffService } from '../services/staff.service';
 import { BlockedPdfOfferComponent } from '../shared/blocked-pdf/blocked-pdf-offer.component';
 import { PrescriptionsComponent } from './prescriptions';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** The application root's layout: the routed page, and the offer outside the outlet. */
 @Component({
@@ -90,7 +90,7 @@ describe('Prescriptions: an ordonnance belongs to the patient it was asked for (
     pharmacies.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [RootHost, TranslateModule.forRoot()],
+      imports: [RootHost, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([sessionDocumentInterceptor])),
         provideHttpClientTesting(),

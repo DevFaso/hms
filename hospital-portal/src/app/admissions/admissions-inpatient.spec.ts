@@ -1,6 +1,6 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, EMPTY } from 'rxjs';
 import { AdmissionsComponent } from './admissions';
 import { DepartmentLookupService } from '../services/department-lookup.service';
@@ -17,6 +17,7 @@ import { ToastService } from '../core/toast.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedService } from '../services/bed.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const adm = (over: Partial<AdmissionResponse> = {}): AdmissionResponse =>
   ({
@@ -43,7 +44,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
 
   function setup(superAdmin = false): AdmissionsComponent {
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

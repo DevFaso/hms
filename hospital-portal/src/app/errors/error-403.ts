@@ -1,6 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -9,7 +9,7 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 @Component({
   selector: 'app-error-403',
   standalone: true,
-  imports: [RouterLink, TranslateModule, RoleLabelPipe],
+  imports: [RouterLink, TranslatePipe, RoleLabelPipe],
   template: `
     <div class="error-page">
       <span class="material-symbols-outlined error-icon" aria-hidden="true">lock</span>

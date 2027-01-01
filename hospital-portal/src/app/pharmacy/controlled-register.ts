@@ -8,12 +8,13 @@ import {
   Component,
   ElementRef,
   inject,
+  LOCALE_ID,
   OnInit,
   signal,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, formatNumber } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
 import {
@@ -37,6 +38,7 @@ import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules
 import { showDate } from '../shared/forms/date-text';
 import { saveBlob } from '../shared/download-file';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { UnitForCountPipe } from '../shared/pipes/count-unit.pipe';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
@@ -68,10 +70,11 @@ function localIsoDate(d: Date): string {
     SubmitGuardDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     DateTimePipe,
     EnumLabelPipe,
+    UnitForCountPipe,
   ],
   templateUrl: './controlled-register.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -81,6 +84,7 @@ export class ControlledRegisterComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
   private readonly toast = inject(ToastService);
   private readonly documentContext = inject(DocumentContextService);
+  private readonly locale = inject(LOCALE_ID);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -284,7 +288,7 @@ export class ControlledRegisterComponent implements OnInit {
 
   signed(quantity: number): string {
     const q = Number(quantity);
-    return q > 0 ? `+${q}` : `${q}`;
+    return (q > 0 ? '+' : '') + formatNumber(q, this.locale, '1.0-20');
   }
 
   export(format: 'csv' | 'pdf'): void {

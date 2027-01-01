@@ -235,6 +235,16 @@ class AppointmentBookingSlotRuleTest {
     }
 
     @Test
+    void inactiveDepartmentDoesNotTakeNewBookings() {
+        department.setActive(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.createAppointment(request("Test"), Locale.FRENCH, "desk"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("appointment.department.inactive");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("staff off the slots: the reason the rule returns is kept on the visit, and audited without its text")
     void theDesksReasonIsKeptAndAudited() {
         when(slotPolicy.overbookReasonOffSlot(staff.getId(), START, hospital.getId(), "Urgence signalée"))
@@ -330,6 +340,21 @@ class AppointmentBookingSlotRuleTest {
 
         verify(appointmentRepository, never()).save(any());
         verify(slotPolicy, never()).overbookReasonOffSlot(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("review of #1868: a patient on POST /appointments is never told of a clinician's leave")
+    void aPatientIsNotToldOfALeave() {
+        // What a time inside a leave answers: the clinician does not work then, as for a day off.
+        when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(false);
+
+        AppointmentRequestDTO request = request(null);
+        assertThatThrownBy(() -> service.createAppointment(request, Locale.FRENCH, "self"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "appointment.staff.unavailable.schedule");
+
+        verify(slotPolicy, never()).requireNotOnApprovedLeave(any(), any(), any(), any(), any());
+        verify(appointmentRepository, never()).save(any());
     }
 
     @Test
@@ -598,5 +623,53 @@ class AppointmentBookingSlotRuleTest {
         // Nothing to overbook: the time check refuses outright and gives no closed-slot notice.
         assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
         verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("approved leave: the desk is refused inside it, and an overbooking reason changes nothing")
+    void theDeskDoesNotOverbookIntoAnApprovedLeave() {
+        doThrow(new FieldBusinessException("appointmentDate",
+                AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY, "Dr Leave"))
+            .when(slotPolicy).requireNotOnApprovedLeave(eq(staff), eq(hospital.getId()), eq(START),
+                eq(START.plusMinutes(30)), any());
+
+        AppointmentRequestDTO request = request("Urgence signalée");
+        assertThatThrownBy(() -> service.createAppointment(request, Locale.FRENCH, "desk"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY);
+
+        verify(slotPolicy, never()).overbookReasonOffSlot(any(), any(), any(), any());
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("approved leave: the time check says so while the desk types, and offers nothing to overbook")
+    void theTimeCheckNamesTheLeave() {
+        when(slotPolicy.onApprovedLeave(staff.getId(), hospital.getId(), START, START.plusMinutes(30)))
+            .thenReturn(true);
+        when(messageSource.getMessage(eq(AppointmentSlotPolicy.ON_APPROVED_LEAVE_KEY), any(), eq(Locale.FRENCH)))
+            .thenReturn("ON LEAVE");
+
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, "desk"))
+            .isEqualTo("ON LEAVE");
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("approved leave: a visit already booked inside it, left where it is, is not flagged by the time check")
+    void aVisitAlreadyInsideTheLeaveIsNotFlagged() {
+        com.example.hms.model.Appointment kept = new com.example.hms.model.Appointment();
+        kept.setId(UUID.randomUUID());
+        kept.setHospital(hospital);
+        kept.setStaff(staff);
+        kept.setAppointmentDate(DAY);
+        kept.setStartTime(TIME);
+        when(appointmentRepository.findById(kept.getId())).thenReturn(Optional.of(kept));
+        lenient().when(slotPolicy.onApprovedLeave(any(), any(), any(), any())).thenReturn(true);
+        lenient().when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(false);
+
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, kept.getId(), Locale.FRENCH, "desk"))
+            .isNull();
     }
 }

@@ -45,6 +45,15 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Own email address verified$/,
   },
   {
+    // A code the patient confirmed on their own account also proves the contact of their own record.
+    key: 'AUDIT.DESC.OWN_NOTICE_PHONE_VERIFIED',
+    re: /^Notification phone verified by the patient with a code sent to it$/,
+  },
+  {
+    key: 'AUDIT.DESC.OWN_NOTICE_EMAIL_VERIFIED',
+    re: /^Notification e-mail verified by the patient with a code sent to it$/,
+  },
+  {
     key: 'AUDIT.DESC.OWN_LOGIN_CHOICES_UPDATED',
     re: /^Own login choices updated: emailEnabled=(.+), phoneEnabled=(.+)$/,
     params: ['email', 'phone'],
@@ -57,6 +66,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.NATIONAL_IU_ACTION',
     re: /^Patient identity: (.+)$/,
+    params: ['operation'],
+    localise: { operation: 'phrase:NATIONAL_IU_ACTION' },
+  },
+  {
+    key: 'AUDIT.DESC.NATIONAL_HEALTH_CODE_ACTION',
+    re: /^Patient national health code: (.+)$/,
     params: ['operation'],
     localise: { operation: 'phrase:NATIONAL_IU_ACTION' },
   },
@@ -632,6 +647,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.SCHEMA_CACHE_INVALIDATED',
     re: /^TenantSchemaLookup cache entry invalidated for hospital (\S+) \(.*\)$/,
     params: ['hospital'],
+  },
+  {
+    key: 'AUDIT.DESC.SLOTS_GENERATED_NIGHTLY',
+    re: /^Scheduled slot generation$/,
   },
   {
     key: 'AUDIT.DESC.TENANT_ARCHIVE_PACKAGED',
@@ -1544,6 +1563,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['reason'],
     localise: { reason: 'phrase:RX_SIGN_REAUTH' },
   },
+  // QA R117-D-13: the second person of a manual stock adjustment confirmed with their own factor, or was refused.
+  {
+    key: 'AUDIT.DESC.SECOND_PERSON_CONFIRMED',
+    re: /^Stock adjustment second person confirmed by (\S+)$/,
+    params: ['method'],
+    localise: { method: 'phrase:RX_SIGN_REAUTH' },
+  },
+  {
+    key: 'AUDIT.DESC.SECOND_PERSON_CONFIRMATION_REFUSED',
+    re: /^Stock adjustment second person confirmation refused \((\S+)\)$/,
+    params: ['reason'],
+    localise: { reason: 'phrase:RX_SIGN_REAUTH' },
+  },
   // QA D4141: the second bedside checker of a transfusion confirmed with their own factor, or was refused.
   {
     key: 'AUDIT.DESC.BEDSIDE_CHECK_CONFIRMED',
@@ -1740,6 +1772,20 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.STOCK_RECEIVED',
     re: /^Stock received: (\S+) units, lot (.+)$/,
     params: ['quantity', 'lot'],
+  },
+  // QA R117-D-13: an adjustment nobody else at the hospital could confirm says so before its colon, where only
+  // the server writes. A reason typed by a user comes after « — » and is never read as that statement.
+  {
+    key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON_ALONE',
+    re: /^([A-Z_]+) \[no second person: (?:nobody else holds a stock role|no other stock user can confirm) at this hospital\]: (\S+) units — (.*)$/,
+    params: ['type', 'quantity', 'reason'],
+    localise: { type: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.STOCK_TRANSACTION_ALONE',
+    re: /^([A-Z_]+) \[no second person: (?:nobody else holds a stock role|no other stock user can confirm) at this hospital\]: (\S+) units$/,
+    params: ['type', 'quantity'],
+    localise: { type: 'enum' },
   },
   {
     key: 'AUDIT.DESC.STOCK_TRANSACTION_REASON',

@@ -1,10 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { MyAppointmentsComponent } from './my-appointments.component';
-import { PatientPortalService, SchedulingDepartment } from '../../services/patient-portal.service';
+import {
+  PatientPortalService,
+  PortalOpenSlot,
+  SchedulingDepartment,
+} from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA r65 D2731: on a freshly set-up hospital a patient could not book at all.
@@ -40,7 +44,7 @@ describe('MyAppointmentsComponent — a hospital with nothing to book says so (Q
     portal.getRescheduleSlots.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
@@ -142,6 +146,63 @@ describe('MyAppointmentsComponent — a hospital with nothing to book says so (Q
     component.onDepartmentChange();
     fixture.detectChanges();
     expect(el('booking-department-no-slots')).toBeNull();
+  });
+
+  describe('a day with no free slot', () => {
+    function chooseDay(hospitalId: string, department: SchedulingDepartment): void {
+      portal.getSchedulingDepartments.and.returnValue(of([department]));
+      chooseHospital(hospitalId);
+      component.selectedDepartmentId = department.id;
+      component.onDepartmentChange();
+      component.selectedDate = '2027-03-01';
+      component.loadSlots();
+      fixture.detectChanges();
+    }
+
+    it('keeps the per-day message and gives the number to call when no date works', () => {
+      chooseDay('h-new', { id: 'd2', name: 'Maternité', hasOpenSlots: true });
+
+      const notice = el('booking-no-slots')!;
+      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS');
+      expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CALL');
+      expect(notice.textContent).not.toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT');
+    });
+
+    it('says to contact the hospital when it has no number on file', () => {
+      chooseDay('h-nophone', { id: 'd2', name: 'Maternité', hasOpenSlots: true });
+
+      const notice = el('booking-no-slots')!;
+      expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS');
+      expect(notice.textContent).toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CONTACT');
+      expect(notice.textContent).not.toContain('PORTAL.APPOINTMENTS.NO_SLOTS_CALL');
+    });
+
+    it('a service with no slot at all says so once, never « choose another date » under it', () => {
+      chooseDay('h-new', { id: 'd1', name: 'Médecine générale', hasOpenSlots: false });
+
+      expect(el('booking-department-no-slots')!.textContent).toContain(
+        'PLATFORM_SETUP.BOOKING.CALL',
+      );
+      expect(el('booking-no-slots')).toBeNull();
+    });
+
+    it('says nothing while the day still has a free slot', () => {
+      portal.getOpenSlots.and.returnValue(
+        of([
+          {
+            slotId: 's1',
+            staffId: 'st1',
+            date: '2027-03-01',
+            startTime: '09:00:00',
+            endTime: '09:30:00',
+          } as PortalOpenSlot,
+        ]),
+      );
+      chooseDay('h-new', { id: 'd2', name: 'Maternité', hasOpenSlots: true });
+
+      expect(el('booking-no-slots')).toBeNull();
+    });
   });
 
   it('an older server that does not say whether a service has slots raises no notice', () => {

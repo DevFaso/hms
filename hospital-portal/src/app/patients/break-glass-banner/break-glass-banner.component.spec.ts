@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { BreakGlassBannerComponent } from './break-glass-banner.component';
@@ -8,6 +7,7 @@ import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const liveSession: BreakGlassSession = {
   id: 's1',
@@ -42,7 +42,7 @@ describe('BreakGlassBannerComponent', () => {
     authSpy.getRoles.and.returnValue(roles);
 
     TestBed.configureTestingModule({
-      imports: [BreakGlassBannerComponent, TranslateModule.forRoot()],
+      imports: [BreakGlassBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

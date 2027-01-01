@@ -36,6 +36,9 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
     private final StaffAvailabilityRepository availabilityRepository;
     private final StaffAvailabilityMapper mapper;
     private final DepartmentRepository departmentRepository;
+    private final com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
+    /** The shifts behind a day record the rota wrote: where a night really ends (review of #1872). */
+    private final com.example.hms.repository.StaffShiftRepository shiftRepository;
 
     /** A working day has its hours, the end after the start; a day off has none (Sonar S3776, round 30). */
     private static void requireWorkingHours(StaffAvailabilityRequestDTO dto) {
@@ -82,7 +85,9 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
             throw BusinessRuleException.ofKey("staff.department.mismatch");
         }
 
-        if (availabilityRepository.existsByStaff_IdAndDate(dto.staffId(), dto.date())) {
+        // The day is taken when THIS hospital entered it: a day the record keeps from a hospital it left is that
+        // hospital's, and does not stop this one entering its own (V791: unique per hospital, staff record and date).
+        if (availabilityRepository.existsByStaff_IdAndHospital_IdAndDate(dto.staffId(), hospital.getId(), dto.date())) {
             throw BusinessRuleException.ofKey("availability.exists", DisplayDates.date(dto.date(), LocaleContextHolder.getLocale()));
         }
 
@@ -97,15 +102,57 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
     }
 
     @Override
+    public boolean isStaffAvailableAtActingHospital(UUID staffId, LocalDateTime appointmentDateTime) {
+        // Asked first, so a request with no hospital scope is answered the same whatever the id.
+        UUID acting = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        java.util.List<Object[]> served = staffRepository.findHospitalIdAndUserIdById(staffId);
+        UUID servedHospitalId = served == null || served.isEmpty() ? null : (UUID) served.get(0)[0];
+        if (servedHospitalId == null || (acting != null && !acting.equals(servedHospitalId))) {
+            return false;
+        }
+        // Review of #1868: the hospital just checked is the one the leave is read at. It is not read a second
+        // time, so a record moved to another hospital meanwhile is never answered with that hospital's leave.
+        return staffRepository.existsByIdAndActiveTrue(staffId)
+            && availableAt(staffId, servedHospitalId, appointmentDateTime);
+    }
+
+    @Override
     public boolean isStaffAvailable(UUID staffId, LocalDateTime appointmentDateTime) {
         if (!staffRepository.existsByIdAndActiveTrue(staffId)) {
             log.warn("Staff not found or inactive: {}", staffId);
             return false;
         }
+        // The hospital the record serves, read as a pair of ids: no staff row is loaded for a yes or a no.
+        java.util.List<Object[]> served = leaveRepository == null ? null
+            : staffRepository.findHospitalIdAndUserIdById(staffId);
+        return availableAt(staffId, served == null || served.isEmpty() ? null : (UUID) served.get(0)[0],
+            appointmentDateTime);
+    }
+
+    /**
+     * Whether an active staff record of {@code servedHospitalId} is available at that time: outside their approved
+     * leave there, and inside the day's hours when the day has a record.
+     *
+     * <p>Approved leave is time off like a day off: nobody is available inside it, whoever asks (the desk, a
+     * patient, an off-slot or overbooked booking, a move). Read as the slot inventory reads it
+     * ({@link com.example.hms.service.support.ApprovedLeave}): APPROVED only, a part-day leave holds its hours
+     * only, and a leave acts at the hospital it was asked at.
+     */
+    private boolean availableAt(UUID staffId, UUID servedHospitalId, LocalDateTime appointmentDateTime) {
         LocalDate date = appointmentDateTime.toLocalDate();
         LocalTime time = appointmentDateTime.toLocalTime();
+        if (com.example.hms.service.support.ApprovedLeave.covers(
+                com.example.hms.service.support.ApprovedLeave.touching(leaveRepository, staffId, servedHospitalId,
+                    date, date),
+                appointmentDateTime, appointmentDateTime.plusMinutes(1))) {
+            log.info("Staff {} is on approved leave on {} at {}", staffId, date, time);
+            return false;
+        }
 
-        return availabilityRepository.findByStaff_IdAndDate(staffId, date)
+        // A day record is the hospital's own, like a leave: one kept from another hospital (the record keeps its
+        // id when it moves) neither closes nor describes a day here, and the day this hospital entered is the one
+        // read, whatever the other one holds for the same date.
+        return availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date)
             .map(a -> {
                 log.info("Checking staff availability: staffId={}, date={}, time={}, availableFrom={}, availableTo={}, dayOff={}",
                     staffId, date, time, a.getAvailableFrom(), a.getAvailableTo(), a.isDayOff());
@@ -118,7 +165,14 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
                         staffId, date, a.getAvailableFrom(), a.getAvailableTo());
                     return false;
                 }
-                boolean ok = !time.isBefore(a.getAvailableFrom()) && !time.isAfter(a.getAvailableTo());
+                // Review of #1869 (Rex): hours that end at or before they start run past midnight (the day a night
+                // shift writes, 22:00-06:00). Compared as two clock times, no time of the day was ever inside
+                // them and the whole day was refused. On their date they hold from their start; the hours after
+                // midnight fall on the next date, so a time before this date's hours start is still inside the
+                // night that began the day before.
+                boolean ok = time.isBefore(a.getAvailableFrom())
+                    ? insideTheNightBefore(staffId, servedHospitalId, date, time)
+                    : runsPastMidnight(a) || !time.isAfter(a.getAvailableTo());
                 if (!ok) {
                     log.info("Staff {} not available at {} (available {}-{})",
                         staffId, time, a.getAvailableFrom(), a.getAvailableTo());
@@ -132,6 +186,26 @@ public class StaffAvailabilityServiceImpl implements StaffAvailabilityService {
                 log.info("No availability record found for staff {} on {} — treating as available (open schedule)", staffId, date);
                 return true;
             });
+    }
+
+    /** Hours that end at or before they start: they run into the next date. */
+    private static boolean runsPastMidnight(StaffAvailability day) {
+        return !day.getAvailableTo().isAfter(day.getAvailableFrom());
+    }
+
+    /** Whether {@code time} of {@code date} is inside hours this hospital entered for the day before, past midnight. */
+    private boolean insideTheNightBefore(UUID staffId, UUID servedHospitalId, LocalDate date, LocalTime time) {
+        return availabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, servedHospitalId, date.minusDays(1))
+            .filter(before -> !before.isDayOff() && before.getAvailableFrom() != null
+                && before.getAvailableTo() != null)
+            // Review of #1872 (Rex): hours the rota wrote for the day's shifts are two clock times, less than 24
+            // hours: with 06:00-14:00 and 20:00-10:00 they cannot say "until 10:00 the next day". The night's end
+            // is read from the shifts themselves, so the morning after is inside it up to its real end.
+            .map(before -> before.isWrittenForShift() && shiftRepository != null
+                ? com.example.hms.service.support.ShiftDayRecord.nightReaches(shiftRepository, staffId,
+                    servedHospitalId, date.minusDays(1), date.atTime(time))
+                : runsPastMidnight(before) && !time.isAfter(before.getAvailableTo()))
+            .orElse(false);
     }
 
 }

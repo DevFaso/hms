@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
@@ -10,6 +10,7 @@ import {
   auditRowDetail,
 } from './audit-description.service';
 import { AUDIT_DESCRIPTION_PATTERNS } from './audit-description-patterns';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D894: the super-admin audit log in French still showed "Super-admin
@@ -23,7 +24,7 @@ describe('AuditDescriptionService (QA D894)', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -70,6 +71,41 @@ describe('AuditDescriptionService (QA D894)', () => {
     translate.use(lang);
     return service.describe({ eventDescription, entityType });
   };
+
+  it('uses the ledger direction for outgoing and incoming movements', () => {
+    expect(describeIn('en', 'TRANSFER: 5 units — transfer')).toContain('-5 units');
+    expect(describeIn('es', 'DISPENSE: 1 units')).toContain('-1 unidad');
+    expect(describeIn('fr', 'RECEIPT: 5 units')).toContain('+5 unités');
+  });
+
+  it('shows signed adjustment quantities and ledger reasons', () => {
+    expect(describeIn('fr', 'ADJUSTMENT: 1.00 units — CYCLE_COUNT_VARIANCE')).toContain(
+      '+1 unité (Écart d’inventaire)',
+    );
+    expect(describeIn('fr', 'ADJUSTMENT: -1 units — EXPIRY_WRITE_OFF')).toContain(
+      '-1 unité (Mise au rebut',
+    );
+    expect(
+      describeIn(
+        'en',
+        'ADJUSTMENT [no second person: no other stock user can confirm at this hospital]: 2 units',
+      ),
+    ).toContain('+2 units');
+  });
+  it('review of #1926: only the server’s own statement reads as « recorded by one person »; a typed reason never does', () => {
+    const note = '[no second person: nobody else holds a stock role at this hospital]';
+    const alone = describeIn('en', `ADJUSTMENT ${note}: -8.00 units — count`);
+    expect(alone).toContain('recorded by one person');
+    expect(describeIn('en', `ADJUSTMENT ${note}: -8.00 units`)).toContain('recorded by one person');
+    expect(describeIn('fr', `ADJUSTMENT ${note}: -8.00 units — count`)).toContain(
+      'enregistré par une seule personne',
+    );
+
+    // A second person confirmed this one; the reason only quotes the note.
+    const typed = describeIn('en', `ADJUSTMENT: -8.00 units — count ${note}`);
+    expect(typed).not.toContain('recorded by one person');
+    expect(typed).toContain(`count ${note}`);
+  });
 
   it('QA R115: names each imaging write in all three languages, never « created: imaging order »', () => {
     const writes: [string, string][] = [
@@ -276,6 +312,20 @@ describe('AuditDescriptionService (QA D894)', () => {
       expect(describeIn(language, 'Possible duplicate kept as a separate patient')).toBe(text);
     }
   });
+  for (const [lang, labels] of Object.entries(nationalIuOperations)) {
+    for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
+      it(`reads the national health code ${operation} audit in ${lang} without the stored operation code`, () => {
+        const prefixes: Record<string, string> = {
+          en: 'Patient national health code: ',
+          fr: 'Code santé du patient : ',
+          es: 'Código de salud del paciente: ',
+        };
+        expect(describeIn(lang, `Patient national health code: ${operation}`)).toBe(
+          prefixes[lang] + labels[index],
+        );
+      });
+    }
+  }
   for (const [lang, labels] of Object.entries(nationalIuOperations)) {
     for (const [index, operation] of ['CREATE', 'UPDATE', 'CLEAR', 'SHOW_FULL'].entries()) {
       it(`reads the national IU ${operation} audit in ${lang} without the stored operation code`, () => {
@@ -671,7 +721,7 @@ describe('AuditDescriptionService: adolescent confidentiality age (r66 D2904)', 
   let service: AuditDescriptionService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -783,7 +833,7 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
   let service: AuditDescriptionService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -906,7 +956,7 @@ describe('AuditDescriptionService: administration writes name their target (QA r
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);

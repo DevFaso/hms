@@ -138,6 +138,8 @@ public class ImagingResultController {
         return ResponseEntity.ok(report);
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/order/{orderId}/all")
     // NURSE reads the history because addenda live in it — "findings revised,
     // suspicious mass" is exactly the version a ward nurse must act on. The

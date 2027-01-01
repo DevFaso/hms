@@ -100,6 +100,8 @@ public class BedManagementController {
         return ResponseEntity.ok(bedManagementService.getBedsByWard(wardId));
     }
 
+    // Not a read of the record: free beds. The patient only filters the list (QA D609).
+    @com.example.hms.security.audit.PatientAccessAudited(skip = true)
     @GetMapping("/beds/available")
     @PreAuthorize(READ_ROLES)
     @Operation(summary = "List assignable beds (active + AVAILABLE) across the active hospital")

@@ -118,6 +118,7 @@ class OrderWithoutVisitChargePostgresIT {
     @Autowired private PlatformTransactionManager transactions;
 
     @MockitoBean private RoleValidator roleValidator;
+    @MockitoBean private com.example.hms.service.notification.UrgentOrderNotices urgentOrderNotices;
     @MockitoBean private RecordAccessPolicy recordAccessPolicy;
     @MockitoBean private CrossHospitalReachRecorder reachRecorder;
     @MockitoBean private PatientSubjectReadGuard subjectReadGuard;

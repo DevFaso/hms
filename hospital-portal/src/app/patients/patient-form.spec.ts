@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MATCH_DESCRIPTION_KEYS, PatientFormComponent } from './patient-form';
@@ -22,6 +21,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { RoleContextService } from '../core/role-context.service';
 import { ReceptionService } from '../reception/reception.service';
 import { RegistrationService, HospitalRegistration } from '../services/registration.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockMatch(overrides: Partial<RegistrationMatch> = {}): RegistrationMatch {
   return {
@@ -82,7 +82,7 @@ describe('PatientFormComponent', () => {
     } as unknown as RoleContextService;
 
     await TestBed.configureTestingModule({
-      imports: [PatientFormComponent, TranslateModule.forRoot()],
+      imports: [PatientFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

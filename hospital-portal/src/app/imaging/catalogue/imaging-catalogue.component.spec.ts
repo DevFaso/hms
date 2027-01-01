@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ImagingCatalogueComponent } from './imaging-catalogue.component';
@@ -12,6 +12,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { closeScreens, openScreen } from '../../testing/screen-frame';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D3450 (r70, High): the hospital admin and the radiologist say, per exam of the imaging
@@ -39,7 +40,7 @@ describe('ImagingCatalogueComponent (D3450: « peut révéler une grossesse »)'
   function render(exams: ImagingCatalogueExam[]): ComponentFixture<ImagingCatalogueComponent> {
     api.list.and.returnValue(of(exams));
     TestBed.configureTestingModule({
-      imports: [ImagingCatalogueComponent, TranslateModule.forRoot()],
+      imports: [ImagingCatalogueComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingCatalogueService, useValue: api },
         { provide: ToastService, useValue: toast },
@@ -195,7 +196,7 @@ describe('ImagingCatalogueComponent (D3450: « peut révéler une grossesse »)'
     TestBed.resetTestingModule();
     api.list.and.returnValue(throwError(() => ({ status: 500 })));
     TestBed.configureTestingModule({
-      imports: [ImagingCatalogueComponent, TranslateModule.forRoot()],
+      imports: [ImagingCatalogueComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingCatalogueService, useValue: api },
         { provide: ToastService, useValue: toast },

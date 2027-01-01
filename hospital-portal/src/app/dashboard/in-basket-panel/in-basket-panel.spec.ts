@@ -13,7 +13,7 @@ import {
   InBasketSummary,
   InBasketItem,
 } from '../../services/in-basket.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { Router, provideRouter } from '@angular/router';
 
@@ -51,6 +51,7 @@ function mockPage(items: InBasketItem[] = [mockItem()]): InBasketPage {
 
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { UrgentAlertsStub, urgentAlertsStub } from '../../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 registerLocaleData(localeFr);
 
@@ -73,7 +74,7 @@ describe('InBasketPanelComponent', () => {
     inBasketSpy.getSummary.and.returnValue(of(mockSummary()));
 
     await TestBed.configureTestingModule({
-      imports: [InBasketPanelComponent, TranslateModule.forRoot()],
+      imports: [InBasketPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -142,6 +143,12 @@ describe('InBasketPanelComponent', () => {
     expect(fixture.nativeElement.querySelector('.summary-error').textContent).toContain(
       'inBasket.summaryLoadFailed',
     );
+    // QA OFF-04 (round 2): counts that could not be read are not zeros.
+    const counts = [...fixture.nativeElement.querySelectorAll('.tab-count:not([data-testid])')].map(
+      (n: Element) => n.textContent?.trim(),
+    );
+    expect(counts.length).toBe(5);
+    expect(counts.every((c) => c === '—')).toBeTrue();
     inBasketSpy.getSummary.and.returnValue(of(mockSummary()));
     component.refresh();
     fixture.detectChanges();
@@ -155,6 +162,12 @@ describe('InBasketPanelComponent', () => {
     expect(component.loadError()).toBeTrue();
     expect(component.summaryError()).toBeFalse();
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
+    // The urgent count is counted from the items: unknown when they could not be read.
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="in-basket-critical-count"]')
+        .textContent.trim(),
+    ).toBe('—');
   });
 
   it('should filter items by type', () => {

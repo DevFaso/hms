@@ -88,6 +88,11 @@ class PatientPortalServiceImplEducationTest {
 
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         when(patientRepository.findByUserId(userId)).thenReturn(Optional.of(patient));
+
+        // A patient's education question is refused by default
+        // (hms.patient-education.questions-enabled); the tests of its rules run with the switch
+        // on, and the refusal has its own tests below.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "educationQuestionsEnabled", true);
     }
 
     private EducationResource resource(boolean active) {
@@ -344,6 +349,64 @@ class PatientPortalServiceImplEducationTest {
                             .build()))
                     .isInstanceOf(ResourceNotFoundException.class);
             verify(educationQuestionRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("education questions are refused for now (owner decision 2026-12-26)")
+    class QuestionsRefused {
+
+        @BeforeEach
+        void switchOff() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "educationQuestionsEnabled", false);
+        }
+
+        private void assertRefused(PatientEducationQuestionSubmitDTO dto, String key) {
+            assertThatThrownBy(() -> service.submitMyEducationQuestion(auth, dto))
+                    .isInstanceOf(com.example.hms.exception.BusinessException.class)
+                    .satisfies(e -> assertThat(((com.example.hms.exception.BusinessException) e).getMessageKey())
+                            .isEqualTo(key));
+            verify(educationQuestionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("a general question is refused and nothing is saved: contact the clinic")
+        void generalQuestion_refused() {
+            assertRefused(PatientEducationQuestionSubmitDTO.builder()
+                    .questionText("When should I come back?")
+                    .build(), "patient.education.questionsUnavailable");
+        }
+
+        @Test
+        @DisplayName("a question about assigned material is refused too")
+        void resourceQuestion_refused() {
+            assertRefused(PatientEducationQuestionSubmitDTO.builder()
+                    .resourceId(resourceId)
+                    .questionText("Is this normal?")
+                    .isUrgent(false)
+                    .build(), "patient.education.questionsUnavailable");
+        }
+
+        @Test
+        @DisplayName("an urgent question gets the urgent wording: go to the clinic or call for help")
+        void urgentQuestion_refusedWithTheUrgentWording() {
+            assertRefused(PatientEducationQuestionSubmitDTO.builder()
+                    .resourceId(resourceId)
+                    .questionText("Is this bleeding normal?")
+                    .isUrgent(true)
+                    .build(), "patient.education.questionsUnavailableUrgent");
+        }
+
+        @Test
+        @DisplayName("the questions already saved stay readable")
+        void savedQuestions_stayReadable() {
+            PatientEducationQuestion saved = new PatientEducationQuestion();
+            when(educationQuestionRepository.findByPatientIdOrderByCreatedAtDesc(patientId))
+                    .thenReturn(java.util.List.of(saved));
+            when(educationQuestionMapper.toResponseDTO(saved))
+                    .thenReturn(new com.example.hms.payload.dto.education.PatientEducationQuestionResponseDTO());
+
+            assertThat(service.getMyEducationQuestions(auth)).hasSize(1);
         }
     }
 

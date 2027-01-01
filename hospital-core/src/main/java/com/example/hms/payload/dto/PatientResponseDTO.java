@@ -40,6 +40,9 @@ public class PatientResponseDTO {
     private UUID id;
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String nationalUniqueIdMasked;
+    /** The end of the national health code only; the whole code is read through its audited reveal. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String nationalHealthCodeMasked;
     private String firstName;
     private String lastName;
     private String middleName;

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AdvanceDirectivesTabComponent } from './advance-directives-tab.component';
@@ -14,6 +13,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Advance-directives tab (P2 #13) — the first write surface for a table that
@@ -48,7 +48,7 @@ describe('AdvanceDirectivesTabComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [AdvanceDirectivesTabComponent, TranslateModule.forRoot()],
+      imports: [AdvanceDirectivesTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: AdvanceDirectiveService, useValue: directiveService },

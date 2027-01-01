@@ -3,7 +3,6 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -11,6 +10,7 @@ import { TransfusionService } from '../services/transfusion.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The blood stock alert of the in-basket opens /transfusions?tab=units: the screen lands on the stock, through
@@ -47,7 +47,7 @@ describe('TransfusionComponent — the stock alert opens the stock', () => {
     tx.listAssignableUnits.and.returnValue(of([]));
     tx.listVerifierCandidates.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

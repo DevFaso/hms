@@ -28,6 +28,11 @@
       aria-labelledby="labor-ward-title"
     >
       <h3 id="labor-ward-title" class="section-heading">{{ 'LABOR.WARD_TITLE' | translate }}</h3>
+      <p>
+        <a routerLink="/labour-board" data-testid="labor-ward-board-link">{{
+          'LABOUR_BOARD.OPEN_BOARD' | translate
+        }}</a>
+      </p>
       @switch (wardState()) {
         @case ('loading') {
           <p class="muted" role="status">{{ 'COMMON.LOADING' | translate }}</p>
@@ -382,12 +387,15 @@
             P{{ episode.para }}
           }
         }
-        @if (episode.membraneStatus) {
+        @if (recentLiquor(); as colour) {
+          · {{ 'LABOR.LIQUOR' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ 'LABOR.LIQUOR_' + colour | translate }}
+        } @else if (episode.membraneStatus) {
           · {{ 'LABOR.MEMBRANE_' + episode.membraneStatus | translate }}
         }
         @if (episode.activePhaseStartAt) {
           · {{ 'LABOR.ACTIVE_PHASE_SINCE' | translate }}{{ 'COMMON.COLON' | translate }}
-          {{ episode.activePhaseStartAt | serverTime | dateTime: 'time' }}
+          {{ episode.activePhaseStartAt | serverTime | dateTime }}
         } @else {
           · {{ 'LABOR.LATENT_PHASE' | translate }}
         }
@@ -478,7 +486,7 @@
           }}
           @if (record.placentaDeliveredAt) {
             · {{ 'LABOR.PLACENTA_TIME' | translate }}
-            {{ record.placentaDeliveredAt | serverTime | dateTime: 'time' }}
+            {{ record.placentaDeliveredAt | serverTime | dateTime }}
           }
           · {{ 'LABOR.UTEROTONIC_GIVEN' | translate }}{{ 'COMMON.COLON' | translate }}
           {{
@@ -1285,7 +1293,7 @@
       <tbody>
         @for (entry of rows; track entry.id) {
           <tr class="data-row {{ entryAlertClass(entry) }}">
-            <td>{{ entry.observationTime | serverTime | dateTime: 'time' }}</td>
+            <td>{{ entry.observationTime | serverTime | dateTime }}</td>
             <td>{{ entry.fetalHeartRateBpm ?? '—' }}</td>
             <td>
               {{ entry.liquorColour ? ('LABOR.LIQUOR_' + entry.liquorColour | translate) : '—' }}
@@ -1304,10 +1312,15 @@
                 —
               }
             </td>
-            <td>
-              {{ entry.systolicBpMmHg ?? '—' }}/{{ entry.diastolicBpMmHg ?? '—' }} ·
-              {{ entry.pulseBpm | measure: 'bpm' }} ·
-              {{ entry.temperatureCelsius | measure: '°C' }}
+            <!-- QA r127 A-15: no vital sign on this row is one dash, not « —/— · — · — ». -->
+            <td data-testid="partograph-entry-vitals">
+              @if (hasMaternalVitals(entry)) {
+                {{ entry.systolicBpMmHg ?? '—' }}/{{ entry.diastolicBpMmHg ?? '—' }} ·
+                {{ entry.pulseBpm | measure: 'bpm' }} ·
+                {{ entry.temperatureCelsius | measure: '°C' }}
+              } @else {
+                —
+              }
             </td>
             <!-- QA R105-05: one chip per kind of alert, then each alert's own sentence as text
                  (two crossed lines read as two identical « Progression » chips, the why in a tooltip). -->

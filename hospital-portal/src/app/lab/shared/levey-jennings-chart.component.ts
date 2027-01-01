@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LJ_PLOT_HEIGHT_PX, LjGroup } from './levey-jennings';
 
 /**
@@ -12,7 +12,7 @@ import { LJ_PLOT_HEIGHT_PX, LjGroup } from './levey-jennings';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-levey-jennings-chart',
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   template: `
     <figure class="lj">
       <div class="lj-grid">

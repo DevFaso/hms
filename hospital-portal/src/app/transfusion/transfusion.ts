@@ -1,3 +1,4 @@
+import { personName } from '../shared/pipes/person-name.pipe';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import {
@@ -15,7 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   AboGroup,
@@ -58,6 +59,7 @@ import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { PreviousReactionsComponent } from '../shared/previous-reactions/previous-reactions.component';
+import { GroupKnownElsewhereComponent } from '../shared/group-known-elsewhere/group-known-elsewhere.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -107,11 +109,12 @@ type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respir
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientPickerComponent,
     OPositiveReleasesComponent,
     PreviousReactionsComponent,
+    GroupKnownElsewhereComponent,
     IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',
@@ -376,6 +379,7 @@ export class TransfusionComponent implements OnInit {
   showGroupModal = signal(false);
   groupSubmitting = signal(false);
   groupForm = this.emptyGroupForm();
+  groupPatientName = signal('');
   groupNeedsPatient = signal(false);
   groupPickerPatient = signal<PatientResponse | null>(null);
   /** QA r70 D3221: the chart's (declared) group of the patient being typed; a cross-check, never a default. */
@@ -750,6 +754,8 @@ export class TransfusionComponent implements OnInit {
   /* ── Type and screen ── */
 
   openGroupModal(): void {
+    const patient = this.selectedPatient();
+    this.groupPatientName.set(patient ? personName(patient) : '');
     this.resetGroupFor(this.selectedPatient()?.id ?? '', this.selectedPatient()?.bloodType);
     this.showGroupModal.set(true);
   }
@@ -760,6 +766,7 @@ export class TransfusionComponent implements OnInit {
    * screens that request's patient, whichever patient the request form last held.
    */
   openGroupModalForRequest(request: TransfusionRequestResponse): void {
+    this.groupPatientName.set(request.patientName ?? '');
     this.resetGroupFor(request.patientId, request.patientDeclaredBloodType);
     this.showGroupModal.set(true);
   }
@@ -1268,6 +1275,17 @@ export class TransfusionComponent implements OnInit {
       ?.decisionRequired;
   }
 
+  /** QA r125 I-01: the RhD of the bag picked, for the warning of a patient known RhD negative elsewhere. */
+  emergencyUnitRh(): string | null {
+    const options = this.emergencyOptions();
+    const id = this.emergencyUnitId;
+    return (
+      options?.units.find((u) => u.id === id)?.rhFactor ??
+      options?.incompatibleUnits.find((u) => u.id === id)?.rhFactor ??
+      null
+    );
+  }
+
   /** The bag picked goes out ahead of O negative the system shows: a statement first. */
   emergencyStatementRequired(): boolean {
     const options = this.emergencyOptions();
@@ -1513,6 +1531,38 @@ export class TransfusionComponent implements OnInit {
       });
   }
 
+  readonly issuing = signal<{ requestId: string; unit: BloodUnitResponse; patient: string } | null>(
+    null,
+  );
+
+  askIssue(unit: BloodUnitResponse): void {
+    const request = this.selectedRequest();
+    if (!request || !request.patientName || this.crossmatchBlocks(unit.id)) return;
+    this.issuing.set({ requestId: request.id, unit, patient: request.patientName });
+  }
+
+  confirmIssue(): void {
+    const pending = this.issuing();
+    this.issuing.set(null);
+    const request = this.selectedRequest();
+    if (
+      !pending ||
+      !request ||
+      request.id !== pending.requestId ||
+      request.patientName !== pending.patient
+    )
+      return;
+    const unit = request.units.find((u) => u.id === pending.unit.id);
+    if (
+      unit?.status === 'CROSSMATCHED' &&
+      unit.aboGroup === pending.unit.aboGroup &&
+      unit.rhFactor === pending.unit.rhFactor &&
+      unit.unitNumber === pending.unit.unitNumber &&
+      !this.crossmatchBlocks(unit.id)
+    )
+      this.issueUnit(unit);
+  }
+
   issueUnit(unit: BloodUnitResponse, additionalUnit = false): void {
     const request = this.selectedRequest();
     if (!request) return;
@@ -1632,8 +1682,17 @@ export class TransfusionComponent implements OnInit {
     return systolic != null && diastolic != null && diastolic >= systolic;
   }
 
+  temperatureTooPrecise(): boolean {
+    const value = this.hangForm.temperature;
+    return value != null && !Number.isInteger(value * 10);
+  }
+
   hangVitalsInvalid(): boolean {
-    return this.hangVitalsOutOfBounds().length > 0 || this.hangPressureSwapped();
+    return (
+      this.temperatureTooPrecise() ||
+      this.hangVitalsOutOfBounds().length > 0 ||
+      this.hangPressureSwapped()
+    );
   }
 
   hangIncomplete(): boolean {
@@ -1826,6 +1885,16 @@ export class TransfusionComponent implements OnInit {
    * redone and nothing is offered on it. A bag released since the mark keeps its bedside start, as the server
    * allows it. Both facts are read from the server, never recomputed here.
    */
+  requestNeedsRepeat(): boolean {
+    const request = this.selectedRequest();
+    return (
+      request?.status === 'CROSSMATCHED' &&
+      !!request.units?.some(
+        (unit) => unit.status === 'CROSSMATCHED' && this.crossmatchBlocks(unit.id),
+      )
+    );
+  }
+
   crossmatchBlocks(unitId: string): boolean {
     const crossmatch = this.crossmatchFor(unitId);
     return !!crossmatch?.invalidatedAt && !crossmatch.releasedSinceInvalidation;
@@ -1840,6 +1909,12 @@ export class TransfusionComponent implements OnInit {
 
   crossmatchFor(unitId: string) {
     return (this.selectedRequest()?.crossmatches ?? []).find((c) => c.bloodUnitId === unitId);
+  }
+
+  unitStatusLabel(unit: BloodUnitResponse): string {
+    return unit.expired && unit.status === 'AVAILABLE'
+      ? 'TRANSFUSION.EXPIRED'
+      : `TRANSFUSION.UNIT_STATUS_${unit.status}`;
   }
 
   statusClass(status: string): string {

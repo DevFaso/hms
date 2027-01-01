@@ -30,6 +30,7 @@ export const NAV_ENTRY_LOAD_ENDPOINTS: Readonly<Record<string, readonly string[]
   '/panels': [],
   '/roi': ['GET /roi-requests'],
   '/maternity': [],
+  '/labour-board': ['GET /labor/board'],
   '/prescriptions': ['GET /prescriptions'],
   '/refills': ['GET /refills'],
   '/nurse-station': ['GET /nurse/vitals/due', 'GET /nurse/medications/mar'],

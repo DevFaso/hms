@@ -59,6 +59,25 @@ public final class PatientMeasureRules {
         }
         requireFundalHeightApplicable(vital.getPatient(), fundalHeightCm);
         requireHeadCircumferenceApplicable(vital.getPatient(), vital.getHeadCircumferenceCm(), today);
+        dropMaternalConcernsNotApplicable(vital);
+    }
+
+    /**
+     * QA r128: the pregnancy and postpartum warning signs of a set recorded for a patient recorded as male are not
+     * kept. The forms hide that block for such a patient, and a sign ticked before the patient was read stayed
+     * behind it: it was sent, stored, and shown on the chart. Dropped, not refused: a typed measure that does not
+     * apply is a mistake its author can correct, but a tick behind a block the form no longer shows cannot be
+     * unticked, and a set of vitals (one kept on a device and sent later, or from a page loaded before the form
+     * was corrected) is never lost to it. Called by every vitals write before its save.
+     *
+     * @return whether something was dropped
+     */
+    public static boolean dropMaternalConcernsNotApplicable(PatientVitalSign vital) {
+        if (vital == null || vital.getMaternalConcerns() == null || !isRecordedMale(vital.getPatient())) {
+            return false;
+        }
+        vital.setMaternalConcerns(null);
+        return true;
     }
 
     /** Refuses a fundal height for a patient recorded as male. */

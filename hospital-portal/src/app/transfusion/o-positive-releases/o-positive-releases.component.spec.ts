@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OPositiveReleasesComponent } from './o-positive-releases.component';
@@ -16,6 +15,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function decision(over: Partial<OPositiveReleaseDecision> = {}): OPositiveReleaseDecision {
   return {
@@ -97,7 +97,7 @@ describe('OPositiveReleasesComponent (V380)', () => {
     tx.listPositiveReleases.and.returnValue(of(rows));
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [OPositiveReleasesComponent, TranslateModule.forRoot()],
+      imports: [OPositiveReleasesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: TransfusionService, useValue: tx },
         { provide: ToastService, useValue: toast },

@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { EncounterNoteFormComponent } from './encounter-note-form.component';
 import { SmartPhraseService } from '../../services/smart-phrase.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1151 (round 21): an encounter note with every section empty was saved
@@ -19,7 +19,7 @@ describe('EncounterNoteFormComponent — an empty note is refused (QA D1151)', (
     ]);
     phrases.autocomplete.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [EncounterNoteFormComponent, TranslateModule.forRoot()],
+      imports: [EncounterNoteFormComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: SmartPhraseService, useValue: phrases }],
     });
     fixture = TestBed.createComponent(EncounterNoteFormComponent);

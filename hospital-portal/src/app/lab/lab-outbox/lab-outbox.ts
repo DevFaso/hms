@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
@@ -55,7 +55,7 @@ import {
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     LabValuePipe,
     LabCorrectionBadgeComponent,
   ],
@@ -82,6 +82,14 @@ export class LabOutboxComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  protected scopeName(): string | null {
+    const id = this.roleContext.effectiveHospitalIdForRequest?.();
+    if (!id) return null;
+    return (
+      this.roleContext.workHospitals?.find((h) => h.id === id)?.name ??
+      (this.roleContext.activeHospitalId === id ? this.roleContext.activeHospitalName?.() : null)
+    );
+  }
   private readonly translate = inject(TranslateService);
 
   loading = signal(true);

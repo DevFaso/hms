@@ -80,6 +80,12 @@ public class DispenseController {
                 dispenseService.searchWorkQueue(body.term(), pageable, claim)));
     }
 
+    @GetMapping("/work-queue/{prescriptionId}/review")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
+    public ResponseEntity<ApiResponseWrapper<DispenseService.Review>> reviewForDispense(@PathVariable UUID prescriptionId) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(dispenseService.reviewForDispense(prescriptionId)));
+    }
+
     @PostMapping("/work-queue/{prescriptionId}/claim")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
     @Operation(summary = "Claim a work-queue prescription",
@@ -237,6 +243,8 @@ public class DispenseController {
                 dispenseService.listDispensableLots(prescriptionId, pharmacyId)));
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/prescription/{prescriptionId}")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'DOCTOR', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "List dispenses by prescription",

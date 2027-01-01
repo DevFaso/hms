@@ -10,7 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 
 import {
@@ -62,7 +62,7 @@ function itemIds(instrument: ProInstrumentView, only?: readonly number[]): strin
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ProInstrumentFormComponent,
   ],
   templateUrl: './my-screenings.component.html',
@@ -156,7 +156,7 @@ export class MyScreeningsComponent implements OnInit {
   start(instrument: ProSelfReportAvailable): void {
     this.active.set(instrument);
     this.answers.set({});
-    this.language = this.translate.currentLang || '';
+    this.language = this.translate.getCurrentLang() || '';
     this.instrumentRequests.next({ code: instrument.code, language: this.language });
   }
 

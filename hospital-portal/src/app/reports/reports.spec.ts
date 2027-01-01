@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import { of, Subject, throwError } from 'rxjs';
 
@@ -9,6 +9,7 @@ import { ReportDefinitionResponse, ReportRunResponse, ReportsService } from './r
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function definition(overrides: Partial<ReportDefinitionResponse> = {}): ReportDefinitionResponse {
   return {
@@ -68,7 +69,7 @@ describe('ReportsComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [ReportsComponent, TranslateModule.forRoot()],
+      imports: [ReportsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ReportsService, useValue: mockService },
         { provide: ToastService, useValue: mockToast },

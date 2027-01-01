@@ -81,6 +81,9 @@ public class BreakGlassController {
         return ResponseEntity.ok(breakGlassService.revoke(sessionId, request));
     }
 
+    // Not a read of the record: the emergency-access sessions open on it, read by the banner.
+    // Counting it would add a read to the session each time the banner looks at the session.
+    @com.example.hms.security.audit.PatientAccessAudited(skip = true)
     @GetMapping("/active")
     @Operation(summary = "List live sessions for a patient",
                description = "Powers the patient-detail emergency-access banner. Returns only sessions "
@@ -92,6 +95,8 @@ public class BreakGlassController {
         return ResponseEntity.ok(breakGlassService.listLiveForPatient(patientId));
     }
 
+    // Not a read of the record: whether the caller holds a session, asked before anything is shown.
+    @com.example.hms.security.audit.PatientAccessAudited(skip = true)
     @GetMapping("/me")
     @Operation(summary = "Find the caller's live session for a patient",
                description = "Used by clients that need to know whether the current user already holds "

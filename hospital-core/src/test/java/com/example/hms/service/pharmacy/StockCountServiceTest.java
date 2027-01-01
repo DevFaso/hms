@@ -125,13 +125,13 @@ class StockCountServiceTest {
         when(counts.save(count)).thenReturn(count);
         UUID movementId = UUID.randomUUID();
         UUID witness = UUID.randomUUID();
-        when(movements.recordTransaction(any())).thenReturn(StockTransactionResponseDTO.builder().id(movementId).build());
+        when(movements.recordConfirmedCountAdjustment(any())).thenReturn(StockTransactionResponseDTO.builder().id(movementId).build());
         var confirmation = new StockCountConfirmationDTO(true, witness);
         assertThat(service.confirm(count.getId(), confirmation).getAdjustmentId()).isEqualTo(movementId);
         assertThat(count.getSamePersonConfirmation()).isTrue();
         assertThat(service.confirm(count.getId(), confirmation).getAdjustmentId()).isEqualTo(movementId);
         var movement = ArgumentCaptor.forClass(StockTransactionRequestDTO.class);
-        verify(movements, times(1)).recordTransaction(movement.capture());
+        verify(movements, times(1)).recordConfirmedCountAdjustment(movement.capture());
         assertThat(movement.getValue().getQuantity()).isEqualByComparingTo("-2");
         assertThat(movement.getValue().getWitnessedBy()).isEqualTo(witness);
         assertThat(movement.getValue().getReferenceId()).isEqualTo(count.getId());
@@ -162,7 +162,7 @@ class StockCountServiceTest {
         when(users.findById(actor.getId())).thenReturn(Optional.of(actor));
         when(counts.findLocked(count.getId(), hospital.getId())).thenReturn(Optional.of(count));
         when(counts.save(count)).thenReturn(count);
-        when(movements.recordTransaction(any())).thenReturn(StockTransactionResponseDTO.builder().id(UUID.randomUUID()).build());
+        when(movements.recordConfirmedCountAdjustment(any())).thenReturn(StockTransactionResponseDTO.builder().id(UUID.randomUUID()).build());
         var result = service.confirm(count.getId(), new StockCountConfirmationDTO(true, null));
         assertThat(result.getSamePersonConfirmation()).isFalse();
         verifyNoInteractions(assignments);

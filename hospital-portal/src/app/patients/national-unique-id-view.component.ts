@@ -7,7 +7,7 @@ import {
   effect,
   inject,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { PatientService } from '../services/patient.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PATIENT_IDENTITY_EDIT_ROLES } from './patient-chart/chart-access';
@@ -16,7 +16,7 @@ import { PATIENT_IDENTITY_EDIT_ROLES } from './patient-chart/chart-access';
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-national-unique-id-view',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   // QA D2031: the label and the value were glued and unstyled in the header.
   styles: [
     `

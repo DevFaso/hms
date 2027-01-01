@@ -6,7 +6,7 @@ import {
   tick,
 } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import {
@@ -23,6 +23,7 @@ import {
 } from '../../services/patient.service';
 import { ToastService } from '../../core/toast.service';
 import { NotificationDeliveryStatus } from '../../shared/delivery-warnings';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r70 D3206: the desk hands over a patient's portal activation code. */
 describe('PatientPortalActivationComponent', () => {
@@ -48,7 +49,7 @@ describe('PatientPortalActivationComponent', () => {
     patients.getPortalActivationState.and.returnValue(of(pending(null)));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'warning', 'error']);
     await TestBed.configureTestingModule({
-      imports: [PatientPortalActivationComponent, TranslateModule.forRoot()],
+      imports: [PatientPortalActivationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientService, useValue: patients },
         { provide: ToastService, useValue: toast },

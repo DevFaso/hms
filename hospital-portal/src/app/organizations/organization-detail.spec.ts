@@ -1,8 +1,7 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OrganizationDetailComponent } from './organization-detail';
@@ -11,7 +10,9 @@ import {
   OrganizationService,
   TenantLifecycleResponse,
 } from '../services/organization.service';
+import { PURGE_SCHEDULING_UI } from '../core/purge-scheduling-ui';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const fakeOrg = (): OrganizationResponse => ({
   id: 'o1',
@@ -47,28 +48,38 @@ const fakeLifecycle = (
 describe('OrganizationDetailComponent', () => {
   let orgService: jasmine.SpyObj<OrganizationService>;
   let toast: jasmine.SpyObj<ToastService>;
+  /**
+   * « Schedule purge » is hidden for now (core/purge-scheduling-ui.ts). The specs below keep its
+   * dialog under test with the switch on; `undefined` is the app's own value.
+   */
+  let purgeSchedulingUi: boolean | undefined;
+  let fixture: ComponentFixture<OrganizationDetailComponent>;
 
   function setup(): OrganizationDetailComponent {
     TestBed.configureTestingModule({
-      imports: [OrganizationDetailComponent, TranslateModule.forRoot()],
+      imports: [OrganizationDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: OrganizationService, useValue: orgService },
         { provide: ToastService, useValue: toast },
+        ...(purgeSchedulingUi === undefined
+          ? []
+          : [{ provide: PURGE_SCHEDULING_UI, useValue: purgeSchedulingUi }]),
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: { get: (_: string) => 'o1' } } },
         },
       ],
     });
-    const fixture = TestBed.createComponent(OrganizationDetailComponent);
+    fixture = TestBed.createComponent(OrganizationDetailComponent);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
 
   beforeEach(() => {
+    purgeSchedulingUi = true;
     orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', [
       'getById',
       'getLifecycle',
@@ -199,6 +210,57 @@ describe('OrganizationDetailComponent', () => {
 
     expect(orgService.restoreLifecycle).toHaveBeenCalled();
     expect(c.lifecycle()?.lifecycleState).toBe('ACTIVE');
+  });
+
+  describe('while « Schedule purge » is hidden (core/purge-scheduling-ui.ts)', () => {
+    beforeEach(() => {
+      purgeSchedulingUi = undefined;
+      orgService.getById.and.returnValue(of(fakeOrg()));
+    });
+    const button = (test: string): HTMLButtonElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-test="${test}"]`);
+
+    it('an archived organisation offers Restore and no purge, even if a server still answers canSchedulePurge', () => {
+      orgService.getLifecycle.and.returnValue(
+        of(
+          fakeLifecycle({
+            lifecycleState: 'ARCHIVED',
+            canSuspend: false,
+            canArchive: false,
+            canRestore: true,
+            canSchedulePurge: true,
+          }),
+        ),
+      );
+      const c = setup();
+      expect(button('action-schedule-purge')).toBeNull();
+      expect(button('action-restore')).not.toBeNull();
+      c.openAction('schedule-purge');
+      expect(c.activeAction()).toBeNull();
+      expect(orgService.schedulePurge).not.toHaveBeenCalled();
+    });
+
+    it('a purge already scheduled can still be cancelled', () => {
+      orgService.getLifecycle.and.returnValue(
+        of(
+          fakeLifecycle({
+            lifecycleState: 'PENDING_PURGE',
+            canSuspend: false,
+            canArchive: false,
+            canCancelPurge: true,
+          }),
+        ),
+      );
+      orgService.cancelPurge.and.returnValue(
+        of(fakeLifecycle({ lifecycleState: 'ARCHIVED', canRestore: true })),
+      );
+      const c = setup();
+      expect(button('action-cancel-purge')).not.toBeNull();
+      c.openAction('cancel-purge');
+      c.confirm();
+      expect(orgService.cancelPurge).toHaveBeenCalled();
+      expect(c.lifecycle()?.lifecycleState).toBe('ARCHIVED');
+    });
   });
 
   it('schedule-purge sends an explicit purgeScheduledFor when chosen', () => {

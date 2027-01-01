@@ -111,6 +111,7 @@ public class BedBoardDTO {
     @AllArgsConstructor
     public static class OccupantDTO {
         private UUID admissionId;
+        private Boolean infant;
         private UUID patientId;
         private String patientName;
         private String mrn;

@@ -1,3 +1,8 @@
+import {
+  clearTenantBlock,
+  pendingTenantBlock,
+  tenantBlockMessage,
+} from '../core/tenant-block-notice';
 import { activationContactBody } from '../shared/activation-contact';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -16,7 +21,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService, type LoginUserProfile } from '../auth/auth.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
@@ -25,6 +30,7 @@ import { SESSION_LIFETIME_REASON } from '../auth/session-lifetime';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
+import { OfflineDeviceNoticeComponent } from '../offline/offline-device-notice.component';
 import { LegalLinksComponent } from '../legal/legal-links';
 import { toE164 } from '../shared/phone-number';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -51,10 +57,11 @@ const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
     ModalDialogDirective,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     BrandMarkComponent,
     LegalLinksComponent,
     RoleLabelPipe,
+    OfflineDeviceNoticeComponent,
   ],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -176,6 +183,7 @@ export class Login implements OnInit, AfterViewInit {
   /** KC-2b: kick off Authorization Code + PKCE — browser navigates to Keycloak. */
   loginWithKeycloak(): void {
     if (!this.isBrowser || !this.oidcLoginEnabled) return;
+    clearTenantBlock();
     this.error = '';
     this.oidcAuth.login();
   }
@@ -196,6 +204,8 @@ export class Login implements OnInit, AfterViewInit {
     if (reason === SESSION_LIFETIME_REASON) {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
     }
+    // QA PC-2 (r123): the session ended because the account's facility is suspended.
+    this.showTenantBlock();
     // The identity provider's sign-in was refused twice (OidcAuthService.signInAgain).
     if (takeSsoSignInRefused()) {
       this.error = this.translate.instant('LOGIN.SSO_SIGN_IN_REFUSED');
@@ -354,8 +364,18 @@ export class Login implements OnInit, AfterViewInit {
       });
   }
 
+  /** QA PC-2 (r123): says why the account cannot be used, when the server said so. */
+  private showTenantBlock(): void {
+    const blocked = pendingTenantBlock();
+    if (!blocked) return;
+    const said = tenantBlockMessage(blocked);
+    this.error = this.translate.instant(said.key, said.params);
+  }
+
   submit(selectedRole?: string): void {
     if (!this.isBrowser || this.loading) return;
+    // A new sign-in is a new answer: a facility restored since is not announced as suspended.
+    clearTenantBlock();
     this.error = '';
     this.bootstrapSuccess = '';
     if (!this.username || !this.password) {
@@ -495,6 +515,7 @@ export class Login implements OnInit, AfterViewInit {
           // ── Session scope (E9 #55b): the live session decides, never the token ──
           // The login body is DB-fresh, so it stands in when the server cannot
           // be asked; the JWT claims are not consulted on either path.
+          let resolved = false;
           this.sessionScope
             .hydrate({
               forcePasswordChange: res.forcePasswordChange ?? false,
@@ -503,6 +524,7 @@ export class Login implements OnInit, AfterViewInit {
               licenseNumber: res.licenseNumber,
             })
             .subscribe((bootstrap) => {
+              resolved = true;
               const forcePasswordChange = res.forcePasswordChange ?? false;
               const forceUsernameChange = res.forceUsernameChange ?? false;
 
@@ -547,6 +569,15 @@ export class Login implements OnInit, AfterViewInit {
                 : (returnUrl ?? this.auth.resolveLandingPath());
               void this.router.navigateByUrl(dest);
               this.loading = false;
+            })
+            // The session ended while its scope was being read (QA PC-2: the account's
+            // facility is suspended, so the first call was refused and the interceptor
+            // signed out). The read then completes without an answer and this page is
+            // still the one on screen: the form is given back, with the reason.
+            .add(() => {
+              if (resolved) return;
+              this.loading = false;
+              this.showTenantBlock();
             });
         },
         error: (err) => {

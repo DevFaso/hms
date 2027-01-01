@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { ChartReviewComponent } from './chart-review.component';
 import { ChartReview, ChartReviewService } from '../../services/chart-review.service';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA R96-N6: the chart review printed « Métronidazole 250 mg — 250 mg »: the product's strength
@@ -60,7 +61,7 @@ describe('ChartReviewComponent — medication lines (QA R96-N6)', () => {
     ]);
     service.getChartReview.and.returnValue(of(chart()));
     TestBed.configureTestingModule({
-      imports: [ChartReviewComponent, TranslateModule.forRoot()],
+      imports: [ChartReviewComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: ChartReviewService, useValue: service }],
     });
     const translate = TestBed.inject(TranslateService);

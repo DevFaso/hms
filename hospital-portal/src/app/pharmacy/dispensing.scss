@@ -509,6 +509,53 @@ td.refill-cell > .cell-box {
   }
 }
 
+/* QA DV-03: « Intraveineus / e ». The second line of a queue cell is words (a route, a quantity, a
+   status), never an address or a reference: a word breaks only when it cannot fit, so it keeps its
+   column wide enough instead of being squeezed to a letter. QA DV-06: from 1280, not only 1440 (the
+   status column has the room to give there too). */
+@media (min-width: 1280px) {
+  .queue-table td .cell-sub {
+    overflow-wrap: break-word;
+  }
+}
+
+/* QA r127 A-20: a heading is never cut inside a word, so « Renouvellement » and « Prescripteur »
+   take their whole width. On a 1024-class laptop the queue's eight columns still fit the page:
+   the cells, the status badge and the action buttons give up part of their insets, and an action
+   shows its label without its decorative icon. No word is cut and no column is hidden. */
+@include desktop-fit.tight {
+  table.data-table.queue-table > :is(thead, tbody) > tr > :is(th, td) {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+
+  .queue-table .badge {
+    padding-left: 6px;
+    padding-right: 6px;
+    letter-spacing: 0.2px;
+  }
+
+  .queue-table .btn-action {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+
+    .material-symbols-outlined {
+      display: none;
+    }
+  }
+}
+
+/* QA DV-06: at 1440 the queue was 5 px wider than its frame once a route kept its word whole
+   (« Intraveineuse », DV-03). The first screens past the compact band have the least room: the eight
+   columns give 2 px a side there, and no word is cut to make room. */
+@include desktop-fit.snug {
+  table.data-table.queue-table th,
+  table.data-table.queue-table td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
 /* r104 (Low): at 1440 the pinned « Actions » column covered « Prescripteur ». A drug name joined by a
    slash (« Sulfaméthoxazole/Triméthoprime ») has no break, so it set the medication column's minimum
    (about 200 px); with the D4199 minimums the queue was 1119 px in a 1028 px box. And from 1280 to
@@ -532,10 +579,32 @@ td.refill-cell > .cell-box {
   .refill-cell {
     min-width: 9rem;
   }
+
+  /* QA DF-11: « Paracétamo / l ». Breaking anywhere lets the column shrink under a common name; here
+     it keeps room for one (the status column had the room to give). A longer name still breaks. */
+  .queue-table td.medication-cell {
+    min-width: 6.5rem;
+  }
 }
 
 // QA R101-02: the route does not fit the product's form.
 .rx-route-warning {
   color: #991b1b;
   font-weight: 600;
+}
+
+.form-header .btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  &:hover {
+    background: var(--hover-bg, #f3f4f6);
+  }
 }

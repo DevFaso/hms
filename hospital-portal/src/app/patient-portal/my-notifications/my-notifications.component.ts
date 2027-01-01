@@ -1,6 +1,6 @@
 import { allPages } from '../../shared/all-pages';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PatientPortalService, PortalNotification } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
 import { Router } from '@angular/router';
@@ -12,7 +12,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 @Component({
   selector: 'app-my-notifications',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, TranslateModule, EnumLabelPipe],
+  imports: [DateTimePipe, ServerTimePipe, TranslatePipe, EnumLabelPipe],
   templateUrl: './my-notifications.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-notifications.component.scss', '../patient-portal-pages.scss'],

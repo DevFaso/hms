@@ -4,10 +4,21 @@ import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-gr
 import { ClinicalRulesService } from '../services/clinical-rules.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RoleContextService } from '../core/role-context.service';
+import { ConnectivityService } from '../core/connectivity.service';
+import { RecoveryReread } from '../core/recovery-reread';
+import type { CaptureMark } from '../offline/offline-clock';
+import { OfflineVitalsQueueService, isUnreachable } from '../offline/offline-vitals-queue.service';
+import { offlineCryptoAvailable } from '../offline/offline-crypto';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { OfflineListsNoteComponent } from '../offline/offline-lists-note.component';
+import { SessionEndService } from '../core/session-end.service';
+import { NurseStationListsMemory } from './nurse-station-lists-memory.service';
 import {
   Component,
   DestroyRef,
   computed,
+  effect,
+  untracked,
   inject,
   OnInit,
   OnDestroy,
@@ -58,8 +69,17 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { defer, forkJoin, Observable, of, Subscription, interval } from 'rxjs';
-import { catchError, debounceTime, exhaustMap, tap, finalize, map } from 'rxjs/operators';
+import { defer, forkJoin, Observable, of, Subject, Subscription, interval } from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  exhaustMap,
+  switchMap,
+  take,
+  tap,
+  finalize,
+  map,
+} from 'rxjs/operators';
 import {
   NurseTaskService,
   NurseVitalTask,
@@ -84,7 +104,7 @@ import {
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   fromServerDateTime,
   isServerTimeToday,
@@ -124,7 +144,7 @@ import { CdsCard } from '../shared/cds-card/cds-card.model';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { CloseUnseenDialogComponent } from '../reception/close-unseen-dialog/close-unseen-dialog.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
-import { isRecordedMale, offersHeadCircumference } from '../shared/patient-measures';
+import { offersHeadCircumference, offersMaternalConcerns } from '../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -185,10 +205,22 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const RECORD_RETURN_PATTERN =
   /^\/patients\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?tab=[a-z-]+)?$/i;
 
+/** A list of the nurse station that is read on its own and can fail on its own. */
+export type NurseRead =
+  | 'handoffs'
+  | 'completedHandoffs'
+  | 'workboard'
+  | 'pendingAdmissions'
+  | 'nursingTasks'
+  | 'inbox'
+  | 'awaitingTriage';
+
 @Component({
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
+    OfflineListsNoteComponent,
     NumberEntryDirective,
     DateTimeFieldComponent,
     BloodGroupStatusComponent,
@@ -201,7 +233,7 @@ const RECORD_RETURN_PATTERN =
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     TriageFormComponent,
     NursingNotesPanelComponent,
     InBasketPanelComponent,
@@ -231,6 +263,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly encounterService = inject(EncounterService);
+  formatWait(minutes: number | undefined | null): string {
+    if (minutes == null) return '—';
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    const min = this.translate.instant('NURSE.MIN_UNIT');
+    if (!hours) return `${mins} ${min}`;
+    if (hours < 24) return `${hours} h` + (mins ? ` ${mins} ${min}` : '');
+    return (
+      `${Math.floor(hours / 24)} ${this.translate.instant('NURSE.DAY_UNIT')}` +
+      (hours % 24 ? ` ${hours % 24} h` : '')
+    );
+  }
+
   private readonly translate = inject(TranslateService);
   private readonly clinicalRules = inject(ClinicalRulesService);
   /**
@@ -246,7 +291,155 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private readonly trackerWs = inject(PatientTrackerWsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  /** Counts the sessions this page has seen end: a request begun under one is not finished under the next. */
+  private sessionEpoch = 0;
+  private readonly sessionEnded = inject(SessionEndService)
+    .identityEnded$.pipe(takeUntilDestroyed())
+    .subscribe(() => this.sessionEpoch++);
   private readonly roleContext = inject(RoleContextService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly offlineQueue = inject(OfflineVitalsQueueService);
+  /**
+   * Offline phase 1: the connection is down and the two lists a set of vital signs is recorded
+   * from (vitals due, the patient board) are shown as they were at the last answer. Nothing else
+   * is kept: every other list says it could not be read, as before.
+   */
+  readonly listsAsOfLastAnswer = signal(false);
+  /** The patient board on screen is the one last answered (it is kept on its own, without the vitals-due list). */
+  readonly boardAsOfLastAnswer = signal(false);
+  /** QA OFF-04: the flow board could not be read at the last attempt. */
+  readonly flowBoardFailed = signal(false);
+  /**
+   * Rex F5 on #1940: the lists whose last read failed. Each is said on its own tab; a list that
+   * could not be read is never shown as « no handoffs », « no tasks », « no admissions ».
+   */
+  private readonly failedReads = signal<ReadonlySet<NurseRead>>(new Set());
+  readFailed(read: NurseRead): boolean {
+    return this.failedReads().has(read);
+  }
+  /** The reads just `asked` answered, except those in `failed`. */
+  private noteReads(asked: readonly NurseRead[], failed: ReadonlySet<NurseRead>): void {
+    this.failedReads.update((before) => {
+      const now = new Set(before);
+      for (const read of asked) {
+        if (failed.has(read)) now.add(read);
+        else now.delete(read);
+      }
+      return now;
+    });
+  }
+  /** The server cannot be reached now (the device is offline, or a request got no answer). */
+  private unreachableNow(): boolean {
+    return this.connectivity.state() !== 'online';
+  }
+  /**
+   * Offline phase 1: the filter each group of lists on screen was read for (the vitals-due group
+   * and the patient-board group answer separately). With a connection the filter changes at once
+   * and each group follows as it answers, as it always did. With none, a list is kept on screen
+   * only under the filter it was read for: a list of « my patients » is never shown as « all ».
+   */
+  private readonly listsOf: Record<'fast' | 'slow', FilterMode | null> = { fast: null, slow: null };
+
+  /**
+   * The connection was lost while the filter was changing to `mode`. When nothing of `mode` is on
+   * screen yet (both groups still hold the lists of the filter before), the filter goes back to
+   * that one: its lists stay, as of their last answer, and the note beside the filter says why.
+   * When one group has already answered for `mode`, the filter stays and the other group, which
+   * holds nothing of `mode`, shows that it could not be read.
+   */
+  private backToTheFilterOfTheLists(mode: FilterMode): void {
+    const { fast, slow } = this.listsOf;
+    if (this.filterMode() !== mode || fast === null || fast !== slow || fast === mode) return;
+    this.filterMode.set(fast);
+    this.filterAskedOffline.set(true);
+    if (this.vitalsAnsweredAt()) this.listsAsOfLastAnswer.set(true);
+  }
+
+  private readonly listsMemory = inject(NurseStationListsMemory);
+
+  /**
+   * Review of #1941: on a partial connection one read of the lists fails (connection said gone)
+   * and a sibling is answered (said back), and each « back » read the lists again, without end.
+   * One read at a recovery, none other for 30 s: the periodic refresh covers the rest.
+   *
+   * Rex F6 on #1941: read in the background as soon as either list has an answer. The time of
+   * the last full refresh is not that: it stays unset when the due list answered and the
+   * medication list did not, or when only the patient board came back, and the lists on screen
+   * were then hidden behind « loading » for as long as a hanging request takes.
+   */
+  private readonly recoveryReread = new RecoveryReread(
+    () => this.loadAll(this.aListWasAnswered()),
+    30_000,
+  );
+  /** The vitals-due list or the patient board was answered (or restored as last answered). */
+  private aListWasAnswered(): boolean {
+    return !!this.vitalsAnsweredAt() || !!this.boardAnsweredAt();
+  }
+
+  /**
+   * QA OFF-03: the nurse station was just opened again and the server cannot be reached: the
+   * lists as they were last answered in this session come back, under the filter they were read
+   * for. Each of the two is restored on its own, with its own time of answer: the patient board
+   * returns even when the vitals-due list was never answered, and the other way round.
+   */
+  private restoreKeptLists(): void {
+    const kept = this.listsMemory.of(this.roleContext.effectiveHospitalIdForRequest());
+    if (!kept) return;
+    const keptMode = kept.mode as FilterMode;
+    if (this.oversightOnly() && keptMode !== 'all') return;
+    // A list already on screen for another filter is never joined by one of the kept filter.
+    const other = [this.listsOf.fast, this.listsOf.slow].some(
+      (shown) => shown !== null && shown !== keptMode,
+    );
+    if (other) return;
+    let restored = false;
+    if (this.listsOf.fast === null && kept.vitals && kept.vitalsAnsweredAt) {
+      this.vitals.set(kept.vitals);
+      this.vitalsAnsweredAt.set(kept.vitalsAnsweredAt);
+      this.lastRefreshed.set(kept.vitalsAnsweredAt);
+      this.listsOf.fast = keptMode;
+      this.listsAsOfLastAnswer.set(true);
+      restored = true;
+    }
+    if (this.listsOf.slow === null && kept.workboard && kept.boardAnsweredAt) {
+      this.workboard.set(kept.workboard);
+      this.boardAnsweredAt.set(kept.boardAnsweredAt);
+      this.listsOf.slow = keptMode;
+      this.boardAsOfLastAnswer.set(true);
+      restored = true;
+    }
+    if (restored && this.filterMode() !== keptMode) this.filterMode.set(keptMode);
+  }
+
+  constructor() {
+    let before = this.connectivity.state();
+    effect(() => {
+      const state = this.connectivity.state();
+      const was = before;
+      before = state;
+      if (state === was) return;
+      untracked(() => {
+        if (state === 'online') {
+          // QA OFF-06: the connection is back: the lists are read again now, not at the next poll
+          // (over the lists on screen, when there are some). Bounded (review of #1941).
+          this.recoveryReread.recovered();
+        } else if (
+          was === 'online' &&
+          this.vitalsAnsweredAt() &&
+          this.listsOf.fast === this.filterMode()
+        ) {
+          // The connection just went: the lists on screen are the last answer, said at once.
+          this.listsAsOfLastAnswer.set(true);
+        }
+      });
+    });
+  }
+
+  /** A change of filter was asked for with no connection: said beside the filter, while it lasts. */
+  private readonly filterAskedOffline = signal(false);
+  readonly filterNeedsConnection = computed(
+    () => this.filterAskedOffline() && this.connectivity.state() !== 'online',
+  );
   /** Administrative oversight never substitutes for a held clinical role. */
   canDocumentCare(): boolean {
     return this.roleContext.hasAnyActiveRole(['ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_DOCTOR']);
@@ -306,6 +499,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   private fastRequest = 0;
   private slowRequest = 0;
+  /**
+   * One sequence for every read of the patient board, whichever path asked (the periodic refresh
+   * or a live event): only the latest asked is shown, so an older answer that arrives late never
+   * replaces a newer board, nor dates it as fresh.
+   */
+  private boardRequest = 0;
   readonly searchTerm = signal('');
   readonly overdueOnly = signal(false);
   readonly vitalsFailed = signal(false);
@@ -351,6 +550,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
   private refreshSub?: Subscription;
   private slowRefreshSub?: Subscription;
+  private sentSub?: Subscription;
   private wsEventsSub?: Subscription;
 
   @ViewChild('reasonDialog') reasonDialogRef?: ElementRef<HTMLElement>;
@@ -385,6 +585,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   loading = computed(() => this.pendingLoads() > 0);
   filterMode = signal<FilterMode>(this.roleContext.isSuperAdmin() ? 'all' : 'me');
   lastRefreshed = signal<Date | null>(null);
+  /** When the vitals-due list and the patient board on screen were each last answered by the server. */
+  private readonly vitalsAnsweredAt = signal<Date | null>(null);
+  private readonly boardAnsweredAt = signal<Date | null>(null);
+  /**
+   * The time the offline note gives for the two lists kept on screen: the older of their two last
+   * answers (they are refreshed at different rates), so neither list is ever given as more recent
+   * than it is.
+   */
+  readonly listsAnsweredAt = computed(() => {
+    const vitals = this.vitalsAnsweredAt();
+    const board = this.boardAnsweredAt();
+    if (!vitals || !board) return vitals ?? board;
+    return board.getTime() < vitals.getTime() ? board : vitals;
+  });
 
   /* MVP 12 signals */
   workboard = signal<NurseWorkboardPatient[]>([]);
@@ -432,6 +646,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   /* MAR action state */
   actionInProgress = signal<string | null>(null);
+  readonly promptTask = computed(() =>
+    this.medications().find((m) => m.id === this.reasonPrompt()?.taskId),
+  );
   reasonPrompt = signal<{ taskId: string; action: 'GIVEN' | 'HELD' | 'REFUSED' } | null>(null);
   reasonText = signal('');
 
@@ -450,6 +667,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   private static readonly SLOW_REFRESH_MS = 300_000;
   /** Collapse bursts of tracker events into a single flow-panel refetch. */
   private static readonly WS_REFRESH_DEBOUNCE_MS = 2_000;
+  /** QA OFF-11: several waiting sets sent in a row are one read of the lists. */
+  private static readonly SENT_REFRESH_DEBOUNCE_MS = 500;
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
@@ -486,6 +705,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // V356: the hospital's rule statuses, for the warnings' « provisoire » sentences.
     this.clinicalRules.ensureLoaded(this.roleContext.effectiveHospitalIdForRequest());
     this.openFromPatientRecord();
+    // QA OFF-03: back on the nurse station with no connection: the lists of this session return.
+    if (this.unreachableNow()) this.restoreKeptLists();
     this.loadFast$().subscribe();
     this.loadSlow$().subscribe();
     // Polling stays as the heartbeat: vitals-due and MAR lists are
@@ -493,10 +714,15 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // event can replace the fast tier — the STOMP stream below only adds
     // immediacy for encounter-flow changes (task 24).
     this.refreshSub = interval(NurseStationComponent.FAST_REFRESH_MS)
-      .pipe(exhaustMap(() => this.loadFast$()))
+      .pipe(exhaustMap(() => this.loadFast$(true)))
       .subscribe();
+    // QA OFF-11: a set that waited on this device was just sent: its patient's row in the due
+    // list and its card are read again (once for a burst of sets), over the lists on screen.
+    this.sentSub = this.offlineQueue.sent$
+      .pipe(debounceTime(NurseStationComponent.SENT_REFRESH_DEBOUNCE_MS))
+      .subscribe(() => this.loadAll(true));
     this.slowRefreshSub = interval(NurseStationComponent.SLOW_REFRESH_MS)
-      .pipe(exhaustMap(() => this.loadSlow$()))
+      .pipe(exhaustMap(() => this.loadSlow$(true)))
       .subscribe();
 
     // Task 24: live encounter-status transitions from
@@ -521,6 +747,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   ngOnDestroy(): void {
     this.refreshSub?.unsubscribe();
     this.slowRefreshSub?.unsubscribe();
+    this.sentSub?.unsubscribe();
     if (this.wsEventsSub) {
       this.wsEventsSub.unsubscribe();
       this.trackerWs.disconnect();
@@ -530,76 +757,128 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /* ── Data loading ──────────────────────────────────────── */
 
   /** Fast tier (60 s): time-critical data that nurses need up-to-the-minute. */
-  loadFast$(): Observable<void> {
+  loadFast$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadFast$(true));
     const request = ++this.fastRequest;
+    let vitalsKept = false;
     let vitalsFailed = false;
     let medicationsFailed = false;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
 
     return this.trackLoading(
+      background,
       forkJoin({
         vitals: this.nurseService.getVitalsDue(params).pipe(
           catchError(() => {
+            if (this.unreachableNow()) this.restoreKeptLists();
+            // Rex F7 on #1940: kept only when the server answered this list (it has its time).
+            if (this.listsOf.fast === mode && this.unreachableNow() && this.vitalsAnsweredAt()) {
+              // Offline phase 1: no connection, so the list stays as it was (the banner says so).
+              // Only when it was read for this filter: a list of another filter is not kept.
+              vitalsKept = true;
+              return of(this.vitals());
+            }
+            // The connection was lost as the filter changed, before anything of the new one was shown.
+            if (this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
             vitalsFailed = true;
-            this.toast.error(this.translate.instant('NURSE.TOAST.VITALS_LOAD_FAILED'));
+            // With no connection the note beside the filter or the banner already says why.
+            if (!this.unreachableNow())
+              this.toast.error(this.translate.instant('NURSE.TOAST.VITALS_LOAD_FAILED'));
             return of([] as NurseVitalTask[]);
           }),
         ),
         medications: this.nurseService.getMedicationMAR(params).pipe(
           catchError(() => {
             medicationsFailed = true;
-            this.toast.error(this.translate.instant('NURSE.TOAST.MEDS_LOAD_FAILED'));
+            // With no connection the banner already says why; a toast every minute adds nothing.
+            if (!this.unreachableNow())
+              this.toast.error(this.translate.instant('NURSE.TOAST.MEDS_LOAD_FAILED'));
             return of([] as NurseMedicationTask[]);
           }),
         ),
         summary: this.nurseService
           .getDashboardSummary(params)
           .pipe(catchError(() => of(null as NurseDashboardSummary | null))),
-        nursingTasks: this.nurseService
-          .getNursingTasks()
-          .pipe(catchError(() => of([] as NurseTaskItem[]))),
-        inboxItems: this.nurseService
-          .getNurseInbox({ limit: 20 })
-          .pipe(catchError(() => of([] as NurseInboxItem[]))),
+        nursingTasks: this.nurseService.getNursingTasks().pipe(
+          catchError(() => {
+            failed.add('nursingTasks');
+            return of([] as NurseTaskItem[]);
+          }),
+        ),
+        inboxItems: this.nurseService.getNurseInbox({ limit: 20 }).pipe(
+          catchError(() => {
+            failed.add('inbox');
+            return of([] as NurseInboxItem[]);
+          }),
+        ),
       }).pipe(
         tap((results) => {
-          if (request !== this.fastRequest) return;
-          this.vitalsFailed.set(vitalsFailed);
-          this.medicationsFailed.set(medicationsFailed);
-          this.vitals.set(results.vitals ?? []);
-          this.medications.set(results.medications ?? []);
-          this.summary.set(results.summary);
-          this.nursingTasks.set(results.nursingTasks ?? []);
-          this.inboxItems.set(results.inboxItems ?? []);
-          this.inboxUnreadCount.set((results.inboxItems ?? []).filter((i) => !i.read).length);
-          if (!vitalsFailed && !medicationsFailed) this.lastRefreshed.set(hospitalNow());
+          // Superseded, or read for a filter that is no longer the one on screen.
+          if (request !== this.fastRequest || mode !== this.filterMode()) return;
+          {
+            // Rex F7 on #1940: the filter is recorded for an ANSWER only. An empty list standing in
+            // for a failed read is nobody's list: a later read with no connection must not keep it.
+            if (!vitalsKept) this.listsOf.fast = vitalsFailed ? null : mode;
+            if (!vitalsKept && !vitalsFailed) {
+              this.vitalsAnsweredAt.set(hospitalNow());
+              this.listsMemory.remember(this.roleContext.effectiveHospitalIdForRequest(), mode, {
+                vitals: results.vitals ?? [],
+                vitalsAnsweredAt: this.vitalsAnsweredAt(),
+              });
+            }
+            this.vitalsFailed.set(vitalsFailed);
+            this.listsAsOfLastAnswer.set(vitalsKept);
+            this.medicationsFailed.set(medicationsFailed);
+            this.noteReads(['nursingTasks', 'inbox'], failed);
+            this.vitals.set(results.vitals ?? []);
+            this.medications.set(results.medications ?? []);
+            this.summary.set(results.summary);
+            this.nursingTasks.set(results.nursingTasks ?? []);
+            this.inboxItems.set(results.inboxItems ?? []);
+            this.inboxUnreadCount.set((results.inboxItems ?? []).filter((i) => !i.read).length);
+            if (!vitalsFailed && !vitalsKept && !medicationsFailed)
+              this.lastRefreshed.set(hospitalNow());
+          }
         }),
       ),
     ).pipe(map(() => void 0));
   }
 
   /** Slow tier (300 s): less time-critical data that can tolerate a longer poll period. */
-  loadSlow$(): Observable<void> {
+  loadSlow$(background = false): Observable<void> {
+    if (background && this.pendingLoads() > 0)
+      return this.afterAskedReads(() => this.loadSlow$(true));
     const request = ++this.slowRequest;
+    const board = ++this.boardRequest;
+    let flowFailed = false;
     let ordersFailed = false;
+    let boardKept = false;
+    let boardAnswered = true;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
 
     return this.trackLoading(
+      background,
       forkJoin({
         orders: this.nurseService.getOrders(params).pipe(
           catchError(() => {
             ordersFailed = true;
-            this.toast.error(this.translate.instant('NURSE.TOAST.ORDERS_LOAD_FAILED'));
+            if (!this.unreachableNow())
+              this.toast.error(this.translate.instant('NURSE.TOAST.ORDERS_LOAD_FAILED'));
             return of([] as NurseOrderTask[]);
           }),
         ),
         handoffs: this.nurseService.getHandoffs(params).pipe(
           catchError(() => {
-            this.toast.error(this.translate.instant('NURSE.TOAST.HANDOFFS_LOAD_FAILED'));
+            failed.add('handoffs');
+            if (!this.unreachableNow())
+              this.toast.error(this.translate.instant('NURSE.TOAST.HANDOFFS_LOAD_FAILED'));
             return of([] as NurseHandoff[]);
           }),
         ),
@@ -608,25 +887,57 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           .pipe(catchError(() => of([] as NurseAnnouncement[]))),
         workboard: this.nurseService
           .getWorkboard(params)
-          .pipe(catchError(() => of([] as NurseWorkboardPatient[]))),
-        flowBoard: this.nurseService
-          .getPatientFlow()
-          .pipe(catchError(() => of(null as NurseFlowBoard | null))),
-        pendingAdmissions: this.nurseService
-          .getPendingAdmissions()
-          .pipe(catchError(() => of([] as NurseAdmissionSummary[]))),
-        awaitingTriage: this.loadAwaitingTriage$(),
+          // Offline phase 1: with no connection the board stays as it was, under its own filter.
+          .pipe(
+            catchError(() => {
+              boardAnswered = false;
+              if (this.unreachableNow()) this.restoreKeptLists();
+              // Kept only when it was read for this filter: a board of another filter is not.
+              boardKept =
+                this.listsOf.slow === mode && this.unreachableNow() && !!this.boardAnsweredAt();
+              if (!boardKept && this.unreachableNow()) this.backToTheFilterOfTheLists(mode);
+              if (!boardKept) failed.add('workboard');
+              return of(boardKept ? this.workboard() : []);
+            }),
+          ),
+        flowBoard: this.nurseService.getPatientFlow().pipe(
+          catchError(() => {
+            flowFailed = true;
+            return of(null as NurseFlowBoard | null);
+          }),
+        ),
+        pendingAdmissions: this.nurseService.getPendingAdmissions().pipe(
+          catchError(() => {
+            failed.add('pendingAdmissions');
+            return of([] as NurseAdmissionSummary[]);
+          }),
+        ),
+        awaitingTriage: this.loadAwaitingTriage$(() => failed.add('awaitingTriage')),
       }).pipe(
         tap((results) => {
-          if (request !== this.slowRequest) return;
-          this.ordersFailed.set(ordersFailed);
-          this.awaitingTriage.set(results.awaitingTriage);
-          this.orders.set(results.orders ?? []);
-          this.handoffs.set(results.handoffs ?? []);
-          this.announcements.set(Array.isArray(results.announcements) ? results.announcements : []);
-          this.workboard.set(results.workboard ?? []);
-          this.flowBoard.set(results.flowBoard);
-          this.pendingAdmissions.set(results.pendingAdmissions ?? []);
+          if (request !== this.slowRequest || mode !== this.filterMode()) return;
+          {
+            this.ordersFailed.set(ordersFailed);
+            this.noteReads(['handoffs'], failed);
+            this.orders.set(results.orders ?? []);
+            this.handoffs.set(results.handoffs ?? []);
+            this.announcements.set(
+              Array.isArray(results.announcements) ? results.announcements : [],
+            );
+            // A read of the board asked since (a live event) is the one shown.
+            if (board !== this.boardRequest) return;
+            // Rex F7 on #1940: recorded for an answer only (see the vitals-due list).
+            if (!boardKept) this.listsOf.slow = boardAnswered ? mode : null;
+            this.boardAsOfLastAnswer.set(boardKept);
+            if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
+            this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);
+            this.awaitingTriage.set(results.awaitingTriage);
+            this.workboard.set(results.workboard ?? []);
+            this.flowBoardFailed.set(flowFailed);
+            // A flow board that could not be read leaves the one on screen: it is not « no data ».
+            if (!flowFailed) this.flowBoard.set(results.flowBoard);
+            this.pendingAdmissions.set(results.pendingAdmissions ?? []);
+          }
         }),
       ),
     ).pipe(map(() => void 0));
@@ -639,6 +950,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    * top of still-running polls.
    */
   loadFlow$(): Observable<void> {
+    if (this.pendingLoads() > 0) return this.afterAskedReads(() => this.loadFlow$());
+    const board = ++this.boardRequest;
+    let flowFailed = false;
+    let flowBoardKept = false;
+    let boardAnswered = true;
+    const failed = new Set<NurseRead>();
     const mode = this.filterMode();
     const assignee = mode === 'me' ? 'me' : 'all';
     const params = { assignee } as { assignee?: string };
@@ -649,46 +966,113 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         .pipe(catchError(() => of(null as NurseDashboardSummary | null))),
       workboard: this.nurseService
         .getWorkboard(params)
-        .pipe(catchError(() => of([] as NurseWorkboardPatient[]))),
-      flowBoard: this.nurseService
-        .getPatientFlow()
-        .pipe(catchError(() => of(null as NurseFlowBoard | null))),
-      pendingAdmissions: this.nurseService
-        .getPendingAdmissions()
-        .pipe(catchError(() => of([] as NurseAdmissionSummary[]))),
-      awaitingTriage: this.loadAwaitingTriage$(),
+        // Offline phase 1: with no connection the board stays as it was, under its own filter.
+        .pipe(
+          catchError(() => {
+            boardAnswered = false;
+            flowBoardKept =
+              this.listsOf.slow === mode && this.unreachableNow() && !!this.boardAnsweredAt();
+            if (!flowBoardKept) failed.add('workboard');
+            return of(flowBoardKept ? this.workboard() : []);
+          }),
+        ),
+      flowBoard: this.nurseService.getPatientFlow().pipe(
+        catchError(() => {
+          flowFailed = true;
+          return of(null as NurseFlowBoard | null);
+        }),
+      ),
+      pendingAdmissions: this.nurseService.getPendingAdmissions().pipe(
+        catchError(() => {
+          failed.add('pendingAdmissions');
+          return of([] as NurseAdmissionSummary[]);
+        }),
+      ),
+      awaitingTriage: this.loadAwaitingTriage$(() => failed.add('awaitingTriage')),
     }).pipe(
       tap((results) => {
+        // The filter changed while this read was out: its answers are another filter's. And a
+        // read of the board asked since (the periodic refresh) is the one shown.
+        if (mode !== this.filterMode() || board !== this.boardRequest) return;
+        if (!flowBoardKept) this.listsOf.slow = boardAnswered ? mode : null;
+        this.boardAsOfLastAnswer.set(flowBoardKept);
+        if (boardAnswered) this.boardAnswered(mode, results.workboard ?? []);
+        this.noteReads(['workboard', 'pendingAdmissions', 'awaitingTriage'], failed);
         this.awaitingTriage.set(results.awaitingTriage);
         if (results.summary) this.summary.set(results.summary);
         this.workboard.set(results.workboard ?? []);
+        this.flowBoardFailed.set(flowFailed);
         if (results.flowBoard) this.flowBoard.set(results.flowBoard);
         this.pendingAdmissions.set(results.pendingAdmissions ?? []);
-        this.lastRefreshed.set(hospitalNow());
+        // Every read above is caught: with no connection nothing was refreshed.
+        if (!this.unreachableNow()) this.lastRefreshed.set(hospitalNow());
       }),
       map(() => void 0),
     );
   }
 
-  private trackLoading<T>(source$: Observable<T>): Observable<T> {
+  /** The server answered the patient board for `mode`: dated, and kept for a return with no connection. */
+  private boardAnswered(mode: FilterMode, workboard: NurseWorkboardPatient[]): void {
+    this.boardAnsweredAt.set(hospitalNow());
+    this.listsMemory.remember(this.roleContext.effectiveHospitalIdForRequest(), mode, {
+      workboard,
+      boardAnsweredAt: this.boardAnsweredAt(),
+    });
+  }
+
+  /**
+   * QA OFF-02 (round 2): a `background` read (the periodic refresh, the read after a reconnection
+   * or after a waiting set was sent) leaves the lists on screen while it is out. Counted as
+   * loading, it replaced them by « loading tasks… » for the 20 s a hanging request takes, every
+   * minute, and no set could be started. Only a read the nurse asked for shows the loading state.
+   */
+  private trackLoading<T>(background: boolean, source$: Observable<T>): Observable<T> {
+    if (background) return defer(() => source$.pipe(takeUntilDestroyed(this.destroyRef)));
     return defer(() => {
       this.pendingLoads.update((count) => count + 1);
       return source$.pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.pendingLoads.update((count) => Math.max(0, count - 1))),
+        finalize(() => {
+          this.pendingLoads.update((count) => Math.max(0, count - 1));
+          if (this.pendingLoads() === 0) this.askedReadsEnded$.next();
+        }),
       );
     });
   }
 
-  loadAll(): void {
-    this.loadFast$().subscribe();
-    this.loadSlow$().subscribe();
+  /** The last read the nurse asked for has just ended (its answers are on screen). */
+  private readonly askedReadsEnded$ = new Subject<void>();
+
+  /**
+   * Review of #1941: a read nobody asked for (a poll, a live event, the read after a sent set)
+   * never starts while a read the nurse asked for is out. Started then, it took the place of the
+   * latest request: the asked read (a filter change, say) was dropped as superseded and its
+   * loading state ended while the newer read was still out, so the lists of the filter before
+   * showed under the new one, with their actions. It waits for the asked reads to end; an asked
+   * read started after it is the newer one, and the loading state covers it as before.
+   */
+  private afterAskedReads(read: () => Observable<void>): Observable<void> {
+    return this.askedReadsEnded$.pipe(
+      take(1),
+      switchMap(() => read()),
+      takeUntilDestroyed(this.destroyRef),
+    );
+  }
+
+  loadAll(background = false): void {
+    this.loadFast$(background).subscribe();
+    this.loadSlow$(background).subscribe();
   }
 
   /* ── Filter ────────────────────────────────────────────── */
 
   setFilter(mode: FilterMode): void {
     if (this.oversightOnly() && mode !== 'all') return;
+    // Offline phase 1: the lists on screen were read for the current filter, and the server cannot
+    // be asked for another: the filter stays, and the reader is told why beside it.
+    const heldOffline = this.filterMode() !== mode && this.unreachableNow();
+    this.filterAskedOffline.set(heldOffline);
+    if (heldOffline) return;
     if (this.filterMode() !== mode) {
       this.filterMode.set(mode);
       this.clearTaskFilters();
@@ -1314,6 +1698,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           if (this.vitalsCaptureFor()?.patientId === patientId) {
             this.vitalsPatientDob.set(p?.dateOfBirth ?? null);
             this.vitalsPatientGender.set(p?.gender ?? null);
+            // QA r128: nothing stays ticked or typed behind a block the lookup has just hidden.
+            this.vitalsForm.update((f) => this.offeredVitals(f));
           }
         },
         // Unknown DOB keeps the field (the server's limits still apply).
@@ -1324,9 +1710,25 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /**
    * QA r81 D4114: the pregnancy block was offered on a 66-year-old man's vitals. It is shown unless the
    * patient is recorded male (an unknown sex keeps it, as the triage form does).
+   * It is never hidden on age: the form does not know whether the patient has a pregnancy or a
+   * postpartum record (review of #1948).
    */
   readonly vitalsPatientGender = signal<string | null>(null);
-  readonly showVitalsMaternalConcerns = computed(() => !isRecordedMale(this.vitalsPatientGender()));
+  readonly showVitalsMaternalConcerns = computed(() =>
+    offersMaternalConcerns(this.vitalsPatientGender()),
+  );
+
+  /**
+   * QA r128: the set without what the form no longer offers this patient. A maternal concern ticked,
+   * or a head circumference typed, before the patient was read (a recorded male; past the growth age)
+   * sits behind a hidden block: it is neither an answer nor sent.
+   */
+  private offeredVitals(form: NurseVitalCaptureRequest): NurseVitalCaptureRequest {
+    const offered = { ...form };
+    if (!this.showVitalsMaternalConcerns()) delete offered.maternalConcerns;
+    if (!this.showHeadCircumference()) delete offered.headCircumferenceCm;
+    return offered;
+  }
 
   /**
    * QA D530: glucose is typed in the laboratory's unit; sent as mg/dL. QA D6100: the lab
@@ -1445,7 +1847,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
    */
   vitalsHasReading(): boolean {
     // r54: a ticked organ-damage sign is not a reading either.
-    return Object.entries(this.vitalsForm()).some(
+    return Object.entries(this.offeredVitals(this.vitalsForm())).some(
       ([field, v]) =>
         field !== 'onOxygen' &&
         field !== 'organDamageSymptoms' &&
@@ -1478,7 +1880,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // QA D1043: the oxygen box is a yes/no the nurse answers by leaving it
     // unticked; sent as false (never omitted) so NEWS2 is complete, as from triage.
     // It is not a reading, so it alone does not make the set "not empty".
-    const { onOxygen, ...readings } = this.vitalsForm();
+    // QA r128: what a hidden block still holds is dropped here too, whatever put it there.
+    const { onOxygen, ...readings } = this.offeredVitals(this.vitalsForm());
     const form: NurseVitalCaptureRequest = { ...readings, onOxygen: onOxygen === true };
     // A reading the browser cannot read as a number ("37,5" in a Firefox or
     // Safari field) reports an empty value: it was dropped from the saved set
@@ -1514,8 +1917,30 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     }
     this.markVitalRefusals([]);
     this.vitalsCapturing.set(true);
-    this.nurseService.captureVitals(target.patientId, form).subscribe({
+    // Offline phase 1: the set carries an identifier of its own, so the copy kept on this device
+    // when the connection fails and a request whose answer was lost are one set for the server.
+    const captureId = offlineCryptoAvailable() ? this.offlineQueue.newId() : null;
+    // The time of the measure is the time of this save: read before any request, so a save that
+    // waits for an answer that never comes is not dated by the end of that wait.
+    const captured = this.offlineQueue.startCapture();
+    // And it belongs to the hospital on screen at that moment, whatever is on screen when the wait ends.
+    const capturedHospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    // And to the person signed in at that moment: an answer (or the lack of one) that comes after
+    // the session ended does nothing here, and above all keeps nothing under another account.
+    const author = this.offlineQueue.author();
+    const session = this.sessionEpoch;
+    const kept = { captureId: captureId ?? '', captured, hospitalId: capturedHospitalId, author };
+    if (captureId && this.unreachableNow() && this.offlineQueue.available()) {
+      // Already known to be down: kept at once, without waiting for a request to time out.
+      this.keepVitalsOnDevice(target, form, kept);
+      return;
+    }
+    const sent: NurseVitalCaptureRequest = captureId
+      ? { ...form, clientRequestId: captureId }
+      : form;
+    this.nurseService.captureVitals(target.patientId, sent).subscribe({
       next: (response) => {
+        if (session !== this.sessionEpoch) return;
         this.toast.success(
           this.translate.instant('NURSE.TOAST.VITALS_RECORDED', { patient: target.patientName }),
         );
@@ -1556,6 +1981,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.loadAll();
       },
       error: (err: { error?: { fieldErrors?: Record<string, string> } }) => {
+        // The session that entered the set has ended: nothing of it is shown or kept.
+        if (session !== this.sessionEpoch) return;
+        if (captureId && isUnreachable(err)) {
+          // No answer from the server: the set is kept on this device and sent later.
+          this.keepVitalsOnDevice(target, form, kept);
+          return;
+        }
         // A 400 from the plausibility bounds carries the server's translated
         // per-field message; anything else keeps the generic toast.
         const fieldErrors = err?.error?.fieldErrors ?? {};
@@ -1570,6 +2002,63 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.vitalsCapturing.set(false);
       },
     });
+  }
+
+  /**
+   * Offline phase 1: the connection is down, so the set is kept on this device (encrypted, for
+   * this account) and sent when the connection returns. The nurse is told what that means: the
+   * server's warnings (early-warning score, newborn and blood-pressure alerts) come only then.
+   * When it cannot be kept the dialog stays open with what was typed, and says so.
+   */
+  private keepVitalsOnDevice(
+    target: { patientId: string; patientName: string },
+    form: NurseVitalCaptureRequest,
+    kept: {
+      captureId: string;
+      captured: CaptureMark;
+      hospitalId: string | null;
+      author: string | null;
+    },
+  ): void {
+    const session = this.sessionEpoch;
+    /** The dialog on screen is still the one this save was made from. */
+    const stillOpenFor = (): boolean => this.vitalsCaptureFor() === target;
+    const cannotKeep = (): void => {
+      if (session !== this.sessionEpoch) return;
+      this.toast.error(this.translate.instant('OFFLINE.TOAST.CANNOT_KEEP'));
+      this.vitalsCapturing.set(false);
+    };
+    // Kept only for the account that entered it (the queue refuses any other), at its hospital.
+    if (!kept.hospitalId || !kept.author || !this.offlineQueue.available()) {
+      cannotKeep();
+      return;
+    }
+    this.offlineQueue
+      .enqueue(
+        kept.captureId,
+        {
+          patientId: target.patientId,
+          patientName: target.patientName,
+          hospitalId: kept.hospitalId,
+          request: form,
+        },
+        kept.captured,
+        kept.author,
+      )
+      .then(() => {
+        if (session !== this.sessionEpoch) return;
+        // The patient is named only while the hospital the set was entered at is on screen.
+        const here = kept.hospitalId === this.roleContext.effectiveHospitalIdForRequest();
+        this.toast.warning(
+          here
+            ? this.translate.instant('OFFLINE.TOAST.KEPT', { patient: target.patientName })
+            : this.translate.instant('OFFLINE.TOAST.KEPT_ELSEWHERE'),
+        );
+        // The dialog is closed only if it is still this patient's: one opened for somebody else
+        // while the set was being stored is left as it is, with what was typed in it.
+        this.vitalsCapturing.set(false);
+        if (stillOpenFor()) this.closeVitalsDialog();
+      }, cannotKeep);
   }
 
   /** Every reading outside its plausibility bounds, in the dialog's order, each with its own reason. */
@@ -1736,8 +2225,10 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       next: (rows) => {
         this.completedHandoffs.set(rows);
         this.completedHandoffsLoading.set(false);
+        this.noteReads(['completedHandoffs'], new Set());
       },
       error: () => {
+        this.noteReads(['completedHandoffs'], new Set<NurseRead>(['completedHandoffs']));
         this.toast.error(this.translate.instant('NURSE.TOAST.HANDOFFS_LOAD_FAILED'));
         this.completedHandoffsLoading.set(false);
       },
@@ -1988,7 +2479,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
 
   /** Outpatient visits waiting to be triaged in the active hospital (D408). */
-  loadAwaitingTriage$(): Observable<EncounterResponse[]> {
+  loadAwaitingTriage$(onFailed?: () => void): Observable<EncounterResponse[]> {
     if (!this.canTriage()) return of([]);
     // Today's visits only (stale ARRIVED rows from earlier days are not a
     // queue), and one page large enough that a busy clinic hides no one.
@@ -2000,7 +2491,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const byStatus = (status: 'ARRIVED' | 'TRIAGE') =>
       this.encounterService
         .list({ status, fromDate })
-        .pipe(catchError(() => of([] as EncounterResponse[])));
+        // Rex F5 on #1940: the caller is told; a queue that could not be read is not an empty queue.
+        .pipe(
+          catchError(() => {
+            onFailed?.();
+            return of([] as EncounterResponse[]);
+          }),
+        );
     return forkJoin([byStatus('ARRIVED'), byStatus('TRIAGE')]).pipe(
       map(([arrived, triage]) => [...arrived, ...triage].filter((e) => !isInpatientStay(e))),
     );

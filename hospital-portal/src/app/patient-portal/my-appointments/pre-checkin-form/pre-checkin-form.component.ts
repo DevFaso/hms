@@ -19,7 +19,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   PortalAppointment,
@@ -58,7 +58,7 @@ const PHONE_FIELD_IDS = ['phone', 'ecPhone'];
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DialogA11yDirective,
   ],
   templateUrl: './pre-checkin-form.component.html',

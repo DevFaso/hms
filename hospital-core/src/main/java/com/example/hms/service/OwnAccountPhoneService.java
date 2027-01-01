@@ -27,6 +27,7 @@ public class OwnAccountPhoneService {
     private final PhoneVerificationService verification;
     private final com.example.hms.repository.UserRepository users;
     private final com.example.hms.repository.PatientRepository patients;
+    private final com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
 
     public record PhoneState(String phoneNumber, UUID challengeId, String deliveryMessage) {
         public PhoneState(String phoneNumber, UUID challengeId) {
@@ -67,6 +68,8 @@ public class OwnAccountPhoneService {
         }
         records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(target).build());
         entities.flush();
+        // The holder read the code on this number: their own record that now carries it is proved too.
+        recipientProof.phoneProven(id, target);
         if (previous != null && !previous.isBlank() && !previous.equals(target)) {
             tellPreviousNumber(id, previous);
         }
@@ -108,6 +111,8 @@ public class OwnAccountPhoneService {
         verification.confirmAccountPhone(challenge, code, id, target);
         account.setLoginVerifiedPhone(target);
         users.saveAndFlush(account);
+        // Without this the record's notices stayed skipped as unverified until a desk repeated the check.
+        recipientProof.phoneProven(id, target);
     }
 
     private boolean taken(String phone, UUID owner) {

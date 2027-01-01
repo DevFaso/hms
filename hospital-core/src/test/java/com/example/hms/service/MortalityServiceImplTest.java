@@ -139,6 +139,15 @@ class MortalityServiceImplTest {
         when(deathRecordRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(patientRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(patientId)).thenReturn(List.of());
+        // The ids of the stays still open once locked, as the database answers them: read off the stays each test
+        // puts on file.
+        when(admissionRepository.findIdsByPatientAtHospitalInStatuses(any(), any(), any())).thenAnswer(asked -> {
+            java.util.Collection<com.example.hms.enums.AdmissionStatus> statuses = asked.getArgument(2);
+            return admissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc(asked.getArgument(0)).stream()
+                .filter(stay -> stay.getHospital() == null || asked.getArgument(1).equals(stay.getHospital().getId()))
+                .filter(stay -> statuses.contains(stay.getStatus()))
+                .map(com.example.hms.model.Admission::getId).toList();
+        });
         when(encounterRepository.findByPatient_Id(patientId)).thenReturn(List.of());
         when(appointmentRepository.findByPatient_IdAndAppointmentDateAfter(any(), any())).thenReturn(List.of());
         when(recallRepository.findByPatient_IdAndStatusIn(any(), any())).thenReturn(List.of());
@@ -1825,5 +1834,86 @@ class MortalityServiceImplTest {
             .amendmentReason("Post-mortem findings").underlyingCause("Pulmonary embolism").build());
 
         verify(conflicts).certificateChanged(deathRecord, false, callerUserId);
+    }
+
+    /* ── Monthly deaths chart ── */
+
+    @Test
+    void theMonthlyChartCarriesTheRegistersOwnFiguresForEachMonthCurrentMonthLast() {
+        java.time.YearMonth current = java.time.YearMonth.now();
+        LocalDateTime currentStart = current.atDay(1).atStartOfDay();
+        LocalDateTime nextStart = current.plusMonths(1).atDay(1).atStartOfDay();
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+        when(deathRecordRepository.findRegister(hospitalId, currentStart, nextStart)).thenReturn(List.of(
+            death(null, null),
+            death(MaternalDeathTiming.DURING_LABOUR_OR_DELIVERY, null),
+            death(null, PerinatalDeathType.EARLY_NEONATAL),
+            death(null, PerinatalDeathType.STILLBIRTH)));
+
+        var chart = service.getMonthlyDeaths(6);
+        MortalityRegisterDTO register = service.getRegister(current.atDay(1), current.atEndOfMonth());
+
+        assertThat(chart.months()).hasSize(6);
+        assertThat(chart.months().get(0).month()).isEqualTo(current.minusMonths(5).toString());
+        var last = chart.months().get(5);
+        assertThat(last.month()).isEqualTo(current.toString());
+        assertThat(last.deathsAfterLiveBirth()).isEqualTo(3).isEqualTo(register.getDeathsAfterLiveBirth());
+        assertThat(last.stillbirths()).isEqualTo(1).isEqualTo(register.getStillbirths());
+        assertThat(chart.months().subList(0, 5)).allSatisfy(month -> {
+            assertThat(month.deathsAfterLiveBirth()).isZero();
+            assertThat(month.stillbirths()).isZero();
+        });
+    }
+
+    @Test
+    void theMonthlyChartReadsOnlyTheActingHospitalThroughTheRegistersQuery() {
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+
+        service.getMonthlyDeaths(3);
+
+        // findRegister is the register's read: one hospital, rows entered in error left out.
+        verify(deathRecordRepository, org.mockito.Mockito.times(3))
+            .findRegister(org.mockito.ArgumentMatchers.eq(hospitalId), any(), any());
+        verify(deathRecordRepository, never()).findEnteredInError(any(), any(), any());
+        verify(deathRecordRepository, never()).findAll();
+    }
+
+    @Test
+    void thePeriodTotalsAreTheChartsFiguresAndNeedNoRequestScope() {
+        // The DHIS2 export reads the same code as a bar of the chart, for a hospital it names itself
+        // (it may run from the scheduler, with no request to resolve one from).
+        java.time.YearMonth current = java.time.YearMonth.now();
+        LocalDateTime start = current.atDay(1).atStartOfDay();
+        LocalDateTime end = current.plusMonths(1).atDay(1).atStartOfDay();
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+        when(deathRecordRepository.findRegister(hospitalId, start, end)).thenReturn(List.of(
+            death(null, null),
+            death(null, PerinatalDeathType.EARLY_NEONATAL),
+            death(null, PerinatalDeathType.STILLBIRTH)));
+        org.mockito.Mockito.clearInvocations(roleValidator);
+
+        var totals = service.deathTotalsAt(hospitalId, start, end);
+        verify(roleValidator, never()).requireActiveHospitalId();
+        var bar = service.getMonthlyDeaths(1).months().get(0);
+
+        assertThat(totals.deathsAfterLiveBirth()).isEqualTo(2).isEqualTo(bar.deathsAfterLiveBirth());
+        assertThat(totals.stillbirths()).isEqualTo(1).isEqualTo(bar.stillbirths());
+    }
+
+    @Test
+    void theMonthlyChartIsHeldToTwelveMonthsAndAtLeastOne() {
+        when(deathRecordRepository.findRegister(any(), any(), any())).thenReturn(List.of());
+
+        assertThat(service.getMonthlyDeaths(500).months()).hasSize(12);
+        assertThat(service.getMonthlyDeaths(0).months()).hasSize(1);
+        assertThat(service.getMonthlyDeaths(-4).months()).hasSize(1);
+    }
+
+    @Test
+    void theMonthlyChartNeedsAHospitalLikeTheRegister() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.getMonthlyDeaths(12)).isInstanceOf(BusinessException.class);
+        verify(deathRecordRepository, never()).findRegister(any(), any(), any());
     }
 }

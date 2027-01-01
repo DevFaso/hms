@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { ToastService } from '../core/toast.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
@@ -33,7 +33,7 @@ const REG_IDS = ['pHospital', 'pName'];
     PhoneFieldDirective,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ModalDialogDirective,
   ],

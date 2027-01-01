@@ -11,7 +11,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { KeyLabelPipe } from '../../../shared/pipes/key-label.pipe';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, Subscription } from 'rxjs';
 
 import { ToastService } from '../../../core/toast.service';
@@ -82,7 +82,7 @@ const STEP_UP_FAILED_KEY = 'HOSPITAL_LIFECYCLE.ERROR.STEP_UP_FAILED';
     FormsModule,
     RouterLink,
     KeyLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ProviderEvidenceFormComponent,
     ProviderStaffRegisterComponent,

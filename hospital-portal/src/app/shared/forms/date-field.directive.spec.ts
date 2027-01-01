@@ -1,12 +1,12 @@
 import { Component, ViewChild, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { invalidDateInputs } from './date-submit-guard';
 import { DateFieldDirective, parseTypedDate, showDate } from './date-field.directive';
 import { LocalDayService } from '../local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -36,7 +36,7 @@ describe('DateFieldDirective (QA DT1)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
@@ -349,7 +349,7 @@ describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DayPickerHostComponent, TranslateModule.forRoot()],
+      imports: [DayPickerHostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(DayPickerHostComponent);
     fixture.detectChanges();
@@ -545,7 +545,7 @@ describe('DateFieldDirective with a live « today » (r101 follow-up)', () => {
   beforeEach(async () => {
     pinCalendar('2026-12-15', 22);
     await TestBed.configureTestingModule({
-      imports: [ClockPickerHostComponent, TranslateModule.forRoot()],
+      imports: [ClockPickerHostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(ClockPickerHostComponent);
     fixture.detectChanges();

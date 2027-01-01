@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { FieldLimit, firstOutOfRange, labelKeysOf, rangeMessage } from './field-limits';
 import { labelledRefusalReason } from './refusal-reason';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const LIMITS: readonly FieldLimit[] = [
   { field: 'cervicalDilationCm', labelKey: 'DILATION', min: 0, max: 10 },
@@ -13,7 +14,7 @@ describe('field limits (QA D808)', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
       DILATION: 'Dilatation (cm)',

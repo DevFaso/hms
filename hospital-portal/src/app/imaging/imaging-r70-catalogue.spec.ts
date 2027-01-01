@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -19,6 +18,7 @@ import { ClinicalRulesService } from '../services/clinical-rules.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D3450 (High) / D3254 (r70): an imaging order names its exam in the hospital's catalogue
@@ -84,7 +84,7 @@ describe('ImagingComponent — r70 (D3450 / D3254: the exam is picked from the c
     const patients = jasmine.createSpyObj('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

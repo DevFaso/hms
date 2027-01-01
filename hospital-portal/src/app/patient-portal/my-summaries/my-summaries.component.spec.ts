@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { MySummariesComponent } from './my-summaries.component';
 import { AfterVisitSummary, PatientPortalService } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The patient's after-visit summaries. Asserted through the rendered DOM in
@@ -54,7 +55,7 @@ describe('MySummariesComponent', () => {
     ]);
     portal.getAfterVisitSummaries.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [MySummariesComponent, TranslateModule.forRoot()],
+      imports: [MySummariesComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: portal }],
     });
     const translate = TestBed.inject(TranslateService);
@@ -261,5 +262,17 @@ describe('MySummariesComponent', () => {
     expect(texts('[data-testid="avs-pending-signature"]')).toEqual([
       'pending_actions Non finalisé — en attente de signature du praticien',
     ]);
+  });
+
+  it('QA r127 A-18: a visit closed days after it began says both days; a same-day visit says nothing', () => {
+    portal.getAfterVisitSummaries.and.returnValue(
+      of([
+        summary({ id: 'long', encounterDate: '2026-12-31', visitStartDate: '2026-12-13' }),
+        summary({ id: 'short', encounterDate: '2026-12-31', visitStartDate: null }),
+      ]),
+    );
+    create();
+
+    expect(host().querySelectorAll('[data-testid="avs-visit-started"]').length).toBe(1);
   });
 });

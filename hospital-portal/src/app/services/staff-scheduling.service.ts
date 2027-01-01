@@ -103,6 +103,9 @@ export interface StaffLeaveRequest {
   reason?: string;
 }
 
+/** Cancel a pending request, cancel an approved leave not started, or end one under way the day before. */
+export type StaffLeaveCancellationKind = 'CANCEL_REQUEST' | 'CANCEL_APPROVED' | 'END_EARLY';
+
 export interface StaffLeaveResponse {
   id: string;
   staffId: string;
@@ -129,6 +132,19 @@ export interface StaffLeaveResponse {
   reviewedAt?: string;
   createdAt: string;
   updatedAt?: string;
+  /**
+   * Whether the server accepts this reader's approval or refusal of this request now (absent from an
+   * older server: nothing is offered).
+   */
+  canDecide?: boolean;
+  /** Whether the server accepts this reader's cancellation of this request now. */
+  canCancel?: boolean;
+  /**
+   * What a cancellation does today, on the server's date: the portal names the action from it and sends it
+   * back, never working it out from the PC's clock (absent when the leave cannot be cancelled, and from an
+   * older server: no cancellation is offered).
+   */
+  cancellationKind?: StaffLeaveCancellationKind | null;
 }
 
 export interface StaffLeaveDecision {
@@ -167,6 +183,8 @@ export interface StaffAvailabilityResponse {
 
 export interface SchedulingCapabilities {
   canManageSchedules: boolean;
+  /** Whether the caller's own leave request is accepted where they act (absent from an older server). */
+  canRequestLeave?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -244,8 +262,24 @@ export class StaffSchedulingService {
     );
   }
 
-  cancelLeave(leaveId: string): Observable<StaffLeaveResponse> {
-    return this.http.patch<StaffLeaveResponse>(`/staff/scheduling/leaves/${leaveId}/cancel`, {});
+  /**
+   * `expectedStatus` is the state the request was shown in when its cancellation was confirmed, and
+   * `expectedKind` the act that was confirmed (as the server named it): the server refuses when the request has
+   * been decided since, or when cancelling it is no longer that act on the server's date.
+   */
+  cancelLeave(
+    leaveId: string,
+    expectedStatus: StaffLeaveStatus,
+    expectedKind: StaffLeaveCancellationKind,
+  ): Observable<StaffLeaveResponse> {
+    const params = new HttpParams()
+      .set('expectedStatus', expectedStatus)
+      .set('expectedKind', expectedKind);
+    return this.http.patch<StaffLeaveResponse>(
+      `/staff/scheduling/leaves/${leaveId}/cancel`,
+      {},
+      { params },
+    );
   }
 
   // ── Availability ──

@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { CheckoutDialogComponent } from './checkout-dialog.component';
@@ -15,6 +14,7 @@ import { AuthService } from '../../auth/auth.service';
 import { PatientProblem, PatientService } from '../../services/patient.service';
 import { PrescriptionResponse, PrescriptionService } from '../../services/prescription.service';
 import { ReferralResponse, ReferralService } from '../../services/referral.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CheckoutDialogComponent', () => {
   let component: CheckoutDialogComponent;
@@ -51,7 +51,7 @@ describe('CheckoutDialogComponent', () => {
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error']);
 
     await TestBed.configureTestingModule({
-      imports: [CheckoutDialogComponent, TranslateModule.forRoot()],
+      imports: [CheckoutDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -382,7 +382,7 @@ describe('CheckoutDialogComponent — prefilled from the visit (QA D960)', () =>
       ] as ReferralResponse[]),
     );
     await TestBed.configureTestingModule({
-      imports: [CheckoutDialogComponent, TranslateModule.forRoot()],
+      imports: [CheckoutDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

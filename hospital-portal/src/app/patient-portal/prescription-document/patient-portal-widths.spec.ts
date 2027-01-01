@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { MyMedicationsComponent } from '../my-medications/my-medications.component';
@@ -7,6 +7,7 @@ import { MyBillingComponent } from '../my-billing/my-billing.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Wave 1 PR 9 (r63 D2353-D2355): the new prescription document, refill
@@ -42,7 +43,7 @@ describe('patient portal additions at 390 / 768 / 1024 / 1366 px', () => {
 
   function setUp(): void {
     TestBed.configureTestingModule({
-      imports: [MyMedicationsComponent, MyBillingComponent, TranslateModule.forRoot()],
+      imports: [MyMedicationsComponent, MyBillingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,

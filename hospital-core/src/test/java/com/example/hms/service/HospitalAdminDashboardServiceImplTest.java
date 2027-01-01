@@ -74,6 +74,7 @@ class HospitalAdminDashboardServiceImplTest {
     @Mock private BillingInvoiceRepository billingInvoiceRepository;
     @Mock private PaymentTransactionRepository paymentTransactionRepository;
     @Mock private StaffRepository staffRepository;
+    @Mock private com.example.hms.repository.StaffLeaveRequestRepository leaveRepository;
     @Mock private StaffAvailabilityRepository staffAvailabilityRepository;
     @Mock private AuditEventLogRepository auditEventLogRepository;
     @Mock private StaffShiftRepository staffShiftRepository;
@@ -250,10 +251,6 @@ class HospitalAdminDashboardServiceImplTest {
             .thenReturn(List.of());
         when(hospitalPlatformServiceLinkRepository.findByHospitalId(HOSPITAL_ID)).thenReturn(List.of());
         when(staffRepository.findByHospitalIdAndLicenseExpiringBefore(eq(HOSPITAL_ID), any(LocalDate.class)))
-            .thenReturn(List.of());
-        when(staffAvailabilityRepository.findOnLeaveByHospitalAndDate(eq(HOSPITAL_ID), any(LocalDate.class)))
-            .thenReturn(List.of());
-        when(staffAvailabilityRepository.findOnLeaveByHospitalAndDateRange(eq(HOSPITAL_ID), any(LocalDate.class), any(LocalDate.class)))
             .thenReturn(List.of());
         when(paymentTransactionRepository.dailyCollectionsByHospital(eq(HOSPITAL_ID), any(LocalDate.class), any(LocalDate.class)))
             .thenReturn(List.of());
@@ -755,10 +752,7 @@ class HospitalAdminDashboardServiceImplTest {
     @Test
     void getSummary_leaveMetrics_onLeaveToday() {
         stubMinimal();
-        StaffAvailability onLeave = StaffAvailability.builder()
-            .hospital(hospital()).date(TODAY).dayOff(true).active(true).build();
-        when(staffAvailabilityRepository.findOnLeaveByHospitalAndDate(HOSPITAL_ID, TODAY))
-            .thenReturn(List.of(onLeave));
+        when(leaveRepository.countStaffOnApprovedLeave(HOSPITAL_ID, TODAY, TODAY)).thenReturn(1L);
 
         HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
 
@@ -770,13 +764,7 @@ class HospitalAdminDashboardServiceImplTest {
     @Test
     void getSummary_leaveMetrics_upcomingLeave() {
         stubMinimal();
-        StaffAvailability upcoming1 = StaffAvailability.builder()
-            .hospital(hospital()).date(TODAY.plusDays(2)).dayOff(true).active(true).build();
-        StaffAvailability upcoming2 = StaffAvailability.builder()
-            .hospital(hospital()).date(TODAY.plusDays(5)).dayOff(true).active(true).build();
-        when(staffAvailabilityRepository.findOnLeaveByHospitalAndDateRange(
-            HOSPITAL_ID, TODAY.plusDays(1), TODAY.plusDays(7)))
-            .thenReturn(List.of(upcoming1, upcoming2));
+        when(leaveRepository.countStaffOnApprovedLeave(HOSPITAL_ID, TODAY.plusDays(1), TODAY.plusDays(7))).thenReturn(2L);
 
         HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
 

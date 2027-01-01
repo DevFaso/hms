@@ -24,6 +24,7 @@ import com.example.hms.payload.dto.integration.Dhis2FacilityConfigRequestDTO;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.integration.Dhis2DataElementMappingRepository;
 import com.example.hms.repository.integration.Dhis2FacilityConfigRepository;
+import com.example.hms.service.integration.Dhis2Indicators;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,6 +107,215 @@ class Dhis2ConfigServiceImplTest {
 
         assertThat(dto.baseUrl()).isEqualTo(PUBLIC_URL);
         verify(facilityConfigRepository, times(1)).save(existing);
+    }
+
+    @Test
+    @DisplayName("the organisation unit is saved on the hospital and read back with the config")
+    void upsertFacilitySavesTheOrganisationUnitOnTheHospital() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, " OU0000000AB "));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        assertThat(dto.dhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository).save(hospital);
+    }
+
+    @Test
+    @DisplayName("review F1: a first save that carries no organisation unit keeps the one the hospital has")
+    void firstSaveWithoutAnOrganisationUnitKeepsTheHospitals() {
+        // Set before the form existed, and no config row yet: the form could not have read it.
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, null));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        assertThat(dto.dhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Rex P2: a client that omits the field on an existing config does not erase the organisation unit")
+    void olderPayloadOnAnExistingConfigKeepsTheOrganisationUnit() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.of(facility()));
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, null, false));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+    }
+
+    @Test
+    @DisplayName("removing the organisation unit is asked for explicitly")
+    void explicitClearRemovesTheOrganisationUnit() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var dto = service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, null, true));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isNull();
+        assertThat(dto.dhis2OrgUnitUid()).isNull();
+        verify(hospitalRepository).save(hospital);
+    }
+
+    @Test
+    @DisplayName("a request that both gives a unit and removes it is refused, and nothing changes")
+    void clearTogetherWithAValueIsRefused() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        assertThatThrownBy(() -> service.upsertFacilityConfig(hospitalId,
+            request(PUBLIC_URL, "OU0000000ZZ", true)))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                e -> assertThat(e.getField()).isEqualTo("dhis2OrgUnitUid"));
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(facilityConfigRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("review F2: a unit another hospital holds is refused on the field; the stored one stays")
+    void organisationUnitOfAnotherHospitalIsRefused() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(hospitalRepository.existsByDhis2OrgUnitUidAndIdNot("OU0000TAKEN", hospitalId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, "OU0000TAKEN")))
+            .isInstanceOfSatisfying(FieldBusinessException.class, e -> {
+                assertThat(e.getField()).isEqualTo("dhis2OrgUnitUid");
+                assertThat(e.getMessageKey()).isEqualTo("dhis2.orgUnit.taken");
+            });
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository, never()).save(any());
+        verify(facilityConfigRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("saving the unit the hospital already has asks nothing of other hospitals")
+    void sameOrganisationUnitIsNotChecked() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(facilityConfigRepository.findByHospital_Id(hospitalId)).thenReturn(Optional.empty());
+        when(facilityConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.upsertFacilityConfig(hospitalId, request(PUBLIC_URL, "OU0000000AB"));
+
+        verify(hospitalRepository, never()).existsByDhis2OrgUnitUidAndIdNot(any(), any());
+    }
+
+    @Test
+    @DisplayName("Rex P1: an ICD-10 code is stored under one spelling, so its second spelling is the same mapping")
+    void diagnosisCodeIsStoredCanonical() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        for (String spelling : new String[] {"E119", "e11.9", " E11.9 ", "e119"}) {
+            assertThat(service.createMapping(hospitalId,
+                mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, spelling)).hmsConceptCode())
+                .as(spelling).isEqualTo("E11.9");
+        }
+        assertThat(service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, "j18")).hmsConceptCode()).isEqualTo("J18");
+    }
+
+    @Test
+    @DisplayName("Rex P1: a second spelling of a code already mapped in the dataset is refused on the code")
+    void equivalentDiagnosisMappingIsRefused() {
+        Dhis2DataElementMapping stored = mappingRow(hospitalId);
+        stored.setId(UUID.randomUUID());
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.findByHospital_IdAndHmsConceptSystemAndHmsConceptCodeAndDatasetUid(
+            hospitalId, Dhis2Indicators.SYSTEM_DIAGNOSIS, "E11.9", "DS00000DEFK")).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, "E119")))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("dhis2.mapping.alreadyMapped"));
+        verify(mappingRepository, never()).save(any());
+
+        // Saving the stored row again (its own id) is not a duplicate of itself.
+        when(mappingRepository.findById(stored.getId())).thenReturn(Optional.of(stored));
+        when(mappingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        assertThatCode(() -> service.updateMapping(stored.getId(), hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, "e11.9"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a refused base URL leaves the hospital's organisation unit as it was")
+    void refusedBaseUrlDoesNotTouchTheOrganisationUnit() {
+        hospital.setDhis2OrgUnitUid("OU0000000AB");
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        assertThatThrownBy(() -> service.upsertFacilityConfig(hospitalId,
+            request("https://10.0.0.5/dhis", "OU0000000ZZ")))
+            .isInstanceOf(FieldBusinessException.class);
+
+        assertThat(hospital.getDhis2OrgUnitUid()).isEqualTo("OU0000000AB");
+        verify(hospitalRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a mapping names an indicator e-Keneya counts, or it is refused on the code and not saved")
+    void mappingMustNameSomethingCounted() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        String[][] refused = {
+            {Dhis2Indicators.SYSTEM_INDICATOR, "ADMISSIONS", "dhis2.mapping.indicator.unknown"},
+            {Dhis2Indicators.SYSTEM_INDICATOR, "consultations", "dhis2.mapping.indicator.unknown"},
+            {Dhis2Indicators.SYSTEM_DISEASE, "FLU", "dhis2.mapping.disease.unknown"},
+            // Malaria's codes are counted under MALARIA on the surveillance page, never alone.
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "B50.9", "dhis2.mapping.diagnosis.listedDisease"},
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "b54", "dhis2.mapping.diagnosis.listedDisease"},
+            // Review F3: a typo is not an ICD-10 code; saved, it would send 0 for ever.
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "J1S.9", "dhis2.mapping.diagnosis.notIcd10"},
+            {Dhis2Indicators.SYSTEM_DIAGNOSIS, "pneumonia", "dhis2.mapping.diagnosis.notIcd10"},
+        };
+        for (String[] row : refused) {
+            assertThatThrownBy(() -> service.createMapping(hospitalId, mappingRequest(row[0], row[1])))
+                .as(row[0] + " " + row[1])
+                .isInstanceOfSatisfying(FieldBusinessException.class, e -> {
+                    assertThat(e.getField()).isEqualTo("hmsConceptCode");
+                    assertThat(e.getMessageKey()).isEqualTo(row[2]);
+                });
+        }
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("every indicator, a listed disease and a plain ICD-10 code are accepted")
+    void countedMappingsAreSaved() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        for (Dhis2Indicators.Fixed fixed : Dhis2Indicators.Fixed.values()) {
+            assertThatCode(() -> service.createMapping(hospitalId,
+                mappingRequest(Dhis2Indicators.SYSTEM_INDICATOR, fixed.name()))).doesNotThrowAnyException();
+        }
+        assertThatCode(() -> service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DISEASE, "MALARIA"))).doesNotThrowAnyException();
+        assertThatCode(() -> service.createMapping(hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_DIAGNOSIS, "J18.9"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("an update is held to the same rule as a creation")
+    void updateMappingMustNameSomethingCounted() {
+        UUID mappingId = UUID.randomUUID();
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(mappingRepository.findById(mappingId)).thenReturn(Optional.of(mappingRow(hospitalId)));
+
+        assertThatThrownBy(() -> service.updateMapping(mappingId, hospitalId,
+            mappingRequest(Dhis2Indicators.SYSTEM_INDICATOR, "ADMISSIONS")))
+            .isInstanceOf(FieldBusinessException.class);
+        verify(mappingRepository, never()).save(any());
     }
 
     @Test
@@ -218,9 +428,22 @@ class Dhis2ConfigServiceImplTest {
     }
 
     private Dhis2FacilityConfigRequestDTO request(String baseUrl) {
+        return request(baseUrl, "OU000000001");
+    }
+
+    private Dhis2FacilityConfigRequestDTO request(String baseUrl, String orgUnit) {
+        return request(baseUrl, orgUnit, null);
+    }
+
+    private Dhis2FacilityConfigRequestDTO request(String baseUrl, String orgUnit, Boolean clear) {
         return new Dhis2FacilityConfigRequestDTO(
             baseUrl, Dhis2AuthMode.PAT, "DHIS2_TOKEN",
-            Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
+            Dhis2PeriodType.MONTHLY, "DS00000DEFK", orgUnit, clear, true);
+    }
+
+    private static Dhis2DataElementMappingRequestDTO mappingRequest(String system, String code) {
+        return new Dhis2DataElementMappingRequestDTO(
+            system, code, "DE000000049", null, Dhis2PeriodType.MONTHLY, "DS00000DEFK", true);
     }
 
     private Dhis2DataElementMappingRequestDTO mappingRequest() {

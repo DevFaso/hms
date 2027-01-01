@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import { of, throwError } from 'rxjs';
 import { ProfileComponent } from './profile';
@@ -14,6 +14,7 @@ import { CredentialHealth, ProfileService, UserProfile } from '../services/profi
 import { PatientPortalService } from '../services/patient-portal.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const user: UserProfile = {
   id: 'u1',
@@ -98,7 +99,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
     auth.hasAnyRole.and.returnValue(false);
 
     await TestBed.configureTestingModule({
-      imports: [ProfileComponent, TranslateModule.forRoot()],
+      imports: [ProfileComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
@@ -124,7 +125,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
   const el = (selector: string): HTMLElement | null =>
     fixture.nativeElement.querySelector(selector);
 
-  it('counts the recovery contacts in French (QA D917)', async () => {
+  it('keeps recovery counts out of the French security view', async () => {
     await setUp(false);
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
@@ -132,7 +133,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('0 configuré(s), 0 vérifié(s)');
+    expect(text).not.toContain('0 configuré(s), 0 vérifié(s)');
     expect(text).not.toContain('configured');
   });
 

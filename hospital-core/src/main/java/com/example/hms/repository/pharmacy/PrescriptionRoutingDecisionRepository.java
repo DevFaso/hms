@@ -31,6 +31,9 @@ public interface PrescriptionRoutingDecisionRepository extends JpaRepository<Pre
 
     Page<PrescriptionRoutingDecision> findByDecidedForPatientId(UUID patientId, Pageable pageable);
 
+    Page<PrescriptionRoutingDecision> findByDecidedForPatientIdAndPrescription_Hospital_Id(
+        UUID patientId, UUID hospitalId, Pageable pageable);
+
     /** T-59: decisions that are still pending past a given timestamp (used by the scheduler). */
     List<PrescriptionRoutingDecision> findByRoutingTypeAndStatusAndDecidedAtBefore(
             RoutingType routingType, RoutingDecisionStatus status, LocalDateTime before);

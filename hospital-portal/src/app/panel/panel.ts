@@ -13,7 +13,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import {
@@ -92,7 +92,7 @@ export function canOwnPanel(staff: StaffResponse): boolean {
     CommonModule,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
   ],
   templateUrl: './panel.html',

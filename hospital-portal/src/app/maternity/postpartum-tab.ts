@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   PostpartumService,
@@ -44,7 +44,11 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { NEW_TARGET, hasUrgentAlert, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusedFieldReasons } from '../shared/refusal-reason';
-import { VITAL_SIGN_LIMITS, bloodPressureReversed } from '../shared/vital-sign-limits';
+import {
+  VITAL_SIGN_LIMITS,
+  anyVitalEntered,
+  bloodPressureReversed,
+} from '../shared/vital-sign-limits';
 import { glucoseMmolToMgDl } from '../shared/glucose-units';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { hasClinicalContent } from '../shared/forms/clinical-content';
@@ -233,7 +237,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     MeasurePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     ProInstrumentFormComponent,
     EnumLabelPipe,
@@ -244,6 +248,16 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PostpartumTabComponent {
+  /** QA r127 A-15: whether a temperature, a pressure or a pulse was entered on this row. */
+  protected hasVitals(o: {
+    temperatureCelsius?: number | null;
+    systolicBpMmHg?: number | null;
+    diastolicBpMmHg?: number | null;
+    pulseBpm?: number | null;
+  }): boolean {
+    return anyVitalEntered(o.temperatureCelsius, o.systolicBpMmHg, o.diastolicBpMmHg, o.pulseBpm);
+  }
+
   /** QA R105-05: chips by kind, then every alert's sentence as text. */
   protected readonly alertChips = alertChips;
   protected readonly alertsToRead = alertsToRead;
@@ -641,6 +655,17 @@ export class PostpartumTabComponent {
     return schedule.phase ? `POSTPARTUM.PHASE_${schedule.phase}` : 'POSTPARTUM.PHASE_UNKNOWN';
   }
 
+  private reportSaved(
+    key: string,
+    alerts?: readonly { severity: string; message: string }[] | null,
+  ): void {
+    const saved = this.translate.instant(key);
+    if (!alerts?.length) return this.toast.success(saved);
+    const summary = [saved, ...alerts.map((a) => a.message)].join(' • ');
+    if (hasUrgentAlert(alerts)) this.toast.error(summary);
+    else this.toast.info(summary);
+  }
+
   alertClass(severity: string): string {
     switch (severity) {
       case 'URGENT':
@@ -736,17 +761,13 @@ export class PostpartumTabComponent {
       .subscribe({
         next: (created) =>
           settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
-            this.toast.success(this.translate.instant('POSTPARTUM.OBSERVATION_SAVED'));
+            this.reportSaved('POSTPARTUM.OBSERVATION_SAVED', created.alerts);
             this.closeObservation();
             if (created.schedule) this.schedule.set(created.schedule);
             this.observations.update((list) => [created, ...list]);
             // Third review of #1809: a read still on its way was asked before the save and would put
             // the list back as it was: it is asked again.
             if (this.observationsLoading() || this.scheduleReadPending) this.load();
-            for (const alert of created.alerts ?? []) {
-              if (alert.severity === 'URGENT') this.toast.error(alert.message);
-              else this.toast.info(alert.message);
-            }
           }),
         error: (err: unknown) =>
           settle('failed', () => {
@@ -855,15 +876,11 @@ export class PostpartumTabComponent {
       .subscribe({
         next: (created) =>
           settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
-            this.toast.success(this.translate.instant('POSTPARTUM.ASSESSMENT_SAVED'));
+            this.reportSaved('POSTPARTUM.ASSESSMENT_SAVED', created.alerts);
             this.closeAssessment();
             this.assessments.update((list) => [created, ...list]);
             // A read still on its way was asked before the save: asked again (third review of #1809).
             if (this.assessmentsLoading()) this.load();
-            for (const alert of created.alerts ?? []) {
-              if (alert.severity === 'URGENT') this.toast.error(alert.message);
-              else this.toast.info(alert.message);
-            }
           }),
         error: (err: unknown) =>
           settle('failed', () => {
@@ -1028,7 +1045,7 @@ export class PostpartumTabComponent {
     this.screeningAnswers.set({});
     this.screeningNotes = '';
     this.screeningAdministeredAt = nowLocalDatetime();
-    this.screeningLanguage = this.translate.currentLang || '';
+    this.screeningLanguage = this.translate.getCurrentLang() || '';
     this.showScreeningModal.set(true);
     this.screeningScope.opened();
     this.loadInstrument(this.screeningLanguage);

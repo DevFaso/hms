@@ -97,6 +97,34 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
         UUID patientId, UUID hospitalId, java.util.Collection<AdmissionStatus> statuses);
 
     /**
+     * Review of #1944: the patient's stays at one hospital, most recently admitted first, by id alone. The
+     * caller locks the first ({@link #lockStatusById}) and reads how it closed
+     * ({@link #findDischargeDispositionOfStayAtHospital}), so nothing is decided on an entity loaded earlier.
+     */
+    @Query("SELECT a.id FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId"
+        + " ORDER BY a.admissionDateTime DESC, a.id DESC")
+    List<UUID> findIdsByPatientAtHospitalMostRecentFirst(@Param("patientId") UUID patientId,
+                                                         @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Review of #1944: the patient's stays at one hospital in the given statuses, by id alone, for a caller
+     * that locks each ({@link #lockStatusById}) before it reads anything of them.
+     */
+    @Query("SELECT a.id FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId"
+        + " AND a.status IN :statuses")
+    List<UUID> findIdsByPatientAtHospitalInStatuses(@Param("patientId") UUID patientId,
+                                                    @Param("hospitalId") UUID hospitalId,
+                                                    @Param("statuses") java.util.Collection<AdmissionStatus> statuses);
+
+    /**
+     * The disposition of one stay of this hospital as the database has it now, not as a loaded entity
+     * remembers it. Empty for a stay of another hospital, and for one with no disposition.
+     */
+    @Query("SELECT a.dischargeDisposition FROM Admission a WHERE a.id = :id AND a.hospital.id = :hospitalId")
+    Optional<com.example.hms.enums.DischargeDisposition> findDischargeDispositionOfStayAtHospital(
+        @Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /**
      * The occupants of the bed board (Tier 2 item 31): every admission at this
      * hospital that is holding a bed.
      *
@@ -263,10 +291,13 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     long countActiveAdmissionsWithoutBedByHospital(@Param("hospitalId") UUID hospitalId);
 
     /**
-     * Count admissions by hospital and date range
+     * Count admissions by hospital and date range. QA r127 B-02: a cancelled stay never happened, so it is
+     * not an admission of the day (« Admis aujourd'hui : 2 », one cancelled). A stay closed by a death since
+     * entered in error did happen and still counts.
      */
     @Query("SELECT COUNT(a) FROM Admission a WHERE a.hospital.id = :hospitalId " +
-           "AND a.admissionDateTime BETWEEN :startDate AND :endDate")
+           "AND a.admissionDateTime BETWEEN :startDate AND :endDate " +
+           "AND a.status <> 'CANCELLED'")
     Long countAdmissionsByHospitalAndDateRange(
         @Param("hospitalId") UUID hospitalId,
         @Param("startDate") LocalDateTime startDate,

@@ -17,10 +17,11 @@ import {
   EncounterResponse,
   AfterVisitSummary,
 } from '../services/encounter.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockItem(overrides: Partial<PatientTrackerItem> = {}): PatientTrackerItem {
   return {
@@ -90,7 +91,7 @@ describe('PatientTrackerComponent', () => {
     trackerSpy.getTrackerBoard.and.returnValue(of(mockBoard()));
 
     await TestBed.configureTestingModule({
-      imports: [PatientTrackerComponent, TranslateModule.forRoot()],
+      imports: [PatientTrackerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -818,7 +819,7 @@ describe('PatientTrackerComponent — the acuity badge is labelled (QA D528/D663
     ws.getEvents.and.returnValue(of());
     ws.getConnectionState.and.returnValue(of(false));
     TestBed.configureTestingModule({
-      imports: [PatientTrackerComponent, TranslateModule.forRoot()],
+      imports: [PatientTrackerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -32,7 +32,6 @@ import { MyEducationComponent } from '../patient-portal/my-education/my-educatio
 import { MyFamilyAccessComponent } from '../patient-portal/my-family-access/my-family-access.component';
 import { RecordRightsComponent } from '../patient-portal/my-records/record-rights.component';
 import { MyScreeningsComponent } from '../patient-portal/my-screenings/my-screenings.component';
-import { MySharingComponent } from '../patient-portal/my-sharing/my-sharing.component';
 import { AdvanceDirectivesTabComponent } from '../patients/advance-directives/advance-directives-tab.component';
 import { BpaPanelComponent } from '../patients/bpa-panel/bpa-panel.component';
 import { BreakGlassBannerComponent } from '../patients/break-glass-banner/break-glass-banner.component';
@@ -44,6 +43,7 @@ import { FamilyReleaseComponent } from '../patients/family-release/family-releas
 import { FluidBalanceTabComponent } from '../patients/fluid-balance/fluid-balance-tab.component';
 import { GuardianAccessComponent } from '../patients/guardian-access/guardian-access.component';
 import { MedicalHistoryTabComponent } from '../patients/medical-history-tab/medical-history-tab.component';
+import { NationalHealthCodeEditorComponent } from '../patients/national-health-code-editor.component';
 import { NationalUniqueIdEditorComponent } from '../patients/national-unique-id-editor.component';
 import { OrderReviewPanelComponent } from '../patients/order-review-panel/order-review-panel.component';
 import { PatientChartComponent } from '../patients/patient-chart/patient-chart.component';
@@ -246,11 +246,6 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     type: MyScreeningsComponent,
   },
   {
-    name: 'MySharingComponent',
-    file: 'patient-portal/my-sharing/my-sharing.component',
-    type: MySharingComponent,
-  },
-  {
     name: 'AdvanceDirectivesTabComponent',
     file: 'patients/advance-directives/advance-directives-tab.component',
     type: AdvanceDirectivesTabComponent,
@@ -304,6 +299,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'MedicalHistoryTabComponent',
     file: 'patients/medical-history-tab/medical-history-tab.component',
     type: MedicalHistoryTabComponent,
+  },
+  {
+    name: 'NationalHealthCodeEditorComponent',
+    file: 'patients/national-health-code-editor.component',
+    type: NationalHealthCodeEditorComponent,
   },
   {
     name: 'NationalUniqueIdEditorComponent',

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DiagnosisSlice } from '../morbidity.service';
 
 /**
@@ -38,7 +38,7 @@ export function diseaseLabel(translate: TranslateService, slice: DiagnosisSlice)
 @Component({
   selector: 'app-diagnosis-bars',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './diagnosis-bars.component.html',
   styleUrl: './diagnosis-bars.component.scss',
@@ -60,7 +60,8 @@ export class DiagnosisBarsComponent {
   /** Bar width as a percentage of the largest count. Zero-safe. */
   widthPercent(count: number): number {
     const max = this.max();
-    if (max <= 0) return 0;
+    // A count of zero is no bar at all: its « 0 » is the text beside it.
+    if (max <= 0 || count <= 0) return 0;
     // Floor at a visible sliver so a count of 1 beside a count of 400
     // still reads as a bar rather than as nothing at all.
     return Math.max((count / max) * 100, 1.5);
@@ -68,7 +69,7 @@ export class DiagnosisBarsComponent {
 
   /** Stable track key — a listed disease, else its ICD code, else the display text. */
   trackKey(slice: DiagnosisSlice): string {
-    return slice.diseaseKey ?? slice.code ?? slice.display;
+    return slice.rowId ?? slice.diseaseKey ?? slice.code ?? slice.display;
   }
 
   /** QA D4087: the row's name (a listed disease in the reader's language). */

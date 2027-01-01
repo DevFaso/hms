@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { WitnessConfirmComponent } from '../../pharmacy/witness-confirm/witness-confirm.component';
 import {
@@ -54,7 +54,7 @@ export interface ControlledDoseWaste {
   imports: [
     FormControlStyleDirective,
     NumberEntryDirective,
-    TranslateModule,
+    TranslatePipe,
     WitnessConfirmComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

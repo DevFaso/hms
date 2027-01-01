@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 
@@ -25,6 +25,7 @@ import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { mouseClick } from '../testing/mouse-click';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function occupant(overrides: Partial<BedOccupant> = {}): BedOccupant {
   return {
@@ -172,7 +173,7 @@ describe('BedBoardComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [BedBoardComponent, TranslateModule.forRoot()],
+      imports: [BedBoardComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -946,7 +947,11 @@ describe('BedBoardComponent', () => {
               rooms: [
                 {
                   roomNumber: '101',
-                  beds: [bed({ bedId: 'free' }), bed({ bedId: 'taken', status: 'OCCUPIED' })],
+                  beds: [
+                    bed({ bedId: 'free' }),
+                    bed({ bedId: 'cot', bedType: 'Berceau' }),
+                    bed({ bedId: 'taken', status: 'OCCUPIED' }),
+                  ],
                 },
               ],
             }),
@@ -956,7 +961,12 @@ describe('BedBoardComponent', () => {
     );
     component.ngOnInit();
 
+    component.transferTarget.set({ ...occupant(), infant: false });
     expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free']);
+    component.transferTarget.set({ ...occupant(), infant: null });
+    expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
+    component.transferTarget.set({ ...occupant(), infant: true });
+    expect(component.destinationOptions().map((o) => o.bedId)).toEqual(['free', 'cot']);
   });
 
   it('offers only the beds /beds/available?patientId= allows for that patient (D651)', () => {
@@ -1034,7 +1044,7 @@ describe('BedBoardComponent', () => {
     );
     const fixture = TestBed.createComponent(BedBoardComponent);
     fixture.detectChanges();
-    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1' }));
+    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1', infant: true }));
     fixture.detectChanges();
 
     const select = (fixture.nativeElement as HTMLElement).querySelector(

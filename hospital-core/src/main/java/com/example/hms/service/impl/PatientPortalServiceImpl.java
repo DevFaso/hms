@@ -265,6 +265,16 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     private final com.example.hms.repository.PatientEducationQuestionRepository educationQuestionRepository;
     private final com.example.hms.repository.EducationResourceRepository educationResourceRepository;
     private final com.example.hms.mapper.PatientEducationQuestionMapper educationQuestionMapper;
+
+    /**
+     * Owner decision 2026-12-26: a patient's education question is refused for now. A saved
+     * question reaches nobody (no notification, no in-basket item, urgent or not), so accepting
+     * one would tell the patient the care team was asked when it was not. Off by default;
+     * switch on only once a question really reaches staff. Refused on the server because the
+     * installed mobile apps keep posting; the questions already saved stay readable.
+     */
+    @org.springframework.beans.factory.annotation.Value("${hms.patient-education.questions-enabled:false}")
+    private boolean educationQuestionsEnabled;
     private final MessageSource messageSource;
     /**
      * QA D1212 (round 24): the health summary's best-effort cards each read in
@@ -2509,6 +2519,13 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @Transactional
     public PatientEducationQuestionResponseDTO submitMyEducationQuestion(
             Authentication auth, PatientEducationQuestionSubmitDTO dto) {
+        // Refused before anything is read or saved. An urgent question gets the urgent wording:
+        // nobody was alerted, so the patient is told to go to the clinic or call for help.
+        if (!educationQuestionsEnabled) {
+            throw new BusinessException(Boolean.TRUE.equals(dto.getIsUrgent())
+                    ? "patient.education.questionsUnavailableUrgent"
+                    : "patient.education.questionsUnavailable");
+        }
         Patient patient = findPatient(auth);
 
         // A question about a specific resource is only allowed for material the
@@ -2774,6 +2791,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         if (dto.getQuestionnaireResponses() != null) {
             for (QuestionnaireSubmissionDTO sub : dto.getQuestionnaireResponses()) {
                 Questionnaire questionnaire = questionnaireRepository.findById(sub.getQuestionnaireId())
+                        .filter(q -> Boolean.TRUE.equals(q.getActive()) && q.getHospital() != null
+                                && q.getHospital().getId().equals(appointment.getHospital().getId())
+                                && (q.getDepartment() == null || (appointment.getDepartment() != null
+                                    && q.getDepartment().getId().equals(appointment.getDepartment().getId()))))
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "questionnaire.notfound", sub.getQuestionnaireId()));
 

@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields';
 
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -39,7 +40,7 @@ import {
   ImpersonationService,
 } from '../services/impersonation.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { isStepUpRefusal, stepUpRefusalKey } from '../services/step-up';
@@ -170,8 +171,11 @@ export function directoryStatusOf(statusFilter: string): DirectoryStatus | null 
   imports: [
     SubmitGuardDirective,
     DialogFocusDirective,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
     EnumLabelPipe,
   ],
@@ -300,6 +304,17 @@ export class UserListComponent implements OnInit, OnDestroy {
 
   // Lookup data for dropdowns
   availableRoles = signal<RoleResponse[]>([]);
+  readonly filterRoles = computed(() => {
+    const roles = this.availableRoles();
+    if (this.roleContext.isSuperAdmin()) return roles;
+    return roles.filter(
+      (role) =>
+        ![role.code, role.name, role.authority].some((value) => {
+          const token = bareRole(value?.toUpperCase());
+          return token === 'SUPER_ADMIN' || token === 'PATIENT';
+        }),
+    );
+  });
 
   /**
    * The roles the create modal offers (QA D189). Only a super-admin grants an

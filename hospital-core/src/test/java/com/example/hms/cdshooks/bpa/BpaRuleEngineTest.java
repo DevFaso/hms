@@ -158,7 +158,7 @@ class BpaRuleEngineTest {
             .recordedAt(LocalDateTime.now().minusMinutes(30))
             .temperatureCelsius(37.0)
             .build();
-        when(vitals.findWithinRange(eq(patientId), eq(hospitalId), any(), any(), any()))
+        when(vitals.findTimeKnownWithinRange(eq(patientId), eq(hospitalId), any(), any(), any()))
             .thenReturn(List.of(recent));
 
         PatientProblem activeProblem = PatientProblem.builder().status(ProblemStatus.ACTIVE).build();
@@ -185,7 +185,7 @@ class BpaRuleEngineTest {
         UUID patientId = UUID.randomUUID();
         Patient patient = patient(patientId);
 
-        when(vitals.findWithinRange(eq(patientId), eq(null), any(), any(), any()))
+        when(vitals.findTimeKnownWithinRange(eq(patientId), eq(null), any(), any(), any()))
             .thenReturn(List.of());
         when(problems.findByPatient_Id(patientId)).thenReturn(List.of());
 
@@ -251,7 +251,7 @@ class BpaRuleEngineTest {
             .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("no connection"));
         PatientVitalSign fever = PatientVitalSign.builder()
             .recordedAt(LocalDateTime.now().minusMinutes(10)).temperatureCelsius(40.2).build();
-        when(vitals.findWithinRange(eq(patientId), eq(hospitalId), any(), any(), any())).thenReturn(List.of(fever));
+        when(vitals.findTimeKnownWithinRange(eq(patientId), eq(hospitalId), any(), any(), any())).thenReturn(List.of(fever));
         // An advisory that reads the vital signs and nothing of the pharmacy.
         BpaRule vitalSignRule = new BpaRule() {
             @Override public String id() { return "vital-sign-advisory"; }

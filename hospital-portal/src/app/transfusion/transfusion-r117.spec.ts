@@ -1,8 +1,8 @@
+import { mouseClick } from '../testing/mouse-click';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -16,6 +16,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r117, blood bank.
@@ -112,7 +113,7 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -156,6 +157,12 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
   it('D2: an invalidated crossmatch is to be redone, never « Compatible », and issue is disabled', () => {
     setUp(['ROLE_LAB_SCIENTIST'], request({ crossmatches: [invalidated()] }));
 
+    const badges = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.status-badge'),
+    );
+    expect(
+      badges.filter((badge) => badge.textContent?.includes('TRANSFUSION.CROSSMATCH_REDO')).length,
+    ).toBe(2);
     expect(q('xm-invalidated-u1')?.textContent).toContain('TRANSFUSION.CROSSMATCH_REDO');
     expect((fixture.nativeElement as HTMLElement).querySelector('.xm-ok')).toBeNull();
     expect(button('issue-unit')).toBeNull();
@@ -208,6 +215,10 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     tx.getRequest.calls.reset();
 
     button('issue-unit')?.click();
+    fixture.detectChanges();
+    expect(tx.issueUnit).not.toHaveBeenCalled();
+    expect(q('confirm-issue')).not.toBeNull();
+    mouseClick(button('confirm-dialog-confirm')!);
     fixture.detectChanges();
 
     expect(toast.error).toHaveBeenCalledWith('La poche UNIT-A1 ne peut pas être délivrée.');
@@ -336,6 +347,9 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     expect(q('hang-vitals-missing')).not.toBeNull();
     expect(component.hangIncomplete()).toBeFalse();
 
+    component.hangForm.temperature = 37.25;
+    expect(component.hangVitalsInvalid()).withContext('precision must be preserved').toBeTrue();
+    expect(component.hangIncomplete()).toBeTrue();
     component.hangForm.temperature = 37.2;
     component.hangForm.heartRate = 88;
     component.hangForm.systolic = 118;

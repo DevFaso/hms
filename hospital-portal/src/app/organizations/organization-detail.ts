@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
@@ -21,6 +21,7 @@ import {
   OrganizationService,
   TenantLifecycleResponse,
 } from '../services/organization.service';
+import { PURGE_SCHEDULING_UI } from '../core/purge-scheduling-ui';
 import { ToastService } from '../core/toast.service';
 import { isStepUpRefusal, stepUpRefusalKey } from '../services/step-up';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -104,7 +105,7 @@ const ACTION_CONFIG: Record<LifecycleAction, ActionConfig> = {
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
   ],
   templateUrl: './organization-detail.html',
@@ -119,6 +120,8 @@ export class OrganizationDetailComponent implements OnInit {
   private readonly orgService = inject(OrganizationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  /** Whether « Schedule purge » is offered at all (core/purge-scheduling-ui.ts). */
+  readonly purgeSchedulingUi = inject(PURGE_SCHEDULING_UI);
 
   readonly organization = signal<OrganizationResponse | null>(null);
   readonly lifecycle = signal<TenantLifecycleResponse | null>(null);
@@ -182,6 +185,7 @@ export class OrganizationDetailComponent implements OnInit {
   }
 
   openAction(action: LifecycleAction): void {
+    if (action === 'schedule-purge' && !this.purgeSchedulingUi) return;
     this.modalReason.set('');
     this.modalConfirmText.set('');
     this.modalPurgeAt.set('');

@@ -33,6 +33,9 @@
   } @else if (failed()) {
     <p class="rules-note rules-note--error" role="alert" data-testid="clinical-rules-failed">
       {{ 'CLINICAL_RULES.LOAD_FAILED' | translate }}
+      <button class="btn-secondary" type="button" (click)="load(hospitalId())">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
     </p>
   } @else if (overview(); as current) {
     <p class="rules-progress" role="status" data-testid="clinical-rules-progress">

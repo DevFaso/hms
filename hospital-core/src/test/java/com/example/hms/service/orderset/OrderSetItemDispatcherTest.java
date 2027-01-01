@@ -386,7 +386,15 @@ class OrderSetItemDispatcherTest {
     }
 
     @Test
-    void skipsDietActivityMonitoringWithoutCallingAnyService() {
+    void routesAdmissionInstructions() {
+        Map.of("DIET", "dietType", "ACTIVITY", "activityLevel", "MONITORING", "monitoringType")
+            .forEach((type, field) -> assertThat(dispatcher.dispatch(
+                Map.of("orderType", type, field, "example"), ctx(), Locale.ENGLISH).type())
+                .isEqualTo(DispatchResult.Type.INSTRUCTION));
+    }
+
+    @Test
+    void skipsIncompleteInstructions() {
         for (String type : List.of("DIET", "ACTIVITY", "MONITORING")) {
             DispatchResult result = dispatcher.dispatch(
                 Map.of("orderType", type, "value", "x"),

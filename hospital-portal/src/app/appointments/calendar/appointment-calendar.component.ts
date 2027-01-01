@@ -11,7 +11,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 // FullCalendar 7: the plugins are entrypoints of the Angular wrapper (the
@@ -111,7 +111,7 @@ const FULLCALENDAR_LOCALES: Partial<Record<SupportedLang, () => Promise<LocaleIn
 @Component({
   selector: 'app-appointment-calendar',
   standalone: true,
-  imports: [FormsModule, RouterLink, TranslateModule, FullCalendarModule, EnumLabelPipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, FullCalendarModule, EnumLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="cal-page" data-testid="appointment-calendar">

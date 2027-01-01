@@ -6,7 +6,7 @@ import localeFr from '@angular/common/locales/fr';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject, tap } from 'rxjs';
 
 import { ToastService } from '../core/toast.service';
@@ -15,8 +15,17 @@ import { StockRoutingComponent } from './stock-routing';
 import { RoleContextService } from '../core/role-context.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
+
+import fr from '../../assets/i18n/fr.json';
 
 describe('StockRoutingComponent', () => {
+  it('names the same formulary in the status and the notice', () => {
+    const title = fr.PHARMACY.FORMULARY.toLowerCase();
+    expect(fr.PHARMACY.FORMULARY_UNKNOWN.toLowerCase()).toContain(title);
+    expect(fr.PHARMACY.FORMULARY_UNKNOWN_NOTICE.toLowerCase()).toContain(title);
+  });
+
   let component: StockRoutingComponent;
   let fixture: ComponentFixture<StockRoutingComponent>;
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;
@@ -135,7 +144,7 @@ describe('StockRoutingComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [StockRoutingComponent, TranslateModule.forRoot()],
+      imports: [StockRoutingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -211,7 +220,7 @@ describe('StockRoutingComponent', () => {
     // Re-create the bed with a populated paramMap to verify the deep-link path.
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [StockRoutingComponent, TranslateModule.forRoot()],
+      imports: [StockRoutingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -827,7 +836,7 @@ describe('StockRoutingComponent', () => {
       registerLocaleData(localeFr, 'fr');
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [StockRoutingComponent, TranslateModule.forRoot()],
+        imports: [StockRoutingComponent, TranslateTestingModule.forRoot()],
         providers: [
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),

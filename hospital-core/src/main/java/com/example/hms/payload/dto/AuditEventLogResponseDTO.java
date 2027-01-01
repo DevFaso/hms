@@ -33,6 +33,12 @@ public class AuditEventLogResponseDTO {
     private String resourceId;
     private String resourceName;
     private String entityType;
+    /**
+     * The name of the record the row is about (which hospital, which organisation), as the row
+     * itself keeps it; null for an entity whose rows keep no business name, and for every row
+     * about a person (a patient or an account is named only by the row's own text).
+     */
+    private String entityName;
     private String actorType;
     private String actorLabel;
     private UUID impersonatorUserId;

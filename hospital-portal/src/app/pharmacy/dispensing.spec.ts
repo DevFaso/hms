@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { DispensingComponent, lotFitsOrderUnit } from './dispensing';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -21,6 +21,7 @@ import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { expectReadableSeparator } from '../testing/readable-separators';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('DispensingComponent', () => {
   let component: DispensingComponent;
@@ -150,6 +151,7 @@ describe('DispensingComponent', () => {
 
   beforeEach(async () => {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
+      'reviewForDispense',
       'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
@@ -202,7 +204,7 @@ describe('DispensingComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -220,6 +222,7 @@ describe('DispensingComponent', () => {
     // QA D2120: the actions are a pharmacist's (a super-admin only reads the queue).
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -240,6 +243,8 @@ describe('DispensingComponent', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();
     expect(component.canAct).toBeFalse();
+    component.selectPrescription(mockWorkQueue.data.content[0]);
+    expect(pharmacySvc.reviewForDispense).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[data-testid="dispense-form"]')).toBeNull();
     component.submitDispense();
     expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
@@ -520,7 +525,12 @@ describe('DispensingComponent', () => {
 
   it('should open dispense form when prescription selected', () => {
     const rx = mockWorkQueue.data.content[0];
+    pharmacySvc.reviewForDispense.and.returnValue(
+      of({ data: { alerts: ['Check'], prescriberReason: 'Reviewed' } }) as never,
+    );
     component.selectPrescription(rx);
+    expect(component.review()?.alerts).toEqual(['Check']);
+    expect(component.review()?.prescriberReason).toBe('Reviewed');
 
     expect(component.showForm()).toBeTrue();
     expect(component.form.prescriptionId).toBe('rx-1');
@@ -2523,7 +2533,7 @@ describe('DispensingComponent — refill context on the work queue', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -2693,7 +2703,7 @@ describe('DispensingComponent — clarification control on the work queue', () =
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -2950,6 +2960,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       'listWitnessCandidates',
       'getDispenseSettings',
       'markReady',
+      'reviewForDispense',
       'claimQueueRow',
       'takeOverQueueRow',
       'releaseQueueRow',
@@ -2997,7 +3008,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -3035,6 +3046,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     spyOn(router, 'navigate').and.resolveTo(true);
     TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
 
+    pharmacySvc.reviewForDispense.and.returnValue(of({ data: { alerts: [] } }) as never);
     fixture = TestBed.createComponent(DispensingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();

@@ -1,7 +1,6 @@
 import { AuthService } from '../auth/auth.service';
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { InventoryDashboardComponent } from './inventory-dashboard';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -12,6 +11,7 @@ import { PharmacyMoneyService, PharmacyReconciliation } from '../services/pharma
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA r65 D2673–D2676: the pharmacy money and stock screens. */
 
@@ -73,7 +73,7 @@ describe('Inventory pack size (QA D2674)', () => {
     const m = money();
     m.setPackSize.and.returnValue(of({ data: {} }) as never);
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -172,7 +172,7 @@ describe('Stock return refund prompt (QA D2676)', () => {
     svc.listStores.and.returnValue(of({ content: [] }) as never);
     const m = money();
     TestBed.configureTestingModule({
-      imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
+      imports: [StockAdjustmentComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -309,7 +309,7 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
       }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [PharmacyReconciliationComponent, TranslateModule.forRoot()],
+      imports: [PharmacyReconciliationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },
@@ -391,7 +391,7 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
       }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [PharmacyReconciliationComponent, TranslateModule.forRoot()],
+      imports: [PharmacyReconciliationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },

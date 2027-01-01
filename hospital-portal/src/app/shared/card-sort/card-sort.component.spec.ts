@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { CardSortChange, CardSortComponent } from './card-sort.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CardSortComponent (#1247: sorting a table in card mode)', () => {
   let fixture: ComponentFixture<CardSortComponent>;
@@ -9,7 +10,7 @@ describe('CardSortComponent (#1247: sorting a table in card mode)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CardSortComponent, TranslateModule.forRoot()],
+      imports: [CardSortComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {

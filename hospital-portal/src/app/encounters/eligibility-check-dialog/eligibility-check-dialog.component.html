@@ -28,6 +28,12 @@
       </header>
 
       <section class="elig-dialog__body">
+        @if (simulated) {
+          <p class="elig-dialog__notice" role="note" data-testid="eligibility-simulated-notice">
+            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+            <span>{{ 'ENCOUNTERS.ELIGIBILITY.SIMULATED_NOTICE' | translate }}</span>
+          </p>
+        }
         <div class="elig-dialog__row">
           <label class="elig-dialog__field">
             <span>{{ 'ENCOUNTERS.ELIGIBILITY.SCHEME' | translate }}</span>
@@ -106,6 +112,13 @@
               </h4>
               <span [class]="statusClass(r.status)">{{ r.status | enumLabel: 'status' }}</span>
             </header>
+
+            @if (!isVerified(r)) {
+              <p class="elig-dialog__notice" role="note" data-testid="eligibility-not-verified">
+                <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                <span>{{ 'ENCOUNTERS.ELIGIBILITY.NOT_VERIFIED' | translate }}</span>
+              </p>
+            }
 
             <dl>
               @if (r.responseCode) {

@@ -232,6 +232,66 @@ class VitalSignJudgementTest {
         verify(notifications, never()).createNotification(anyString(), any(), anyString(), anyString());
     }
 
+    /** Rex: the newborn's urgent notice and its alert to acknowledge say themselves that the set came late. */
+    @Test
+    void aNewbornsUrgentNoticeAndAlertOfALateOrUncertainSetSayWhenItWasMeasured() {
+        com.example.hms.service.maternity.ObstetricAlertEscalationService urgentAlerts =
+            mock(com.example.hms.service.maternity.ObstetricAlertEscalationService.class);
+        judgement.setUrgentAlerts(urgentAlerts);
+        String lateKey = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+        Patient baby = bornDaysAgo(4);
+        UUID hospitalId = UUID.randomUUID();
+        when(news2.recipients(baby.getId(), hospitalId, "nurse_a", null))
+            .thenReturn(new LinkedHashSet<>(List.of("nurse_a", "dr_a")));
+
+        // Late, with a trusted time; then of uncertain time: an estimate.
+        PatientVitalSign late = set(baby).heartRateBpm(80).clientRequestId(UUID.randomUUID()).build();
+        late.setId(UUID.randomUUID());
+        PatientVitalSign uncertain = set(baby).heartRateBpm(80).clientRequestId(UUID.randomUUID())
+            .timeUncertain(true).build();
+        uncertain.setId(UUID.randomUUID());
+        judgement.escalate(late, judgement.judge(late), baby.getId(), hospitalId, "nurse_a", null);
+        judgement.escalate(uncertain, judgement.judge(uncertain), baby.getId(), hospitalId, "nurse_a", null);
+
+        // No separate notice: the one urgent notice carries the wording, for each reader.
+        org.mockito.ArgumentCaptor<String> keys = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(notifications, times(4)).createNotification(keys.capture(), args.capture(), anyString(), anyString());
+        assertThat(keys.getAllValues()).containsOnly(VitalSignJudgement.NOTICE_KEY);
+        assertThat(String.valueOf(args.getAllValues().get(0)[2])).contains(lateKey).doesNotContain("≈ ");
+        assertThat(String.valueOf(args.getAllValues().get(2)[2])).contains(lateKey).contains("≈ ");
+
+        org.mockito.ArgumentCaptor<com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert> filed =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert.class);
+        verify(urgentAlerts, times(2)).raiseAfterCommit(filed.capture());
+        assertThat(filed.getAllValues().get(0).alertMessageKey()).isEqualTo(lateKey);
+        assertThat(filed.getAllValues().get(1).alertMessageKey()).isEqualTo(lateKey);
+        assertThat(String.valueOf(filed.getAllValues().get(1).alertMessageArgs())).contains("≈ ");
+        // The rule underneath is still the newborn's own.
+        assertThat(com.example.hms.service.escalation.UrgentAlertReading.ruleKey(
+            filed.getAllValues().get(0).alertMessageKey(), filed.getAllValues().get(0).alertMessageArgs()))
+            .startsWith("newborn.alert.msg.");
+
+        // A set stored as it was measured reads as before.
+        org.mockito.Mockito.clearInvocations(urgentAlerts);
+        Patient bornNow = bornDaysAgo(4);
+        bornNow.setDateOfBirth(java.time.LocalDate.now().minusDays(4));
+        when(news2.recipients(bornNow.getId(), hospitalId, "nurse_a", null))
+            .thenReturn(new LinkedHashSet<>(List.of("nurse_a")));
+        PatientVitalSign fresh = PatientVitalSign.builder().patient(bornNow).recordedAt(LocalDateTime.now())
+            .heartRateBpm(80).clientRequestId(UUID.randomUUID()).build();
+        fresh.setId(UUID.randomUUID());
+        judgement.escalate(fresh, judgement.judge(fresh), bornNow.getId(), hospitalId, "nurse_a", null);
+        verify(urgentAlerts).raiseAfterCommit(filed.capture());
+        assertThat(filed.getValue().alertMessageKey()).isNotEqualTo(lateKey);
+
+        // Nothing urgent on an uncertain set: nobody is told anything.
+        org.mockito.Mockito.clearInvocations(notifications);
+        PatientVitalSign calm = set(baby).heartRateBpm(115).timeUncertain(true).build();
+        judgement.escalate(calm, judgement.judge(calm), baby.getId(), hospitalId, "nurse_a", null);
+        verify(notifications, never()).createNotification(anyString(), any(), anyString(), anyString());
+    }
+
     @Test
     void theAlertsAreInTheRecordersLanguage() {
         LocaleContextHolder.setLocale(Locale.FRENCH);
@@ -420,6 +480,45 @@ class VitalSignJudgementTest {
 
         verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), any(), anyString(),
             eq("SEVERE_HYPERTENSION"));
+    }
+
+    /** Offline capture (review): a severe-pressure notice says nothing of the time, so a late set adds it. */
+    @Test
+    void aSeverePressureOfASetReceivedLateAlsoSaysWhenItWasMeasuredAndASetOfNowDoesNot() {
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        Patient adult = motherDeliveredBefore(false);
+        UUID hospitalId = UUID.randomUUID();
+        when(news2.recipients(adult.getId(), hospitalId, "nurse_a", null))
+            .thenReturn(new LinkedHashSet<>(List.of("nurse_a", "dr_a")));
+        // Kept on a device and stored long after the measure (the fixture's set is dated in the past).
+        PatientVitalSign late = bpSet(adult).systolicBpMmHg(190).diastolicBpMmHg(100)
+            .organDamageSymptoms("CHEST_PAIN").clientRequestId(UUID.randomUUID()).build();
+        PatientVitalSign live = bpSet(adult).systolicBpMmHg(190).diastolicBpMmHg(100)
+            .organDamageSymptoms("CHEST_PAIN").build();
+
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        judgement.escalate(live, judgement.judge(live), adult.getId(), hospitalId, "nurse_a", null);
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), args.capture(), anyString(),
+            anyString());
+        // A set of now: the rule's own sentence, nothing around it.
+        assertThat(String.valueOf(args.getValue()[2])).doesNotContain("urgentAlert.receivedLate");
+
+        org.mockito.Mockito.clearInvocations(notifications);
+        judgement.escalate(late, judgement.judge(late), adult.getId(), hospitalId, "nurse_a", null);
+
+        // The notice itself says it, to each of its readers; there is no second notice.
+        verify(notifications, times(2)).createNotification(eq("vitals.alert.notification"), args.capture(), anyString(),
+            anyString());
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> sentence = (java.util.Map<String, Object>) args.getValue()[2];
+        assertThat(sentence).containsEntry("key", "urgentAlert.receivedLate");
+        assertThat(String.valueOf(((List<Object>) sentence.get("args")).get(1)))
+            .matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            assertThat(com.example.hms.i18n.TestMessageSources.bundles()
+                .getMessage("urgentAlert.receivedLate", new Object[]{"Severe pressure.", "2026-11-10 09:00"}, locale))
+                .startsWith("Severe pressure.").contains("2026-11-10 09:00");
+        }
     }
 
     @Test

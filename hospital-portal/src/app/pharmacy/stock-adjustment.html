@@ -221,6 +221,56 @@
           </div>
         }
 
+        <!-- QA R117-D-13: a manual adjustment is confirmed by a second person, as a count's variance is -->
+        @if (needsSecondPerson()) {
+          <div class="form-row">
+            <div class="field">
+              <label for="txSecondPerson">{{ 'PHARMACY.SECOND_PERSON' | translate }} *</label>
+              <select
+                id="txSecondPerson"
+                [(ngModel)]="form.witnessedBy"
+                name="witnessedBy"
+                data-testid="second-person"
+                required
+              >
+                <option [ngValue]="undefined">
+                  {{ 'PHARMACY.SELECT_SECOND_PERSON_OPTION' | translate }}
+                </option>
+                @for (w of secondPersonCandidates(); track w.userId) {
+                  <option [ngValue]="w.userId">{{ w.displayName }}</option>
+                }
+              </select>
+              <app-witness-confirm
+                fieldId="txSecondPersonSecret"
+                [adjustment]="true"
+                [witnessId]="form.witnessedBy"
+                [candidates]="secondPersonCandidates()"
+                [confirmWith]="confirmSecondPerson"
+                (confirmed)="onSecondPersonConfirmed($event)"
+                (expired)="secondPersonConfirmedId.set(null)"
+              />
+              @if (secondPersonLoadFailed()) {
+                <app-list-load-failed
+                  data-testid="second-person-load-failed"
+                  [compact]="true"
+                  [retrying]="secondPersonLoading()"
+                  (retry)="loadSecondPersons()"
+                />
+              } @else {
+                <small class="field-hint" data-testid="second-person-hint">{{
+                  'PHARMACY.SECOND_PERSON_HINT' | translate
+                }}</small>
+              }
+            </div>
+          </div>
+        } @else if (adjustsUncontrolledStock() && !secondPersonLoading()) {
+          <div class="form-row">
+            <small class="field-hint" data-testid="second-person-none-hint">{{
+              'PHARMACY.SECOND_PERSON_NONE_HINT' | translate
+            }}</small>
+          </div>
+        }
+
         <!-- D82: a lot-tracked item moves through one of its lots -->
         @if (!isReceipt() && txType() && itemLots().length > 0) {
           <div class="form-row">
@@ -918,7 +968,10 @@
                 {{ tx.performedByName | dash }}
                 @if (tx.witnessedByName) {
                   <small class="witness-note">{{
-                    'PHARMACY.WITNESSED_BY' | translate: { name: tx.witnessedByName }
+                    (tx.transactionType === 'ADJUSTMENT' && !tx.controlled
+                      ? 'PHARMACY.SECOND_PERSON_BY'
+                      : 'PHARMACY.WITNESSED_BY'
+                    ) | translate: { name: tx.witnessedByName }
                   }}</small>
                 }
               </td>

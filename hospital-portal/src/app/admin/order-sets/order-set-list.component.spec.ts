@@ -1,7 +1,7 @@
 import { computed } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OrderSetListComponent } from './order-set-list.component';
@@ -10,6 +10,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { answerReasonDialog, reasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('OrderSetListComponent', () => {
   let fixture: ComponentFixture<OrderSetListComponent>;
@@ -53,7 +54,7 @@ describe('OrderSetListComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [OrderSetListComponent, TranslateModule.forRoot()],
+      imports: [OrderSetListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrderSetService, useValue: svc },

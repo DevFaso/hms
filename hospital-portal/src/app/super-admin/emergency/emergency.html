@@ -74,60 +74,62 @@
       }
     </section>
 
-    <!-- Kill Feature -->
-    <section class="action-panel warn" data-submit-scope>
-      <h2>{{ 'EMERGENCY.KILL_FEATURE.TITLE' | translate }}</h2>
-      <p>{{ 'EMERGENCY.KILL_FEATURE.DESC' | translate }}</p>
-      <label>
-        <span>{{ 'EMERGENCY.KILL_FEATURE.FLAG_KEY' | translate }} *</span>
-        <input
-          id="emergency-kill-key"
-          type="text"
-          required
-          data-server-field="flagKey"
-          [ngModel]="killFlagKey()"
-          (ngModelChange)="killFlagKey.set($event)"
-        />
-      </label>
-      <label>
-        <span>{{ 'EMERGENCY.REASON' | translate }} *</span>
-        <textarea
-          id="emergency-kill-reason"
-          rows="2"
-          required
-          data-server-field="reason"
-          [ngModel]="killReason()"
-          (ngModelChange)="killReason.set($event)"
-        ></textarea>
-      </label>
-      <label>
-        <span>{{ 'EMERGENCY.MFA_TOKEN' | translate }}</span>
-        <input
-          id="emergency-kill-mfa"
-          type="text"
-          inputmode="numeric"
-          [ngModel]="killMfa()"
-          (ngModelChange)="killMfa.set($event)"
-        />
-      </label>
-      <button
-        type="button"
-        class="btn-warn"
-        data-testid="emergency-kill-submit"
-        appSubmitGuard
-        submitGuardRequired
-        (click)="killFeature()"
-        [disabled]="killPanel().busy"
-      >
-        {{ 'EMERGENCY.KILL_FEATURE.ACTION' | translate }}
-      </button>
-      @if (killPanel().error) {
-        <p class="result-error">{{ killPanel().error }}</p>
-      }
-      @if (killPanel().result; as r) {
-        <p class="result-success">{{ r.message }}</p>
-      }
-    </section>
+    <!-- Kill Feature: hidden with the feature flags (core/feature-flags-ui.ts) -->
+    @if (killFeatureAvailable) {
+      <section class="action-panel warn" data-submit-scope>
+        <h2>{{ 'EMERGENCY.KILL_FEATURE.TITLE' | translate }}</h2>
+        <p>{{ 'EMERGENCY.KILL_FEATURE.DESC' | translate }}</p>
+        <label>
+          <span>{{ 'EMERGENCY.KILL_FEATURE.FLAG_KEY' | translate }} *</span>
+          <input
+            id="emergency-kill-key"
+            type="text"
+            required
+            data-server-field="flagKey"
+            [ngModel]="killFlagKey()"
+            (ngModelChange)="killFlagKey.set($event)"
+          />
+        </label>
+        <label>
+          <span>{{ 'EMERGENCY.REASON' | translate }} *</span>
+          <textarea
+            id="emergency-kill-reason"
+            rows="2"
+            required
+            data-server-field="reason"
+            [ngModel]="killReason()"
+            (ngModelChange)="killReason.set($event)"
+          ></textarea>
+        </label>
+        <label>
+          <span>{{ 'EMERGENCY.MFA_TOKEN' | translate }}</span>
+          <input
+            id="emergency-kill-mfa"
+            type="text"
+            inputmode="numeric"
+            [ngModel]="killMfa()"
+            (ngModelChange)="killMfa.set($event)"
+          />
+        </label>
+        <button
+          type="button"
+          class="btn-warn"
+          data-testid="emergency-kill-submit"
+          appSubmitGuard
+          submitGuardRequired
+          (click)="killFeature()"
+          [disabled]="killPanel().busy"
+        >
+          {{ 'EMERGENCY.KILL_FEATURE.ACTION' | translate }}
+        </button>
+        @if (killPanel().error) {
+          <p class="result-error">{{ killPanel().error }}</p>
+        }
+        @if (killPanel().result; as r) {
+          <p class="result-success">{{ r.message }}</p>
+        }
+      </section>
+    }
 
     <!-- Force MFA Re-enrol -->
     <section class="action-panel warn" data-submit-scope>

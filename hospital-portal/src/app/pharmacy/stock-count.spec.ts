@@ -3,7 +3,6 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgModel } from '@angular/forms';
 import { By } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { StockCountComponent } from './stock-count';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -21,6 +20,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const page = <T>(content: T[]) => ({
   content,
@@ -147,7 +147,7 @@ describe('StockCountComponent (QA D4183)', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     TestBed.configureTestingModule({
-      imports: [StockCountComponent, TranslateModule.forRoot()],
+      imports: [StockCountComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

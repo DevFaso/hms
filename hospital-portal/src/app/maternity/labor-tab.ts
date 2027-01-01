@@ -7,9 +7,9 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LaborService,
   LaborEpisodeResponse,
@@ -46,7 +46,7 @@ import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
-import { bloodPressureReversed } from '../shared/vital-sign-limits';
+import { anyVitalEntered, bloodPressureReversed } from '../shared/vital-sign-limits';
 import { PartographChartComponent } from './partograph-chart.component';
 import { labourNeedsReview } from '../shared/work-ageing';
 
@@ -227,7 +227,7 @@ const DELIVERY_IDS = [
     MeasurePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     PartographChartComponent,
     RouterLink,
@@ -342,10 +342,34 @@ export class LaborTabComponent {
     () => this.arrivalReason,
   );
 
+  /** Optional: the tab is also built where no router is (its own specs). */
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
     this.loadWard();
+    this.openFromLink();
+  }
+
+  /**
+   * The labour board links to a woman's labour (`/maternity?tab=labor&patientId=…`): she is opened
+   * as if picked from the list, by the same lookup and the same refusals. The link is used once:
+   * it leaves the address, so coming back to the tab shows the list and not her record again.
+   */
+  private openFromLink(): void {
+    const patientId = this.route?.snapshot.queryParamMap.get('patientId');
+    if (!patientId) return;
+    void this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: null, patientId: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientId)) {
+      this.openFromWard({ patientId });
+    }
   }
 
   loadWard(): void {
@@ -375,7 +399,7 @@ export class LaborTabComponent {
    * it answers, its answer is dropped: it used to switch the screen back to the woman of the list and
    * empty what had been typed for the patient picked since.
    */
-  openFromWard(row: LaborEpisodeResponse): void {
+  openFromWard(row: Pick<LaborEpisodeResponse, 'patientId'>): void {
     if (this.openingWardPatientId()) return;
     this.openingWardPatientId.set(row.patientId);
     const current = this.late.beginRead('open');
@@ -395,6 +419,14 @@ export class LaborTabComponent {
   episodes = signal<LaborEpisodeResponse[]>([]);
   episodesLoading = signal(false);
   entries = signal<PartographEntryResponse[]>([]);
+  private readonly entriesReadFailed = signal(false);
+  readonly recentLiquor = computed(() => {
+    const episodeId = this.activeEpisode()?.id;
+    if (!episodeId || this.entriesReadFailed()) return undefined;
+    return this.entries()
+      .filter((e) => e.episodeId === episodeId && !!e.liquorColour)
+      .sort((a, b) => b.observationTime.localeCompare(a.observationTime))[0]?.liquorColour;
+  });
   delivery = signal<DeliveryRecordResponse | null>(null);
   saving = signal(false);
 
@@ -601,6 +633,7 @@ export class LaborTabComponent {
     this.patient.set(patient);
     this.episodes.set([]);
     this.entries.set([]);
+    this.entriesReadFailed.set(false);
     this.previousEntries.set([]);
     this.delivery.set(null);
     this.resetDrafts();
@@ -662,10 +695,14 @@ export class LaborTabComponent {
   private loadEntries(current: StillCurrent, patientId: string, episodeId: string): void {
     this.laborService.entries(patientId, episodeId).subscribe({
       next: (entries) => {
-        if (current()) this.entries.set(entries);
+        if (!current()) return;
+        this.entries.set(entries);
+        this.entriesReadFailed.set(false);
       },
       error: () => {
         if (!current()) return;
+        // Keep the earlier partograph with its warning, but omit its colour from the header.
+        this.entriesReadFailed.set(true);
         this.recordReadFailed.set(true);
         this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
       },
@@ -1261,6 +1298,16 @@ export class LaborTabComponent {
   }
 
   /* ── Display helpers ───────────────────────────────────── */
+
+  /** QA r127 A-15: whether the mother's pressure, pulse or temperature was entered on this row. */
+  hasMaternalVitals(entry: PartographEntryResponse): boolean {
+    return anyVitalEntered(
+      entry.systolicBpMmHg,
+      entry.diastolicBpMmHg,
+      entry.pulseBpm,
+      entry.temperatureCelsius,
+    );
+  }
 
   entryAlertClass(entry: PartographEntryResponse): string {
     if (entry.alerts?.some((alert) => alert.severity === 'URGENT')) return 'labor-row-urgent';

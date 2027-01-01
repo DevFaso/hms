@@ -4,10 +4,12 @@ import {
   OnInit,
   signal,
   computed,
+  effect,
+  untracked,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   DashboardService,
   PlatformAnalytics,
@@ -32,7 +34,19 @@ interface StatCard {
   icon: string;
   color: string;
   bg: string;
+  /**
+   * True when the figure is the whole network's while the page shows one hospital: the card says so
+   * (QA analytics-scope: every figure sat under the chosen hospital's name).
+   */
+  networkWide?: boolean;
 }
+
+/**
+ * The figures of the answer that stay the network's when a hospital is chosen, by the name the server
+ * gives them (`PlatformAnalyticsHospitalFilterGuardTest.NETWORK_WIDE_FIGURES`). Every other figure is
+ * counted for the hospital.
+ */
+export const NETWORK_WIDE_FIGURES: readonly (keyof PlatformAnalytics)[] = ['activeHospitals'];
 
 @Component({
   selector: 'app-analytics',
@@ -40,7 +54,7 @@ interface StatCard {
   imports: [
     MeasurePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     KpiCardsComponent,
     EnumLabelPipe,
     HospitalScopeChipComponent,
@@ -60,6 +74,8 @@ export class AnalyticsComponent implements OnInit {
   statCards = computed<StatCard[]>(() => {
     const a = this.analytics();
     if (!a) return [];
+    // The hospital the server counted for: a network-wide figure is labelled only beside a hospital's.
+    const scoped = !!a.hospitalId;
     return [
       {
         labelKey: 'ANALYTICS.CARD.TOTAL_PATIENTS',
@@ -116,6 +132,7 @@ export class AnalyticsComponent implements OnInit {
         icon: 'local_hospital',
         color: '#ec4899',
         bg: '#fdf2f8',
+        networkWide: scoped && NETWORK_WIDE_FIGURES.includes('activeHospitals'),
       },
     ];
   });
@@ -163,13 +180,43 @@ export class AnalyticsComponent implements OnInit {
     return Math.max(1, ...pts.map((p) => p.count));
   });
 
+  /** The scope the figures on screen were asked for; null before the first request. */
+  private loadedScope: string | null = null;
+  private request = 0;
+
+  constructor() {
+    // QA analytics-scope: a hospital picked above changed the three operational cards only; every figure below
+    // stayed the network's under that hospital's name. The whole page is asked again for the new scope.
+    effect(() => {
+      const scope = this.scopeKey();
+      if (this.loadedScope === null || this.loadedScope === scope) return;
+      untracked(() => this.load());
+    });
+  }
+
   ngOnInit(): void {
+    this.load();
+  }
+
+  /** Also the retry of a failed load. */
+  load(): void {
+    this.loadedScope = this.scopeKey();
+    // The figures of the hospital just left are never shown under the next one's name.
+    this.analytics.set(null);
+    this.loading.set(true);
+    // An answer for a hospital the reader has since left is dropped.
+    const request = ++this.request;
     this.dashboardService.getAnalytics(14).subscribe({
       next: (data) => {
-        this.analytics.set(data);
+        if (request !== this.request) return;
+        this.analytics.set(data ?? null);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        if (request !== this.request) return;
+        this.analytics.set(null);
+        this.loading.set(false);
+      },
     });
   }
 
@@ -177,8 +224,8 @@ export class AnalyticsComponent implements OnInit {
   readonly statusColor = statusColor;
 
   /**
-   * The hospital the indicators are computed for. The three operational cards exist per hospital
-   * only, so they are fetched again when the super-admin picks another one above.
+   * The hospital the page is computed for ('' for the whole network). Every figure follows it: the
+   * operational cards and the analytics are both fetched again when the super-admin picks another.
    */
   readonly scopeKey = computed(() => this.roleContext.effectiveHospitalIdForRequest() ?? '');
 

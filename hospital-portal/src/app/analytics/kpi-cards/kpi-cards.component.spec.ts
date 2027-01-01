@@ -1,16 +1,17 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { KpiCardsComponent } from './kpi-cards.component';
 import { DashboardService, KpiDashboard } from '../../services/dashboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('KpiCardsComponent', () => {
   function render(dashboard: KpiDashboard): HTMLElement {
     const service = jasmine.createSpyObj<DashboardService>('DashboardService', ['getKpiDashboard']);
     service.getKpiDashboard.and.returnValue(of(dashboard));
     TestBed.configureTestingModule({
-      imports: [KpiCardsComponent, TranslateModule.forRoot()],
+      imports: [KpiCardsComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: DashboardService, useValue: service }],
     });
     const translate = TestBed.inject(TranslateService);

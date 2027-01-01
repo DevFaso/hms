@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -18,6 +17,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { answerReasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D4141 and D4178 (r81).
@@ -95,7 +95,7 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

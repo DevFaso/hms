@@ -1,10 +1,7 @@
 package com.example.hms.service.impl;
 
-import com.example.hms.enums.SecurityRuleType;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Organization;
-import com.example.hms.model.OrganizationSecurityPolicy;
-import com.example.hms.model.OrganizationSecurityRule;
 import com.example.hms.model.embedded.PlatformOwnership;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.payload.dto.StaffResponseDTO;
@@ -14,13 +11,10 @@ import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationHierarchyRes
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationHierarchyResponseDTO.PatientSummaryDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationHierarchyResponseDTO.StaffSummaryDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO;
-import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO.ComplianceAlertDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO.DirectoryEntryDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO.ImplementationStatusDTO;
 import com.example.hms.payload.dto.superadmin.SuperAdminOrganizationsSummaryDTO.LocalizationDefaultsDTO;
 import com.example.hms.repository.OrganizationRepository;
-import com.example.hms.repository.OrganizationSecurityPolicyRepository;
-import com.example.hms.service.OrganizationSecurityService;
 import com.example.hms.service.PatientService;
 import com.example.hms.service.SuperAdminOrganizationOverviewService;
 import com.example.hms.service.StaffService;
@@ -33,10 +27,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Currency;
 import java.util.HashMap;
@@ -48,7 +38,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
-import static java.util.function.Predicate.not;
 
 
 @Service
@@ -59,20 +48,11 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
 
     /** QA D1295 class: the capped staff and patient previews, oldest record first (stable across calls). */
     public static final Sort OLDEST_FIRST = Sort.by("createdAt", "id");
-    private static final int ALERT_DAYS_WARNING = 30;
-    private static final int ALERT_DAYS_CRITICAL = 7;
-    private static final String SEVERITY_CRITICAL = "critical";
-    private static final String SEVERITY_WARNING = "warning";
     private static final Map<String, String> ISO3_TO_ISO2_COUNTRY_CACHE = buildIso3ToIso2Cache();
 
     private final OrganizationRepository organizationRepository;
-    private final OrganizationSecurityPolicyRepository securityPolicyRepository;
-    private final OrganizationSecurityService organizationSecurityService;
     private final StaffService staffService;
     private final PatientService patientService;
-    /** QA D1212 (round 24) class: a failed compliance read must not roll back the overview. */
-    private final com.example.hms.service.support.IsolatedReads isolatedReads;
-
     @Override
     public SuperAdminOrganizationsSummaryDTO getOrganizationsSummary() {
         List<Organization> organizations = organizationRepository.findAll();
@@ -81,19 +61,14 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
             .map(this::mapDirectoryEntry)
             .toList();
 
-        List<ComplianceAlertDTO> complianceAlerts = organizations.stream()
-            .flatMap(org -> buildComplianceAlerts(org).stream())
-            .toList();
-
         List<LocalizationDefaultsDTO> localizationDefaults = organizations.stream()
             .map(this::mapLocalizationDefaults)
             .toList();
 
-        ImplementationStatusDTO status = buildImplementationStatus(directory, complianceAlerts, localizationDefaults);
+        ImplementationStatusDTO status = buildImplementationStatus(directory, localizationDefaults);
 
         return SuperAdminOrganizationsSummaryDTO.builder()
             .directory(directory)
-            .complianceAlerts(complianceAlerts)
             .localizationDefaults(localizationDefaults)
             .implementationStatus(status)
             .build();
@@ -395,8 +370,6 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
     private DirectoryEntryDTO mapDirectoryEntry(Organization organization) {
         String statusLabel = organization.isActive() ? "Active" : "Suspended";
 
-        List<String> complianceViolations = fetchComplianceViolations(organization.getId());
-        String posture = resolveCompliancePosture(complianceViolations);
 
         String contactName = resolveContactName(organization);
         String contactEmail = resolveContactEmail(organization);
@@ -405,33 +378,9 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
             .id(organization.getId())
             .name(organization.getName())
             .status(statusLabel)
-            .compliancePosture(posture)
             .primaryContactName(contactName)
             .primaryContactEmail(contactEmail)
             .build();
-    }
-
-    /**
-     * Best effort: an organisation whose compliance cannot be resolved reads
-     * as having no violations listed. QA D1212 (round 24) class: the read runs
-     * in its own transaction. A try/catch around the transactional call let a
-     * failure mark the overview's own transaction rollback-only, so the whole
-     * summary answered 500 at commit.
-     */
-    private List<String> fetchComplianceViolations(UUID organizationId) {
-        java.util.concurrent.atomic.AtomicReference<List<String>> out =
-            new java.util.concurrent.atomic.AtomicReference<>(List.of());
-        isolatedReads.attempt("organization compliance violations",
-            () -> out.set(organizationSecurityService.validateSecurityCompliance(organizationId)));
-        return out.get();
-    }
-
-    private String resolveCompliancePosture(List<String> violations) {
-        if (violations.isEmpty()) {
-            return "Compliant";
-        }
-        boolean hasCritical = violations.stream().anyMatch(msg -> msg.toLowerCase(Locale.ENGLISH).contains("missing"));
-        return hasCritical ? "Action required" : "Review recommended";
     }
 
     private String resolveContactName(Organization organization) {
@@ -457,97 +406,6 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
             .map(PlatformOwnership::getOwnerContactEmail)
             .filter(email -> email != null && !email.isBlank())
             .orElseGet(() -> "info@" + sanitizeIdentifier(organization.getCode(), organization.getName()) + ".example.org");
-    }
-
-    private List<ComplianceAlertDTO> buildComplianceAlerts(Organization organization) {
-        List<ComplianceAlertDTO> alerts = new ArrayList<>();
-
-        List<OrganizationSecurityPolicy> policies = securityPolicyRepository.findByOrganizationId(organization.getId());
-        policies.stream()
-            .filter(not(OrganizationSecurityPolicy::isActive))
-            .map(policy -> buildInactivePolicyAlert(organization, policy))
-            .filter(Objects::nonNull)
-            .forEach(alerts::add);
-
-        policies.stream()
-            .flatMap(policy -> policy.getRules().stream())
-            .filter(rule -> rule.isActive() && rule.getRuleType() == SecurityRuleType.COMPLIANCE_CHECK)
-            .map(rule -> buildRuleExpiryAlert(organization, rule))
-            .filter(Objects::nonNull)
-            .forEach(alerts::add);
-
-        List<String> violations = fetchComplianceViolations(organization.getId());
-        violations.stream()
-            .map(message -> buildViolationAlert(organization, message))
-            .filter(Objects::nonNull)
-            .forEach(alerts::add);
-
-        return alerts;
-    }
-
-    private ComplianceAlertDTO buildInactivePolicyAlert(Organization organization, OrganizationSecurityPolicy policy) {
-        return ComplianceAlertDTO.builder()
-            .id(generateStableId(organization.getId(), "policy-inactive-" + policy.getId()))
-            .organizationId(organization.getId())
-            .organizationName(organization.getName())
-            .complianceType(policy.getName())
-            .severity(SEVERITY_CRITICAL)
-            .expiresOn(null)
-            .notes(com.example.hms.utility.MessageUtil.resolve("organization.policy.inactiveNote"))
-            .build();
-    }
-
-    private ComplianceAlertDTO buildRuleExpiryAlert(Organization organization, OrganizationSecurityRule rule) {
-        LocalDate expiry = parseRuleDate(rule.getRuleValue());
-        if (expiry == null) {
-            return null;
-        }
-
-        String severity = expiry.isBefore(LocalDate.now().plusDays(ALERT_DAYS_CRITICAL)) ? SEVERITY_CRITICAL : SEVERITY_WARNING;
-
-        return ComplianceAlertDTO.builder()
-            .id(generateStableId(organization.getId(), "rule-expiry-" + rule.getId()))
-            .organizationId(organization.getId())
-            .organizationName(organization.getName())
-            .complianceType(rule.getName())
-            .severity(severity)
-            .expiresOn(expiry)
-            .notes(com.example.hms.utility.MessageUtil.resolve("organization.evidence.expiryNote",
-                com.example.hms.utility.DisplayDates.date(expiry, org.springframework.context.i18n.LocaleContextHolder.getLocale())))
-            .build();
-    }
-
-    private ComplianceAlertDTO buildViolationAlert(Organization organization, String message) {
-        String severity = message.toLowerCase(Locale.ENGLISH).contains("missing") ? SEVERITY_CRITICAL : SEVERITY_WARNING;
-        String complianceType = resolveComplianceCategory(message);
-        int daysUntilDue = severity.equals(SEVERITY_CRITICAL) ? ALERT_DAYS_CRITICAL : ALERT_DAYS_WARNING;
-
-        return ComplianceAlertDTO.builder()
-            .id(generateStableId(organization.getId(), "violation-" + message))
-            .organizationId(organization.getId())
-            .organizationName(organization.getName())
-            .complianceType(complianceType)
-            .severity(severity)
-            .expiresOn(LocalDate.now().plusDays(daysUntilDue))
-            .notes(message)
-            .build();
-    }
-
-    private String resolveComplianceCategory(String message) {
-        String lower = message.toLowerCase(Locale.ENGLISH);
-        if (lower.contains("password")) {
-            return "Password policy";
-        }
-        if (lower.contains("session")) {
-            return "Session controls";
-        }
-        if (lower.contains("audit")) {
-            return "Audit logging";
-        }
-        if (lower.contains("access")) {
-            return "Access control";
-        }
-        return "Compliance review";
     }
 
     private LocalizationDefaultsDTO mapLocalizationDefaults(Organization organization) {
@@ -629,20 +487,17 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
 
     private ImplementationStatusDTO buildImplementationStatus(
         List<DirectoryEntryDTO> directory,
-        List<ComplianceAlertDTO> alerts,
         List<LocalizationDefaultsDTO> localizationDefaults
     ) {
         boolean directoryReady = !directory.isEmpty();
         boolean creationWizardReady = directory.stream().allMatch(entry -> entry.getPrimaryContactEmail() != null);
         boolean localeProfilesReady = localizationDefaults.stream()
             .allMatch(defaults -> defaults.getFallbackLocale() != null && !defaults.getFallbackLocale().isBlank());
-        boolean documentationReady = alerts.stream().noneMatch(alert -> SEVERITY_CRITICAL.equalsIgnoreCase(alert.getSeverity()));
 
         return ImplementationStatusDTO.builder()
             .directoryReady(directoryReady)
             .creationWizardReady(creationWizardReady)
             .brandLocaleProfilesReady(localeProfilesReady)
-            .documentationReady(documentationReady)
             .build();
     }
 
@@ -659,21 +514,5 @@ public class SuperAdminOrganizationOverviewServiceImpl implements SuperAdminOrga
             return "organization";
         }
         return normalized;
-    }
-
-    private UUID generateStableId(UUID organizationId, String salt) {
-        String seed = organizationId + ":" + salt;
-        return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private LocalDate parseRuleDate(String ruleValue) {
-        if (ruleValue == null || ruleValue.isBlank()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(ruleValue.trim());
-        } catch (DateTimeParseException ex) {
-            return null;
-        }
     }
 }

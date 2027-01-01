@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Observable, Subject } from 'rxjs';
 
 import { PlatformComponent, HospitalLinkRow } from './platform';
@@ -10,7 +10,6 @@ import {
   OrgServiceResponse,
   PlatformService,
   PlatformSummary,
-  ReleaseWindowResponse,
 } from '../services/platform.service';
 import {
   OrganizationPage,
@@ -21,6 +20,7 @@ import { ToastService } from '../core/toast.service';
 import fr from '../../assets/i18n/fr.json';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function org(
   id: string,
@@ -109,8 +109,6 @@ const SUMMARY: PlatformSummary = {
     totalIntegrations: 1,
     pendingIntegrations: 0,
     disabledLinks: 0,
-    activeReleaseWindows: 0,
-    lastReleaseWindowChangeAt: null,
   },
 };
 
@@ -137,8 +135,6 @@ describe('PlatformComponent', () => {
       'linkHospital',
       'setHospitalLinkEnabled',
       'unlinkHospital',
-      'listReleaseWindows',
-      'scheduleReleaseWindow',
     ]);
     orgs = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
@@ -151,7 +147,6 @@ describe('PlatformComponent', () => {
     platform.getCatalog.and.returnValue(of([]));
     platform.listOrgServices.and.returnValue(of([]));
     platform.listServiceHospitalLinks.and.returnValue(of([]));
-    platform.listReleaseWindows.and.returnValue(of([]));
     orgs.list.and.returnValue(
       of(
         page([
@@ -162,7 +157,7 @@ describe('PlatformComponent', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [PlatformComponent, TranslateModule.forRoot()],
+      imports: [PlatformComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PlatformService, useValue: platform },
         { provide: OrganizationService, useValue: orgs },
@@ -687,93 +682,9 @@ describe('PlatformComponent', () => {
     });
   });
 
-  /* ── D6: release windows from the server ── */
-
-  describe('the Releases tab (D6)', () => {
-    const window1: ReleaseWindowResponse = {
-      id: 'r1',
-      name: 'Q4 freeze',
-      description: '',
-      environment: 'production',
-      startsAt: '2026-10-10T18:00:00',
-      endsAt: '2026-10-10T20:00:00',
-      status: 'SCHEDULED',
-      freezeChanges: true,
-      ownerTeam: '',
-      notes: '',
-      createdAt: '',
-      updatedAt: '',
-    };
-
-    it('loads the windows from the server on entry', () => {
-      platform.listReleaseWindows.and.returnValue(of([window1]));
-
-      c.switchView('releases');
-
-      expect(platform.listReleaseWindows).toHaveBeenCalled();
-      expect(c.releases()).toEqual([window1]);
-    });
-
-    it('QA D4082: a window is cancelled only through the reason dialog, with the reason sent', () => {
-      const cancel = jasmine
-        .createSpy('cancelReleaseWindow')
-        .and.returnValue(of({ ...window1, status: 'CANCELLED', cancelReason: 'Doublon' }));
-      (platform as unknown as { cancelReleaseWindow: jasmine.Spy }).cancelReleaseWindow = cancel;
-
-      c.startCancelRelease(window1);
-      expect(c.cancellingRelease()).toBe(window1);
-      expect(cancel).not.toHaveBeenCalled();
-
-      c.cancelRelease(window1, '  Doublon ');
-
-      expect(cancel).toHaveBeenCalledOnceWith('r1', 'Doublon');
-      expect(c.cancellingRelease()).toBeNull();
-    });
-
-    it('shows an error state, not an empty list, when the read fails', () => {
-      platform.listReleaseWindows.and.returnValue(httpError(500, {}));
-
-      c.switchView('releases');
-      fixture.detectChanges();
-
-      expect(c.releasesError()).toBeTrue();
-      expect(fixture.nativeElement.querySelector('[data-test="releases-error"]')).not.toBeNull();
-    });
-
-    it('re-reads the list after scheduling instead of keeping a session-only copy', () => {
-      platform.scheduleReleaseWindow.and.returnValue(of(window1));
-      c.updateReleaseField('name', 'Q4 freeze');
-      c.updateReleaseField('startsAt', '2026-10-10T18:00');
-      c.updateReleaseField('endsAt', '2026-10-10T20:00');
-
-      c.scheduleRelease();
-
-      expect(platform.listReleaseWindows).toHaveBeenCalled();
-      expect(c.releaseFormOpen()).toBeFalse();
-    });
-
-    it('reports a scheduling refusal with the server message', () => {
-      platform.scheduleReleaseWindow.and.returnValue(
-        httpError(409, {
-          message: 'A release window with this name already exists in this environment.',
-        }),
-      );
-      c.updateReleaseField('name', 'Q4 freeze');
-      c.updateReleaseField('startsAt', '2026-10-10T18:00');
-      c.updateReleaseField('endsAt', '2026-10-10T20:00');
-
-      c.scheduleRelease();
-
-      expect(toast.error).toHaveBeenCalledWith(
-        'A release window with this name already exists in this environment.',
-      );
-    });
-  });
-
   /* ── D8: honest task actions ── */
 
   it('offers navigation only, and nothing for a task with no page here (D8)', () => {
-    expect(c.taskAction({ id: 'release-windows' })?.view).toBe('releases');
     expect(c.taskAction({ id: 'disabled-links' })?.view).toBe('services');
     expect(c.taskAction({ id: 'unread-notifications' })).toBeNull();
   });

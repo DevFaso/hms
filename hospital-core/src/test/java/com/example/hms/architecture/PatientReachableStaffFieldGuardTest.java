@@ -343,7 +343,17 @@ class PatientReachableStaffFieldGuardTest {
     void theDischargeSummaryViewKeepsWhatIsWrittenForThePatient() throws Exception {
         var staff = (com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO)
             filled(com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, 0);
+        staff.setDischargeDate(java.time.LocalDate.of(2026, 12, 31));
+        staff.setVisitStartDate(java.time.LocalDate.of(2026, 12, 13));
         var summary = PatientSafeView.dischargeSummary(staff);
+        // QA r127 A-18 (running-app check of #1948): the day the visit began reaches the patient, and is in
+        // the answer the portal reads. The view copies its fields one by one and had left it out.
+        assertThat(summary.getVisitStartDate()).isEqualTo(java.time.LocalDate.of(2026, 12, 13));
+        assertThat(summary.getDischargeDate()).isEqualTo(java.time.LocalDate.of(2026, 12, 31));
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
+                .writeValueAsString(summary))
+            .contains("\"visitStartDate\":\"2026-12-13\"");
         // Not named like staff-only text, so the generic leak check cannot see these.
         assertThat(summary.getDischargingProviderId()).isNull();
         assertThat(summary.getAssignmentId()).isNull();

@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import {
   StockConsumptionLine,
@@ -71,7 +71,7 @@ import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules
     CatalogFormPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DashPipe,
     ServerTimePipe,
     PluralKeyPipe,

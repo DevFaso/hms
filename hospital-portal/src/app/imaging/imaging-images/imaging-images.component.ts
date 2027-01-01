@@ -15,7 +15,7 @@ import {
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { finalize, Subscription } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
@@ -29,7 +29,6 @@ import {
 } from '../../services/imaging-images.service';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
-import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -72,7 +71,7 @@ const PAN_STEP = 40;
   imports: [
     FormControlStyleDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
     ReasonDialogComponent,
     DateTimePipe,
@@ -107,7 +106,6 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
-  private readonly confirm = inject(ConfirmService);
 
   readonly images = signal<ImagingStudyImage[]>([]);
   readonly loading = signal(false);
@@ -181,6 +179,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
     this.thumbs.set({});
     this.images.set([]);
     this.withdrawnImages.set([]);
+    this.removing.set(null);
   }
 
   load(): void {
@@ -391,27 +390,33 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
 
   // ── Removal ─────────────────────────────────────────────────────────
 
-  async remove(image: ImagingStudyImage): Promise<void> {
-    if (
-      !(await this.confirm.ask({
-        titleKey: 'IMAGING_IMAGES.DELETE_CONFIRM',
-        confirmKey: 'COMMON.DELETE',
-      }))
-    ) {
-      return;
-    }
+  readonly removing = signal<ImagingStudyImage | null>(null);
+  readonly removalBusy = signal(false);
+
+  remove(image: ImagingStudyImage): void {
+    this.removing.set(image);
+  }
+
+  confirmRemoval(reason: string): void {
+    const image = this.removing();
+    if (!image || !reason.trim() || this.removalBusy()) return;
+    this.removalBusy.set(true);
     this.subs.add(
-      this.imagesService.delete(image.id).subscribe({
+      this.imagesService.delete(image.id, reason.trim()).subscribe({
         next: () => {
+          this.removalBusy.set(false);
+          this.removing.set(null);
           this.toast.success(this.translate.instant('IMAGING_IMAGES.DELETED'));
           if (this.viewerIndex() !== null) this.closeViewer();
           this.load();
           this.imagesChanged.emit();
         },
-        error: (err: unknown) =>
+        error: (err: unknown) => {
+          this.removalBusy.set(false);
           this.toast.error(
             this.serverMessage(err) ?? this.translate.instant('IMAGING_IMAGES.ERROR_DELETE'),
-          ),
+          );
+        },
       }),
     );
   }

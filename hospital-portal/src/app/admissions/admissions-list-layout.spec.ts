@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import fr from '../../assets/i18n/fr.json';
@@ -32,6 +32,7 @@ import {
 } from '../testing/list-layout';
 import { closeScreens, openScreen } from '../testing/screen-frame';
 import { AdmissionsComponent } from './admissions';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const stay = (over: Partial<AdmissionResponse>): AdmissionResponse =>
   ({
@@ -108,7 +109,7 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
     admissions.getAll.and.returnValue(of(STAYS));
     admissions.leftInLabour.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

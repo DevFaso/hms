@@ -63,6 +63,13 @@ import com.example.hms.service.recordaccess.BreakGlassGate;
 @RequiredArgsConstructor
 @Transactional
 public class ConsultationServiceImpl implements ConsultationService {
+    private com.example.hms.service.notification.ConsultationNotices workNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setWorkNotices(com.example.hms.service.notification.ConsultationNotices notices) {
+        this.workNotices = notices;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_CONSULTANT_ID = "consultantId";
 
@@ -168,6 +175,10 @@ public class ConsultationServiceImpl implements ConsultationService {
             .build();
 
         Consultation saved = consultationRepository.save(consultation);
+        if (workNotices != null) {
+            workNotices.requested(saved.getUrgency(), consultant, hospital.getId(), saved.getId(),
+                requestingProvider.getUser() == null ? null : requestingProvider.getUser().getUsername());
+        }
         log.info("Created consultation ID {} for patient {} requesting {} specialty", 
             saved.getId(), patient.getId(), request.getSpecialtyRequested());
 
@@ -393,7 +404,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO acknowledgeConsultation(UUID consultationId, UUID consultantId) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() != ConsultationStatus.ASSIGNED &&
             consultation.getStatus() != ConsultationStatus.REQUESTED) {
@@ -427,7 +438,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO updateConsultation(UUID consultationId, ConsultationUpdateDTO updateDTO) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         // QA D735: changing the consultant here is a reassignment (coordinator
         // only); the schedule is the consultant's or the coordinator's; the
@@ -481,7 +492,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO completeConsultation(UUID consultationId, CompleteConsultationRequestDTO request) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() == ConsultationStatus.COMPLETED) {
             throw new BusinessException("consultation.complete.alreadyCompleted");
@@ -537,7 +548,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO cancelConsultation(UUID consultationId, String cancellationReason) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() == ConsultationStatus.COMPLETED) {
             throw new BusinessException("consultation.cancel.completed");
@@ -562,7 +573,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO scheduleConsultation(UUID consultationId, LocalDateTime scheduledAt, String scheduleNote) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(consultation.getPatient());
         if (consultation.getStatus() == ConsultationStatus.COMPLETED ||
@@ -586,7 +597,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO startConsultation(UUID consultationId) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(consultation.getPatient());
         if (consultation.getStatus() != ConsultationStatus.SCHEDULED &&
@@ -607,7 +618,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO declineConsultation(UUID consultationId, String declineReason) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() == ConsultationStatus.COMPLETED) {
             throw new BusinessException("consultation.decline.completed");
@@ -632,7 +643,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO assignConsultation(UUID consultationId, UUID consultantId, UUID assignedById, String assignmentNote) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() != ConsultationStatus.REQUESTED) {
             throw new BusinessException("consultation.assign.badStatus", consultation.getStatus());
@@ -675,7 +686,7 @@ public class ConsultationServiceImpl implements ConsultationService {
 
     @Override
     public ConsultationResponseDTO reassignConsultation(UUID consultationId, UUID consultantId, UUID assignedById, String reassignmentReason) {
-        Consultation consultation = getConsultationInScope(consultationId);
+        Consultation consultation = lockConsultationInScope(consultationId);
 
         if (consultation.getStatus() == ConsultationStatus.COMPLETED) {
             throw new BusinessException("consultation.reassign.completed");
@@ -838,6 +849,13 @@ public class ConsultationServiceImpl implements ConsultationService {
      * {@link #getMyConsultations}) show only the active hospital's rows, so a
      * cross-hospital action was never a flow, only an unchecked path.
      */
+    private Consultation lockConsultationInScope(UUID consultationId) {
+        // QA r127 A-02 class: a transition checks the status of a row no other request can change meanwhile. The
+        // lock query is the request's first read of the row; the scoped read then answers with that locked copy.
+        consultationRepository.findByIdForUpdate(consultationId);
+        return getConsultationInScope(consultationId);
+    }
+
     private Consultation getConsultationInScope(UUID consultationId) {
         Consultation consultation = getConsultationEntity(consultationId);
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();

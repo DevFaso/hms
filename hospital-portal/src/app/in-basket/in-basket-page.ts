@@ -1,6 +1,6 @@
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { InBasketPanelComponent } from '../dashboard/in-basket-panel/in-basket-panel';
 import { LabResultsInboxComponent } from './lab-results-inbox/lab-results-inbox';
 import { LAB_RESULT_REVIEW_ROLES } from './lab-result-review-access';
@@ -14,7 +14,7 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
   standalone: true,
   imports: [
     PharmacyEyebrowComponent,
-    TranslateModule,
+    TranslatePipe,
     InBasketPanelComponent,
     LabResultsInboxComponent,
     WardNotificationsComponent,

@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,6 +64,44 @@ class RestrictedChartMaskerTest {
         JsonNode untouched = list.get(1);
         assertThat(untouched.get("notes").asString()).isEqualTo("open chart");
         assertThat(untouched.has("chartRestricted")).isFalse();
+    }
+
+    @Test
+    @DisplayName("a labour board row of a restricted chart keeps who and since when, and loses every value and alert")
+    void aLabourBoardRowIsMasked() {
+        JsonNode board = tree("""
+            {'generatedAt':'2026-12-01T10:00:00','rows':[
+              {'episodeId':'aaaaaaaa-0000-0000-0000-000000000004','patientId':'%s','patientName':'Test Patient',
+               'admittedAt':'2026-12-01T06:00:00','gestationalAgeWeeks':39,'gravida':2,'para':1,'entryCount':4,
+               'latestObservationAt':'2026-12-01T09:50:00','fetalHeartRateBpm':92,
+               'fetalHeartRateAt':'2026-12-01T09:50:00','cervicalDilationCm':6,
+               'cervicalDilationAt':'2026-12-01T09:00:00','contractionsPerTenMinutes':4,
+               'contractionsAt':'2026-12-01T09:50:00','systolicBpMmHg':165,'diastolicBpMmHg':112,
+               'bloodPressureAt':'2026-12-01T09:00:00','pulseBpm':118,'pulseAt':'2026-12-01T09:00:00',
+               'temperatureCelsius':38.6,'temperatureAt':'2026-12-01T09:00:00','highestSeverity':'URGENT',
+               'minorSafeguardingUnderYears':13,
+               'alerts':[{'type':'FETAL_HEART_RATE','severity':'URGENT','code':'labor-fetal-bradycardia',
+                          'message':'DX-SENSITIVE 92 bpm','observedAt':'2026-12-01T09:50:00'}]},
+              {'episodeId':'aaaaaaaa-0000-0000-0000-000000000005','patientId':'%s','fetalHeartRateBpm':140}]}
+            """.formatted(RESTRICTED, OPEN));
+
+        RestrictedChartMasker.mask(board, Set.of(RESTRICTED));
+
+        JsonNode row = board.get("rows").get(0);
+        assertThat(row.get("patientId").asString()).isEqualTo(RESTRICTED.toString());
+        assertThat(row.get("patientName").asString()).isEqualTo("Test Patient");
+        assertThat(row.get("admittedAt").asString()).isEqualTo("2026-12-01T06:00:00");
+        assertThat(row.get(RestrictedChartMasker.MARKER).asBoolean()).isTrue();
+        // The values go; the masker keeps a row's times (when), and the board service leaves those out too.
+        for (String clinical : List.of("gestationalAgeWeeks", "gravida", "para", "fetalHeartRateBpm",
+            "cervicalDilationCm", "contractionsPerTenMinutes", "systolicBpMmHg", "diastolicBpMmHg", "pulseBpm",
+            "temperatureCelsius", "highestSeverity", "minorSafeguardingUnderYears")) {
+            assertThat(row.has(clinical)).as(clinical).isFalse();
+        }
+        assertThat(row.path("alerts").size()).isZero();
+        assertThat(row.toString()).doesNotContain("DX-SENSITIVE");
+        assertThat(board.get("rows").get(1).get("fetalHeartRateBpm").asInt()).isEqualTo(140);
+        assertThat(board.get("generatedAt").asString()).isEqualTo("2026-12-01T10:00:00");
     }
 
     @Test

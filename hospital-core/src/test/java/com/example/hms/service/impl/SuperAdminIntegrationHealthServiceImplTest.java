@@ -125,6 +125,53 @@ class SuperAdminIntegrationHealthServiceImplTest {
     }
 
     @Test
+    @DisplayName("no eligibility provider registered (the default): the row stays listed as not connected, never healthy")
+    void withNoProviderTheEligibilityRowIsStillListedAsNotConnected() {
+        service = new SuperAdminIntegrationHealthServiceImpl(
+            List.of(ehrAdapter), List.of(), repository, mapper, actionService, TestMessageSources.bundles());
+        // Health stored while the simulation answered everything.
+        snapshots.add(snapshot("eligibility", organizationA, IntegrationHealthStatus.HEALTHY, 5, 0));
+
+        IntegrationHealthRowDTO row = service.getInventory().getIntegrations().stream()
+            .filter(r -> "eligibility".equals(r.getIntegrationId()))
+            .findFirst().orElseThrow();
+
+        assertThat(row.isStub()).isTrue();
+        assertThat(row.getRolledUpStatus()).isEqualTo(IntegrationHealthStatus.NO_HISTORY);
+        assertThat(service.isListed("eligibility")).isTrue();
+        assertThat(service.getIntegration("eligibility").isStub()).isTrue();
+        assertThat(service.configurationCheck("eligibility")).get()
+            .satisfies(probe -> {
+                assertThat(probe.ok()).isFalse();
+                assertThat(probe.message())
+                    .isEqualTo(com.example.hms.service.integration.health.IntegrationDiagnosticText.NOT_CONNECTED);
+            });
+    }
+
+    @Test
+    @DisplayName("a provider that is not a simulation is a connected insurer: the row is no longer a stub")
+    void aRealProviderIsNotAStub() {
+        EligibilityProvider insurer = new EligibilityProvider() {
+            @Override public boolean supports(com.example.hms.enums.EligibilityScheme scheme) { return true; }
+            @Override public com.example.hms.service.integration.eligibility.EligibilityProviderResult checkCoverage(
+                    com.example.hms.service.integration.eligibility.EligibilityProviderRequest r) {
+                throw new IllegalStateException("must not call");
+            }
+            @Override public com.example.hms.service.integration.eligibility.EligibilityProviderResult requestPriorAuth(
+                    com.example.hms.service.integration.eligibility.EligibilityProviderRequest r) {
+                throw new IllegalStateException("must not call");
+            }
+        };
+        service = new SuperAdminIntegrationHealthServiceImpl(
+            List.of(ehrAdapter), List.of(insurer, new StubEligibilityProvider()), repository, mapper,
+            actionService, TestMessageSources.bundles());
+
+        assertThat(service.getIntegration("eligibility").isStub()).isFalse();
+        assertThat(service.configurationCheck("eligibility")).get()
+            .satisfies(probe -> assertThat(probe.ok()).isTrue());
+    }
+
+    @Test
     @DisplayName("QA D4702 (r82): a stored failure that only said « not configured » is not counted as failing")
     void aStoredConfigurationStateFailureIsNotFailing() {
         IntegrationHealthSnapshot stored = snapshot("ehr", organizationA, IntegrationHealthStatus.FAILING, 0, 4);
@@ -237,5 +284,28 @@ class SuperAdminIntegrationHealthServiceImplTest {
                 .capabilities(List.of("test cap"))
                 .build();
         }
+    }
+
+    @org.junit.jupiter.api.Test
+    void elapsedDayFollowsTheRecorderClock() {
+        var zone = java.time.ZoneId.of("Europe/Paris");
+        var start = java.time.LocalDateTime.of(2026, 3, 28, 12, 0);
+        var sample = IntegrationHealthSnapshot.builder().countsWindowStartedAt(start)
+            .successCount24h(5).failureCount24h(3).build();
+        var clock = java.time.Clock.fixed(start.plusDays(1).atZone(zone).toInstant(), zone);
+        var before = new IntegrationHealthSnapshotMapper(clock).toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(before.getFailureCount24h()).isEqualTo(3);
+        var after = new IntegrationHealthSnapshotMapper(java.time.Clock.offset(clock, java.time.Duration.ofHours(1)))
+            .toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(after.getSuccessCount24h()).isZero();
+    }
+
+    @org.junit.jupiter.api.Test
+    void expiredCountsAreZeroWithoutAnotherMessage() {
+        var sample = IntegrationHealthSnapshot.builder().countsWindowStartedAt(java.time.LocalDateTime.now().minusDays(2))
+            .successCount24h(5).failureCount24h(3).build();
+        var row = new IntegrationHealthSnapshotMapper().toDto(sample);
+        org.assertj.core.api.Assertions.assertThat(row.getSuccessCount24h()).isZero();
+        org.assertj.core.api.Assertions.assertThat(row.getFailureCount24h()).isZero();
     }
 }

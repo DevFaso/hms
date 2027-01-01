@@ -553,6 +553,16 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    void anOrderWithoutAMappedSummaryIsUnavailable() {
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        when(imagingOrderRepository.findByIdUnscoped(orderId)).thenReturn(Optional.of(order));
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(null);
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+            () -> imagingOrderService.getOrder(orderId));
+    }
+
+    @Test
     void getOrderReturnsResponseDTO() {
         ImagingOrder order = new ImagingOrder();
         order.setId(orderId);
@@ -713,6 +723,46 @@ class ImagingOrderServiceImplTest {
 
         assertThat(order.getProviderSignedAt()).isNotNull();
         assertThat(order.getOrderingProviderUserId()).isEqualTo(houseId);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA R125-D-01: a nurse's unsigned urgent request with no explicit flag waited "
+        + "for a physician; its signature is what tells the imaging team")
+    void signingAnUnflaggedNurseRequestTellsTheImagingTeam() {
+        com.example.hms.service.notification.UrgentOrderNotices notices =
+            org.mockito.Mockito.mock(com.example.hms.service.notification.UrgentOrderNotices.class);
+        imagingOrderService.setUrgentOrderNotices(notices);
+        UUID nurseId = UUID.randomUUID();
+        UUID orderHospitalId = UUID.randomUUID();
+        com.example.hms.model.Hospital orderHospital = new com.example.hms.model.Hospital();
+        orderHospital.setId(orderHospitalId);
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        order.setHospital(orderHospital);
+        order.setStatus(ImagingOrderStatus.ORDERED);
+        order.setPriority(com.example.hms.enums.ImagingOrderPriority.STAT);
+        order.setOrderingProviderUserId(nurseId);
+        // Placed before the explicit flag existed: nothing says « waits for a physician » but who placed it.
+        order.setPhysicianAuthorisationRequired(null);
+        lenient().when(roleValidator.draftsForPhysicianSignature(nurseId, orderHospitalId)).thenReturn(true);
+        when(imagingOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(imagingOrderRepository.save(order)).thenReturn(order);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        UUID houseId = UUID.randomUUID();
+        signer(houseId, "Greg", "House");
+
+        imagingOrderService.captureProviderSignature(orderId,
+            ImagingOrderSignatureRequestDTO.builder().providerName("Dr. House").signatureStatement("Signed").build(),
+            houseId);
+
+        org.mockito.ArgumentCaptor<com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore> before =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.service.notification.UrgentOrderNotices.ImagingBefore.class);
+        verify(notices).imagingOrderSaved(org.mockito.ArgumentMatchers.same(order),
+            org.mockito.ArgumentMatchers.eq(false), before.capture());
+        assertThat(before.getValue().awaitedPhysician()).isTrue();
+        // What the notice does with that pair: urgent work now, not before.
+        assertThat(com.example.hms.service.notification.UrgentOrderNoticesTestAccess.urgentWork(order, false)).isTrue();
+        assertThat(com.example.hms.service.notification.UrgentOrderNoticesTestAccess.urgentWork(before.getValue())).isFalse();
     }
 
     @Test
@@ -1124,7 +1174,16 @@ class ImagingOrderServiceImplTest {
             .thenReturn(java.util.Set.of(hospitalB, hospitalId));
         when(imagingOrderMapper.toResponseDTO(order)).thenReturn(dto);
 
-        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
+        dto.setPatientMrn("reference");
+        dto.setExamTechnicalNote("note");
+        dto.setPerformedByName("operator");
+        dto.setPerformedByUserId(UUID.randomUUID());
+        var result = imagingOrderService.getOrder(orderId);
+        assertThat(result.getId()).isEqualTo(orderId);
+        assertThat(result.getPatientMrn()).isNull();
+        assertThat(result.getExamTechnicalNote()).isNull();
+        assertThat(result.getPerformedByUserId()).isNull();
+        assertThat(result.getPerformedByName()).isNull();
         verify(reachRecorder).recordReach(eq(patientId), eq(hospitalB), eq(doctorB), isNull(), any(), anyString());
     }
 
@@ -2790,10 +2849,9 @@ class ImagingOrderServiceImplTest {
         verify(recordAccessPolicy, never()).readableHospitalIds(any(), any(), any());
 
         // What a technician of A does still goes through: the worklist, the order, the exam.
-        imagingOrderService.getOrder(orderId);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
         lenient().when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
-        lenient().when(imagingOrderMapper.toResponseDTO(order))
-            .thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
         com.example.hms.repository.ImagingReportRepository reports =
             mock(com.example.hms.repository.ImagingReportRepository.class);
         imagingOrderService.setCriticalReports(reports);
@@ -2870,7 +2928,8 @@ class ImagingOrderServiceImplTest {
 
         // The hospital admin OF this hospital reads its orders, as before.
         when(roleValidator.administersImagingReads(caller, hospitalId)).thenReturn(true);
-        imagingOrderService.getOrder(orderId);
+        when(imagingOrderMapper.toResponseDTO(order)).thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        assertThat(imagingOrderService.getOrder(orderId).getId()).isEqualTo(orderId);
         imagingOrderService.getOrdersByHospital(hospitalId, null);
         verify(imagingOrderRepository).findByHospital_IdOrderByOrderedAtDesc(hospitalId);
     }

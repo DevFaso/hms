@@ -2,10 +2,11 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { LabStaffListComponent } from './lab-staff-list';
 import { AuthService } from '../../auth/auth.service';
 import { PagedResponse, StaffResponse } from '../../services/staff.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockStaff(overrides: Partial<StaffResponse> = {}): StaffResponse {
   return {
@@ -62,7 +63,7 @@ describe('LabStaffListComponent', () => {
     authSpy.getHospitalId.and.returnValue('h-1');
 
     TestBed.configureTestingModule({
-      imports: [LabStaffListComponent, TranslateModule.forRoot()],
+      imports: [LabStaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

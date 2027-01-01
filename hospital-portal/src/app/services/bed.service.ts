@@ -140,3 +140,14 @@ export class BedService {
     return this.http.delete<void>(`/beds/${bedId}`, this.hospitalOptions(hospitalId));
   }
 }
+
+// Keep word boundaries in sync with BedAssignmentService.isCot.
+const COT_WORD =
+  /(?:^|[^\p{L}\p{M}\p{N}_])(?:cots?|cribs?|bassinets?|berceaux?|cunas?|nursery|n[eé]onat(?:al|ology)?|infant|nourrissons?)(?![\p{L}\p{M}\p{N}_])/iu;
+
+export function newbornBed(
+  wardType: string | null | undefined,
+  bedType: string | null | undefined,
+): boolean {
+  return wardType === 'NICU' || COT_WORD.test(bedType ?? '');
+}

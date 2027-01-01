@@ -36,6 +36,15 @@ class DuplicateMedicationOrderRuleTest {
     }
 
     @Test
+    void signedMatchesPrecedeDraftsAndBothAppear() {
+        Prescription draft = priorRx("Medicine", PrescriptionStatus.DRAFT, 1);
+        Prescription signed = priorRx("Medicine", PrescriptionStatus.SIGNED, 1);
+        var input = context("medicine", null, List.of(draft, signed), Arrays.asList(null, null));
+        assertThat(rule.ordersNamed(input)).containsExactly(signed, draft);
+        assertThat(rule.evaluate(input)).hasSize(2);
+    }
+
+    @Test
     void rxnormMatchEmitsWarning() {
         CdsRuleContext ctx = context("Amoxicillin 500mg", "723",
             List.of(priorRx("Amox 500", PrescriptionStatus.SIGNED, 2)),

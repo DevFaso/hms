@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { InsurerReceivablesComponent } from './insurer-receivables.component';
@@ -14,6 +13,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Insurer claims PR 4 (QA D3983): « Créances assureurs »: ageing, reconciliation, write-offs to approve. */
 describe('InsurerReceivablesComponent (QA D3983)', () => {
@@ -83,7 +83,7 @@ describe('InsurerReceivablesComponent (QA D3983)', () => {
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     TestBed.configureTestingModule({
-      imports: [InsurerReceivablesComponent, TranslateModule.forRoot()],
+      imports: [InsurerReceivablesComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: InsurerClaimsService, useValue: claims },

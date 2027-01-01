@@ -6,6 +6,10 @@ import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { birthDateQuery, emailQuery, isCompactDate } from '../shared/patient-query';
 import { compactBody } from '../shared/identifier-body';
 import type { NationalUniqueIdChange } from '../patients/national-unique-id';
+import type {
+  NationalHealthCodeChange,
+  NationalHealthCodeWarning,
+} from '../patients/national-health-code';
 import type { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 import type { BloodGroupStatus } from '../shared/blood-group-status/blood-group-status';
 import type { ServerRowAction } from '../shared/server-actions';
@@ -99,6 +103,8 @@ export interface PatientResponse {
     | 'NOT_A_SIGN_IN_NUMBER'
     | null;
   nationalUniqueIdMasked?: string | null;
+  /** The end of the national health code; the whole code is read through its audited reveal. */
+  nationalHealthCodeMasked?: string | null;
   id: string;
   /** QA D504 — the patient's sharing opt-out held back other hospitals' allergies. */
   allergiesWithheld?: boolean;
@@ -167,7 +173,7 @@ export interface PatientResponse {
   lastLocation?: string;
 }
 
-export interface PatientCreateRequest extends NationalUniqueIdChange {
+export interface PatientCreateRequest extends NationalUniqueIdChange, NationalHealthCodeChange {
   duplicateReviewReason?: string;
   userId: string;
   hospitalId: string;
@@ -334,6 +340,7 @@ export interface ChartUpdateSection {
 }
 
 export interface ChartUpdate {
+  notifyCareTeam?: boolean;
   id: string;
   patientId: string;
   versionNumber: number;
@@ -640,6 +647,29 @@ export class PatientService {
     );
   }
 
+  /** Whether another patient of the hospital already holds this national health code (in the body, never a URL). */
+  checkNationalHealthCode(nationalHealthCode: string, excludePatientId?: string) {
+    return this.http.post<NationalHealthCodeWarning>('/patients/national-health-code/check', {
+      nationalHealthCode,
+      excludePatientId,
+    });
+  }
+
+  /** The patients of the hospital who hold exactly this national health code: identity only. */
+  searchNationalHealthCode(nationalHealthCode: string): Observable<PatientResponse[]> {
+    return this.http.post<PatientResponse[]>('/patients/national-health-code/search', {
+      nationalHealthCode,
+    });
+  }
+
+  /** The whole national health code of one patient; the server audits the read. */
+  revealNationalHealthCode(patientId: string) {
+    return this.http.post<{ nationalHealthCode: string | null }>(
+      `/patients/national-health-code/${patientId}/reveal`,
+      {},
+    );
+  }
+
   bloodGroupCandidates(search: string): Observable<PatientResponse[]> {
     type Candidate = Pick<PatientResponse, 'firstName' | 'lastName' | 'mrn' | 'bloodType'> & {
       patientId: string;
@@ -734,7 +764,7 @@ export class PatientService {
    */
   patchDemographics(
     id: string,
-    req: PatientDemographicsPatch & NationalUniqueIdChange,
+    req: PatientDemographicsPatch & NationalUniqueIdChange & NationalHealthCodeChange,
   ): Observable<PatientResponse> {
     return this.http.patch<PatientResponse>(`/patients/${id}`, req);
   }

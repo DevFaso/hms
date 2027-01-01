@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { BloodGroupStatusComponent } from './blood-group-status.component';
 import { BloodGroupStatus, shownBloodGroup } from './blood-group-status';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D3901 (r77, High): the one way a screen shows the patient's blood group. */
 describe('BloodGroupStatusComponent', () => {
@@ -10,7 +10,7 @@ describe('BloodGroupStatusComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [BloodGroupStatusComponent, TranslateModule.forRoot()],
+      imports: [BloodGroupStatusComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(BloodGroupStatusComponent);
   });

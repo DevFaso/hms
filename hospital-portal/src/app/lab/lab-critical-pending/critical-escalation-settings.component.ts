@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { CriticalEscalationSettings, LabService } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
@@ -16,7 +16,7 @@ import { NumberEntryDirective } from '../../shared/forms/number-entry.directive'
 @Component({
   selector: 'app-critical-escalation-settings',
   standalone: true,
-  imports: [NumberEntryDirective, FormsModule, TranslateModule],
+  imports: [NumberEntryDirective, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="escalation-settings" data-testid="escalation-settings">

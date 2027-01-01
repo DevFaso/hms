@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import {
@@ -8,6 +7,7 @@ import {
 } from './credential-renewal.component';
 import { CredentialRenewal, CredentialingService } from '../../services/credentialing.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Credential renewal dialog (Tier 2 item 40).
@@ -59,7 +59,7 @@ describe('CredentialRenewalComponent (Tier 2 item 40)', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     await TestBed.configureTestingModule({
-      imports: [CredentialRenewalComponent, TranslateModule.forRoot()],
+      imports: [CredentialRenewalComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: CredentialingService, useValue: service },
         { provide: ToastService, useValue: toast },

@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -18,6 +18,7 @@ import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-re
 import { ClinicalRulesComponent } from './clinical-rules.component';
 import fr from '../../assets/i18n/fr.json';
 import { useTestLanguage } from '../testing/test-language';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -94,7 +95,7 @@ describe('ClinicalRulesComponent (V356)', () => {
     restoreLanguage = useTestLanguage('fr');
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

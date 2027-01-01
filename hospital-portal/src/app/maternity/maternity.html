@@ -90,6 +90,8 @@
           class="tab-btn"
           [class.active]="activeTab() === 'labor'"
           [attr.aria-pressed]="activeTab() === 'labor'"
+          [appRevealOnArrival]="arrivalTab() === 'labor'"
+          (revealed)="arrivalTab.set(null)"
           (click)="setTab('labor')"
         >
           {{ 'MATERNITY.LABOR_TAB' | translate }}
@@ -402,6 +404,10 @@
           <span class="summary-value">{{ s.completed }}</span>
           <span class="summary-label">{{ 'MATERNITY.SUM_COMPLETED' | translate }}</span>
         </div>
+        <div class="summary-item">
+          <span class="summary-value">{{ s.cancelled }}</span>
+          <span class="summary-label">{{ 'MATERNITY.SUM_CANCELLED' | translate }}</span>
+        </div>
         <button
           type="button"
           class="summary-item summary-overdue"
@@ -424,6 +430,16 @@
             (click)="setReferralMode('hospital')"
           >
             {{ 'MATERNITY.MODE_HOSPITAL' | translate }}
+          </button>
+        }
+        @if (canListAwaiting) {
+          <button
+            class="tab-btn"
+            [class.active]="referralMode() === 'awaiting'"
+            [attr.aria-pressed]="referralMode() === 'awaiting'"
+            (click)="setReferralMode('awaiting')"
+          >
+            {{ 'MATERNITY.MODE_AWAITING' | translate }}
           </button>
         }
         @if (canListAssigned) {
@@ -491,7 +507,7 @@
           }
         </select></label
       >
-      <label
+      <label class="overdue-filter"
         ><input
           type="checkbox"
           [ngModel]="overdueOnly()"
@@ -521,7 +537,9 @@
           {{
             (referralMode() === 'patient' && !referralPatient()
               ? 'MATERNITY.PICK_PATIENT_HINT'
-              : 'MATERNITY.NO_REFERRALS_HINT'
+              : referralMode() === 'awaiting' && !referrals().length
+                ? 'MATERNITY.NO_REFERRALS_AWAITING_HINT'
+                : 'MATERNITY.NO_REFERRALS_HINT'
             ) | translate
           }}
         </p>
@@ -1227,11 +1245,6 @@
                 <option [value]="u">{{ 'MATERNITY.URGENCY_' + u | translate }}</option>
               }
             </select>
-            @if (referralForm.urgency !== 'ROUTINE') {
-              <p class="field-warning">
-                {{ 'MATERNITY.URGENCY_ATTACHMENT_REQUIRED' | translate }}
-              </p>
-            }
           </div>
         </div>
         <div class="form-row">

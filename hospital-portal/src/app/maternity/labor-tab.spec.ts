@@ -1,7 +1,7 @@
 import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { enterDateTime } from '../testing/date-time-entry';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { LaborTabComponent, PARTOGRAPH_LIMITS } from './labor-tab';
@@ -17,16 +17,18 @@ import {
   LaborEpisodeResponse,
   PartographEntryResponse,
 } from '../services/labor.service';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
 import { AdmissionService, StayLeftInLabour } from '../services/admission.service';
 import { PatientStoryboard, StoryboardService } from '../services/storyboard.service';
+import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function episode(id: string, status: LaborEpisodeResponse['status']): LaborEpisodeResponse {
   return {
@@ -113,8 +115,10 @@ describe('LaborTabComponent', () => {
     patientSpy.lookup.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
+        // The list of women in labour links to the labour board.
+        provideRouter([]),
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
           provide: ActingCapabilitiesService,
@@ -183,6 +187,57 @@ describe('LaborTabComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('uses the latest recorded liquor colour even with unordered and incomplete entries', () => {
+    const c = TestBed.createComponent(LaborTabComponent).componentInstance;
+    c.episodes.set([episode('e1', 'ACTIVE')]);
+    c.entries.set([
+      { ...entry('a'), observationTime: '2025-01-01T08:00', liquorColour: 'CLEAR' },
+      { ...entry('b'), observationTime: '2025-01-01T10:00', liquorColour: null },
+      { ...entry('c'), observationTime: '2025-01-01T09:00', liquorColour: 'BLOOD_STAINED' },
+    ]);
+    expect(c.recentLiquor()).toBe('BLOOD_STAINED');
+  });
+
+  it('omits the previous episode colour until the active episode has its own observation', () => {
+    component.episodes.set([episode('e1', 'ACTIVE')]);
+    const previous = entry('old');
+    component.entries.set([previous]);
+    expect(component.recentLiquor()).toBe('CLEAR');
+    component.episodes.set([episode('e2', 'ACTIVE'), episode('e1', 'DELIVERED')]);
+    expect(component.recentLiquor()).toBeUndefined();
+    component.entries.set([
+      previous,
+      {
+        ...entry('new'),
+        episodeId: 'e2',
+        observationTime: '2026-08-20T07:00:00',
+        liquorColour: 'BLOOD_STAINED',
+      },
+    ]);
+    expect(component.recentLiquor()).toBe('BLOOD_STAINED');
+    component.episodes.set([]);
+    expect(component.recentLiquor()).toBeUndefined();
+  });
+
+  it('suppresses stale colour after a failed entries read until a successful retry', () => {
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const retry = new Subject<PartographEntryResponse[]>();
+    laborSpy.entries.and.returnValues(
+      of([entry('old')]),
+      throwError(() => ({ status: 500 })),
+      retry,
+    );
+    component.onPatientChange({ id: 'p1' } as PatientResponse);
+    expect(component.recentLiquor()).toBe('CLEAR');
+    component.rereadRecord();
+    expect(component.entries().length).toBe(1);
+    expect(component.recentLiquor()).toBeUndefined();
+    component.rereadRecord();
+    expect(component.recentLiquor()).toBeUndefined();
+    retry.next([{ ...entry('new'), liquorColour: 'BLOOD_STAINED' }]);
+    expect(component.recentLiquor()).toBe('BLOOD_STAINED');
   });
 
   it('D3312: the wide partograph has a named keyboard-scrollable region and a scroll cue', () => {
@@ -957,6 +1012,41 @@ describe('LaborTabComponent', () => {
       'Antécédent de césarienne',
     );
   });
+  it('QA r127 A-15: a row with no vital sign shows one dash, a row with one shows its figures', () => {
+    useFrench();
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    laborSpy.entries.and.returnValue(
+      of([
+        {
+          ...entry('pe1'),
+          systolicBpMmHg: null,
+          diastolicBpMmHg: null,
+          pulseBpm: null,
+          temperatureCelsius: null,
+        },
+        {
+          ...entry('pe2'),
+          systolicBpMmHg: 118,
+          diastolicBpMmHg: 76,
+          pulseBpm: null,
+          temperatureCelsius: null,
+        },
+      ]),
+    );
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    fixture.componentInstance.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+
+    const cells = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid="partograph-entry-vitals"]',
+      ),
+    ).map((cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(cells.length).toBe(2);
+    expect(cells).toContain('—');
+    expect(cells.some((cell) => cell.includes('118/76'))).toBeTrue();
+    expect(cells.some((cell) => cell.includes('—/—'))).toBeFalse();
+  });
   it('QA R105-05: two progress alerts read as one chip and two sentences, with no tooltip', () => {
     useFrench();
     laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
@@ -1036,7 +1126,7 @@ describe('LaborTabComponent recent-delivery override (rendered, QA D1339 / D1340
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1240,7 +1330,7 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1451,6 +1541,14 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     expect(hint(midwife)).toContain('LABOR.FOREIGN.HINT_ARRIVAL');
   });
 
+  it('keeps both foreign episode hints applicable after local admission', () => {
+    for (const { LABOR } of [en, fr, es]) {
+      for (const hint of [LABOR.FOREIGN.HINT, LABOR.FOREIGN.HINT_ARRIVAL]) {
+        expect(hint).not.toMatch(/admit her here|admettre ici|(?:ingresar|admitir)la aquí/i);
+      }
+    }
+  });
+
   it('every new transfer text reads in French and Spanish', () => {
     const labor = (fr as unknown as { LABOR: Record<string, Record<string, string>> }).LABOR;
     const laborEs = (es as unknown as { LABOR: Record<string, Record<string, string>> }).LABOR;
@@ -1505,7 +1603,7 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1744,7 +1842,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {
@@ -2358,6 +2456,46 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
     expect(cmp.patient()?.id).toBe('pA');
     expect(cmp.openingWardPatientId()).toBeNull();
+  });
+
+  describe('opened from the labour board (?patientId=…)', () => {
+    const WOMAN = '11111111-2222-3333-4444-555555555555';
+
+    function openedWith(patientId: string) {
+      TestBed.overrideProvider(ActivatedRoute, {
+        useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'labor', patientId }) } },
+      });
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      laborSpy.episodes.and.returnValue(of([{ ...episode('eA', 'ACTIVE'), patientId: WOMAN }]));
+      patientSpy.getById.and.returnValue(of({ id: WOMAN } as PatientResponse));
+      const fixture = TestBed.createComponent(LaborTabComponent);
+      fixture.detectChanges();
+      return { cmp: fixture.componentInstance, navigate };
+    }
+
+    it('opens her labour as if she had been picked from the list, and uses the link once', () => {
+      const { cmp, navigate } = openedWith(WOMAN);
+
+      expect(patientSpy.getById).toHaveBeenCalledOnceWith(WOMAN);
+      expect(cmp.patient()?.id).toBe(WOMAN);
+      expect(cmp.episodes().map((e) => e.id)).toEqual(['eA']);
+      // The link leaves the address: coming back to the tab shows the list, not her record again.
+      expect(navigate.calls.mostRecent().args[1]).toEqual(
+        jasmine.objectContaining({
+          queryParams: { tab: null, patientId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+    });
+
+    it('looks nobody up for a value that is not an identifier', () => {
+      const { cmp } = openedWith('../patients');
+
+      expect(patientSpy.getById).not.toHaveBeenCalled();
+      expect(cmp.patient()).toBeNull();
+    });
   });
 
   it('debt of #1802: a partograph that could not be read again is said to be out of date, with a way to read it again', () => {

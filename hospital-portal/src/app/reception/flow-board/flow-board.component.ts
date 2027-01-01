@@ -10,7 +10,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CdkDragDrop, DragDropModule, transferArrayItem } from '@angular/cdk/drag-drop';
 import { FlowBoard, ReceptionQueueItem } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
@@ -37,14 +37,7 @@ type ColKey = keyof FlowBoard;
 @Component({
   selector: 'app-flow-board',
   standalone: true,
-  imports: [
-    ElapsedPipe,
-    CommonModule,
-    DragDropModule,
-    TranslateModule,
-    ServerTimePipe,
-    DateTimePipe,
-  ],
+  imports: [ElapsedPipe, CommonModule, DragDropModule, TranslatePipe, ServerTimePipe, DateTimePipe],
   templateUrl: './flow-board.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './flow-board.component.scss',

@@ -696,6 +696,7 @@ public class EncounterServiceImpl implements EncounterService {
         EncounterStatus previousStatus = existing.getStatus();
         // QA D1099: the examiner as the visit stood, before the edit can reassign it.
         UUID examinerBefore = EncounterClosureRules.assignedClinicianUserId(existing);
+        UUID departmentBefore = existing.getDepartment() == null ? null : existing.getDepartment().getId();
 
         Encounter merged = encounterMapper.mergeEncounter(
             request,
@@ -709,6 +710,11 @@ public class EncounterServiceImpl implements EncounterService {
         LocalDateTime fallbackDate = existing.getEncounterDate() != null ? existing.getEncounterDate() : LocalDateTime.now();
         EncounterStatus fallbackStatus = existing.getStatus() != null ? existing.getStatus() : EncounterStatus.ARRIVED;
         applyEncounterDefaults(merged, ctx.department(), fallbackDate, fallbackStatus);
+        // QA R127-A-01: a department changed by hand on the visit is a correction of where it was held, not a
+        // transfer: the consultation is priced there. A transfer keeps the origin (Encounter#transferredTo).
+        if (ctx.department() != null && !java.util.Objects.equals(departmentBefore, ctx.department().getId())) {
+            merged.setOriginDepartment(null);
+        }
         ensureEncounterCode(merged);
         stampArrivalWhenMarkedArrived(merged, previousStatus);
 
@@ -2514,7 +2520,9 @@ public class EncounterServiceImpl implements EncounterService {
 
     private static String visitPhysicianUsername(Encounter encounter) {
         Staff provider = encounter.getStaff();
-        return provider != null && provider.getUser() != null ? provider.getUser().getUsername() : null;
+        // The visit's clinician is told of its vital signs while they still work here.
+        return com.example.hms.service.support.ActivePractitionerGuard.stillAt(provider, encounter.getHospital())
+            && provider.getUser() != null ? provider.getUser().getUsername() : null;
     }
 
     /**
@@ -3071,7 +3079,9 @@ public class EncounterServiceImpl implements EncounterService {
                             .patient(encounter.getPatient())
                             .hospital(encounter.getHospital())
                             .department(encounter.getDepartment())
-                            .preferredProvider(encounter.getStaff())
+                            // New work: only somebody still working here is preferred for the next visit.
+                            .preferredProvider(com.example.hms.service.support.ActivePractitionerGuard.isActive(encounter.getStaff())
+                                ? encounter.getStaff() : null)
                             .encounter(encounter)
                             .source(com.example.hms.enums.RecallSource.CHECKOUT)
                             .dueDate(dueDate)
@@ -3127,6 +3137,8 @@ public class EncounterServiceImpl implements EncounterService {
         if (encounter.getPatient() == null || hospital == null || hospital.getId() == null
                 || staff == null || staff.getHospital() == null
                 || !hospital.getId().equals(staff.getHospital().getId())
+                // New work: nothing is booked with somebody whose record, account or role was switched off.
+                || !com.example.hms.service.support.ActivePractitionerGuard.isActive(staff)
                 || assignment == null || assignment.getHospital() == null
                 || !hospital.getId().equals(assignment.getHospital().getId())
                 || department == null) {
@@ -3227,7 +3239,10 @@ public class EncounterServiceImpl implements EncounterService {
             java.time.LocalDateTime start = java.time.LocalDateTime.of(date, t);
             java.time.LocalTime endTime = slotPolicy.endFor(staffId, date, t);
             java.time.LocalDateTime end = java.time.LocalDateTime.of(date, endTime);
-            if (!AppointmentSlotRules.overlapsHeldSlot(sameDay, null, start, end) && notHeld(staffId, start, end)) {
+            // Review of #1864: never a time inside the clinician's approved leave; a day wholly inside it is
+            // full, and the follow-up stays a recall.
+            if (!AppointmentSlotRules.overlapsHeldSlot(sameDay, null, start, end) && notHeld(staffId, start, end)
+                    && !slotPolicy.onApprovedLeave(staffId, hospitalId, start, end)) {
                 return new FollowUpSlot(t, endTime, null);
             }
         }

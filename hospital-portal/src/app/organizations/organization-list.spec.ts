@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 
 import { OrganizationListComponent } from './organization-list';
@@ -13,6 +13,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The Type column used to render `formatType(org.type)` — "Community Hospital"
@@ -48,7 +49,7 @@ describe('OrganizationListComponent — searching by the type on screen', () => 
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['error']);
 
     await TestBed.configureTestingModule({
-      imports: [OrganizationListComponent, TranslateModule.forRoot()],
+      imports: [OrganizationListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrganizationService, useValue: orgSpy },
@@ -191,7 +192,7 @@ describe('OrganizationListComponent — the Type select (D6)', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['error', 'success']);
 
     await TestBed.configureTestingModule({
-      imports: [OrganizationListComponent, TranslateModule.forRoot()],
+      imports: [OrganizationListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrganizationService, useValue: orgSpy },
@@ -242,7 +243,7 @@ describe('OrganizationListComponent — the default organisation in French (QA D
     );
     orgSpy.getTypes.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [OrganizationListComponent, TranslateModule.forRoot()],
+      imports: [OrganizationListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrganizationService, useValue: orgSpy },

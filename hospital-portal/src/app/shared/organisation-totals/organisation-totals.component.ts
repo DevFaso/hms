@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { HospitalService, OrganisationSummary } from '../../services/hospital.service';
 import { CfaPipe } from '../pipes/cfa.pipe';
@@ -21,7 +21,7 @@ type TotalsState = 'loading' | 'ready' | 'failed';
 @Component({
   selector: 'app-organisation-totals',
   standalone: true,
-  imports: [TranslateModule, CfaPipe, DayMonthPipe, LocaleNumberPipe],
+  imports: [TranslatePipe, CfaPipe, DayMonthPipe, LocaleNumberPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="ot-card" data-testid="organisation-totals" aria-labelledby="ot-title">

@@ -1,18 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AppComponent } from './app.component';
 import { AuthService } from './auth/auth.service';
 import { RoleContextService } from './core/role-context.service';
 import { SessionScopeService } from './core/session-scope.service';
+import { TranslateTestingModule } from './testing/translate-testing.module';
 
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AppComponent, TranslateModule.forRoot()],
+      imports: [AppComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     }).compileComponents();
   });
@@ -49,7 +49,7 @@ describe('AppComponent — session scope on bootstrap', () => {
     ]);
     sessionScope.hydrate.and.returnValue(of(null));
     await TestBed.configureTestingModule({
-      imports: [AppComponent, TranslateModule.forRoot()],
+      imports: [AppComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

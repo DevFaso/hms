@@ -40,6 +40,25 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
 
     private final AuditEventLogRepository auditEventLogRepository;
     private final AuditEventLogMapper mapper;
+    private final com.example.hms.repository.HospitalRepository hospitals;
+
+    private List<AuditEventLogResponseDTO> withHospitalNames(List<AuditEventLog> events,
+                                                            List<AuditEventLogResponseDTO> rows) {
+        var missing = events.stream().filter(event -> event.getHospitalId() != null
+            && (event.getHospitalName() == null || event.getHospitalName().isBlank()))
+            .map(AuditEventLog::getHospitalId).distinct().toList();
+        if (!missing.isEmpty()) {
+            var names = new java.util.HashMap<java.util.UUID, String>();
+            hospitals.findAllById(missing).forEach(site -> names.put(site.getId(), site.getName()));
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i);
+                if (row.getHospitalName() == null || row.getHospitalName().isBlank()) {
+                    row.setHospitalName(names.get(events.get(i).getHospitalId()));
+                }
+            }
+        }
+        return rows;
+    }
 
     @Override
     public AuditSearchPageDTO search(AuditSearchFilter filter, Pageable pageable) {
@@ -53,7 +72,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         // per-row PatientRepository.findById lookup that the standard toDto
         // performs for PATIENT events, which would be a textbook N+1 across
         // a paged search result.
-        List<AuditEventLogResponseDTO> content = mapper.toDtosLite(page.getContent());
+        List<AuditEventLogResponseDTO> content = withHospitalNames(page.getContent(), mapper.toDtosLite(page.getContent()));
 
         return AuditSearchPageDTO.builder()
             .content(content)
@@ -81,7 +100,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         StringBuilder out = new StringBuilder(rows.size() * 256);
         appendCsvHeader(out);
         // One name lookup for the whole export, not one per row.
-        for (AuditEventLogResponseDTO dto : mapper.toCsvRows(rows)) {
+        for (AuditEventLogResponseDTO dto : withHospitalNames(rows, mapper.toCsvRows(rows))) {
             appendCsvRow(out, dto);
         }
         return out.toString().getBytes(StandardCharsets.UTF_8);

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { OrderSetPickerComponent } from './order-set-picker.component';
@@ -8,6 +8,7 @@ import {
   OrderSetService,
   OrderSetSummary,
 } from '../../services/order-set.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('OrderSetPickerComponent', () => {
   let fixture: ComponentFixture<OrderSetPickerComponent>;
@@ -52,7 +53,7 @@ describe('OrderSetPickerComponent', () => {
     svc.apply.and.returnValue(of(appliedResult));
 
     await TestBed.configureTestingModule({
-      imports: [OrderSetPickerComponent, TranslateModule.forRoot()],
+      imports: [OrderSetPickerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: OrderSetService, useValue: svc }],
     }).compileComponents();
 

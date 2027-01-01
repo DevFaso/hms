@@ -416,7 +416,8 @@
                     <div class="detail-item">
                       <span class="dl">{{ 'PORTAL_RX_DOC.QUANTITY' | translate }}</span>
                       <span class="dv" [attr.data-testid]="'rx-quantity-' + rx.id"
-                        >{{ rx.quantity | number: '1.0-2' }} {{ rx.quantityUnit ?? '' }}</span
+                        >{{ rx.quantity | number: '1.0-2' }}
+                        {{ rx.quantity | unitForCount: rx.quantityUnit }}</span
                       >
                     </div>
                   }

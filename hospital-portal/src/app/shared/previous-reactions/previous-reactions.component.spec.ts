@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { PreviousReactionsComponent } from './previous-reactions.component';
 import { PreviousReaction } from '../../services/transfusion.service';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PreviousReactionsComponent (QA R117-I-02)', () => {
   function render(reactions: PreviousReaction[] | null): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [PreviousReactionsComponent, TranslateModule.forRoot()],
+      imports: [PreviousReactionsComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr as never);

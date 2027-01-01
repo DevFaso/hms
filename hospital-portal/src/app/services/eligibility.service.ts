@@ -40,8 +40,28 @@ export interface EligibilityResponse {
   priorAuthNumber?: string;
   validUntil?: string;
   errorMessage?: string;
+  /**
+   * Whether an insurer gave this answer. The server sends false for every stored
+   * check (no insurer connector exists); anything but true is shown as not verified.
+   */
+  verifiedWithInsurer?: boolean;
   requestedByUserId?: string;
 }
+
+/**
+ * Whether a check can be run (`available`) and whether no insurer is connected
+ * (`simulated`). The check is offered only when `available` is true.
+ */
+export interface EligibilityAvailability {
+  available: boolean;
+  simulated: boolean;
+}
+
+/** What the screen assumes until the server says otherwise, and when it cannot be asked. */
+export const ELIGIBILITY_UNAVAILABLE: EligibilityAvailability = {
+  available: false,
+  simulated: true,
+};
 
 export interface EligibilityPage {
   content: EligibilityResponse[];
@@ -54,14 +74,28 @@ export interface EligibilityPage {
 /**
  * Client wrapper around the /eligibility REST endpoints.
  *
- * The backend defaults to a deterministic stub provider until the real NHIS /
- * CNAMGS / mutuelle connectors land (P1 #12 follow-up #4) — the wire format
- * here is stable across that swap.
+ * No insurer is connected yet: the server refuses new checks unless a provider
+ * is registered, and says so through `availability()`. Stored results are not
+ * verified with the insurer.
  */
 @Injectable({ providedIn: 'root' })
 export class EligibilityService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/eligibility';
+
+  /**
+   * Whether the check can be offered. A failed or malformed answer reads as
+   * unavailable: the action stays hidden.
+   */
+  availability(): Observable<EligibilityAvailability> {
+    return this.http.get<EligibilityAvailability>(`${this.baseUrl}/availability`).pipe(
+      map((body) => ({
+        available: body?.available === true,
+        simulated: body?.simulated !== false,
+      })),
+      catchError(() => of(ELIGIBILITY_UNAVAILABLE)),
+    );
+  }
 
   /** Coverage / member-status check (analogue: X12 270/271). */
   checkCoverage(req: EligibilityCheckRequest): Observable<EligibilityResponse> {

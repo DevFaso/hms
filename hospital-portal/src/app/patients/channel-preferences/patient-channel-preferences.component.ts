@@ -15,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -53,7 +53,7 @@ export interface ChannelChoice {
     DateTimePipe,
     PatientRecipientVerificationComponent,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

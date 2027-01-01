@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
@@ -32,6 +32,7 @@ import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { toLocalInputValue, toServerDateTime } from '../shared/date-utils';
 import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Audit gap B1 on the order form and the worklist: a provider can send an
@@ -167,7 +168,7 @@ describe('LabComponent — performing laboratory', () => {
     } as unknown as ReturnType<AuthService['getUserProfile']>);
 
     await TestBed.configureTestingModule({
-      imports: [LabComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -195,6 +196,15 @@ describe('LabComponent — performing laboratory', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   }
+
+  it('clears the request for another sample after receipt of a replacement', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const rejected = { id: 'first', status: 'REJECTED' } as LabSpecimen;
+    component.detailSpecimens.set([rejected]);
+    expect(component.rejectedDetailSpecimens()).toEqual([rejected]);
+    component.detailSpecimens.set([rejected, { id: 'next', status: 'RECEIVED' } as LabSpecimen]);
+    expect(component.rejectedDetailSpecimens()).toEqual([]);
+  });
 
   it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', async () => {
     await setup(['ROLE_LAB_SCIENTIST'], []);
@@ -642,6 +652,16 @@ describe('LabComponent — performing laboratory', () => {
       const buttons = actions.querySelectorAll('button');
       expect(buttons.length).toBeGreaterThanOrEqual(2);
       expectReadableSeparator(buttons.item(0), buttons.item(1));
+    });
+
+    it('reloads the order list when a specimen is received', async () => {
+      await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'COLLECTED' })]);
+      labService.listSpecimens.and.returnValue(of([received]));
+      labService.receiveSpecimen.and.returnValue(of(received));
+      component.openSpecimens(order({ status: 'COLLECTED' }));
+      labService.listOrders.calls.reset();
+      component.receiveSpecimen({ ...received, status: 'COLLECTED' });
+      expect(labService.listOrders).toHaveBeenCalled();
     });
 
     it('the bench rejects a received specimen with a reason; the list reloads', async () => {
@@ -1979,7 +1999,7 @@ describe('LabComponent worklist tabs', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
     // No detectChanges: ngOnInit would fetch; the tabs are pure over orders().

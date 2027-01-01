@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../core/toast.service';
 import { MortalityService } from '../services/mortality.service';
@@ -35,7 +35,7 @@ const FIELD_IDS = {
   standalone: true,
   imports: [
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     BackdropCloseDirective,
     ModalDialogDirective,
     SubmitGuardDirective,

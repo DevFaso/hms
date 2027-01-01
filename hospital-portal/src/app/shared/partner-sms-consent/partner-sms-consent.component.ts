@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import {
   PARTNER_SMS_CONSENT_LANGUAGES,
@@ -17,7 +17,7 @@ import {
 @Component({
   selector: 'app-partner-sms-consent',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <fieldset class="partner-sms-consent" data-testid="partner-sms-consent">

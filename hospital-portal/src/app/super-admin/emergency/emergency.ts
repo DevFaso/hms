@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { EmergencyControlService } from '../../services/emergency-control.service';
 import { EmergencyActionResponse } from '../../services/emergency-control.model';
@@ -28,6 +28,7 @@ import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { FEATURE_FLAGS_UI } from '../../core/feature-flags-ui';
 
 interface PanelState {
   busy: boolean;
@@ -74,7 +75,7 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
   ],
   templateUrl: './emergency.html',
@@ -221,6 +222,12 @@ export class EmergencyComponent {
   readonly logoutMfa = signal('');
   readonly logoutConfirm = signal('');
 
+  /**
+   * « Kill a feature » writes the feature flags, which are hidden for now
+   * (core/feature-flags-ui.ts): the panel is not rendered and the action sends nothing.
+   */
+  protected readonly killFeatureAvailable = inject(FEATURE_FLAGS_UI);
+
   readonly killFlagKey = signal('');
   readonly killReason = signal('');
   readonly killMfa = signal('');
@@ -318,6 +325,7 @@ export class EmergencyComponent {
   }
 
   async killFeature(): Promise<void> {
+    if (!this.killFeatureAvailable) return;
     // The submit guard marks a blank key or reason before this runs (QA CX-001).
     const flagKey = this.killFlagKey().trim();
     if (!flagKey || !this.killReason().trim()) return;

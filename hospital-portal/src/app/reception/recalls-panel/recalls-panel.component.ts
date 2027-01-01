@@ -18,7 +18,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
   RecallRequest,
@@ -70,7 +70,7 @@ const RECALL_FIELDS = ['rc-patient', 'rc-due', 'rc-reason'];
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RouterLink,
   ],
   templateUrl: './recalls-panel.component.html',

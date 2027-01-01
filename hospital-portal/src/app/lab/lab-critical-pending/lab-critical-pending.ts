@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { LabResultResponse, LabService } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -25,7 +25,7 @@ import { CriticalEscalationSettingsComponent } from './critical-escalation-setti
   standalone: true,
   imports: [
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     DateTimePipe,
     LabCorrectionBadgeComponent,
@@ -63,7 +63,11 @@ export class LabCriticalPendingComponent implements OnInit {
       return;
     }
     this.noScope.set(false);
-    this.settingsHospitalId.set(hospitalId);
+    this.settingsHospitalId.set(
+      this.roleContext.hasAnyActiveRoleExactly(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'])
+        ? hospitalId
+        : null,
+    );
     this.loading.set(true);
     this.failed.set(false);
     this.labService.criticalUnacknowledged(hospitalId).subscribe({

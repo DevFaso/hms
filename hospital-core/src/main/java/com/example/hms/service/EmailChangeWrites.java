@@ -30,6 +30,7 @@ public class EmailChangeWrites {
     private final EmailChangeRequestRepository requestRepository;
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
 
     /**
      * Insert the user's row. Two first requests racing both try; the loser
@@ -58,6 +59,8 @@ public class EmailChangeWrites {
         user.setLoginVerifiedEmail(email);
         userRepository.saveAndFlush(user);
         resetTokenRepository.deleteByUser_IdAndConsumedAtIsNull(userId);
+        // In this transaction: the address and the proof on the holder's own record commit together or not at all.
+        proveOnOwnRecord(userId, email);
     }
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void verifyCurrentEmail(UUID userId, String email) {
@@ -68,6 +71,25 @@ public class EmailChangeWrites {
         }
         user.setLoginVerifiedEmail(user.getEmail());
         userRepository.saveAndFlush(user);
+        // The holder read the code at this address: their own record that carries it is proved too, in this
+        // same transaction. A failure here undoes the account's proof as well and reaches the caller, whose
+        // transaction then keeps the code usable for another try.
+        proveOnOwnRecord(userId, user.getEmail());
+    }
+
+    /**
+     * The account's own write was flushed before this, so an address taken by another account has already
+     * surfaced. A constraint failure from here on is about the record's proof or its audit row, never about
+     * the address: it leaves as a plain failure, so the caller does not answer "address taken" and its
+     * transaction rolls back with the code still usable.
+     */
+    private void proveOnOwnRecord(UUID userId, String email) {
+        try {
+            recipientProof.emailProven(userId, email);
+            userRepository.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException notTheAddress) {
+            throw new IllegalStateException("recipientVerification.auditMissing", notTheAddress);
+        }
     }
 
 }

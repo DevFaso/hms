@@ -38,6 +38,7 @@ import java.util.UUID;
  * Hospital Admission entity tracking inpatient admissions
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "admissions", indexes = {
     @Index(name = "idx_admission_patient", columnList = "patient_id"),
     @Index(name = "idx_admission_hospital", columnList = "hospital_id"),
@@ -371,6 +372,16 @@ public class Admission {
      */
     public boolean beganAfter(LocalDateTime at) {
         return at != null && admissionDateTime != null && at.isBefore(admissionDateTime);
+    }
+
+    /**
+     * Review of #1944: true when this stay was recorded after {@code at}. Read off the row's creation time,
+     * which this server stamps, and not the admission time, which a clinician or a sender states and may
+     * backdate. A discharge request acts on the stays that existed when it was made, never on a later one.
+     */
+    public boolean recordedAfter(LocalDateTime at) {
+        LocalDateTime recorded = createdAt != null ? createdAt : admissionDateTime;
+        return at != null && recorded != null && recorded.isAfter(at);
     }
 
     /**

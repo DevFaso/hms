@@ -153,6 +153,12 @@ class OrderSetControlledApplyIT extends BaseIT {
         row.setAcuityLevel(AcuityLevel.values()[0]);
         row.setAdmissionDateTime(LocalDateTime.now());
         row.setChiefComplaint("Douleur");
+        // H2 reads empty jsonb arrays back as strings when the admission is refreshed under lock.
+        // These medication-only cases have no existing lists. PostgreSQL covers appending instructions.
+        row.setSecondaryDiagnoses(null);
+        row.setCustomOrders(null);
+        row.setConsultingPhysicians(null);
+        row.setFollowUpAppointments(null);
         admission = admissions.save(row);
     }
 

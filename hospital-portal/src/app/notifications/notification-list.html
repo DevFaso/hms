@@ -13,10 +13,12 @@
           {{ 'NOTIFICATIONS.MARK_ALL_READ' | translate }}
         </button>
       }
-      <a class="btn-secondary" routerLink="/notification-settings">
-        <span class="material-symbols-outlined">tune</span>
-        {{ 'NOTIFICATIONS.PREFERENCES' | translate }}
-      </a>
+      @if (roles.hasAnyActiveRoleExactly(['ROLE_PATIENT'])) {
+        <a class="btn-secondary" routerLink="/notification-settings">
+          <span class="material-symbols-outlined">tune</span>
+          {{ 'NOTIFICATIONS.PREFERENCES' | translate }}
+        </a>
+      }
     </div>
   </div>
 

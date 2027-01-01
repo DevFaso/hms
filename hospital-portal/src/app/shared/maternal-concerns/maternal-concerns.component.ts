@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MATERNAL_CONCERNS, MaternalConcern } from '../maternal-concerns';
 
 /**
@@ -12,7 +12,7 @@ import { MATERNAL_CONCERNS, MaternalConcern } from '../maternal-concerns';
 @Component({
   selector: 'app-maternal-concerns',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <details

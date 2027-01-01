@@ -9,28 +9,37 @@ import {
   withInterceptors,
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
+import { Subject } from 'rxjs';
 import {
   apiTimeoutInterceptor,
   API_REQUEST_TIMEOUT_MS,
   API_UPLOAD_TIMEOUT_MS,
 } from './api-timeout.interceptor';
 import { ApiTimeoutService } from '../core/api-timeout.service';
+import { ConnectivityService } from '../core/connectivity.service';
 import {
   retryPaymentWithSameKey,
   PAYMENT_RETRY_DELAY_MS,
   paymentOutcomeUnknown,
 } from '../shared/payment-request-key';
 import fr from '../../assets/i18n/fr.json';
-import { API_TIMEOUT_PROFILE, API_EXPORT_TIMEOUT_MS } from '../core/api-request-timeout';
+import {
+  API_TIMEOUT_OUTCOME_HANDLED,
+  API_TIMEOUT_PROFILE,
+  API_EXPORT_TIMEOUT_MS,
+} from '../core/api-request-timeout';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D3602 API request deadline', () => {
   let client: HttpClient;
   let backend: HttpTestingController;
   let notice: ApiTimeoutService;
+  let probe: jasmine.Spy;
+  let probeAnswer: Subject<boolean>;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([apiTimeoutInterceptor])),
         provideHttpClientTesting(),
@@ -42,6 +51,9 @@ describe('D3602 API request deadline', () => {
     client = TestBed.inject(HttpClient);
     backend = TestBed.inject(HttpTestingController);
     notice = TestBed.inject(ApiTimeoutService);
+    // The question asked of the server after a request got no answer: in each spec's hands.
+    probeAnswer = new Subject<boolean>();
+    probe = spyOn(TestBed.inject(ConnectivityService), 'probe').and.returnValue(probeAnswer);
   });
   afterEach(() => backend.verify());
 
@@ -58,6 +70,13 @@ describe('D3602 API request deadline', () => {
       expect(failure?.error.code).toBe('REQUEST_TIMEOUT');
       expect(failure?.error.message).toContain('délai');
       expect(request.cancelled).toBeTrue();
+      // QA OFF-02: nothing was answered meanwhile, so the server cannot be reached. A read says
+      // it through the connection banner alone; a write still says it may have been saved.
+      expect(TestBed.inject(ConnectivityService).state()).toBe('unreachable');
+      expect(notice.failure()).toBe(['GET', 'HEAD', 'OPTIONS'].includes(method) ? null : 'write');
+      // The server is asked once. It answers: that request was slow, and the read says so now.
+      expect(probe).toHaveBeenCalledTimes(1);
+      probeAnswer.next(true);
       expect(notice.failure()).toBe(['GET', 'HEAD', 'OPTIONS'].includes(method) ? 'read' : 'write');
       tick(API_REQUEST_TIMEOUT_MS);
       backend.expectNone('/api/example');
@@ -178,11 +197,57 @@ describe('D3602 API request deadline', () => {
     it(`a stalled session protocol call (${url}) is a read failure, not an uncertain saved action`, fakeAsync(() => {
       client.post(url, {}).subscribe({ error: () => undefined });
       const request = backend.expectOne(url);
-      tick(API_REQUEST_TIMEOUT_MS);
+      // The server is there (it answers something else): this one call was slow.
+      tick(API_REQUEST_TIMEOUT_MS / 2);
+      TestBed.inject(ConnectivityService).noteResponse();
+      tick(API_REQUEST_TIMEOUT_MS / 2);
       expect(request.cancelled).toBeTrue();
       expect(notice.failure()).toBe('read');
     }));
+
+    it(`a session protocol call (${url}) that hangs with nothing answered is an unreachable server, with no notice proposing a reload (QA OFF-02)`, fakeAsync(() => {
+      client.post(url, {}).subscribe({ error: () => undefined });
+      const request = backend.expectOne(url);
+      tick(API_REQUEST_TIMEOUT_MS);
+      expect(request.cancelled).toBeTrue();
+      expect(TestBed.inject(ConnectivityService).state()).toBe('unreachable');
+      probeAnswer.next(false);
+      expect(notice.failure()).toBeNull();
+    }));
   }
+
+  it('keeps the notice of a slow read when the server answered something else meanwhile', fakeAsync(() => {
+    const connectivity = TestBed.inject(ConnectivityService);
+    client.get('/api/slow-report').subscribe({ error: () => undefined });
+    backend.expectOne('/api/slow-report');
+    tick(API_REQUEST_TIMEOUT_MS - 1);
+    connectivity.noteResponse();
+    tick(1);
+    expect(connectivity.state()).toBe('online');
+    expect(notice.failure()).toBe('read');
+  }));
+
+  it('asks the server once, however many requests ran out of time together', fakeAsync(() => {
+    for (const path of ['/api/a', '/api/b', '/api/c'])
+      client.get(path).subscribe({ error: () => undefined });
+    backend.match(() => true);
+    tick(API_REQUEST_TIMEOUT_MS);
+    expect(probe).toHaveBeenCalledTimes(1);
+  }));
+
+  it('raises no notice for a write whose caller deals with the missing answer itself (a set of vital signs kept on the device)', fakeAsync(() => {
+    client
+      .post(
+        '/api/nurse/patients/p1/vitals',
+        {},
+        { context: new HttpContext().set(API_TIMEOUT_OUTCOME_HANDLED, true) },
+      )
+      .subscribe({ error: () => undefined });
+    backend.expectOne('/api/nurse/patients/p1/vitals');
+    tick(API_REQUEST_TIMEOUT_MS);
+    expect(TestBed.inject(ConnectivityService).state()).toBe('unreachable');
+    expect(notice.failure()).toBeNull();
+  }));
 
   it('a slow logout is bounded without raising a notice on the next login screen', fakeAsync(() => {
     client.post('/api/auth/logout', {}).subscribe({ error: () => undefined });

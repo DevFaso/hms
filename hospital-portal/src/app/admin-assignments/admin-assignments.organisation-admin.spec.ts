@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Route, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ASSIGNMENT_FULL_ADMIN_ROLES, AdminAssignmentsComponent } from './admin-assignments';
@@ -12,6 +11,7 @@ import { AssignmentAdminService, AssignmentResponse } from '../services/assignme
 import { HospitalService } from '../services/hospital.service';
 import { RoleService } from '../services/role.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Platform admin rules 2026-11-20, rule 1a: an organisation admin (ROLE_ADMIN)
@@ -83,7 +83,7 @@ describe('AdminAssignmentsComponent — the organisation admin (platform admin r
     );
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning', 'info']);
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

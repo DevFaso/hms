@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common' as *;
+@use '../shared/styles/desktop-fit';
 
 .org-name-wrap {
   display: flex;
@@ -38,6 +39,24 @@
   }
 }
 
+/* QA r128: at 1024 px with the menu open every column of this list was already at its least
+   width (714 px), so an organisation code written as one token (« ORGDEMO2026 ») made the table
+   11 to 23 px wider than its box and put the edge of « Actif » under the pinned actions. No
+   heading is cut inside a word to make room (r127 A-20): between the desktop width and 1279 px
+   the row gives up its icon, the same on every row (48 px), and the code's badge its side
+   insets (8 px). Below 1024 px the list scrolls under its pinned column, then becomes cards, and
+   keeps both. */
+@include desktop-fit.tight {
+  @media (min-width: 1024px) {
+    .org-icon {
+      display: none;
+    }
+    .code-badge {
+      padding-inline: 6px;
+    }
+  }
+}
+
 .org-name {
   font-weight: 600;
   display: block;
@@ -51,6 +70,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  /* QA r127 A-20: a heading is never cut inside a word, so « Hôpitaux » keeps its width. On a
+     1024-class laptop the description (already cut with an ellipsis; whole in the organisation's
+     page) gives that room back, and « Statut » stays out from under the pinned actions. */
+  @include desktop-fit.tight {
+    max-width: 170px;
+  }
 }
 
 /* QA D3057 (r68): an e-mail address breaks where it must, so the Status and

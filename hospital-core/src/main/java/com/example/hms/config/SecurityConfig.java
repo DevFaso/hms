@@ -751,12 +751,16 @@ public class SecurityConfig {
                 // QA D92: the invoice form picks its patient with the shared
                 // picker, so the two billing roles reach the picker's two
                 // reads, and only those; the rest of /patients stays closed to them.
-                .requestMatchers(HttpMethod.POST, API_PATIENTS + "/national-unique-id/search")
+                .requestMatchers(HttpMethod.POST, API_PATIENTS + "/national-unique-id/search",
+                    API_PATIENTS + "/national-health-code/search")
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
                     ROLE_LAB_SCIENTIST, ROLE_PHARMACIST, ROLE_RADIOLOGIST, ROLE_PHYSIOTHERAPIST,
                     ROLE_SUPER_ADMIN, ROLE_BILLING_SPECIALIST, ROLE_ACCOUNTANT)
                 .requestMatchers(HttpMethod.POST, API_PATIENTS + "/national-unique-id/check",
-                    API_PATIENTS + "/national-unique-id/*/reveal")
+                    API_PATIENTS + "/national-unique-id/*/reveal",
+                    // The national health code: the same two reads, for the same identity editors.
+                    API_PATIENTS + "/national-health-code/check",
+                    API_PATIENTS + "/national-health-code/*/reveal")
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE, ROLE_SUPER_ADMIN)
                 // The picker's two reads are POSTs whose identifiers travel in the
                 // body; this is the same role set the GET matcher had.
@@ -870,6 +874,12 @@ public class SecurityConfig {
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN, ROLE_QUALITY_MANAGER)
                 .requestMatchers(HttpMethod.PUT, API_HOSPITAL_ADOLESCENT_AGE)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.POST, "/hospitals/*/visit-questionnaires")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
+                .requestMatchers(HttpMethod.PATCH, "/hospitals/*/visit-questionnaires/*/retire")
+                .hasAuthority(ROLE_HOSPITAL_ADMIN)
                 // V317 PACS connection: ahead of the /hospitals matchers, as the posture.
                 .requestMatchers(HttpMethod.GET, API_HOSPITAL_PACS_SETTINGS)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_SUPER_ADMIN)
@@ -903,6 +913,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers(HttpMethod.PATCH, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers(HttpMethod.DELETE, API_HOSPITALS_PATTERN).hasAuthority(ROLE_SUPER_ADMIN)
+
+                .requestMatchers(HttpMethod.PUT, "/super-admin/data-residency/policies/*")
+                .hasAuthority(ROLE_SUPER_ADMIN)
 
                 // External provider onboarding (D5): super-admin only; the
                 // service then requires a verified (live) super-admin.

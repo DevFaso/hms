@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 import { LabApprovalQueueComponent } from './lab-approval-queue';
 import { LabService, LabTestDefinition } from '../../services/lab.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 type SearchPage =
   ReturnType<LabService['searchTestDefinitions']> extends Observable<infer T> ? T : never;
@@ -48,7 +48,7 @@ describe('LabApprovalQueueComponent (D124)', () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     auth.hasAnyRole.and.callFake((expected: string[]) => expected.some((r) => roles.includes(r)));
     TestBed.configureTestingModule({
-      imports: [LabApprovalQueueComponent, TranslateModule.forRoot()],
+      imports: [LabApprovalQueueComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: LabService, useValue: lab },
         { provide: AuthService, useValue: auth },

@@ -100,7 +100,7 @@ export class ImagingImagesService {
     });
   }
 
-  delete(imageId: string): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/images/${imageId}`);
+  delete(imageId: string, reason: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/images/${imageId}`, { body: { reason } });
   }
 }

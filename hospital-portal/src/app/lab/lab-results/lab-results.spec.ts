@@ -1,11 +1,12 @@
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
+import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import {
   LabResultsComponent,
@@ -18,6 +19,7 @@ import { LabOrderResponse, LabResultResponse } from '../../services/lab.service'
 import { RoleContextService } from '../../core/role-context.service';
 import { expandRoleEquivalents } from '../../core/role-equivalence';
 import { enterDateTime } from '../../testing/date-time-entry';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -146,10 +148,21 @@ describe('LabResultsComponent', () => {
     const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
     expect(shown('lab-results-load-failed')).not.toBeNull();
     expect(shown('lab-results-empty')).toBeNull();
+    // QA OFF-04: counts that could not be read are not zeros.
+    const figures = (): string[] =>
+      [...el.querySelectorAll('.summary-card .card-value')].map((n) => n.textContent!.trim());
+    expect(figures()).toEqual(['—', '—', '—']);
+    expect(el.querySelector('.tab')!.parentElement!.textContent).not.toContain('(0)');
+    // Round 2: « to correct » is counted from the same list.
+    (component as unknown as { canEnterResults: () => boolean }).canEnterResults = () => true;
+    fixture.detectChanges();
+    expect(shown('my-corrections')).not.toBeNull();
+    expect(shown('my-corrections')!.textContent).not.toMatch(/\(\d+\)/);
 
     shown('lab-results-load-failed')!.querySelector('button')!.click();
     results().flush(emptyPage);
     fixture.detectChanges();
+    expect(figures()).toEqual(['0', '0', '0']);
     expect(shown('lab-results-load-failed')).toBeNull();
     expect(shown('lab-results-empty')).not.toBeNull();
   });
@@ -184,7 +197,7 @@ describe('LabResultsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
 
@@ -250,6 +263,17 @@ describe('LabResultsComponent', () => {
       });
     }
   }
+
+  it('leaves a qualitative answer unitless but keeps a missing unit visible for a number', () => {
+    fixture.detectChanges();
+    flushInit();
+    const row = { ...component.results()[0], resultUnit: '', expectedResult: 'Negative' };
+    expect(component.showMissingUnit({ ...row, resultValue: 'Positive' })).toBeFalse();
+    expect(component.showMissingUnit({ ...row, resultValue: '1.5' })).toBeTrue();
+    expect(
+      component.showMissingUnit({ ...row, resultValue: '1.5', resultUnit: 'g/L' }),
+    ).toBeFalse();
+  });
 
   it('renders evolution from the actual unwrapped detail response', () => {
     fixture.detectChanges();
@@ -838,8 +862,51 @@ describe('LabResultsComponent', () => {
     expect(component.editing()).toBeTrue();
     expect(component.editingId()).toBe('result-1');
     expect(component.form.workflowVersion).toBe(5);
-    expect(component.form.resultValue).toBe('5.2');
+    expect(component.form.resultValue).toBe('5,2');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="edit-return-reason"]').textContent,
+    ).toContain('Verify units');
   });
+
+  for (const lang of ['en', 'fr', 'es']) {
+    it('resubmits a large decimal without grouping or rounding in ' + lang, () => {
+      fixture.detectChanges();
+      flushInit();
+      spyOn(
+        component as unknown as { canEnterResults: () => boolean },
+        'canEnterResults',
+      ).and.returnValue(true);
+      spyOn(component, 'isSelfRelease').and.returnValue(true);
+      const prior = localStorage.getItem('lang');
+      try {
+        localStorage.setItem('lang', lang);
+        resetStoredLangForTests();
+        component.openEdit({
+          ...component.results()[0],
+          returnReason: 'Verify units',
+          resultValue: '1234.500',
+          patientId: 'patient-1',
+          labOrderId: 'order-1',
+        });
+        expect(component.form.resultValue).toBe(lang === 'en' ? '1234.500' : '1234,500');
+        component.submitForm();
+        const update = httpMock.expectOne('/lab-results/result-1');
+        expect(update.request.body.resultValue).toBe('1234.500');
+        update.flush({ id: 'result-1' });
+        httpMock
+          .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
+          .flush({
+            data: { content: [], totalElements: 0, totalPages: 0, number: 0 },
+            success: true,
+          });
+      } finally {
+        if (prior === null) localStorage.removeItem('lang');
+        else localStorage.setItem('lang', prior);
+        resetStoredLangForTests();
+      }
+    });
+  }
 
   it('should close modal', () => {
     fixture.detectChanges();
@@ -1434,7 +1501,7 @@ describe('LabResultsComponent', () => {
 describe('LabResultsComponent — read-back role gate', () => {
   function createWithRoles(activeRoles: string[]): LabResultsComponent {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1505,7 +1572,7 @@ describe('LabResultsComponent — read-back role gate', () => {
     // control there would withhold it from the one role that always has it.
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1636,7 +1703,7 @@ describe('LabResultsComponent — QA lab-results defects', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1721,7 +1788,7 @@ describe('LabResultsComponent — QA lab-results defects', () => {
       `#lr-orderId option[value="${order.id}"]`,
     );
     expect(option).not.toBeNull();
-    // TranslateModule.forRoot() echoes the key; the label is built from the key
+    // TranslateTestingModule.forRoot() echoes the key; the label is built from the key
     // and its params, so assert the key is used, not the raw UUID alone.
     expect(option?.textContent).toContain('LAB_RESULTS.ORDER_OPTION');
     expect(option?.textContent).not.toContain(order.labOrderCode);
@@ -1798,7 +1865,7 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
 
   function setup(activeRoles: string[]): void {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1918,6 +1985,10 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
         fixture.detectChanges();
 
         expect(component.orders().map((o) => o.id)).toEqual(['o-tdr']);
+        expect(component.canCorrect({ released: true } as never)).toBeFalse();
+        expect(
+          component.canCorrect({ released: true, labTestPointOfCare: true } as never),
+        ).toBeTrue();
         const host = fixture.nativeElement as HTMLElement;
         expect(host.querySelector('[data-testid="lr-bedside-only"]')).not.toBeNull();
       });
@@ -2330,7 +2401,7 @@ describe('LabResultsComponent — deep link to one result', () => {
 
   function create(query: Record<string, string>): void {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

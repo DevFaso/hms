@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import {
@@ -35,7 +35,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-provider-list',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, FormsModule, RouterLink, TranslateModule, EnumLabelPipe],
+  imports: [DateTimePipe, ServerTimePipe, FormsModule, RouterLink, TranslatePipe, EnumLabelPipe],
   templateUrl: './provider-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './provider-list.scss',

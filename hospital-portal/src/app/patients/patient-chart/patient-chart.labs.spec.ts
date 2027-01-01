@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
@@ -13,6 +12,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { AuthService } from '../../auth/auth.service';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * B6 — the chart's Labs section. Wave 1 shipped the release ceremony; until
@@ -124,7 +124,7 @@ describe('PatientChartComponent — labs section', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -490,7 +490,7 @@ describe('PatientChartComponent — labs section', () => {
     labService.listOrders.and.returnValue(of([order()]));
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -566,7 +566,7 @@ describe('PatientChartComponent — labs section', () => {
     labService.listOrders.and.returnValue(of([order()]));
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -628,7 +628,7 @@ describe('PatientChartComponent — labs section', () => {
     labService.listOrders.and.returnValue(of([order()]));
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -769,7 +769,7 @@ describe('PatientChartComponent — labs section', () => {
     labService.listOrders.and.returnValue(of([order()]));
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -902,7 +902,7 @@ describe('PatientChartComponent — labs section', () => {
     labService.listOrders.and.returnValue(of([order()]));
 
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

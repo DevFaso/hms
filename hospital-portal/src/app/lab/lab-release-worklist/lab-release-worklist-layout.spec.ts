@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import fr from '../../../assets/i18n/fr.json';
 import { AuthService } from '../../auth/auth.service';
@@ -20,6 +20,7 @@ import {
 import { roleContextStub } from '../../testing/role-context.stub';
 import { closeScreens } from '../../testing/screen-frame';
 import { LabReleaseWorklistComponent } from './lab-release-worklist';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const result = (over: Partial<LabResultResponse>): LabResultResponse =>
   ({
@@ -85,7 +86,7 @@ describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabReleaseWorklistComponent, TranslateModule.forRoot()],
+      imports: [LabReleaseWorklistComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

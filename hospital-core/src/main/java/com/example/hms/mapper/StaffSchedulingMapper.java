@@ -1,5 +1,6 @@
 package com.example.hms.mapper;
 
+import com.example.hms.enums.StaffLeaveCancellationKind;
 import com.example.hms.model.Department;
 import com.example.hms.model.Staff;
 import com.example.hms.model.StaffLeaveRequest;
@@ -66,7 +67,8 @@ public class StaffSchedulingMapper {
      * {@code showsWhy} false the type is the neutral « Absence » and the reason and the manager's note are left out;
      * who is away, when, and whether cover is needed stay, since that is what a planning is for.
      */
-    public StaffLeaveResponseDTO toLeaveDto(StaffLeaveRequest leave, boolean showsWhy) {
+    public StaffLeaveResponseDTO toLeaveDto(StaffLeaveRequest leave, boolean showsWhy, boolean canDecide,
+                                            boolean canCancel, StaffLeaveCancellationKind cancellationKind) {
         Staff staff = leave.getStaff();
         Department department = leave.getDepartment();
         User requestedBy = leave.getRequestedBy();
@@ -96,7 +98,10 @@ public class StaffSchedulingMapper {
             reviewedBy != null ? resolveDisplayName(reviewedBy) : null,
             leave.getReviewedAt(),
             leave.getCreatedAt(),
-            leave.getUpdatedAt()
+            leave.getUpdatedAt(),
+            canDecide,
+            canCancel,
+            cancellationKind
         );
     }
 

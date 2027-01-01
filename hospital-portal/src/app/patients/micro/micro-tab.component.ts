@@ -1,6 +1,6 @@
 import { Component, Input, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   MicroCultureResponse,
   MicroGrowthResult,
@@ -19,7 +19,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 @Component({
   selector: 'app-micro-tab',
   standalone: true,
-  imports: [ServerTimePipe, DateTimePipe, CommonModule, TranslateModule],
+  imports: [ServerTimePipe, DateTimePipe, CommonModule, TranslatePipe],
   templateUrl: './micro-tab.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './micro-tab.component.scss',

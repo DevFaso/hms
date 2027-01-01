@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { actionRoles } from '../../core/action-permissions';
@@ -42,7 +42,7 @@ export interface EncounterOrderLink {
 @Component({
   selector: 'app-encounter-triage-summary',
   standalone: true,
-  imports: [RouterLink, TranslateModule, DateTimePipe, MeasurePipe, ServerTimePipe],
+  imports: [RouterLink, TranslatePipe, DateTimePipe, MeasurePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './encounter-triage-summary.component.html',
   styleUrl: './encounter-triage-summary.component.scss',

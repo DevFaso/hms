@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ElapsedPipe } from '../../shared/pipes/elapsed.pipe';
 import { Subscription } from 'rxjs';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
@@ -26,6 +26,7 @@ import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-ale
 
 import { FormsModule } from '@angular/forms';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
 type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 
@@ -37,9 +38,10 @@ type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
     DateFieldDirective,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     ElapsedPipe,
     UrgentAlertMarkComponent,
+    ListLoadFailedComponent,
   ],
   templateUrl: './doctor-worklist.html',
   styleUrl: './doctor-worklist.scss',
@@ -73,6 +75,12 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
    * re-creates this list on a refresh; it opens on that day again, never on today over its rows.
    */
   shownDay = input<string | undefined>(undefined);
+  /**
+   * Rex F5 on #1940: the page could not read the worklist. The list says so, over the rows of the
+   * last answer when there are some; it never says « no patients » for a read that failed.
+   */
+  unavailable = input(false);
+  readAgain = output<void>();
   patientSelected = output<string>();
   encounterStarted = output<string>();
   dateChanged = output<string>();

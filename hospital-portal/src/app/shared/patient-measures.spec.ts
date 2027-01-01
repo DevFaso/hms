@@ -3,6 +3,7 @@ import {
   isRecordedMale,
   offersFundalHeight,
   offersHeadCircumference,
+  offersMaternalConcerns,
 } from './patient-measures';
 
 describe('patient-measures (QA D1077)', () => {
@@ -28,5 +29,21 @@ describe('patient-measures (QA D1077)', () => {
     expect(offersHeadCircumference('2006-01-01', now)).withContext('20 years old').toBeFalse();
     expect(offersHeadCircumference(null, now)).withContext('unknown DOB').toBeTrue();
     expect(isGrowthAge(null, now)).toBeFalse();
+  });
+});
+
+describe('offersMaternalConcerns', () => {
+  it('is not offered for a patient recorded male', () => {
+    expect(offersMaternalConcerns('MALE')).toBeFalse();
+    expect(offersMaternalConcerns('Homme')).toBeFalse();
+  });
+
+  // Review of #1948: an age never hides the maternal warning signs. The form does not know whether
+  // a woman of 59, or a girl of 7, has a pregnancy or a postpartum record.
+  it('is offered for every other patient: the form is given no age to hide it on', () => {
+    expect(offersMaternalConcerns('FEMALE')).toBeTrue();
+    expect(offersMaternalConcerns(null)).toBeTrue();
+    expect(offersMaternalConcerns('')).toBeTrue();
+    expect(offersMaternalConcerns.length).withContext('gender is the only input').toBe(1);
   });
 });

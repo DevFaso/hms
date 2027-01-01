@@ -11,7 +11,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService } from '../auth/auth.service';
 import { ProfileService } from '../services/profile.service';
@@ -39,7 +39,7 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
   imports: [
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     BrandMarkComponent,
     PasswordRulesComponent,
   ],

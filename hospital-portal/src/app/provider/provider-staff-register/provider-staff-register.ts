@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { serverMessage } from '../../services/provider.model';
 import { UserDetail, UserService } from '../../services/user.service';
@@ -39,7 +39,7 @@ const LICENSED_ROLES: readonly string[] = ['PHARMACIST', 'LAB_SCIENTIST'];
     SubmitGuardDirective,
     PhoneFieldDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
     ModalDialogDirective,
   ],

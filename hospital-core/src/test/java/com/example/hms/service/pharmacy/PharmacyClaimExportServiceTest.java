@@ -115,6 +115,38 @@ class PharmacyClaimExportServiceTest {
     }
 
     @Test
+    @DisplayName("QA r125 (M-04): a claim the payer paid or refused is owed nothing more; one still awaited is owed its net")
+    void aPaidOrRefusedClaimIsOwedNothing() {
+        claim.setAmount(new BigDecimal("270"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(any(), any())).thenReturn(List.of(claim));
+
+        for (PharmacyClaimStatus settled : List.of(PharmacyClaimStatus.PAID, PharmacyClaimStatus.REJECTED)) {
+            claim.setClaimStatus(settled);
+            String[] csv = new String(service.exportCsv(List.of(settled)), StandardCharsets.UTF_8).split("\n");
+            // Asked 270, nothing returned, nothing still owed.
+            assertThat(csv[1]).as(settled.name()).contains(",270,XOF,0,0,");
+        }
+        for (PharmacyClaimStatus awaited : List.of(PharmacyClaimStatus.DRAFT, PharmacyClaimStatus.SUBMITTED,
+                PharmacyClaimStatus.ACCEPTED)) {
+            claim.setClaimStatus(awaited);
+            String[] csv = new String(service.exportCsv(List.of(awaited)), StandardCharsets.UTF_8).split("\n");
+            assertThat(csv[1]).as(awaited.name()).contains(",270,XOF,0,270,");
+        }
+
+        // A return after the payer paid: still nothing owed by the payer (the credit due back is the hospital's).
+        claim.setClaimStatus(PharmacyClaimStatus.PAID);
+        claim.setReturnedAmount(new BigDecimal("70"));
+        assertThat(new String(service.exportCsv(List.of(PharmacyClaimStatus.PAID)), StandardCharsets.UTF_8)
+            .split("\n")[1]).contains(",270,XOF,70,0,");
+        assertThat(claim.outstandingAmount()).isEqualByComparingTo("0");
+        assertThat(claim.netAmount()).isEqualByComparingTo("200");
+        // The FHIR Claim's total is the cost claimed, not a balance.
+        assertThat(new String(service.exportFhirBundle(List.of(PharmacyClaimStatus.PAID)), StandardCharsets.UTF_8))
+            .contains("\"total\":{\"value\":200,");
+    }
+
+    @Test
     @DisplayName("FHIR export: produces a well-formed Claim bundle with currency + reference")
     void exportFhir() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
@@ -170,6 +202,39 @@ class PharmacyClaimExportServiceTest {
                 .endsWith(claim.getId().toString())
                 .doesNotContain(hospitalId.toString());
         assertThat(csv).doesNotContain("patient_id");
+    }
+
+    @Test
+    @DisplayName("QA r127 B-04: a refused claim carries its reason in the CSV, in its own column before the id")
+    void r127_theCsvSaysWhyAClaimWasRefused() {
+        claim.setClaimStatus(PharmacyClaimStatus.REJECTED);
+        claim.setRejectionReason("Policy lapsed, see letter");
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(hospitalId, List.of(PharmacyClaimStatus.REJECTED)))
+                .thenReturn(List.of(claim));
+
+        String csv = new String(service.exportCsv(List.of(PharmacyClaimStatus.REJECTED)), StandardCharsets.UTF_8);
+
+        String[] lines = csv.split("\n");
+        assertThat(lines[0]).endsWith(",Notes,Rejection reason,Claim id");
+        assertThat(lines[1]).endsWith(",\"Policy lapsed, see letter\"," + claim.getId());
+    }
+
+    @Test
+    @DisplayName("QA r127 B-04: the file names a claim's status with the screen's own word, in French, English and Spanish")
+    void r127_theFileAndTheScreenNameAStatusAlike() throws java.io.IOException {
+        org.springframework.context.MessageSource server = com.example.hms.i18n.TestMessageSources.bundles();
+        for (String language : List.of("fr", "en", "es")) {
+            com.fasterxml.jackson.databind.JsonNode screen = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(java.nio.file.Paths.get("../hospital-portal/src/assets/i18n/" + language + ".json").toFile())
+                .path("PHARMACY_CLAIMS").path("STATUS");
+            for (PharmacyClaimStatus status : PharmacyClaimStatus.values()) {
+                assertThat(server.getMessage("pharmacy.claim.status." + status.name(), null,
+                        java.util.Locale.forLanguageTag(language)))
+                    .as("%s in %s: the CSV's word against the screen's", status, language)
+                    .isEqualTo(screen.path(status.name()).asText());
+            }
+        }
     }
 
     @Test

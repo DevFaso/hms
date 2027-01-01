@@ -4,9 +4,9 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ResetPasswordComponent } from './reset-password';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('ResetPasswordComponent — a refused link is never shown as a reset (QA D2051/D2052)', () => {
   let httpMock: HttpTestingController;
@@ -16,7 +16,7 @@ describe('ResetPasswordComponent — a refused link is never shown as a reset (Q
     fragment: string | null = null,
   ): ComponentFixture<ResetPasswordComponent> {
     TestBed.configureTestingModule({
-      imports: [ResetPasswordComponent, TranslateModule.forRoot()],
+      imports: [ResetPasswordComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

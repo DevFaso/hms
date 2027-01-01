@@ -80,7 +80,7 @@ class DhisAdxExportServiceImplTest {
         when(facilityConfigRepository.findByHospital_IdAndActiveTrue(hospitalId))
             .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.triggerImmunizationsExport(
+        assertThatThrownBy(() -> service.triggerExport(
             hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null))
             .isInstanceOf(ResourceNotFoundException.class)
             // QA r111 P3-14: the admin is told about their own hospital, never shown its technical id.
@@ -108,7 +108,7 @@ class DhisAdxExportServiceImplTest {
         when(facilityConfigRepository.findByHospital_IdAndActiveTrue(hospitalId))
             .thenReturn(Optional.of(config));
 
-        assertThatThrownBy(() -> service.triggerImmunizationsExport(
+        assertThatThrownBy(() -> service.triggerExport(
             hospitalId, datasetUid, Dhis2PeriodType.WEEKLY, "2026W17", null))
             .isInstanceOf(BusinessException.class)
             .satisfies(error -> assertThat(error).extracting("messageKey").isEqualTo("dhis.period.mismatch"));
@@ -120,14 +120,14 @@ class DhisAdxExportServiceImplTest {
     @DisplayName("empty aggregation -> finalizeEmpty, no HTTP call")
     void emptyAggregation() {
         wireConfig();
-        when(aggregator.aggregateImmunizations(eq(hospitalId), eq(datasetUid),
+        when(aggregator.aggregate(eq(hospitalId), eq(datasetUid),
             eq(Dhis2PeriodType.MONTHLY), any(), any()))
             .thenReturn(new DhisAdxAggregator.AggregationResult(List.of(), 0, "OU000000001"));
         when(persistence.persistPending(any(), any(), any(), any(), any())).thenReturn(pendingRun);
         Dhis2ExportRun finalized = withStatus(Dhis2ExportStatus.SUCCESS);
         when(persistence.finalizeEmpty(pendingRun)).thenReturn(finalized);
 
-        Dhis2ExportRun result = service.triggerImmunizationsExport(
+        Dhis2ExportRun result = service.triggerExport(
             hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null);
 
         assertThat(result.getStatus()).isEqualTo(Dhis2ExportStatus.SUCCESS);
@@ -149,7 +149,7 @@ class DhisAdxExportServiceImplTest {
         for (String internal : internals) {
             config.setBaseUrl(internal);
 
-            Dhis2ExportRun result = service.triggerImmunizationsExport(
+            Dhis2ExportRun result = service.triggerExport(
                 hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null);
 
             assertThat(result.getStatus()).as(internal).isEqualTo(Dhis2ExportStatus.FAILED);
@@ -170,7 +170,7 @@ class DhisAdxExportServiceImplTest {
         Dhis2ExportRun finalized = withStatus(Dhis2ExportStatus.SUCCESS);
         when(persistence.finalizeReconciled(eq(pendingRun), eq(config), any())).thenReturn(finalized);
 
-        Dhis2ExportRun result = service.triggerImmunizationsExport(
+        Dhis2ExportRun result = service.triggerExport(
             hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null);
 
         assertThat(result.getStatus()).isEqualTo(Dhis2ExportStatus.SUCCESS);
@@ -188,7 +188,7 @@ class DhisAdxExportServiceImplTest {
         Dhis2ExportRun finalized = withStatus(Dhis2ExportStatus.FAILED);
         when(persistence.finalizeFailed(eq(pendingRun), eq(0), anyString())).thenReturn(finalized);
 
-        Dhis2ExportRun result = service.triggerImmunizationsExport(
+        Dhis2ExportRun result = service.triggerExport(
             hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null);
 
         assertThat(result.getStatus()).isEqualTo(Dhis2ExportStatus.FAILED);
@@ -201,7 +201,7 @@ class DhisAdxExportServiceImplTest {
 
     private void wireConfigAndAggregation() {
         wireConfig();
-        when(aggregator.aggregateImmunizations(eq(hospitalId), eq(datasetUid),
+        when(aggregator.aggregate(eq(hospitalId), eq(datasetUid),
             eq(Dhis2PeriodType.MONTHLY), any(), any()))
             .thenReturn(new DhisAdxAggregator.AggregationResult(
                 List.of(new AggregatedDataValue("OU000000001", "DE000000001", null, "1")),

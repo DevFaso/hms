@@ -1,16 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { UrgentAlertMarkComponent } from './urgent-alert-mark.component';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { urgentAlertsStub } from '../../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('UrgentAlertMarkComponent (QA D4101)', () => {
   let fixture: ComponentFixture<UrgentAlertMarkComponent>;
 
   function setup(patientId: string | null): void {
     TestBed.configureTestingModule({
-      imports: [UrgentAlertMarkComponent, TranslateModule.forRoot()],
+      imports: [UrgentAlertMarkComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: UrgentAlertsService,

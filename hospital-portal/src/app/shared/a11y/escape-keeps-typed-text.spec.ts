@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { DialogA11yDirective } from './dialog-a11y.directive';
 import { DialogFocusDirective } from './dialog-focus.directive';
 import { ModalDialogDirective } from './modal-dialog.directive';
 import { escapeDiscardConfirmed } from './escape-keeps-typed-text';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1131 / D1144 / D1190 / D1195 / D1208 (NOT_FIXED rounds 19–22): Escape
@@ -16,7 +17,7 @@ import { escapeDiscardConfirmed } from './escape-keeps-typed-text';
  */
 @Component({
   standalone: true,
-  imports: [ModalDialogDirective, DialogFocusDirective, DialogA11yDirective, TranslateModule],
+  imports: [ModalDialogDirective, DialogFocusDirective, DialogA11yDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <button id="opener" type="button">Open</button>
@@ -78,7 +79,7 @@ describe('Escape keeps typed text (every dialog directive)', () => {
   let el: HTMLElement;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
     el = fixture.nativeElement as HTMLElement;
@@ -220,7 +221,9 @@ class VetoHostComponent {
 
 describe('escapeDiscardConfirmed (QA D1285)', () => {
   it('is true for the Escape "Discard" sends on, and only for it', () => {
-    TestBed.configureTestingModule({ imports: [VetoHostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({
+      imports: [VetoHostComponent, TranslateTestingModule.forRoot()],
+    });
     const fixture = TestBed.createComponent(VetoHostComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);

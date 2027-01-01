@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { actionRoles } from '../../core/action-permissions';
 import { RoleContextService } from '../../core/role-context.service';
@@ -16,7 +16,7 @@ import { bloodRequestState } from '../blood-request-handoff';
 @Component({
   selector: 'app-blood-request-link',
   standalone: true,
-  imports: [RouterLink, TranslateModule],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (patientId() && canRequest) {

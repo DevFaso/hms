@@ -869,6 +869,25 @@ class PatientEducationServiceImplTest {
     // ==================== Visit Documentation Tests ====================
 
     @Test
+    void documentationRequiresTheSelectedEncounter() {
+        UUID accountId = UUID.randomUUID();
+        var encounter = new Encounter();
+        encounter.setId(UUID.randomUUID());
+        encounter.setHospital(hospital);
+        var other = new com.example.hms.model.Patient();
+        other.setId(UUID.randomUUID());
+        encounter.setPatient(other);
+        var request = VisitEducationDocumentationRequestDTO.builder()
+            .encounterId(encounter.getId()).patientId(patientId).build();
+        when(staffRepository.findByUserIdAndHospitalId(accountId, hospitalId)).thenReturn(Optional.of(staff));
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(encounterRepository.findById(encounter.getId())).thenReturn(Optional.of(encounter));
+        org.junit.jupiter.api.Assertions.assertThrows(ResourceNotFoundException.class,
+            () -> service.documentVisitEducation(accountId, request, hospitalId));
+        org.mockito.Mockito.verifyNoInteractions(documentationRepository);
+    }
+
+    @Test
     void documentVisitEducation_shouldCreateDocumentation() {
         // Given
         UUID encounterId = UUID.randomUUID();
@@ -885,9 +904,11 @@ class PatientEducationServiceImplTest {
             .warningSignsDiscussed(true)
             .build();
 
-        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        UUID accountId = UUID.randomUUID();
+        when(staffRepository.findByUserIdAndHospitalId(accountId, hospitalId)).thenReturn(Optional.of(staff));
         when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
         encounter.setHospital(hospital);
+        encounter.setPatient(patient);
         when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(documentationRepository.save(any(VisitEducationDocumentation.class))).thenAnswer(invocation -> {
@@ -897,7 +918,7 @@ class PatientEducationServiceImplTest {
         });
 
         // When
-        VisitEducationDocumentationResponseDTO result = service.documentVisitEducation(staffId, requestDTO, hospitalId);
+        VisitEducationDocumentationResponseDTO result = service.documentVisitEducation(accountId, requestDTO, hospitalId);
 
         // Then
         assertThat(result).isNotNull();
@@ -1000,7 +1021,9 @@ class PatientEducationServiceImplTest {
             .thenReturn(List.of(doc));
 
         // When
-        List<VisitEducationDocumentationResponseDTO> results = service.getRecentProviderDocumentation(staffId, 7);
+        UUID accountId = UUID.randomUUID();
+        when(staffRepository.findByUserIdAndHospitalId(accountId, hospitalId)).thenReturn(Optional.of(staff));
+        List<VisitEducationDocumentationResponseDTO> results = service.getRecentProviderDocumentation(accountId, hospitalId, 7);
 
         // Then
         assertThat(results).hasSize(1);

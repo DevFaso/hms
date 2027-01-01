@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ListLoadFailedComponent } from './list-load-failed.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ListLoadFailedComponent', () => {
   function create(stale: boolean) {
     TestBed.configureTestingModule({
-      imports: [ListLoadFailedComponent, TranslateModule.forRoot()],
+      imports: [ListLoadFailedComponent, TranslateTestingModule.forRoot()],
     });
     const fixture = TestBed.createComponent(ListLoadFailedComponent);
     fixture.componentRef.setInput('stale', stale);

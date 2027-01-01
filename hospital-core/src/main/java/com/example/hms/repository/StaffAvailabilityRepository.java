@@ -14,8 +14,15 @@ import java.util.UUID;
 
 @Repository
 public interface StaffAvailabilityRepository extends JpaRepository<StaffAvailability, UUID> {
-    Optional<StaffAvailability> findByStaff_IdAndDate(UUID staffId, LocalDate date);
-    boolean existsByStaff_IdAndDate(UUID staffId, LocalDate date);
+    /**
+     * The day record (day off, or working hours) of one staff record AT ONE HOSPITAL. A record keeps its id when it
+     * moves to another hospital, and the days the hospital it left entered stay there: each hospital enters and
+     * reads its own. There is no reading by staff record and date alone (V791 makes the three the unique key).
+     */
+    Optional<StaffAvailability> findByStaff_IdAndHospital_IdAndDate(UUID staffId, UUID hospitalId, LocalDate date);
+
+    /** Whether that hospital already entered that day for that staff record. */
+    boolean existsByStaff_IdAndHospital_IdAndDate(UUID staffId, UUID hospitalId, LocalDate date);
 
     /**
      * Returns a paged slice of staff availability records, sorted by date descending.

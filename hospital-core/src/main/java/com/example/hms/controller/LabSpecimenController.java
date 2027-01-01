@@ -61,6 +61,8 @@ public class LabSpecimenController {
      * List all specimens for a lab order.
      * GET /lab-orders/{id}/specimens
      */
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/lab-orders/{id}/specimens")
     @PreAuthorize("hasAnyRole('LAB_TECHNICIAN', 'LAB_SCIENTIST', 'LAB_MANAGER', 'LAB_DIRECTOR', 'QUALITY_MANAGER', 'DOCTOR', 'NURSE', 'MIDWIFE', 'SUPER_ADMIN')")
     @Operation(summary = "List Specimens for Lab Order",

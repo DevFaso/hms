@@ -150,6 +150,7 @@ class ImagingStudyImageServiceTest {
             .storageKey("/uploads/imaging-images/" + UUID.randomUUID() + ".jpg")
             .contentType("image/jpeg").sizeBytes(10).caption("lesion").uploadedByUserId(uploadedBy).build();
         image.setId(UUID.randomUUID());
+        image.setCreatedAt(java.time.LocalDateTime.of(2026, 1, 1, 0, 0).plusSeconds(images.size()));
         images.add(image);
         when(imageRepository.findById(image.getId())).thenReturn(Optional.of(image));
         return image;
@@ -351,6 +352,29 @@ class ImagingStudyImageServiceTest {
     class Reading {
 
         @Test
+        void listsByCaptionThenTimeAndIdWithBlanksLast() {
+            var blank = image(null, callerId);
+            blank.setCaption(" ");
+            var last = image(null, callerId);
+            last.setCaption("beta");
+            var later = image(null, callerId);
+            later.setCaption(" ALPHA ");
+            var first = image(null, callerId);
+            first.setCaption("alpha");
+            var second = image(null, callerId);
+            second.setCaption("Alpha");
+            var time = java.time.LocalDateTime.of(2026, 1, 1, 8, 0);
+            later.setCreatedAt(time.plusMinutes(1));
+            first.setCreatedAt(time);
+            second.setCreatedAt(time);
+            first.setId(new UUID(0, 1));
+            second.setId(new UUID(0, 2));
+            java.util.Collections.swap(images, 3, 4);
+            assertThat(service.list(order.getId())).extracting(ImagingStudyImageDTO::id)
+                .containsExactly(first.getId(), second.getId(), later.getId(), last.getId(), blank.getId());
+        }
+
+        @Test
         void aClinicianInScopeSeesEveryImageIncludingWorkInProgress() {
             ImagingReport draft = report(false, ImagingReportStatus.PRELIMINARY);
             image(draft, callerId);
@@ -368,7 +392,8 @@ class ImagingStudyImageServiceTest {
             assertThatThrownBy(() -> service.readContent(image.getId())).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.upload(order.getId(), null, png(), null))
                 .isInstanceOf(ResourceNotFoundException.class);
-            assertThatThrownBy(() -> service.delete(image.getId())).isInstanceOf(ResourceNotFoundException.class);
+            UUID imageId = image.getId();
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate")).isInstanceOf(ResourceNotFoundException.class);
             verify(fileUploadService, never()).openStoredFile(anyString(), anyString());
             verify(auditEventLogService, never()).logEvent(any());
         }
@@ -565,12 +590,17 @@ class ImagingStudyImageServiceTest {
         void theUploaderRemovesTheirImageBeforeSigning() throws IOException {
             ImagingStudyImage image = image(report(false, ImagingReportStatus.PRELIMINARY), callerId);
 
-            service.delete(image.getId());
+            assertThatThrownBy(() -> service.delete(image.getId(), "   "))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+            service.delete(image.getId(), "Duplicate");
 
             verify(imageRepository).delete(image);
             verify(fileUploadService).deleteStoredFile(image.getStorageKey(), FileUploadService.IMAGING_IMAGES_PATH);
-            assertThat(audits()).extracting(AuditEventRequestDTO::getEventType)
-                .containsExactly(AuditEventType.IMAGING_IMAGE_DELETED);
+            assertThat(audits()).singleElement().satisfies(entry -> {
+                assertThat(entry.getEventType()).isEqualTo(AuditEventType.IMAGING_IMAGE_DELETED);
+                assertThat(entry.getDetails()).isEqualTo(java.util.Map.of("reason", "Duplicate"));
+                assertThat(entry.getEventDescription()).doesNotContain("Duplicate");
+            });
         }
 
         @Test
@@ -578,7 +608,7 @@ class ImagingStudyImageServiceTest {
             as("ROLE_RADIOLOGIST");
             ImagingStudyImage image = image(null, UUID.randomUUID());
 
-            service.delete(image.getId());
+            service.delete(image.getId(), "Duplicate");
 
             verify(imageRepository).delete(image);
         }
@@ -587,7 +617,8 @@ class ImagingStudyImageServiceTest {
         void anotherDoctorDoesNotRemoveAColleaguesImage() throws IOException {
             ImagingStudyImage image = image(null, UUID.randomUUID());
 
-            assertThatThrownBy(() -> service.delete(image.getId())).isInstanceOf(ClientSafeAccessDeniedException.class);
+            UUID imageId = image.getId();
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate")).isInstanceOf(ClientSafeAccessDeniedException.class);
             verify(imageRepository, never()).delete(any());
             verify(fileUploadService, never()).deleteStoredFile(anyString(), anyString());
         }
@@ -598,9 +629,11 @@ class ImagingStudyImageServiceTest {
             ImagingStudyImage onReport = image(report(true, ImagingReportStatus.FINAL), callerId);
             ImagingStudyImage onStudy = image(null, callerId);
 
-            assertThatThrownBy(() -> service.delete(onReport.getId()))
+            UUID onReportId = onReport.getId();
+            assertThatThrownBy(() -> service.delete(onReportId, "Duplicate"))
                 .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("imaging.image.locked");
-            assertThatThrownBy(() -> service.delete(onStudy.getId()))
+            UUID onStudyId = onStudy.getId();
+            assertThatThrownBy(() -> service.delete(onStudyId, "Duplicate"))
                 .as("the signed report interpreted the study's images too")
                 .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("imaging.image.locked");
             assertThat(service.list(order.getId())).allMatch(ImagingStudyImageDTO::locked)
@@ -731,7 +764,7 @@ class ImagingStudyImageServiceTest {
                 .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
             assertThatThrownBy(() -> service.updateCaption(imageId, "autre"))
                 .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
-            assertThatThrownBy(() -> service.delete(imageId))
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate"))
                 .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
             verify(fileUploadService, never()).uploadImagingImage(any());
             assertThat(onStudy.getCaption()).isEqualTo("lesion");
@@ -842,7 +875,7 @@ class ImagingStudyImageServiceTest {
             assertThatThrownBy(() -> service.updateCaption(ownId, "autre"))
                 .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
             assertThat(own.getCaption()).isEqualTo("profil");
-            assertThatThrownBy(() -> service.delete(ownId)).isInstanceOf(BusinessException.class)
+            assertThatThrownBy(() -> service.delete(ownId, "Duplicate")).isInstanceOf(BusinessException.class)
                 .isNotInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
             // Withdrawing after the signature is a radiologist's or the signer's.
             assertThatThrownBy(() -> service.withdraw(ownId, "mauvaise image"))
@@ -863,7 +896,7 @@ class ImagingStudyImageServiceTest {
             when(roleValidator.hasRole(callerId, hospitalId, "RADIOLOGIST")).thenReturn(false);
 
             // Not the department's radiologist here: a colleague's image is not theirs to remove or caption.
-            assertThatThrownBy(() -> service.delete(colleagues.getId())).isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+            assertThatThrownBy(() -> service.delete(colleagues.getId(), "Duplicate")).isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
             assertThatThrownBy(() -> service.updateCaption(colleagues.getId(), "x")).isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
             // A technician adds nothing to a report and reads no draft's attachment.
             assertThatThrownBy(() -> service.upload(order.getId(), draftId, png(), "face")).isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
@@ -1012,7 +1045,7 @@ class ImagingStudyImageServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.updateCaption(imageId, "autre"))
                 .isInstanceOf(ResourceNotFoundException.class);
-            assertThatThrownBy(() -> service.delete(imageId)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.delete(imageId, "Duplicate")).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.withdraw(imageId, "erreur")).isInstanceOf(ResourceNotFoundException.class);
             verify(fileUploadService, never()).uploadImagingImage(any());
         }

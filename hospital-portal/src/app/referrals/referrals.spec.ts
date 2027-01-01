@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { ReferralsComponent } from './referrals';
 import {
   EXPECTED_PICKER_SUBLINES,
@@ -12,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { signal } from '@angular/core';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('ReferralsComponent', () => {
   let component: ReferralsComponent;
@@ -67,7 +68,7 @@ describe('ReferralsComponent', () => {
     authStub.getUserProfile.and.returnValue({ staffId: 'staff-1' } as any);
 
     await TestBed.configureTestingModule({
-      imports: [ReferralsComponent, TranslateModule.forRoot()],
+      imports: [ReferralsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -157,9 +158,14 @@ describe('ReferralsComponent', () => {
       fixture.detectChanges();
       flushInitRequests();
       component.loading.set(false);
-      component.filtered.set([{ id: 'r-1', status: 'SUBMITTED' } as any]);
+      component.filtered.set([
+        { id: 'r-1', status: 'SUBMITTED', createdAt: '2026-11-23T12:00:00' } as any,
+      ]);
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.data-row')?.textContent)
+        .withContext('creation date in list')
+        .toContain('2026');
       expect(el.querySelector('.action-link.delete')).toBeNull();
       expect(el.querySelector('.action-link.acknowledge')).toBeNull();
       expect(el.querySelector('.action-link.reject')).toBeNull();

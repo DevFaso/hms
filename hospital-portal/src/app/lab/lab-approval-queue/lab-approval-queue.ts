@@ -1,3 +1,4 @@
+import { RoleContextService } from '../../core/role-context.service';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { HospitalOfPipe } from '../../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../../shared/all-pages';
@@ -23,7 +24,7 @@ import {
 } from '../../services/lab.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { localDateString } from '../../shared/date-utils';
 
@@ -47,7 +48,7 @@ import { textMatches } from '../../shared/person-search';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     LeveyJenningsChartComponent,
   ],
@@ -56,6 +57,15 @@ import { textMatches } from '../../shared/person-search';
   styleUrl: './lab-approval-queue.scss',
 })
 export class LabApprovalQueueComponent implements OnInit {
+  private readonly roleContext = inject(RoleContextService);
+  protected scopeName(): string | null {
+    const id = this.roleContext.effectiveHospitalIdForRequest?.();
+    if (!id) return null;
+    return (
+      this.roleContext.workHospitals?.find((h) => h.id === id)?.name ??
+      (this.roleContext.activeHospitalId === id ? this.roleContext.activeHospitalName?.() : null)
+    );
+  }
   private readonly labService = inject(LabService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);

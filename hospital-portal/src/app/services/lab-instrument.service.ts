@@ -202,10 +202,4 @@ export class LabInstrumentService {
   deactivateInventoryItem(id: string): Observable<void> {
     return this.http.delete<void>(`/lab/inventory/${id}`);
   }
-
-  getLowStockItems(hospitalId: string): Observable<LabInventoryItemResponse[]> {
-    return this.http.get<LabInventoryItemResponse[]>(
-      `/lab/inventory/hospital/${hospitalId}/low-stock`,
-    );
-  }
 }

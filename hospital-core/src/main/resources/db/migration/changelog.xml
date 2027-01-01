@@ -1812,7 +1812,10 @@
          alike. New tables, so they carry REAL foreign keys.
 
          Re-added for the THIRD time. Every migration's changeSet goes
-         immediately before </databaseChangeLog>, so any two branches that
+         immediately before     <changeSet id="V789-lab-order-cancellation-time" author="hms-team" runOnChange="false">
+        <sqlFile path="V789__lab_order_cancellation_time.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>    </changeSet>
+</databaseChangeLog>, so any two branches that
          add one collide on the same lines; resolving that collision by
          taking develop drops the branch's own migration while leaving its
          .sql on disk, which looks like nothing happened. GitHub's "Update
@@ -4833,6 +4836,74 @@
     <!-- V779 (QA r117): a medicine's dispensing class (unclassified by default) and the paper prescription of a counter sale. Additive. -->
     <changeSet id="V779-medication-dispensing-class-and-paper-prescription" author="hms-team" runOnChange="false">
         <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V790: the visit type's "Online booking" setting starts to count; every existing visit type is switched on once, so no slot offered today disappears. Data only. -->
+    <changeSet id="V790-visit-types-bookable-online-backfill" author="hms-team" runOnChange="false">
+        <sqlFile path="V790__visit_types_bookable_online_backfill.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V791: a day record (day off, working hours) is unique per hospital, staff record and date, so the hospital a
+         staff record moved to enters its own. One hospital's duplicates of a day are kept aside, never lost.
+         splitStatements=false: the file is one DO block. -->
+    <changeSet id="V791-staff-availability-unique-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V791__staff_availability_unique_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
+    <!-- V792: a marker for the day records (working hours) the rota writes for a shift, so they follow the shifts
+         left on their day and a day the hospital entered is never touched. Schema only: every existing row stays
+         unmarked (treated as the hospital's own), none is removed. -->
+    <changeSet id="V792-staff-availability-written-for-shift" author="hms-team" runOnChange="false">
+        <sqlFile path="V792__staff_availability_written_for_shift.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V789-lab-order-cancellation-time" author="hms-team" runOnChange="false">
+        <sqlFile path="V789__lab_order_cancellation_time.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>    </changeSet>
+    <!-- V810: an optional national health code on the patient record, stored encrypted, with its keyed lookup entry. Additive; never unique. -->
+    <changeSet id="V810-patient-national-health-code" author="hms-team" runOnChange="false">
+        <sqlFile path="V810__patient_national_health_code.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V813: one DHIS2 organisation unit per hospital (partial unique index). Skipped with a notice, changing
+         nothing, if two hospitals already share one. splitStatements=false: the file is one DO block. -->
+    <changeSet id="V813-hospital-dhis2-org-unit-unique" author="hms-team" runOnChange="false">
+        <sqlFile path="V813__hospital_dhis2_org_unit_unique.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
+    <!-- V819: offline capture of vital signs. The device's own identifier for a set, unique when present, so a set sent twice is stored once. Additive. -->
+    <changeSet id="V819-vital-sign-client-request-id" author="hms-team" runOnChange="false">
+        <sqlFile path="V819__vital_sign_client_request_id.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V820: offline capture of vital signs. One key per account for what a device keeps while it waits. New table only. -->
+    <changeSet id="V820-offline-capture-keys" author="hms-team" runOnChange="false">
+        <sqlFile path="V820__offline_capture_keys.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V821: offline capture of vital signs. A mark on a set whose device could not vouch for the time of the measure. Additive, default false. -->
+    <changeSet id="V821-vital-sign-time-uncertain" author="hms-team" runOnChange="false">
+        <sqlFile path="V821__vital_sign_time_uncertain.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V822: QA R127-A-01. The department a visit was held in, kept when a transfer moves the visit. Additive, nullable. -->
+    <changeSet id="V822-encounter-origin-department" author="hms-team" runOnChange="false">
+        <sqlFile path="V822__encounter_origin_department.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V826: checkout de-duplication. The visit a line on an invoice naming no visit was counted for, so one paid line is never counted for two visits. Additive, nullable. -->
+    <changeSet id="V826-invoice-item-counted-for-encounter" author="hms-team" runOnChange="false">
+        <sqlFile path="V826__invoice_item_counted_for_encounter.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V828: QA r127 A-03. Pending discharge requests whose stay was closed otherwise are closed (CANCELLED, with a reason), as the application now does when a stay closes. Data only, idempotent. -->
+    <changeSet id="V828-close-discharge-requests-left-by-closed-stays" author="hms-team" runOnChange="false">
+        <sqlFile path="V828__close_discharge_requests_left_by_closed_stays.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V829: QA r127 A-18. Appointments the patient had arrived for whose visit is completed are completed, as the application now does when a visit closes with its stay. Data only, idempotent. -->
+    <changeSet id="V829-complete-appointments-of-closed-visits" author="hms-team" runOnChange="false">
+        <sqlFile path="V829__complete_appointments_of_closed_visits.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>

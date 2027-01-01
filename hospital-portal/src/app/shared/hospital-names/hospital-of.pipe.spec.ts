@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { HospitalOfPipe } from './hospital-of.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA r82 D5152 (« cards that do not name their hospital »): a catalogue or stock row names its
@@ -16,7 +16,7 @@ describe('HospitalOfPipe (QA r82 D5152)', () => {
 
   function pipeFor(roles: string[], hospitalScope: boolean): HospitalOfPipe {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

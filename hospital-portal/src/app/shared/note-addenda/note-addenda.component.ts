@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { CredentialsLabelPipe } from '../pipes/credentials-label.pipe';
 import { DateTimePipe } from '../pipes/date-time.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
@@ -17,7 +17,7 @@ export type { NoteAddendumView } from './note-addendum-view';
 @Component({
   selector: 'app-note-addenda',
   standalone: true,
-  imports: [TranslateModule, CredentialsLabelPipe, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, CredentialsLabelPipe, DateTimePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (shown().length > 0) {

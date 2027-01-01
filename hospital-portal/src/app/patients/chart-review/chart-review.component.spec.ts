@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ChartReviewComponent } from './chart-review.component';
@@ -9,6 +9,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ChartReviewComponent', () => {
   let fixture: ComponentFixture<ChartReviewComponent>;
@@ -18,7 +19,7 @@ describe('ChartReviewComponent', () => {
     chartSpy = jasmine.createSpyObj<ChartReviewService>('ChartReviewService', ['getChartReview']);
 
     await TestBed.configureTestingModule({
-      imports: [ChartReviewComponent, TranslateModule.forRoot()],
+      imports: [ChartReviewComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: ChartReviewService, useValue: chartSpy }],
     }).compileComponents();
 
@@ -67,6 +68,62 @@ describe('ChartReviewComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="chart-review-panel-timeline"]'),
     ).not.toBeNull();
+  });
+
+  describe('QA r125: every row names its hospital when the reader needs it', () => {
+    function chips(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll(
+          '[data-testid="chart-review-panel-timeline"] [data-testid="source-hospital-chip"]',
+        ) as NodeListOf<HTMLElement>,
+      ).map((el) => el.textContent ?? '');
+    }
+
+    function chartOf(readerHospitalId: string | null, rowHospitals: string[]): ChartReview {
+      const base = populatedChart();
+      const event = base.timeline[0];
+      return {
+        ...base,
+        hospitalId: readerHospitalId,
+        timeline: rowHospitals.map((h, i) => ({
+          ...event,
+          id: `t-${i}`,
+          hospitalId: h,
+          hospitalName: `Clinique ${h}`,
+        })),
+      };
+    }
+
+    it('read at no single hospital (platform view), every row is named', () => {
+      chartSpy.getChartReview.and.returnValue(of(chartOf(null, ['A', 'B'])));
+      setPatient('p-1');
+      expect(chips().length).toBe(2);
+      expect(chips()[0]).toContain('Clinique A');
+      expect(chips()[1]).toContain('Clinique B');
+    });
+
+    it('in a chart that mixes hospitals, the reader’s own rows are named too', () => {
+      chartSpy.getChartReview.and.returnValue(of(chartOf('A', ['A', 'B'])));
+      setPatient('p-1');
+      expect(chips().length).toBe(2);
+    });
+
+    it('a chart of the reader’s hospital alone carries no hospital', () => {
+      const own = chartOf('A', ['A', 'A']);
+      chartSpy.getChartReview.and.returnValue(
+        of({
+          ...own,
+          encounters: [],
+          notes: [],
+          results: [],
+          medications: [],
+          imaging: [],
+          procedures: [],
+        }),
+      );
+      setPatient('p-1');
+      expect(chips().length).toBe(0);
+    });
   });
 
   it('uses the available width for a single imaging report', () => {

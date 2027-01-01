@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -14,6 +13,7 @@ import { AuthService } from '../auth/auth.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { ImpersonationService } from '../services/impersonation.service';
 import { SessionScopeService } from '../core/session-scope.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Drug-interaction KB curation (P2 #14) — first caller of the admin API.
@@ -51,7 +51,7 @@ describe('DrugInteractionsComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [DrugInteractionsComponent, TranslateModule.forRoot()],
+      imports: [DrugInteractionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: DrugInteractionService, useValue: interactionService },
         { provide: ToastService, useValue: toast },
@@ -412,7 +412,7 @@ describe('DrugInteractionsComponent through the real error interceptor', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [DrugInteractionsComponent, TranslateModule.forRoot()],
+      imports: [DrugInteractionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),

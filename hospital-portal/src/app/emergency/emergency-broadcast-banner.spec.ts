@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 
 import { EmergencyBroadcastBannerComponent } from './emergency-broadcast-banner';
@@ -7,6 +6,7 @@ import {
   EmergencyBroadcastFrame,
   EmergencyBroadcastService,
 } from '../services/emergency-broadcast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface MockBroadcastService {
   latest: ReturnType<typeof signal>;
@@ -19,7 +19,7 @@ describe('EmergencyBroadcastBannerComponent (MVP-7b)', () => {
   function setup(frame: EmergencyBroadcastFrame | null) {
     service.latest.set(frame);
     TestBed.configureTestingModule({
-      imports: [EmergencyBroadcastBannerComponent, TranslateModule.forRoot()],
+      imports: [EmergencyBroadcastBannerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: EmergencyBroadcastService, useValue: service }],
     });
     const fixture = TestBed.createComponent(EmergencyBroadcastBannerComponent);

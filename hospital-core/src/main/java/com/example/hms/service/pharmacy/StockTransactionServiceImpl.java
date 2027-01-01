@@ -88,9 +88,42 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         this.insuredFillReturns = insuredFillReturns;
     }
 
+    /**
+     * QA R117-D-13: the second person of a manual adjustment. Setter-injected so the hand-built instances of the
+     * unit tests keep working; Spring refuses to start without it, so the running application always asks.
+     */
+    private StockAdjustmentSecondPerson adjustmentSecondPerson;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setAdjustmentSecondPerson(StockAdjustmentSecondPerson adjustmentSecondPerson) {
+        this.adjustmentSecondPerson = adjustmentSecondPerson;
+    }
+
     @Override
     @Transactional
     public StockTransactionResponseDTO recordTransaction(StockTransactionRequestDTO dto) {
+        return record(dto, false);
+    }
+
+    @Override
+    @Transactional
+    public StockTransactionResponseDTO recordConfirmedCountAdjustment(StockTransactionRequestDTO dto) {
+        if (!isCountAdjustment(dto)) {
+            throw new BusinessException("stockTransaction.countAdjustmentOnly");
+        }
+        return record(dto, true);
+    }
+
+    /** An ADJUSTMENT that names the stock count it applies: what {@link StockCountService#confirm} sends. */
+    private static boolean isCountAdjustment(StockTransactionRequestDTO dto) {
+        return dto.getTransactionType() == StockTransactionType.ADJUSTMENT && dto.getReferenceId() != null;
+    }
+
+    /**
+     * @param countConfirmed the adjustment of a stock count a second person confirmed (or the one person of a
+     *                       hospital with nobody else): it asks for no second person of its own
+     */
+    private StockTransactionResponseDTO record(StockTransactionRequestDTO dto, boolean countConfirmed) {
         InventoryItem item = resolveInventoryItem(dto.getInventoryItemId());
         enforceHospitalScope(item.getPharmacy());
 
@@ -119,6 +152,15 @@ public class StockTransactionServiceImpl implements StockTransactionService {
 
         User performer = resolvePerformer(dto.getPerformedBy());
         User witness = resolveWitness(dto, item, performer);
+        // QA R117-D-13: a manual adjustment of a drug that is not controlled is confirmed by a second person,
+        // as a count's variance is; where nobody else can, it is recorded alone and the audit row says so.
+        boolean recordedAlone = false;
+        if (needsSecondPerson(dto, item, countConfirmed)) {
+            StockAdjustmentSecondPerson.Decision decision =
+                    adjustmentSecondPerson.require(dto.getWitnessedBy(), item, performer);
+            witness = decision.secondPerson();
+            recordedAlone = decision.recordedAlone();
+        }
 
         StockTransaction tx = stockTransactionMapper.toEntity(dto, item, lot, performer);
         tx.setWitnessedByUser(witness);
@@ -152,11 +194,58 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         // Audit
         AuditEventType auditType = mapToAuditType(dto.getTransactionType());
         logAudit(auditType,
-                dto.getTransactionType() + ": " + dto.getQuantity() + " units"
-                        + (dto.getReason() != null ? " — " + dto.getReason() : ""),
+                // The note sits before the colon, where only the server writes: a reason typed by a user comes
+                // after « — » and can never be read as it (review of #1926).
+                dto.getTransactionType() + (recordedAlone ? RECORDED_ALONE_NOTE : "") + ": " + dto.getQuantity()
+                        + " units" + (dto.getReason() != null ? " — " + dto.getReason() : ""),
                 saved.getId().toString());
 
         return stockTransactionMapper.toResponseDTO(saved);
+    }
+
+    /** What the audit row of an adjustment says when nobody else at the hospital could confirm it. */
+    static final String RECORDED_ALONE_NOTE = " [no second person: no other stock user can confirm at this hospital]";
+
+    /**
+     * QA R117-D-13: a manual ADJUSTMENT of a drug that is not controlled. A controlled drug has its witness
+     * ({@link #resolveWitness}); a confirmed count has its own second person; every other movement is bounded
+     * by a document (what a fill delivered, what a transfer moved).
+     */
+    private boolean needsSecondPerson(StockTransactionRequestDTO dto, InventoryItem item, boolean countConfirmed) {
+        return adjustmentSecondPerson != null && !countConfirmed
+                && dto.getTransactionType() == StockTransactionType.ADJUSTMENT
+                && !ControlledStockWitness.isControlled(item);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StockWitnessCandidateDTO> listAdjustmentSecondPersons() {
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        if (hospitalId == null || adjustmentSecondPerson == null) {
+            return List.of();
+        }
+        return adjustmentSecondPerson.candidates(hospitalId, roleValidator.getCurrentUserId());
+    }
+
+    /** No {@code @Transactional}, as {@link #confirmWitness}: a refused attempt stays counted and audited. */
+    @Override
+    public com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmAdjustmentSecondPerson(
+            com.example.hms.payload.dto.pharmacy.SecondPersonConfirmationRequestDTO dto) {
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        if (hospitalId == null) {
+            throw new BusinessException("witnessConfirmation.hospitalRequired");
+        }
+        UUID self = roleValidator.getCurrentUserId();
+        User performer = self == null ? null : userRepository.findById(self).orElse(null);
+        if (performer == null) {
+            throw new BusinessException("pharmacy.currentUserUnknown");
+        }
+        com.example.hms.model.pharmacy.StockWitnessConfirmation confirmed =
+                adjustmentSecondPerson.confirm(dto.getWitnessedBy(), dto.getSecret(), performer, hospitalId);
+        User secondPerson = userRepository.findById(confirmed.getWitnessUserId()).orElse(null);
+        return new com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO(confirmed.getWitnessUserId(),
+                secondPerson == null ? null : displayName(secondPerson), confirmed.getMethod(),
+                confirmed.getConfirmedAt(), confirmed.getExpiresAt());
     }
 
     @Override

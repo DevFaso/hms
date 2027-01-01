@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { PluralPipe } from '../shared/i18n/plural';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ForcePasswordResetResponse,
@@ -31,7 +31,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
     ModalDialogDirective,
     FormsModule,
     ServerTimePipe,
-    TranslateModule,
+    TranslatePipe,
     PluralPipe,
   ],
   templateUrl: './users-tab.html',

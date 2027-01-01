@@ -63,6 +63,7 @@ public class StockTransactionMapper {
             .performedByName(displayName(entity.getPerformedByUser()))
             .witnessedBy(entity.getWitnessedByUser() != null ? entity.getWitnessedByUser().getId() : null)
             .witnessedByName(displayName(entity.getWitnessedByUser()))
+            .controlled(medicine != null && medicine.isControlled())
             .stockLotNumber(entity.getStockLot() != null ? entity.getStockLot().getLotNumber() : null)
             .createdAt(entity.getCreatedAt())
             // FU-2: first-class RECEIPT fields

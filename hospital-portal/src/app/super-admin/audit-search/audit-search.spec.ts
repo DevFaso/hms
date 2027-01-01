@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject, EMPTY } from 'rxjs';
 
 import { SuperAdminAuditSearchComponent } from './audit-search';
@@ -16,6 +16,7 @@ import { DataResidencyService } from '../../services/data-residency.service';
 import { AggregatedAuditEvent } from '../../services/audit-search.model';
 import fr from '../../../assets/i18n/fr.json';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
   let auditSearch: jasmine.SpyObj<AuditSearchService>;
@@ -26,7 +27,7 @@ describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
 
   function setup(): SuperAdminAuditSearchComponent {
     TestBed.configureTestingModule({
-      imports: [SuperAdminAuditSearchComponent, TranslateModule.forRoot()],
+      imports: [SuperAdminAuditSearchComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ExistingAccountLinkComponent } from './existing-account-link.component';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D4806 (r82): the registration form's « link an existing account » step. */
 describe('ExistingAccountLinkComponent', () => {
@@ -17,7 +17,7 @@ describe('ExistingAccountLinkComponent', () => {
   function setUp(desk: boolean): void {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [ExistingAccountLinkComponent, TranslateModule.forRoot()],
+      imports: [ExistingAccountLinkComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

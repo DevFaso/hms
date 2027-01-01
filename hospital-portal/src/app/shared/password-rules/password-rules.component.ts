@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** The server's minimum length (`PasswordPolicy.MIN_LENGTH`). */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -23,7 +23,7 @@ const STATED_RULES = [
 @Component({
   selector: 'app-password-rules',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pw-rules" [id]="rulesId()" data-testid="password-rules">

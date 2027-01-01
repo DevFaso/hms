@@ -46,7 +46,7 @@ export class PluralPipe implements PipeTransform {
   ): string {
     const n = Number(count ?? 0);
     // The language the texts are in decides the form, so a text and its plural never disagree.
-    const locale = this.translate.currentLang || currentLocale();
+    const locale = this.translate.getCurrentLang() || currentLocale();
     return this.translate.instant(pluralKey(baseKey, n, locale), { ...params, count: n });
   }
 }

@@ -27,11 +27,6 @@
     "src/app/encounters/encounters.html::<option>department",
     "src/app/admin-governance/credentials-tab.html::mfa.channel",
     "src/app/admin-governance/credentials-tab.html::mfa.method",
-    "src/app/admin-governance/policies-tab.html::rule.priority",
-    "src/app/admin-governance/security-tab.html::a.changeType",
-    "src/app/admin-governance/security-tab.html::a.severity",
-    "src/app/admin-governance/security-tab.html::b.enforcementLevel",
-    "src/app/admin-governance/security-tab.html::template.category",
     "src/app/admin/order-sets/order-set-edit.component.html::item.frequency",
     "src/app/admissions/admissions.html::a.acuityLevel",
     "src/app/admissions/admissions.html::rx.frequency",
@@ -96,6 +91,7 @@
     "src/app/imaging/imaging.html::ref.studyType",
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.category",
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.rejectionReason",
+    "src/app/patients/isolation-lift/isolation-lift.component.ts::p.reason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.changeReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.decisionReason",
     "src/app/pharmacy/medication-catalog-approvals.html::entry.refusalReason",
@@ -224,6 +220,7 @@
     "src/app/patients/patient-list.html::<option>bt",
     "src/app/patients/storyboard-banner/storyboard-banner.component.html::a.reaction",
     "src/app/pharmacy/controlled-register.html::e.reason",
+    "src/app/pharmacy/dispensing.html::check.prescriberReason",
     "src/app/pharmacy/dispensing.html::d.verificationOverrideReason",
     "src/app/pharmacy/dispensing.html::selectedPrescription?.frequency",
     "src/app/pharmacy/pharmacy-claims.html::c.rejectionReason",
@@ -235,7 +232,6 @@
     "src/app/platform/platform.html::item.featureFlag",
     "src/app/platform/platform.html::item.serviceType",
     "src/app/platform/platform.html::own.serviceLevel",
-    "src/app/platform/platform.html::rel.cancelReason",
     "src/app/platform/platform.html::selectedService()!.serviceType",
     "src/app/platform/platform.html::svc.serviceType",
     "src/app/platform/platform.html::task.nextAction",
@@ -332,9 +328,13 @@
     "src/app/lab/lab.html::s.collectedBeforeOrderReason",
     "src/app/patients/micro/micro-tab.component.html::culture.collectedBeforeOrderReason",
     "src/app/pharmacy/dispensing.html::d.substitutionReason",
-    "src/app/prescriptions/prescriptions.html::d.substitutionReason"
+    "src/app/prescriptions/prescriptions.html::d.substitutionReason",
+    "src/app/admissions/admissions.html::order.activityLevel",
+    "src/app/admissions/admissions.html::order.dietType",
+    "src/app/admissions/admissions.html::order.monitoringType"
   ],
   "reasons": {
+    "src/app/pharmacy/dispensing.html::check.prescriberReason": "DispenseService.Review carries the prescriber’s own free-text override reason from Prescription.overrideReason.",
     "src/app/refills/refill-approval-list.component.html::order.route": "QA r117 RT-K: RenewalOrderContextDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
     "src/app/refills/refill-approval-list.component.html::order.frequency": "QA r117 RT-K: RenewalOrderContextDTO.frequency copies Prescription.frequency, the free text the prescriber typed on the order, as rx.frequency on the prescriptions page; not an enum.",
     "src/app/maternity/labor-tab.html::episode.incomingTransferReason": "R107-10: LaborMapper reads the linked episode’s transferReason, the free text entered by the clinician at transfer or arrival.",
@@ -399,6 +399,9 @@
     "src/app/lab/lab.html::s.collectedBeforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (LabSpecimenResponseDTO). Not a wire token.",
     "src/app/patients/micro/micro-tab.component.html::culture.collectedBeforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (MicroCultureResponseDTO). Not a wire token.",
     "src/app/pharmacy/dispensing.html::d.substitutionReason": "QA R117-D-12: DispenseResponseDTO.substitutionReason is the free text the pharmacist typed (DispenseRequestDTO.substitutionReason, max 500); not an enum.",
-    "src/app/prescriptions/prescriptions.html::d.substitutionReason": "QA R117-D-12: DispenseResponseDTO.substitutionReason is the free text the pharmacist typed (DispenseRequestDTO.substitutionReason, max 500), shown to the prescriber in the order's dispensing trail; not an enum."
+    "src/app/prescriptions/prescriptions.html::d.substitutionReason": "QA R117-D-12: DispenseResponseDTO.substitutionReason is the free text the pharmacist typed (DispenseRequestDTO.substitutionReason, max 500), shown to the prescriber in the order's dispensing trail; not an enum.",
+    "src/app/admissions/admissions.html::order.dietType": "Free text entered by the clinician in the order set template, preserved verbatim on admission.",
+    "src/app/admissions/admissions.html::order.activityLevel": "Free text entered by the clinician in the order set template, preserved verbatim on admission.",
+    "src/app/admissions/admissions.html::order.monitoringType": "Free text entered by the clinician in the order set template, preserved verbatim on admission."
   }
 }

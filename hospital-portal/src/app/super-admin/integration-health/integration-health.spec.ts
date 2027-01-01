@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { IntegrationHealthComponent } from './integration-health';
@@ -13,6 +12,7 @@ import {
   IntegrationHistoryBucket,
   IntegrationProbeResult,
 } from '../../services/integration-health.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const fakeSummary = (): IntegrationHealthSummary => ({
   totalIntegrations: 2,
@@ -85,7 +85,7 @@ describe('IntegrationHealthComponent', () => {
 
   function setupFixture() {
     TestBed.configureTestingModule({
-      imports: [IntegrationHealthComponent, TranslateModule.forRoot()],
+      imports: [IntegrationHealthComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -150,6 +150,22 @@ describe('IntegrationHealthComponent', () => {
     expect(cmp.countFor('FAILING')).toBe(1);
   });
 
+  for (const stub of [true, false]) {
+    it('keeps supported probes and explains unavailable actions with stub=' + stub, () => {
+      const summary = fakeSummary();
+      for (const row of summary.integrations) {
+        row.stub = stub;
+        row.enabled = stub;
+        row.resyncSupported = true;
+      }
+      service.getInventory.and.returnValue(of(summary));
+      const el = setupFixture().nativeElement as HTMLElement;
+      expect(el.querySelector('[data-test="probe-eligibility"]')).not.toBeNull();
+      expect(el.querySelector('[data-test="resync-eligibility"]')).toBeNull();
+      expect(el.querySelector('[data-test="no-actions-ehr"]')).not.toBeNull();
+    });
+  }
+
   it('a stub integration reads « not configured », never « enabled » (D2779)', () => {
     const summary = fakeSummary();
     summary.integrations[1].stub = true;
@@ -176,6 +192,8 @@ describe('IntegrationHealthComponent', () => {
       '[data-testid="integration-status-eligibility"]',
     ) as HTMLElement;
     // The pill reads the « no history » status (the raw value: no translations are loaded here), never FAILING.
+    expect(host.querySelector('[data-test="probe-eligibility"]')).not.toBeNull();
+    expect(host.querySelector('[data-test="resync-eligibility"]')).toBeNull();
     expect(pill.textContent?.trim()).toBe('NO_HISTORY');
     expect(pill.style.color).not.toContain('239, 68, 68'); // not the failing red
   });

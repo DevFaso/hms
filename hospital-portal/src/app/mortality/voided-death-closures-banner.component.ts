@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { MortalityService, VoidedDeathClosures } from '../services/mortality.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
@@ -22,7 +22,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-voided-death-closures-banner',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, DateTimePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `

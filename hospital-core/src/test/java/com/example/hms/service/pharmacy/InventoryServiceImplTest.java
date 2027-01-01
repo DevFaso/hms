@@ -363,7 +363,13 @@ class InventoryServiceImplTest {
                     .thenReturn(new PageImpl<>(List.of(inventoryItem)));
             when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(buildItemResponse());
 
+            var expired = org.mockito.Mockito.mock(StockLotRepository.UnavailableQuantity.class);
+            when(expired.getItemId()).thenReturn(inventoryItemId);
+            when(expired.getQuantity()).thenReturn(java.math.BigDecimal.ONE);
+            when(stockLotRepository.expiredForItems(List.of(inventoryItemId))).thenReturn(List.of(expired));
             var page = service.listByPharmacy(pharmacyId, PageRequest.of(1, 200), afterId);
+            var row = page.getContent().getFirst();
+            assertThat(row.getSellableQuantity()).isEqualByComparingTo(row.getQuantityOnHand().subtract(java.math.BigDecimal.ONE));
 
             assertThat(page.getContent()).extracting(InventoryItemResponseDTO::getId).containsExactly(inventoryItemId);
         }

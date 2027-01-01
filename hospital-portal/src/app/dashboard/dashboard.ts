@@ -27,6 +27,7 @@ import { Router, RouterLink, Routes } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { HospitalService } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
+import { PLATFORM_REGISTRY_UI } from '../core/platform-registry-ui';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
 import { BillingService, BillingInvoiceResponse } from '../services/billing.service';
 import { CashSessionService } from '../services/cash-session.service';
@@ -74,7 +75,7 @@ import {
   PortalInvoice,
   CareTeamDTO,
 } from '../services/patient-portal.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../lab/shared/lab-correction-badge.component';
 import { forkJoin, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -86,6 +87,8 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { UnreadZeroDirective } from '../shared/unread/unread-zero.directive';
 import {
   EncounterService,
   EncounterResponse,
@@ -179,6 +182,33 @@ export function labOpsStatusCounts(s: LabOpsSummary): Record<string, number> {
   };
 }
 
+/** QA OFF-04: the reads of the dashboard a figure can be counted from. */
+export type DashboardSource =
+  | 'hospitalAdmin'
+  | 'labDirector'
+  | 'labOps'
+  | 'dispense'
+  | 'stock'
+  | 'refill'
+  | 'claims'
+  | 'imaging'
+  | 'quality'
+  | 'clinical'
+  | 'criticalStrip'
+  | 'worklist'
+  | 'patientFlow'
+  | 'inbox'
+  | 'appointments'
+  | 'recentPatients'
+  | 'billing'
+  | 'billingOverdue'
+  | 'tills'
+  | 'portal'
+  | 'portalAppointments'
+  | 'portalMedications'
+  | 'portalLabResults'
+  | 'portalInvoices';
+
 /**
  * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
  * the escalation ladder that wait on the reader. It read 1 (and 0 for the médecin-chef) beside a banner of 17 (and 7)
@@ -205,7 +235,9 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     PatientRegimenPipe,
+    UnreadZeroDirective,
     DateTimePipe,
     CollectionValuesComponent,
     PortalWriteDirective,
@@ -220,7 +252,7 @@ export function safetyAlertsCard(
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     PluralKeyPipe,
     DoctorWorklistComponent,
     DoctorPatientFlowComponent,
@@ -248,6 +280,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
+  private readonly platformRegistryUi = inject(PLATFORM_REGISTRY_UI);
   private readonly hospitalDay = inject(HospitalDayService);
   private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
@@ -296,7 +329,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   userName = signal('');
   userTitle = signal('');
   currentTime = signal(this.formatTime(new Date()));
-  todayLabel = signal(this.formatTodayLabel(this.translate.currentLang));
+  todayLabel = signal(this.formatTodayLabel(this.translate.getCurrentLang()));
   private clockInterval?: ReturnType<typeof setInterval>;
 
   // ── Loading States ───────────────────────────────────────────
@@ -641,6 +674,55 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * reader too. It said « 0 alertes » beside twenty-one unread urgent items in her in-basket.
    */
   readonly urgentAlertsWaiting = inject(UrgentAlertsService).waiting;
+  /** QA OFF-04: one of this dashboard's reads got no answer: its figures are unknown, not zero. */
+  private readonly unreadSources = signal<ReadonlySet<DashboardSource>>(new Set());
+  private readonly urgentAlerts = inject(UrgentAlertsService);
+  private readonly urgentAlertsUnread = this.urgentAlerts.mineUnread;
+  readonly dataUnread = computed(() => this.unreadSources().size > 0 || this.urgentAlertsUnread());
+
+  /**
+   * Whether one of the reads a figure is counted from got no answer. Each figure names its own
+   * reads: a zero that was read stays a zero when another read of the dashboard failed.
+   */
+  unreadOf(...sources: (DashboardSource | 'urgentAlerts')[]): boolean {
+    const unread = this.unreadSources();
+    return sources.some((source) =>
+      source === 'urgentAlerts' ? this.urgentAlertsUnread() : unread.has(source),
+    );
+  }
+
+  /** The reads behind a card of the physician's strip: the safety tile also counts the urgent alerts. */
+  statUnread(key: string): boolean {
+    return key === 'safety_alerts'
+      ? this.unreadOf('criticalStrip', 'urgentAlerts')
+      : this.unreadOf('criticalStrip');
+  }
+
+  /** A read got no answer (no connection, a server error): its figures are unknown. A refusal (4xx) is an answer. */
+  private noteUnread(err: unknown, source: DashboardSource): void {
+    const status = err instanceof HttpErrorResponse ? err.status : 0;
+    if (status >= 400 && status < 500) return;
+    this.unreadSources.update((unread) => new Set(unread).add(source));
+  }
+
+  /** A read outside the page load answered: its figures and rows are current again. */
+  private noteRead(source: DashboardSource): void {
+    if (!this.unreadSources().has(source)) return;
+    this.unreadSources.update((unread) => {
+      const left = new Set(unread);
+      left.delete(source);
+      return left;
+    });
+  }
+
+  /** Reads the dashboard again (the « could not be read » notice's retry). */
+  reloadDashboard(): void {
+    // The urgent alerts are read by their own service: a retry reads them again too, or the
+    // notice would stay (and the alerts unread) after everything else was read.
+    if (this.urgentAlertsUnread()) this.urgentAlerts.refreshMine();
+    this.loadDashboardData();
+  }
+
   readonly alertsWaiting = computed(
     () => this.unacknowledgedAlerts().length + this.urgentAlertsWaiting(),
   );
@@ -1564,7 +1646,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   });
 
   // ── MVP 18: Integration status ──────────────────────────────
+  // Hidden for now (core/platform-registry-ui.ts): the rows come from the services register,
+  // through which nothing connects yet, so the card is not shown.
   integrations = computed<IntegrationStatusRow[]>(() => {
+    if (!this.platformRegistryUi) return [];
     return this.hospitalAdminSummary()?.integrations ?? [];
   });
 
@@ -2511,7 +2596,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       displayTimeZone();
       untracked(() => {
         this.currentTime.set(this.formatTime(new Date()));
-        this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+        this.todayLabel.set(this.formatTodayLabel(this.translate.getCurrentLang()));
         this.initGreeting();
       });
     });
@@ -2641,7 +2726,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.langTick.update((v) => v + 1);
       this.initGreeting();
       this.initProfile();
-      this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+      this.todayLabel.set(this.formatTodayLabel(this.translate.getCurrentLang()));
       this.currentTime.set(this.formatTime(new Date()));
     });
 
@@ -2673,8 +2758,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /**
    * Background refetch of the encounter-driven panels, triggered by tracker
-   * STOMP events (task 24). Errors stay silent — this augments, and never
-   * replaces, the initial load and the manual refresh button.
+   * STOMP events (task 24). No toast on an error (this augments, and never
+   * replaces, the initial load and the manual refresh button), but the panel
+   * it could not read says so (Rex F5 on #1940), and one it read is current again.
    */
   private refreshFlowPanels(): void {
     if (!this.isClinician()) return;
@@ -2686,20 +2772,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.inboxCounts.set(d.inboxCounts ?? null);
         this.onCallStatus.set(d.onCallStatus ?? null);
         this.roomedPatients.set(d.roomedPatients ?? []);
+        this.noteRead('clinical');
       },
-      error: () => undefined,
+      error: (err: unknown) => this.noteUnread(err, 'clinical'),
     });
     if (this.isDoctor()) {
-      const read = ++this.worklistRead;
-      this.dashboardService.getWorklist(undefined, undefined, this.worklistDay).subscribe({
-        next: (items) => {
-          if (read === this.worklistRead) this.worklistItems.set(items);
-        },
-        error: () => undefined,
-      });
+      this.readWorklist(this.worklistDay);
+      const flowRead = ++this.patientFlowRead;
       this.dashboardService.getPatientFlow().subscribe({
-        next: (data) => this.patientFlowData.set(data),
-        error: () => undefined,
+        next: (data) => {
+          if (flowRead !== this.patientFlowRead) return;
+          this.patientFlowData.set(data);
+          this.noteRead('patientFlow');
+        },
+        error: (err: unknown) => {
+          if (flowRead === this.patientFlowRead) this.noteUnread(err, 'patientFlow');
+        },
       });
     }
   }
@@ -2734,7 +2822,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   /** Locale-aware version of the long-form date shown beneath the hero greeting. */
-  private formatTodayLabel(lang: string | undefined): string {
+  private formatTodayLabel(lang: string | null | undefined): string {
     const localeTag = this.toBrowserLocaleTag(lang);
     return new Date().toLocaleDateString(
       localeTag,
@@ -2748,7 +2836,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   /** Maps the i18n key (`fr`, `en`, `es`) to a BCP-47 locale tag for the browser APIs. */
-  private toBrowserLocaleTag(lang: string | undefined): string {
+  private toBrowserLocaleTag(lang: string | null | undefined): string {
     switch ((lang ?? '').toLowerCase()) {
       case 'fr':
         return 'fr-FR';
@@ -2799,12 +2887,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private loadDashboardData(): void {
     this.loading.set(true);
+    this.unreadSources.set(new Set());
     this.scheduleLoading.set(true);
     if (this.isNurse()) this.loadWalkIns();
 
     let pending = 0;
     const done = () => {
       if (--pending <= 0) this.loading.set(false);
+    };
+    // QA OFF-04: a read that got no answer (no connection, a server error) leaves its figures
+    // unknown: said on the dashboard, and never shown as zero. A refusal (4xx) is an answer.
+    const unread = (err: unknown, source: DashboardSource) => {
+      this.noteUnread(err, source);
+      done();
     };
 
     // Hospital-admin summary. Not for the organisation's administrator: the
@@ -2817,7 +2912,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.hospitalAdminSummary.set(s);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'hospitalAdmin'),
       });
     }
 
@@ -2829,7 +2924,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labDirectorDashboard.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'labDirector'),
       });
     }
 
@@ -2843,7 +2938,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.labOpsSummary.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'labOps'),
       });
     }
 
@@ -2857,7 +2952,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.dispenseQueueCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'dispense'),
       });
     }
 
@@ -2870,7 +2965,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.stockAlerts.set(r?.data ?? []);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'stock'),
       });
     }
 
@@ -2881,7 +2976,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.refillPendingCount.set(n);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'refill'),
       });
     }
 
@@ -2893,7 +2988,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.pharmacyClaimsCount.set(r?.data?.totalElements ?? 0);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'claims'),
       });
     }
 
@@ -2917,7 +3012,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           );
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'imaging'),
       });
     }
 
@@ -2929,7 +3024,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.qualityManagerDashboard.set(d);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'quality'),
       });
     }
 
@@ -2962,7 +3057,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.departmentName.set(d.departmentName ?? null);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'clinical'),
       });
     }
 
@@ -2974,7 +3069,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.criticalStrip.set(cs);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'criticalStrip'),
       });
 
       pending++;
@@ -2984,16 +3079,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
           if (read === this.worklistRead) this.worklistItems.set(items);
           done();
         },
-        error: () => done(),
+        // A newer read (another day picked, a live event) speaks for the list, not this one.
+        error: (err: unknown) => (read === this.worklistRead ? unread(err, 'worklist') : done()),
       });
 
       pending++;
+      const flowRead = ++this.patientFlowRead;
       this.dashboardService.getPatientFlow().subscribe({
         next: (data) => {
-          this.patientFlowData.set(data);
+          if (flowRead === this.patientFlowRead) this.patientFlowData.set(data);
           done();
         },
-        error: () => done(),
+        // A newer read (a live event) speaks for the board, not this one.
+        error: (err: unknown) =>
+          flowRead === this.patientFlowRead ? unread(err, 'patientFlow') : done(),
       });
 
       pending++;
@@ -3002,7 +3101,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.inboxItems.set(items);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'inbox'),
       });
 
       pending++;
@@ -3038,7 +3137,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.scheduleLoading.set(false);
           done();
         },
-        error: () => {
+        error: (err: unknown) => {
           if (
             request !== this.appointmentRequest ||
             hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
@@ -3046,6 +3145,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
             done();
             return;
           }
+          this.noteUnread(err, 'appointments');
           this.todayAppointments.set([]);
           this.appointmentsError.set(true);
           this.appointmentsLoading.set(false);
@@ -3078,7 +3178,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.recentPatients.set(patients.slice(0, 6));
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'recentPatients'),
       });
     }
 
@@ -3097,7 +3197,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.billingSnapshotLoaded.set(true);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'billing'),
       });
       if (this.canReadOverdue()) {
         pending++;
@@ -3112,7 +3212,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
             this.billingSnapshotLoaded.set(true);
             done();
           },
-          error: () => done(),
+          // Rex F6 on #1940: its own read: the latest invoices that loaded do not vouch for « 0 overdue ».
+          error: (err: unknown) => unread(err, 'billingOverdue'),
         });
       }
     }
@@ -3125,7 +3226,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.tillsLeftOpen.set(Array.isArray(rows) ? rows.length : null);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'tills'),
       });
     }
 
@@ -3137,51 +3238,51 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.healthSummary.set(summary);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'portal'),
       });
 
       pending++;
       const appointmentSeq = ++this.appointmentReadSeq;
-      this.portalService.getMyAppointments().subscribe({
+      this.portalService.readMyAppointments().subscribe({
         next: (appts) => {
           // A newer read (the new-day refresh) already shown: its classifications stand.
           this.showAppointmentRead(appointmentSeq, appts);
           this.scheduleLoading.set(false);
           done();
         },
-        error: () => {
+        error: (err: unknown) => {
           this.scheduleLoading.set(false);
-          done();
+          unread(err, 'portalAppointments');
         },
       });
 
       pending++;
-      this.portalService.getMyMedications().subscribe({
+      this.portalService.readMyMedications().subscribe({
         next: (meds) => {
           // QA D316: the card is "current" medications; a completed or
           // discontinued course stays on the medications page, not here.
           this.myMedications.set(currentMedications(meds));
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'portalMedications'),
       });
 
       pending++;
-      this.portalService.getMyLabResults(5).subscribe({
+      this.portalService.readMyLabResults(5).subscribe({
         next: (results) => {
           this.myLabResults.set(results);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'portalLabResults'),
       });
 
       pending++;
-      this.portalService.getMyInvoices().subscribe({
+      this.portalService.readMyInvoices().subscribe({
         next: (invoices) => {
           this.myInvoices.set(invoices);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'portalInvoices'),
       });
 
       pending++;
@@ -3190,7 +3291,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.myCareTeam.set(team);
           done();
         },
-        error: () => done(),
+        error: (err: unknown) => unread(err, 'portal'),
       });
     }
 
@@ -3349,16 +3450,36 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   worklistDay: string | undefined;
   private worklistRead = 0;
+  /**
+   * Rex F8 on #1940: the page load and the live refresh read the flow board through one sequence,
+   * like the worklist: only the latest read asked shows its rows or says it failed. A newer
+   * failure followed by an older answer no longer clears the notice over stale locations.
+   */
+  private patientFlowRead = 0;
 
   reloadWorklistForDate(date: string): void {
     // Review of #1687: another day's rows (and their actions) are never shown under this day while
     // its read is in flight: the list empties at once.
     if (date !== this.worklistDay) this.worklistItems.set([]);
     this.worklistDay = date;
+    this.readWorklist(date);
+  }
+
+  /**
+   * Reads the worklist of `day` outside the page load (a live event, another day picked). Rex F5
+   * on #1940: the latest read decides whether the list is current, and a failed one is said on the
+   * list (the rows of the last answer stay under the notice, never an empty « no patients »).
+   */
+  private readWorklist(day: string | undefined): void {
     const read = ++this.worklistRead;
-    this.dashboardService.getWorklist(undefined, undefined, date).subscribe({
+    this.dashboardService.getWorklist(undefined, undefined, day).subscribe({
       next: (items) => {
-        if (read === this.worklistRead) this.worklistItems.set(items);
+        if (read !== this.worklistRead) return;
+        this.worklistItems.set(items);
+        this.noteRead('worklist');
+      },
+      error: (err: unknown) => {
+        if (read === this.worklistRead) this.noteUnread(err, 'worklist');
       },
     });
   }
@@ -3679,12 +3800,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const [h, m] = time.split(':').map(Number);
     const sample = new Date();
     sample.setHours(h ?? 0, m ?? 0, 0, 0);
-    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    const locale = this.toBrowserLocaleTag(this.translate.getCurrentLang());
     return sample.toLocaleTimeString(locale, clockTimeOptions(locale));
   }
 
   private formatTime(d: Date): string {
-    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    const locale = this.toBrowserLocaleTag(this.translate.getCurrentLang());
     return d.toLocaleTimeString(locale, inHospitalZone(clockTimeOptions(locale)));
   }
 

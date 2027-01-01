@@ -8,7 +8,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { forkJoin, of } from 'rxjs';
 import {
   LabService,
@@ -55,7 +55,7 @@ const TARGET_FIELD_IDS: Readonly<Record<string, string>> = {
     ServerTimePipe,
     DateTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     LocaleNumberPipe,
     LeveyJenningsChartComponent,
   ],
@@ -68,6 +68,14 @@ export class LabQcDashboardComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
+  protected scopeName(): string | null {
+    const id = this.roleContext.effectiveHospitalIdForRequest?.();
+    if (!id) return null;
+    return (
+      this.roleContext.workHospitals?.find((h) => h.id === id)?.name ??
+      (this.roleContext.activeHospitalId === id ? this.roleContext.activeHospitalName?.() : null)
+    );
+  }
   /** r96: a control run is recorded, and a target set, by a role held at the hospital (the server decides). */
   protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

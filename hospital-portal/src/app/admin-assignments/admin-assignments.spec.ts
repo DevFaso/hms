@@ -1,7 +1,7 @@
 import { mouseClick } from '../testing/mouse-click';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 
@@ -13,6 +13,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D194: a PATIENT assignment is activated by the patient's verification,
@@ -110,7 +111,7 @@ describe('AdminAssignmentsComponent — the role dropdown lists only grantable r
       of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         { provide: AssignmentAdminService, useValue: service },
@@ -188,7 +189,7 @@ describe('AdminAssignmentsComponent — no archived hospital in a granting picke
       of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         { provide: AssignmentAdminService, useValue: service },
@@ -444,7 +445,7 @@ describe('AdminAssignmentsComponent — no trash icon on the caller’s own row,
       of({ content: rows, totalElements: 2, totalPages: 1, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,
@@ -496,7 +497,7 @@ describe('AdminAssignmentsComponent — row buttons follow the server (QA R107-0
       of({ content: rows, totalElements: rows.length, totalPages: 1, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,
@@ -766,7 +767,7 @@ describe('D4021 rendered recovery dialog hand-off', () => {
     service.getById.and.returnValue(of(row));
     service.regenerateCode.and.returnValue(of(row));
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AssignmentAdminService, useValue: service },
         { provide: HospitalService, useValue: { list: () => of([]) } },
@@ -824,7 +825,7 @@ describe('AdminAssignmentsComponent — date-guarded loaders', () => {
       of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         { provide: AssignmentAdminService, useValue: service },
@@ -882,7 +883,7 @@ describe('AdminAssignmentsComponent — date-guarded loaders', () => {
       of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         { provide: AssignmentAdminService, useValue: service },

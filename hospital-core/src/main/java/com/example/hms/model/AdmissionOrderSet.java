@@ -104,7 +104,7 @@ public class AdmissionOrderSet {
      *   {
      *     "orderType": "MONITORING",
      *     "monitoringType": "Telemetry",
-     *     "frequency": "Continuous"
+     *     "notes": "Record the monitoring schedule here"
      *   }
      * ]
      */

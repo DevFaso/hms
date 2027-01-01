@@ -59,7 +59,7 @@ test('nothing is offered on a bag whose invalidated crossmatch still blocks it',
   const guard = template.indexOf('@if (crossmatchBlocks(u.id)) {');
   assert.ok(guard > 0, 'the actions of a bag are behind crossmatchBlocks(u.id)');
   const otherwise = template.indexOf('} @else {', guard);
-  for (const action of ['(click)="issueUnit(u)"', '(click)="openHang(u)"']) {
+  for (const action of ['(click)="askIssue(u)"', '(click)="openHang(u)"']) {
     const sites = template.split(action).length - 1;
     assert.equal(sites, 1, `${action}: one site`);
     assert.ok(template.indexOf(action) > otherwise, `${action} must be in the @else of the mark`);

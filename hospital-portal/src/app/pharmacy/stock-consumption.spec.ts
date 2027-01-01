@@ -1,6 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import {
   MAX_PERIOD_DAYS,
@@ -14,6 +13,7 @@ import { crossMidnight, pinCalendar } from '../testing/local-day-clock';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { StockConsumptionReport, StockCountService } from '../services/stock-count.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const report: StockConsumptionReport = {
   from: '2026-10-29',
@@ -64,7 +64,7 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     api.consumption.and.returnValue(of(report));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [StockConsumptionComponent, TranslateModule.forRoot()],
+      imports: [StockConsumptionComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: StockCountService, useValue: api },
         { provide: ToastService, useValue: toast },

@@ -233,4 +233,104 @@ describe('global overflow class (D2230 / D2231)', () => {
     );
     expect(group?.style.gap).toBe('0.5rem');
   });
+
+  // QA r127 (A-13, A-14, A-20 / B-06 / B-07): the classes behind this round's layout Lows.
+  describe('QA r127 layout classes', () => {
+    /** Every style rule of the loaded global stylesheet, with the media query it sits under. */
+    function globalRules(): { rule: CSSStyleRule; media: string }[] {
+      const found: { rule: CSSStyleRule; media: string }[] = [];
+      const walk = (rules: CSSRuleList, media: string) => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSStyleRule) found.push({ rule, media });
+          else if (rule instanceof CSSMediaRule) walk(rule.cssRules, rule.conditionText);
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          walk(sheet.cssRules, '');
+        } catch {
+          continue;
+        }
+      }
+      return found;
+    }
+
+    it('never cuts a column heading inside a word, whatever its page asks for', () => {
+      // No browser, at any window width, may cut a heading's word, short or long.
+      box.style.width = '90px';
+      box.lang = 'fr';
+      box.innerHTML = `<div style="overflow-x:auto"><table style="width:100%"><thead><tr>
+          <th style="overflow-wrap:anywhere;word-break:break-all;hyphens:auto">Attente</th>
+          <th style="overflow-wrap:anywhere">Renouvellement</th><th>Actions</th>
+        </tr></thead><tbody><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table></div>`;
+      for (const header of Array.from(box.querySelectorAll<HTMLElement>('th'))) {
+        const style = getComputedStyle(header);
+        expect(style.overflowWrap).toBe('normal');
+        expect(style.wordBreak).toBe('normal');
+        expect(style.hyphens).toBe('manual');
+        const range = document.createRange();
+        range.selectNodeContents(header);
+        const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+        expect(lines.size)
+          .withContext(header.textContent ?? '')
+          .toBe(1);
+      }
+      // The list scrolls in its own box; the page is not widened.
+      expect(box.getBoundingClientRect().width).toBeLessThanOrEqual(91);
+    });
+
+    it('moves the toasts off the bottom while a notice is fixed there', () => {
+      box.innerHTML = `<app-connectivity-banner><div class="connectivity-banner">x</div></app-connectivity-banner>
+        <div class="toast-container" style="position:fixed;bottom:16px">y</div>`;
+      const toasts = box.querySelector<HTMLElement>('.toast-container')!;
+      expect(getComputedStyle(toasts).top).toBe('16px');
+      box.querySelector('app-connectivity-banner')!.innerHTML = '';
+      expect(getComputedStyle(toasts).top).not.toBe('16px');
+      box.insertAdjacentHTML(
+        'beforeend',
+        '<app-blocked-pdf-offer><section class="blocked-pdf">z</section></app-blocked-pdf-offer>',
+      );
+      expect(getComputedStyle(toasts).top).toBe('16px');
+    });
+
+    it('gives each button of a dialog action row the full width on a phone', () => {
+      const phone = globalRules().filter(
+        ({ rule, media }) =>
+          /max-width:\s*640px/.test(media) &&
+          rule.selectorText.includes('.modal-actions') &&
+          rule.style.width === '100%',
+      );
+      expect(phone.length).withContext('the phone rule for dialog buttons').toBe(1);
+      const selector = phone[0].rule.selectorText;
+      for (const part of ['.modal-footer', '.dialog-actions', '.dialog-footer', 'button']) {
+        expect(selector).toContain(part);
+      }
+      // Zero specificity, and an icon or link button keeps its size.
+      expect(selector.startsWith(':where(')).toBeTrue();
+      expect(selector).toContain('.btn-link');
+      // The shared danger button goes full width with the primary and the secondary (≤ 768 px).
+      const shared = globalRules().find(
+        ({ rule, media }) =>
+          /max-width:\s*768px/.test(media) &&
+          rule.style.width === '100%' &&
+          rule.selectorText
+            .split(',')
+            .map((x) => x.trim())
+            .includes('.btn-primary'),
+      );
+      expect(shared?.rule.selectorText).toContain('.btn-danger');
+    });
+
+    it('separates the lines of a dialog body by its gap alone, and lets it use the screen', () => {
+      box.innerHTML = `<div class="modal"><div class="modal-body"><p>a</p><p>b</p></div></div>`;
+      const body = box.querySelector<HTMLElement>('.modal-body')!;
+      const [first, second] = Array.from(body.querySelectorAll('p'));
+      expect(getComputedStyle(first).marginBottom).toBe('0px');
+      expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(16);
+      // Never less than the 60 % it had; more where the screen has the room.
+      expect(parseFloat(getComputedStyle(body).maxHeight)).toBeGreaterThanOrEqual(
+        Math.floor(window.innerHeight * 0.6),
+      );
+    });
+  });
 });

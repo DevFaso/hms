@@ -20,7 +20,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ReceptionQueueItem, ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
@@ -72,7 +72,7 @@ interface OpenInvoice {
     DashPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     DialogFocusDirective,
     PluralKeyPipe,

@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import { of, throwError } from 'rxjs';
 import { MyVitalsComponent } from './my-vitals.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyVitalsComponent', () => {
   let component: MyVitalsComponent;
@@ -17,7 +18,7 @@ describe('MyVitalsComponent', () => {
   beforeEach(async () => {
     mockPortalService.getMyVitalsPage.and.returnValue(of(emptyPage));
     await TestBed.configureTestingModule({
-      imports: [MyVitalsComponent, TranslateModule.forRoot()],
+      imports: [MyVitalsComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: mockPortalService }],
     }).compileComponents();
 

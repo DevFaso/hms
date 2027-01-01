@@ -15,7 +15,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ProfileService } from '../services/profile.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -78,7 +78,7 @@ interface DepartmentRequest {
     SubmitGuardDirective,
     ModalDialogDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './department-list.html',
@@ -153,7 +153,7 @@ export class DepartmentListComponent implements OnInit {
   }
 
   /** Receptionist gets read-only access — no create/edit/delete */
-  canManage = !this.roleContext.isReceptionist();
+  canManage = this.roleContext.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
 
   // Delete
   showDeleteConfirm = signal(false);

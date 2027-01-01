@@ -6,7 +6,7 @@ import {
   Input,
   inject,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../pipes/enum-label.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
 import { DateTimePipe } from '../pipes/date-time.pipe';
@@ -24,7 +24,7 @@ import { DateTimePipe } from '../pipes/date-time.pipe';
 @Component({
   selector: 'app-print-identity',
   standalone: true,
-  imports: [TranslateModule, EnumLabelPipe, ServerTimePipe, DateTimePipe],
+  imports: [TranslatePipe, EnumLabelPipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="print-identity" data-testid="print-identity">

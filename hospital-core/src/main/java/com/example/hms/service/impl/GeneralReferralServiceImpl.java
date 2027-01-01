@@ -53,6 +53,13 @@ import java.util.Set;
 @lombok.extern.slf4j.Slf4j
 @Transactional(readOnly = true)
 public class GeneralReferralServiceImpl implements GeneralReferralService {
+    private com.example.hms.service.notification.ReferralNotices workNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setWorkNotices(com.example.hms.service.notification.ReferralNotices notices) {
+        this.workNotices = notices;
+    }
+
 
     /**
      * V312: the booking confirmation SMS, queued in the patient notification
@@ -204,6 +211,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.SUBMIT, before, null);
         auditStep(referral, "SUBMIT", before);
+        if (workNotices != null) workNotices.submitted(referral);
         return toResponse(referral);
     }
 
@@ -230,6 +238,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.ACKNOWLEDGE, before, notes);
         auditStep(referral, "ACKNOWLEDGE", before);
+        if (workNotices != null) workNotices.accepted(referral);
         return toResponse(referral);
     }
 
@@ -296,6 +305,11 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                 provider != null && provider.getAssignment() != null);
             return null;
         }
+        if (!department.isActive()) {
+            log.info("Referral scheduled without an appointment because the department is inactive");
+            return null;
+        }
+
 
         // QA D1013 (sibling): the same overlap rule as every booking path. A
         // provider already booked at that time keeps the referral scheduled
@@ -317,6 +331,14 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                     null),
                 null, appointmentTime, end)) {
             log.info("Referral {} scheduled without an appointment: the provider is already booked then",
+                referral.getId());
+            return null;
+        }
+        // Approved leave blocks every new booking: the referral stays scheduled without an appointment, as when
+        // the provider is already booked, and the desk books it at a time they work. Review of #1868: read under
+        // the provider's lock taken just above, which a leave approval takes too, so one approved meanwhile is seen.
+        if (slotPolicy.onApprovedLeave(provider.getId(), hospital.getId(), appointmentTime, end)) {
+            log.info("Referral {} scheduled without an appointment: the provider is on approved leave then",
                 referral.getId());
             return null;
         }
@@ -387,6 +409,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.COMPLETE, before, summary);
         auditStep(referral, "COMPLETE", before);
+        if (workNotices != null) workNotices.completed(referral);
         return toResponse(referral);
     }
 
@@ -400,6 +423,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.REJECT, before, request.getReason());
         auditStep(referral, "REJECT", before);
+        if (workNotices != null) workNotices.rejected(referral);
         return toResponse(referral);
     }
 
@@ -419,6 +443,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         referral = referralRepository.save(referral);
         eventRecorder.recordUserEvent(referral, ReferralEventType.CANCEL, before, cancelReason);
         auditStep(referral, "CANCEL", before);
+        if (workNotices != null) workNotices.cancelled(referral);
     }
 
     @Override

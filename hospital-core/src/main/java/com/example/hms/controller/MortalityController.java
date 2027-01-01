@@ -188,4 +188,17 @@ public class MortalityController {
     ) {
         return ResponseEntity.ok(mortalityService.getRegister(from, to));
     }
+
+    @GetMapping("/monthly")
+    @PreAuthorize(READER)
+    @Operation(summary = "Deaths per month at this hospital, totals only",
+               description = "The last `months` calendar months (1 to 12, the current month last). Each month "
+                   + "carries the register's own two figures for that month: the deaths after a live birth and "
+                   + "the stillbirths, each counted once. A record entered in error is in neither; a disputed "
+                   + "death stays counted until its outcome. No death record and no patient in the answer.")
+    public ResponseEntity<com.example.hms.payload.dto.mortality.MonthlyDeathsDTO> getMonthlyDeaths(
+        @RequestParam(value = "months", required = false, defaultValue = "12") int months
+    ) {
+        return ResponseEntity.ok(mortalityService.getMonthlyDeaths(months));
+    }
 }

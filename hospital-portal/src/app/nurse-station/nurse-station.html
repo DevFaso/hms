@@ -28,6 +28,11 @@
     </div>
   </div>
 
+  @if (listsAsOfLastAnswer() || boardAsOfLastAnswer()) {
+    <!-- Offline phase 1: what is on screen is the last answer, and only vital signs can be entered. -->
+    <app-offline-lists-note [time]="listsAnsweredAt() | serverTime | dateTime" />
+  }
+
   <section class="care-overview">
     <div class="overview-heading">
       <div>
@@ -57,6 +62,11 @@
         {{ (oversightOnly() ? 'NURSE.OVERSIGHT.HOSPITAL_PATIENTS' : 'COMMON.ALL') | translate }}
       </button>
     </div>
+    @if (filterNeedsConnection()) {
+      <p class="filter-offline-note" role="status" data-testid="nurse-filter-needs-connection">
+        {{ 'OFFLINE.NURSE.FILTER_NEEDS_CONNECTION' | translate }}
+      </p>
+    }
 
     <!-- ── Summary Cards (backed by summary endpoint) ──────── -->
     <div class="summary-cards">
@@ -122,6 +132,17 @@
     <!-- QA D769: the triage queue is everyone's job, so it shows on every tab and
        under every filter ("Mes patients" included): a patient just checked in
        has no nurse yet, so no per-nurse list could ever hold them. -->
+    @if (!loading() && canTriage() && readFailed('awaitingTriage')) {
+      <!-- Rex F5 on #1940: the triage queue could not be read: said, not left out as if nobody waited. -->
+      <section class="awaiting-triage" data-testid="awaiting-triage-unread">
+        <h3>{{ 'NURSE.AWAITING_TRIAGE' | translate }}</h3>
+        <app-list-load-failed
+          [compact]="true"
+          [stale]="awaitingTriage().length > 0"
+          (retry)="refresh()"
+        />
+      </section>
+    }
     @if (!loading() && canTriage() && awaitingTriage().length > 0) {
       <section class="awaiting-triage" data-testid="awaiting-triage">
         <h3>{{ 'NURSE.AWAITING_TRIAGE' | translate }} ({{ awaitingTriage().length }})</h3>
@@ -135,7 +156,7 @@
                 <span class="meta-item">
                   <span class="material-symbols-outlined">schedule</span>
                   <!-- QA D1039: the arrival time, never the visit day's midnight (00:00). -->
-                  {{ waitStart(e) | serverTime | dateTime: 'time' }}
+                  {{ waitStart(e) | serverTime | dateTime }}
                 </span>
               </div>
               <div class="workboard-card-actions">
@@ -612,16 +633,30 @@
                       <td class="action-cell">
                         <div class="cell-box row-actions">
                           @if (canRecordDose(m)) {
-                            @if (canDocumentCare()) {
-                              <button
-                                class="action-btn action-give"
-                                (click)="administerMedication(m.id)"
-                                [disabled]="actionInProgress() === m.id"
-                                [title]="'NURSE.ADMINISTER' | translate"
+                            @if (m.requiresPharmacistVerification && !m.pharmacistVerified) {
+                              <span
+                                class="status-badge status-early"
+                                [title]="
+                                  (m.strengthConflict
+                                    ? 'EMAR.PHARMACIST_BLOCKED_STRENGTH'
+                                    : 'EMAR.PHARMACIST_BLOCKED_BODY'
+                                  ) | translate
+                                "
                               >
-                                <span class="material-symbols-outlined">check_circle</span>
-                                {{ 'NURSE.GIVE' | translate }}
-                              </button>
+                                {{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}
+                              </span>
+                            } @else {
+                              @if (canDocumentCare()) {
+                                <button
+                                  class="action-btn action-give"
+                                  (click)="administerMedication(m.id)"
+                                  [disabled]="actionInProgress() === m.id"
+                                  [title]="'NURSE.ADMINISTER' | translate"
+                                >
+                                  <span class="material-symbols-outlined">check_circle</span>
+                                  {{ 'NURSE.GIVE' | translate }}
+                                </button>
+                              }
                             }
                             @if (canDocumentCare()) {
                               <button
@@ -787,7 +822,20 @@
               <span class="material-symbols-outlined empty-icon spin">progress_activity</span>
             </div>
           } @else {
-            @if ((handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length === 0) {
+            @if (readFailed(handoffView() === 'PENDING' ? 'handoffs' : 'completedHandoffs')) {
+              <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+              <app-list-load-failed
+                data-testid="nurse-handoffs-unread"
+                [stale]="
+                  (handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length > 0
+                "
+                (retry)="refresh()"
+              />
+            }
+            @if (
+              (handoffView() === 'PENDING' ? handoffs() : completedHandoffs()).length === 0 &&
+              !readFailed(handoffView() === 'PENDING' ? 'handoffs' : 'completedHandoffs')
+            ) {
               <div class="empty-state">
                 <span class="material-symbols-outlined empty-icon">swap_horiz</span>
                 <h3>
@@ -947,7 +995,17 @@
           </p>
           <p class="board-help">{{ 'NURSE.OVERSIGHT.ACUITY_HELP' | translate }}</p>
 
-          @if (visibleWorkboard().length === 0) {
+          @if (readFailed('workboard')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-workboard-unread"
+              [stale]="workboard().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (
+            visibleWorkboard().length === 0 && !(readFailed('workboard') && !workboard().length)
+          ) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">grid_view</span>
               <h3>
@@ -1029,7 +1087,7 @@
                     } @else if (p.lastVitalsTime) {
                       <span class="indicator indicator-ok">
                         <span class="material-symbols-outlined">monitor_heart</span>
-                        {{ p.lastVitalsTime | serverTime | dateTime: 'time' }}
+                        {{ p.lastVitalsTime | serverTime | dateTime }}
                       </span>
                     }
                     @if (p.medsDue > 0) {
@@ -1170,6 +1228,16 @@
 
         <!-- ═══════════ FLOW BOARD TAB ═══════════ -->
         @if (!loading() && activeSection() === 'flowboard') {
+          @if (flowBoardFailed()) {
+            <!-- QA OFF-04: a board that could not be read is not an empty board; over the rows of
+                 the last answer it says they may be out of date. -->
+            <div class="dashboard-error" role="alert" data-testid="nurse-flow-board-unread">
+              <p>{{ 'NURSE.WORKLIST_UNAVAILABLE' | translate }}</p>
+              <button type="button" class="clear-task-filters" (click)="refresh()">
+                {{ 'COMMON.RETRY' | translate }}
+              </button>
+            </div>
+          }
           @if (
             !flowBoard() ||
             (flowBoard()!.pending.length === 0 &&
@@ -1177,11 +1245,13 @@
               flowBoard()!.critical.length === 0 &&
               flowBoard()!.awaitingDischarge.length === 0)
           ) {
-            <div class="empty-state">
-              <span class="material-symbols-outlined empty-icon">view_kanban</span>
-              <h3>{{ 'NURSE.NO_FLOW_BOARD' | translate }}</h3>
-              <p>{{ 'NURSE.FLOW_BOARD_APPEAR' | translate }}</p>
-            </div>
+            @if (!flowBoardFailed()) {
+              <div class="empty-state">
+                <span class="material-symbols-outlined empty-icon">view_kanban</span>
+                <h3>{{ 'NURSE.NO_FLOW_BOARD' | translate }}</h3>
+                <p>{{ 'NURSE.FLOW_BOARD_APPEAR' | translate }}</p>
+              </div>
+            }
           } @else {
             <div class="flow-board">
               <!-- Pending column -->
@@ -1210,7 +1280,7 @@
                         </span>
                       }
                       <div class="flow-card-wait">
-                        {{ c.waitMinutes }} {{ 'NURSE.MIN_UNIT' | translate }}
+                        {{ formatWait(c.waitMinutes) }}
                       </div>
                     </div>
                   }
@@ -1243,7 +1313,7 @@
                         </span>
                       }
                       <div class="flow-card-wait">
-                        {{ c.waitMinutes }} {{ 'NURSE.MIN_UNIT' | translate }}
+                        {{ formatWait(c.waitMinutes) }}
                       </div>
                     </div>
                   }
@@ -1276,7 +1346,7 @@
                         </span>
                       }
                       <div class="flow-card-wait">
-                        {{ c.waitMinutes }} {{ 'NURSE.MIN_UNIT' | translate }}
+                        {{ formatWait(c.waitMinutes) }}
                       </div>
                     </div>
                   }
@@ -1309,7 +1379,7 @@
                         </span>
                       }
                       <div class="flow-card-wait">
-                        {{ c.waitMinutes }} {{ 'NURSE.MIN_UNIT' | translate }}
+                        {{ formatWait(c.waitMinutes) }}
                       </div>
                     </div>
                   }
@@ -1321,7 +1391,15 @@
 
         <!-- ═══════════ ADMISSIONS TAB ═══════════ -->
         @if (!loading() && activeSection() === 'admissions') {
-          @if (pendingAdmissions().length === 0) {
+          @if (readFailed('pendingAdmissions')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-admissions-unread"
+              [stale]="pendingAdmissions().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (pendingAdmissions().length === 0 && !readFailed('pendingAdmissions')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">transfer_within_a_station</span>
               <h3>{{ 'NURSE.NO_PENDING_ADMISSIONS' | translate }}</h3>
@@ -1405,7 +1483,15 @@
               </button>
             }
           </div>
-          @if (nursingTasks().length === 0) {
+          @if (readFailed('nursingTasks')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-tasks-unread"
+              [stale]="nursingTasks().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (nursingTasks().length === 0 && !readFailed('nursingTasks')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">task_alt</span>
               <h3>{{ 'NURSE.NO_TASKS' | translate }}</h3>
@@ -1502,7 +1588,15 @@
               </button>
             }
           </div>
-          @if (inboxItems().length === 0) {
+          @if (readFailed('inbox')) {
+            <!-- Rex F5 on #1940: a list that could not be read says so; it is not an empty list. -->
+            <app-list-load-failed
+              data-testid="nurse-inbox-unread"
+              [stale]="inboxItems().length > 0"
+              (retry)="refresh()"
+            />
+          }
+          @if (inboxItems().length === 0 && !readFailed('inbox')) {
             <div class="empty-state">
               <span class="material-symbols-outlined empty-icon">inbox</span>
               <h3>{{ 'NURSE.NO_MESSAGES' | translate }}</h3>
@@ -1591,6 +1685,11 @@
         {{ reasonActionLabelKey() | translate }}
         {{ 'NURSE.MEDICATION' | translate }}
       </h3>
+      @if (promptTask(); as task) {
+        <p data-testid="dose-context">
+          <strong>{{ task.patientName }}</strong> · {{ task.medication }} · {{ task.dose }}
+        </p>
+      }
       @if (reasonPrompt()?.action === 'GIVEN') {
         @if (promptAdvisories().length) {
           <div role="alert" data-testid="give-prompt-advisory">

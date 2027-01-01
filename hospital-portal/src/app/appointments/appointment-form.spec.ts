@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { AppointmentFormComponent } from './appointment-form';
@@ -19,6 +18,7 @@ import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
 } from '../testing/patient-subline.fixtures';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D810: the prenatal calendar's "Book" action opens the appointment form
@@ -53,7 +53,7 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     hospitals.list.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [AppointmentFormComponent, TranslateModule.forRoot()],
+      imports: [AppointmentFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,9 +1,14 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ConnectivityService } from '../core/connectivity.service';
+import { SessionEndService } from '../core/session-end.service';
+import { NurseStationListsMemory } from './nurse-station-lists-memory.service';
+import { OfflineVitalsQueueService } from '../offline/offline-vitals-queue.service';
 import { displayDate } from '../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, Subscription, throwError } from 'rxjs';
 import { localInputToUtcIso, NurseStationComponent } from './nurse-station';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
@@ -12,6 +17,8 @@ import {
   NurseFlowBoard,
   NurseHandoff,
   NurseMedicationTask,
+  NurseVitalTask,
+  NurseWorkboardPatient,
 } from '../services/nurse-task.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
@@ -24,6 +31,7 @@ import {
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { typeKeys, typeNotANumber, typeNumber } from '../shared/forms/number-entry.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('NurseStationComponent — two-tier polling', () => {
   let component: NurseStationComponent;
@@ -104,7 +112,7 @@ describe('NurseStationComponent — two-tier polling', () => {
     trackerWsSpy.getConnectionState.and.returnValue(of(false));
 
     await TestBed.configureTestingModule({
-      imports: [NurseStationComponent, TranslateModule.forRoot()],
+      imports: [NurseStationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: NurseTaskService, useValue: nurseServiceSpy },
         { provide: ToastService, useValue: toastSpy },
@@ -133,6 +141,11 @@ describe('NurseStationComponent — two-tier polling', () => {
   afterEach(() => {
     // Ensure subscriptions are cleaned up between tests
     component.ngOnDestroy();
+  });
+
+  it('shows long waits in days and hours', () => {
+    expect(component.formatWait(1500)).toMatch(/^1 .+ 1 h$/);
+    expect(component.formatWait(60)).toBe('1 h');
   });
 
   it('defaults a super-admin-only session to hospital oversight without personal or clinical controls', () => {
@@ -522,7 +535,135 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(component.lastRefreshed()).toBeTruthy();
   });
 
+  it('says the flow board could not be read, never « no flow data », and keeps the one on screen (QA OFF-04)', () => {
+    fixture.detectChanges();
+    nurseServiceSpy.getPatientFlow.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 0 })),
+    );
+    component.setSection('flowboard');
+    component.loadFlow$().subscribe();
+    fixture.detectChanges();
+
+    expect(component.flowBoardFailed()).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="nurse-flow-board-unread"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_FLOW_BOARD');
+
+    // A board that was read stays on screen when a later read fails.
+    const board = {
+      pending: [],
+      active: [],
+      critical: [],
+      awaitingDischarge: [],
+    } as unknown as NurseFlowBoard;
+    nurseServiceSpy.getPatientFlow.and.returnValue(of(board));
+    component.loadSlow$().subscribe();
+    expect(component.flowBoardFailed()).toBeFalse();
+    nurseServiceSpy.getPatientFlow.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 0 })),
+    );
+    component.loadSlow$().subscribe();
+    expect(component.flowBoard()).toBe(board);
+    // Rex: over the rows of the last answer the failure is still said, and « no flow data » is not.
+    fixture.detectChanges();
+    expect(component.flowBoardFailed()).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="nurse-flow-board-unread"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_FLOW_BOARD');
+  });
+
   /* ── QA D408: triage entry for outpatients on the workboard ─── */
+
+  describe('a list that could not be read is not an empty list (Rex F5 on #1940)', () => {
+    const down = () => throwError(() => new HttpErrorResponse({ status: 503 }));
+    const shown = (testId: string): Element | null =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
+    const open = (section: Parameters<NurseStationComponent['setSection']>[0]): string => {
+      component.setSection(section);
+      component['pendingLoads'].set(0);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('tasks, messages, handoffs, admissions and the patient board each say their own failed read', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getNursingTasks.and.callFake(down);
+      nurseServiceSpy.getNurseInbox.and.callFake(down);
+      nurseServiceSpy.getHandoffs.and.callFake(down);
+      nurseServiceSpy.getPendingAdmissions.and.callFake(down);
+      nurseServiceSpy.getWorkboard.and.callFake(down);
+      component.loadFast$().subscribe();
+      component.loadSlow$().subscribe();
+
+      expect(open('tasks')).not.toContain('NURSE.NO_TASKS');
+      expect(shown('nurse-tasks-unread')).not.toBeNull();
+      expect(open('inbox')).not.toContain('NURSE.NO_MESSAGES');
+      expect(shown('nurse-inbox-unread')).not.toBeNull();
+      expect(open('handoffs')).not.toContain('NURSE.NO_HANDOFFS');
+      expect(shown('nurse-handoffs-unread')).not.toBeNull();
+      expect(open('admissions')).not.toContain('NURSE.NO_PENDING_ADMISSIONS');
+      expect(shown('nurse-admissions-unread')).not.toBeNull();
+      expect(open('workboard')).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+      expect(shown('nurse-workboard-unread')).not.toBeNull();
+    });
+
+    it('a read that answers empty says « none », and a later answer clears an earlier failure', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getNursingTasks.and.callFake(down);
+      component.loadFast$().subscribe();
+      expect(component.readFailed('nursingTasks')).toBeTrue();
+      // The messages were read: empty is empty.
+      expect(component.readFailed('inbox')).toBeFalse();
+      expect(open('inbox')).toContain('NURSE.NO_MESSAGES');
+      expect(shown('nurse-inbox-unread')).toBeNull();
+
+      nurseServiceSpy.getNursingTasks.and.returnValue(of([]));
+      component.loadFast$().subscribe();
+      expect(component.readFailed('nursingTasks')).toBeFalse();
+      expect(open('tasks')).toContain('NURSE.NO_TASKS');
+      expect(shown('nurse-tasks-unread')).toBeNull();
+    });
+
+    it('a live event whose reads fail says so on the board and the admissions', () => {
+      fixture.detectChanges();
+      nurseServiceSpy.getWorkboard.and.callFake(down);
+      nurseServiceSpy.getPendingAdmissions.and.callFake(down);
+      component.loadFlow$().subscribe();
+      expect(component.readFailed('workboard')).toBeTrue();
+      expect(component.readFailed('pendingAdmissions')).toBeTrue();
+      expect(open('workboard')).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+    });
+
+    it('the completed handoffs that could not be read are not « no completed handoffs »', () => {
+      fixture.detectChanges();
+      component.loadSlow$().subscribe();
+      open('handoffs');
+      nurseServiceSpy.getHandoffs.and.callFake(down);
+      component.setHandoffView('COMPLETED');
+      fixture.detectChanges();
+      expect(component.readFailed('completedHandoffs')).toBeTrue();
+      expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_COMPLETED_HANDOFFS');
+      expect(shown('nurse-handoffs-unread')).not.toBeNull();
+    });
+
+    it('a triage queue that could not be read is said; nobody waiting is not assumed', () => {
+      authSpy.hasAnyRole.and.callFake((r: string[]) => r.includes('ROLE_NURSE'));
+      fixture.detectChanges();
+      encounterSpy.list.and.callFake(down as never);
+      component.loadFlow$().subscribe();
+      expect(component.readFailed('awaitingTriage')).toBeTrue();
+      open('workboard');
+      expect(shown('awaiting-triage-unread')).not.toBeNull();
+
+      encounterSpy.list.and.returnValue(of([]) as never);
+      component.loadSlow$().subscribe();
+      expect(component.readFailed('awaitingTriage')).toBeFalse();
+      fixture.detectChanges();
+      expect(shown('awaiting-triage-unread')).toBeNull();
+    });
+  });
 
   describe('awaiting triage (D408)', () => {
     const arrived = {
@@ -746,6 +887,32 @@ describe('NurseStationComponent — two-tier polling', () => {
       fixture.detectChanges();
       return fixture.nativeElement as HTMLElement;
     }
+
+    it('keeps Hold available while a controlled dose awaits verification', () => {
+      const held = rows.map((r) =>
+        r.id === 'm3'
+          ? {
+              ...r,
+              earlyDose: true,
+              controlledSubstance: true,
+              requiresPharmacistVerification: true,
+              pharmacistVerified: false,
+            }
+          : r,
+      );
+      nurseServiceSpy.getMedicationMAR.and.returnValue(
+        of(held as unknown as NurseMedicationTask[]),
+      );
+      component.refresh();
+      component.activeSection.set('medications');
+      component['pendingLoads'].set(0);
+      fixture.detectChanges();
+      const row = (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="med-early-dose-m3"]')!
+        .closest('tr')!;
+      expect(row.querySelector('.action-give')).toBeNull();
+      expect(row.querySelector('.action-hold')).not.toBeNull();
+    });
 
     it('only a dose that can be recorded now offers Give, Hold and Refuse', () => {
       const el = render();
@@ -1652,6 +1819,53 @@ describe('NurseStationComponent — two-tier polling', () => {
     );
   });
 
+  // QA r128: the block is hidden once the patient is read as male; what was ticked first was still sent.
+  it('QA r128: a maternal concern ticked before the patient is read as male is cleared and never sent', () => {
+    const lookup = new Subject<PatientResponse>();
+    spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(lookup);
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p-m', 'Patient Test');
+    expect(component.showVitalsMaternalConcerns())
+      .withContext('offered while the sex is not known')
+      .toBeTrue();
+    component.updateVitalsMaternalConcerns(['VAGINAL_BLEEDING']);
+    component.updateVitalsField('headCircumferenceCm', '56');
+
+    lookup.next({ id: 'p-m', gender: 'MALE', dateOfBirth: '1961-05-01' } as PatientResponse);
+    expect(component.showVitalsMaternalConcerns()).toBeFalse();
+    expect(component.vitalsForm().maternalConcerns)
+      .withContext('nothing ticked behind the block')
+      .toBeUndefined();
+    expect(component.vitalsForm().headCircumferenceCm).toBeUndefined();
+    expect(component.vitalsHasReading())
+      .withContext('a hidden head circumference is not a reading')
+      .toBeFalse();
+
+    component.updateVitalsField('heartRateBpm', '80');
+    component.submitVitals();
+    const sent = nurseServiceSpy.captureVitals.calls.mostRecent().args[1];
+    expect(sent.maternalConcerns).toBeUndefined();
+    expect(sent.headCircumferenceCm).toBeUndefined();
+  });
+
+  it('QA r128: the save sends nothing from a hidden block, whatever the form holds', () => {
+    spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(
+      of({ id: 'p-m', gender: 'Homme', dateOfBirth: '1961-05-01' } as PatientResponse),
+    );
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p-m', 'Patient Test');
+    // Held by the form although the blocks are hidden: the save is the rule that must hold.
+    component.updateVitalsMaternalConcerns(['STAFF_CONCERNED']);
+    component.updateVitalsField('headCircumferenceCm', '56');
+    expect(component.vitalsHasReading()).toBeFalse();
+    component.updateVitalsField('heartRateBpm', '80');
+    component.submitVitals();
+    const sent = nurseServiceSpy.captureVitals.calls.mostRecent().args[1];
+    expect(sent.maternalConcerns).toBeUndefined();
+    expect(sent.headCircumferenceCm).toBeUndefined();
+    expect(sent.heartRateBpm).toBe(80);
+  });
+
   it('policy 2026-11-20: no ticked concern is sent as nothing', () => {
     nurseServiceSpy.captureVitals.and.returnValue(of({}));
     component.recordVitals('p1', 'Awa');
@@ -1698,6 +1912,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       spo2Percent: 97,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
     expect(toastSpy.error).toHaveBeenCalledWith('SpO2 out of range');
   });
@@ -1717,6 +1933,984 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       painScale: 6,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
+    });
+  });
+
+  describe('offline phase 1: vital signs with no connection', () => {
+    const unanswered = (status: number) => throwError(() => new HttpErrorResponse({ status }));
+    let queue: OfflineVitalsQueueService;
+    let connectivity: ConnectivityService;
+
+    beforeEach(() => {
+      queue = TestBed.inject(OfflineVitalsQueueService);
+      connectivity = TestBed.inject(ConnectivityService);
+      connectivity.state.set('online');
+      spyOn(queue, 'available').and.returnValue(true);
+      spyOn(queue, 'author').and.returnValue('owner-a');
+      spyOn(queue, 'enqueue').and.callFake((id, content, captured) =>
+        Promise.resolve({
+          ...content,
+          id,
+          capturedAt: captured?.wall ?? 1,
+          status: 'pending',
+          attempts: 0,
+        }),
+      );
+    });
+
+    afterEach(() => connectivity.state.set('online'));
+
+    it('keeps the set on the device, under the identifier it was sent with, when the server does not answer', async () => {
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      const sentId = nurseServiceSpy.captureVitals.calls.mostRecent().args[1].clientRequestId;
+      expect(sentId).toEqual(jasmine.any(String));
+      // One identifier for the request whose answer was lost and for the copy kept: one set.
+      expect(queue.enqueue).toHaveBeenCalledOnceWith(
+        sentId as string,
+        {
+          patientId: 'p1',
+          patientName: 'Awa',
+          hospitalId: 'h1',
+          request: { heartRateBpm: 118, onOxygen: false },
+        },
+        jasmine.objectContaining({ wall: jasmine.any(Number), steady: jasmine.any(Number) }),
+        // Bound to the account that entered it: the queue keeps it for nobody else.
+        'owner-a',
+      );
+      expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      expect(component.vitalsCaptureFor()).toBeNull();
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('leaves a dialog opened for another patient as it is when the set has been stored', async () => {
+      let stored: () => void = () => undefined;
+      (queue.enqueue as jasmine.Spy).and.returnValue(
+        new Promise<void>((resolve) => (stored = resolve)),
+      );
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // While the set is being stored, the nurse closes the dialog and opens the next patient's.
+      component.closeVitalsDialog();
+      component.recordVitals('p2', 'Binta');
+      component.updateVitalsField('heartRateBpm', '72');
+      stored();
+      await fixture.whenStable();
+
+      expect(toastSpy.warning).toHaveBeenCalledWith('OFFLINE.TOAST.KEPT');
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p2');
+      expect(component.vitalsForm().heartRateBpm).toBe(72);
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('keeps nothing when the session ended while the request waited: the next account never gets the set', async () => {
+      const failure = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(failure.asObservable());
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // The nurse signs out and somebody else signs in while the request is still out.
+      TestBed.inject(SessionEndService).end();
+      (queue.author as jasmine.Spy).and.returnValue('owner-b');
+      toastSpy.warning.calls.reset();
+      failure.error(new HttpErrorResponse({ status: 0 }));
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.warning).not.toHaveBeenCalled();
+      expect(toastSpy.error).not.toHaveBeenCalled();
+    });
+
+    it('says nothing of the patient when the answer comes after the session ended', async () => {
+      const answer = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(answer.asObservable());
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      TestBed.inject(SessionEndService).end();
+      toastSpy.success.calls.reset();
+      answer.next({ vitalSignId: 'v1' } as never);
+      await fixture.whenStable();
+
+      expect(toastSpy.success).not.toHaveBeenCalled();
+    });
+
+    it('does not keep a set when no account could keep it at the moment of the save', async () => {
+      (queue.author as jasmine.Spy).and.returnValue(null);
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+      // A key arrives afterwards (another account's, or late): still not kept.
+      (queue.author as jasmine.Spy).and.returnValue('owner-b');
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('OFFLINE.TOAST.CANNOT_KEEP');
+    });
+
+    it('dates the set by the moment of the save, not by the end of the wait for an answer (review round 2)', async () => {
+      const failure = new Subject<never>();
+      nurseServiceSpy.captureVitals.and.returnValue(failure.asObservable());
+      const clock = spyOn(Date, 'now').and.returnValue(1_000_000);
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '118');
+      component.submitVitals();
+
+      // Twenty seconds pass before the request gives up; the hospital on screen changes meanwhile.
+      clock.and.returnValue(1_020_000);
+      authSpy.getHospitalId.and.returnValue('h2');
+      failure.error(new HttpErrorResponse({ status: 0 }));
+      await fixture.whenStable();
+
+      const [, content, captured] = (queue.enqueue as jasmine.Spy).calls.mostRecent().args;
+      expect(captured.wall).toBe(1_000_000);
+      // And it belongs to the hospital it was entered at.
+      expect(content.hospitalId).toBe('h1');
+    });
+
+    it('keeps the set at once, without a request, when the connection is already known to be down', async () => {
+      connectivity.state.set('unreachable');
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+      expect(component.vitalsCaptureFor()).toBeNull();
+    });
+
+    it('keeps the dialog and what was typed, and says so, when the device cannot keep the set', async () => {
+      (queue.available as jasmine.Spy).and.returnValue(false);
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(0));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('OFFLINE.TOAST.CANNOT_KEEP');
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
+      expect(component.vitalsForm().heartRateBpm).toBe(80);
+      expect(component.vitalsCapturing()).toBeFalse();
+    });
+
+    it('never keeps a set the server answered with a refusal', async () => {
+      nurseServiceSpy.captureVitals.and.returnValue(unanswered(400));
+      component.recordVitals('p1', 'Awa');
+      component.updateVitalsField('heartRateBpm', '80');
+      component.submitVitals();
+      await fixture.whenStable();
+
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
+    });
+
+    it('does not change the filter with no connection: the kept lists stay those of their own filter', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+      expect(component.filterMode()).toBe('me');
+      nurseServiceSpy.getVitalsDue.calls.reset();
+
+      connectivity.state.set('offline');
+      component.setFilter('all');
+
+      expect(component.filterMode()).toBe('me');
+      expect(nurseServiceSpy.getVitalsDue).not.toHaveBeenCalled();
+      expect(component.vitals().length).toBe(1);
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+      ).not.toBeNull();
+    });
+
+    it('goes back to the filter the lists were read with when the change of filter gets no answer', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+
+      // The connection drops as the filter is changed: the device does not know it yet.
+      nurseServiceSpy.getVitalsDue.and.callFake(() => {
+        connectivity.state.set('unreachable');
+        return unanswered(0);
+      });
+      nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+      component.setFilter('all');
+      fixture.detectChanges();
+
+      // The lists of « me » are never shown under « all ».
+      expect(component.filterMode()).toBe('me');
+      expect(component.vitals().length).toBe(1);
+      expect(component.workboard().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeTrue();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+      ).not.toBeNull();
+    });
+
+    describe('changing the filter with a connection (as before offline working)', () => {
+      const mine = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const everyone = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+        { id: 'v2', patientId: 'p2', patientName: 'Binta' },
+      ] as unknown as NurseVitalTask[];
+      const myBoard = [
+        { patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseWorkboardPatient[];
+      const wholeBoard = [
+        { patientId: 'p1', patientName: 'Awa' },
+        { patientId: 'p2', patientName: 'Binta' },
+      ] as unknown as NurseWorkboardPatient[];
+
+      beforeEach(() => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
+        fixture.detectChanges();
+      });
+
+      it('changes the filter at once, and each list follows as it answers', () => {
+        const board$ = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(board$);
+        component.setFilter('all');
+
+        // The filter does not wait for the slower group.
+        expect(component.filterMode()).toBe('all');
+        expect(nurseServiceSpy.getVitalsDue.calls.mostRecent().args[0]).toEqual({
+          assignee: 'all',
+        });
+        expect(component.vitals().length).toBe(2);
+
+        board$.next(wholeBoard);
+        board$.complete();
+
+        expect(component.workboard().length).toBe(2);
+      });
+
+      it('changes the filter even when the patient board cannot be read: it is never silently ignored', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(500));
+        component.setFilter('all');
+        fixture.detectChanges();
+
+        expect(component.filterMode()).toBe('all');
+        expect(component.vitals().length).toBe(2);
+        // The board of « me » is not shown as the board of « all ».
+        expect(component.workboard()).toEqual([]);
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="nurse-filter-needs-connection"]'),
+        ).toBeNull();
+      });
+
+      it('drops an answer for a filter that is no longer the one on screen', () => {
+        const slowAll$ = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(slowAll$);
+        component.setFilter('all');
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        component.setFilter('me');
+
+        slowAll$.next(everyone);
+        slowAll$.complete();
+
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(mine);
+      });
+    });
+
+    it('never shows a list of the filter before under the new one when the connection is lost between the two answers', () => {
+      const mine = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const everyone = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+        { id: 'v2', patientId: 'p2', patientName: 'Binta' },
+      ] as unknown as NurseVitalTask[];
+      const myBoard = [
+        { patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
+      fixture.detectChanges();
+
+      // The vitals-due list answers for « all »; the connection is lost before the board does.
+      nurseServiceSpy.getVitalsDue.and.callFake((params?: { assignee?: string }) =>
+        params?.assignee === 'all' ? of(everyone) : unanswered(0),
+      );
+      nurseServiceSpy.getWorkboard.and.callFake(() => {
+        connectivity.state.set('unreachable');
+        return unanswered(0);
+      });
+      component.setFilter('all');
+      fixture.detectChanges();
+
+      // The filter is the one the vitals-due list on screen was read for, and the board of « me »
+      // is not kept under it.
+      expect(component.filterMode()).toBe('all');
+      expect(component.vitals()).toEqual(everyone);
+      expect(component.workboard()).toEqual([]);
+    });
+
+    it('keeps the vitals-due list and the patient board on screen when a refresh gets no answer', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+      nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+      fixture.detectChanges();
+      expect(component.vitals().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
+      const answeredAt = component.lastRefreshed();
+      toastSpy.error.calls.reset();
+
+      connectivity.state.set('offline');
+      nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+      nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+      component.loadAll();
+      fixture.detectChanges();
+
+      expect(component.vitals().length).toBe(1);
+      expect(component.workboard().length).toBe(1);
+      expect(component.listsAsOfLastAnswer()).toBeTrue();
+      // The time shown is still the last answer's, and the medication list is NOT kept.
+      expect(component.lastRefreshed()).toBe(answeredAt);
+      expect(component.medicationsFailed()).toBeTrue();
+      expect(component.medications()).toEqual([]);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="nurse-offline-lists"]'),
+      ).not.toBeNull();
+
+      // The connection is back: the lists are the server's again and the note goes.
+      connectivity.state.set('online');
+      nurseServiceSpy.getVitalsDue.and.returnValue(of([]));
+      nurseServiceSpy.getMedicationMAR.and.returnValue(of([]));
+      nurseServiceSpy.getWorkboard.and.returnValue(of([]));
+      component.loadAll();
+      fixture.detectChanges();
+      expect(component.vitals()).toEqual([]);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
+    });
+
+    describe('a list whose read failed is never kept as an answer (Rex F7 on #1940)', () => {
+      it('the patient board: a later read with no connection still says it could not be read', () => {
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(503));
+        fixture.detectChanges();
+        expect(component.readFailed('workboard')).toBeTrue();
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(0));
+        component.loadSlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
+
+        // The live-event read, the same.
+        component.loadFlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
+
+        component.setSection('workboard');
+        component['pendingLoads'].set(0);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.NO_WORKBOARD_PATIENTS');
+      });
+
+      it('after a live event failed, a read with no connection shows the last real answer, dated, not the failed one', () => {
+        const answered = [
+          { patientId: 'p1', patientName: 'Awa' },
+        ] as unknown as NurseWorkboardPatient[];
+        nurseServiceSpy.getWorkboard.and.returnValue(of(answered));
+        fixture.detectChanges();
+        nurseServiceSpy.getWorkboard.and.callFake(() => unanswered(503));
+        component.loadFlow$().subscribe();
+        expect(component.readFailed('workboard')).toBeTrue();
+        expect(component.workboard()).toEqual([]);
+
+        connectivity.state.set('offline');
+        component.loadSlow$().subscribe();
+        // The board answered earlier in this session comes back, as of its answer: never the empty stand-in.
+        expect(component.workboard().length).toBe(1);
+        expect(component.boardAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('the vitals-due list: a later read with no connection still says it could not be read', () => {
+        nurseServiceSpy.getVitalsDue.and.callFake(() => unanswered(503));
+        fixture.detectChanges();
+        expect(component.vitalsFailed()).toBeTrue();
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getVitalsDue.and.callFake(() => unanswered(0));
+        component.loadFast$().subscribe();
+        expect(component.vitalsFailed()).toBeTrue();
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+      });
+    });
+
+    describe('a refresh nobody asked for keeps the lists on screen (QA OFF-02 round 2, OFF-11)', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const rows = (): number =>
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.data-table tbody tr').length;
+      const fastMs = (NurseStationComponent as unknown as { FAST_REFRESH_MS: number })
+        .FAST_REFRESH_MS;
+
+      beforeEach(() => {
+        jasmine.clock().install();
+        // The debounce reads the time as well as the timers.
+        jasmine.clock().mockDate(new Date());
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        fixture.detectChanges();
+        fixture.detectChanges();
+      });
+      afterEach(() => jasmine.clock().uninstall());
+
+      it('the periodic refresh whose requests hang never replaces the list by « loading »', () => {
+        const shown = rows();
+        expect(shown).toBeGreaterThan(0);
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+
+        jasmine.clock().tick(fastMs);
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(rows()).toBe(shown);
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.LOADING_TASKS');
+
+        // A read the nurse asks for still shows that it is loading.
+        component.refresh();
+        expect(component.loading()).toBeTrue();
+        hanging.complete();
+      });
+
+      it('the read at reconnection is made over the lists on screen', () => {
+        const hanging = new Subject<NurseVitalTask[]>();
+        connectivity.state.set('offline');
+        TestBed.tick();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+        connectivity.state.set('online');
+        TestBed.tick();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+
+        // Review of #1941: a connection that comes and goes (one read fails, a sibling is
+        // answered) reads the lists once, not at every « back online ».
+        for (let flap = 0; flap < 20; flap++) {
+          connectivity.state.set('unreachable');
+          TestBed.tick();
+          connectivity.state.set('online');
+          TestBed.tick();
+        }
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        // Past the delay, the next recovery reads again.
+        jasmine.clock().tick(30_000);
+        connectivity.state.set('unreachable');
+        TestBed.tick();
+        connectivity.state.set('online');
+        TestBed.tick();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 2);
+        hanging.complete();
+      });
+
+      it('a waiting set that was sent has the due list and the board read again, once for a burst', () => {
+        const fast = nurseServiceSpy.getVitalsDue.calls.count();
+        const slow = nurseServiceSpy.getWorkboard.calls.count();
+        const sent = { item: { id: 'q1' }, response: { vitalSignId: 'v9' } } as never;
+        queue.sent$.next(sent);
+        queue.sent$.next(sent);
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(fast);
+
+        jasmine.clock().tick(600);
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(fast + 1);
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(slow + 1);
+        expect(component.loading()).toBeFalse();
+      });
+    });
+
+    describe('a list that has an answer is never hidden by the read at reconnection (Rex F6 on #1941)', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      const refused = () => throwError(() => new HttpErrorResponse({ status: 500 }));
+      const rows = (): number =>
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.data-table tbody tr').length;
+      const reconnect = (): void => {
+        connectivity.state.set('offline');
+        TestBed.tick();
+        connectivity.state.set('online');
+        TestBed.tick();
+        fixture.detectChanges();
+      };
+
+      it('the due list answered and the medication list did not: the rows stay while the read hangs', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        fixture.detectChanges();
+        // The page was never refreshed in full: that time says nothing of the due list.
+        expect(component.lastRefreshed()).toBeNull();
+        const shown = rows();
+        expect(shown).toBeGreaterThan(0);
+
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getVitalsDue.calls.count();
+        reconnect();
+
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(rows()).toBe(shown);
+        expect(fixture.nativeElement.textContent).not.toContain('NURSE.LOADING_TASKS');
+        hanging.complete();
+      });
+
+      it('only the patient board answered: it stays while the read hangs', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(refused());
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        fixture.detectChanges();
+        expect(component.lastRefreshed()).toBeNull();
+        expect(component.workboard()).toEqual(board);
+
+        const hanging = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getWorkboard.and.returnValue(hanging);
+        const asked = nurseServiceSpy.getWorkboard.calls.count();
+        reconnect();
+
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(asked + 1);
+        expect(component.loading()).toBeFalse();
+        expect(component.workboard()).toEqual(board);
+        hanging.complete();
+      });
+
+      it('neither list answered: the read at reconnection still shows that it is loading', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(refused());
+        nurseServiceSpy.getWorkboard.and.returnValue(refused());
+        fixture.detectChanges();
+
+        const hanging = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(hanging);
+        reconnect();
+
+        expect(component.loading()).toBeTrue();
+        hanging.complete();
+      });
+
+      it('the connection goes after such a partial answer: the due list is said as of its last answer at once', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+
+        connectivity.state.set('offline');
+        TestBed.tick();
+
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('the connection goes as the filter changes after such a partial answer: the lists kept are said as of their last answer', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(refused());
+        fixture.detectChanges();
+        expect(component.lastRefreshed()).toBeNull();
+
+        nurseServiceSpy.getVitalsDue.and.callFake(() => {
+          connectivity.state.set('unreachable');
+          return unanswered(0);
+        });
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+        component.setFilter('all');
+
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(due);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+    });
+
+    describe('a read nobody asked for never takes the place of a filter change (review of #1941)', () => {
+      const mine = [
+        { id: 'v1', patientId: 'p1', patientName: 'Mine' },
+      ] as unknown as NurseVitalTask[];
+      const everyone = [
+        { id: 'v1', patientId: 'p1', patientName: 'Mine' },
+        { id: 'v2', patientId: 'p2', patientName: 'Other' },
+      ] as unknown as NurseVitalTask[];
+      const myBoard = [
+        { patientId: 'p1', patientName: 'Mine' },
+      ] as unknown as NurseWorkboardPatient[];
+      const wholeBoard = [
+        { patientId: 'p1', patientName: 'Mine' },
+        { patientId: 'p2', patientName: 'Other' },
+      ] as unknown as NurseWorkboardPatient[];
+
+      beforeEach(() => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(mine));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(myBoard));
+        fixture.detectChanges();
+        expect(component.filterMode()).toBe('me');
+        expect(component.vitals()).toEqual(mine);
+      });
+
+      it('the periodic read of the due list waits for the filter change: the list of the filter before is never shown under the new one', () => {
+        const asked = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(asked);
+        component.setFilter('all');
+        const calls = nurseServiceSpy.getVitalsDue.calls.count();
+
+        // The poll fires while the filter change is out.
+        component.loadFast$(true).subscribe();
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(calls);
+        // The rows on screen are still those of « mine »: they stay behind the loading state.
+        expect(component.vitals()).toEqual(mine);
+        expect(component.loading()).toBeTrue();
+
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        asked.next(everyone);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.vitals()).toEqual(everyone);
+
+        // Then the poll reads, for the filter on screen.
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getVitalsDue.calls.count()).toBe(calls + 1);
+        expect(nurseServiceSpy.getVitalsDue.calls.mostRecent().args[0]).toEqual({
+          assignee: 'all',
+        });
+        expect(component.vitals()).toEqual(everyone);
+      });
+
+      it('the periodic read and the live event of the patient board wait for it too', () => {
+        const asked = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(everyone));
+        nurseServiceSpy.getWorkboard.and.returnValue(asked);
+        component.setFilter('all');
+        const calls = nurseServiceSpy.getWorkboard.calls.count();
+
+        component.loadSlow$(true).subscribe();
+        component.loadFlow$().subscribe();
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(calls);
+        expect(component.workboard()).toEqual(myBoard);
+        expect(component.loading()).toBeTrue();
+
+        nurseServiceSpy.getWorkboard.and.returnValue(of(wholeBoard));
+        asked.next(wholeBoard);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.workboard()).toEqual(wholeBoard);
+
+        fixture.detectChanges();
+        expect(nurseServiceSpy.getWorkboard.calls.count()).toBe(calls + 2);
+        expect(component.workboard()).toEqual(wholeBoard);
+      });
+
+      it('a filter change made while an unasked read is out is the newer read: its loading state covers the lists', () => {
+        const poll = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(poll);
+        component.loadFast$(true).subscribe();
+        expect(component.loading()).toBeFalse();
+
+        const asked = new Subject<NurseVitalTask[]>();
+        nurseServiceSpy.getVitalsDue.and.returnValue(asked);
+        component.setFilter('all');
+        expect(component.loading()).toBeTrue();
+        // The poll's answer, for « mine », changes nothing and ends no loading state.
+        poll.next(mine);
+        poll.complete();
+        expect(component.loading()).toBeTrue();
+        asked.next(everyone);
+        asked.complete();
+        expect(component.loading()).toBeFalse();
+        expect(component.vitals()).toEqual(everyone);
+      });
+    });
+
+    describe('leaving the nurse station with no connection and coming back (QA OFF-03)', () => {
+      const due = [
+        { id: 'v1', patientId: 'p1', patientName: 'Awa' },
+      ] as unknown as NurseVitalTask[];
+      const board = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+
+      const openAgain = (): void => {
+        fixture.destroy();
+        fixture = TestBed.createComponent(NurseStationComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+      };
+
+      beforeEach(() => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        fixture.detectChanges();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(unanswered(0));
+      });
+
+      it('shows the two lists of this session again, with the time of their answer', () => {
+        const answeredAt = component.listsAnsweredAt();
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        expect(component.vitals()).toEqual(due);
+        expect(component.workboard()).toEqual(board);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        expect(component.listsAnsweredAt()).toEqual(answeredAt);
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="nurse-offline-lists"]'),
+        ).not.toBeNull();
+        // And a set can be recorded from them.
+        component.recordVitals('p1', 'Awa');
+        expect(component.vitalsCaptureFor()?.patientId).toBe('p1');
+      });
+
+      it('shows them too when the device still believed it was connected (a request that gets no answer says otherwise)', () => {
+        nurseServiceSpy.getVitalsDue.and.callFake(() => {
+          connectivity.state.set('unreachable');
+          return unanswered(0);
+        });
+
+        openAgain();
+
+        expect(component.vitals()).toEqual(due);
+        expect(component.workboard()).toEqual(board);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+
+      it('brings the patient board back on its own when the vitals-due list was never answered (Rex)', () => {
+        // A session in which the vitals-due read failed while the board answered.
+        TestBed.inject(SessionEndService).end();
+        fixture.destroy();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(500));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        fixture = TestBed.createComponent(NurseStationComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        expect(component.workboard()).toEqual(board);
+        const boardAnsweredAt = component.listsAnsweredAt();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        // The board is there, dated by its own answer; the vitals-due list says it could not be read.
+        expect(component.workboard()).toEqual(board);
+        expect(component.boardAsOfLastAnswer()).toBeTrue();
+        expect(component.listsAnsweredAt()).toEqual(boardAnsweredAt);
+        expect(component.vitals()).toEqual([]);
+        expect(component.vitalsFailed()).toBeTrue();
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="nurse-offline-lists"]'),
+        ).not.toBeNull();
+      });
+
+      it('brings the vitals-due list back on its own when the board was never answered (Rex)', () => {
+        TestBed.inject(SessionEndService).end();
+        fixture.destroy();
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(500));
+        fixture = TestBed.createComponent(NurseStationComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        expect(component.vitals()).toEqual(due);
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        expect(component.workboard()).toEqual([]);
+        expect(component.boardAsOfLastAnswer()).toBeFalse();
+      });
+
+      it('brings back the filter the lists were read for: they are never shown under another', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        component.setFilter('all');
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        connectivity.state.set('offline');
+
+        openAgain();
+
+        expect(component.filterMode()).toBe('all');
+        expect(component.vitals()).toEqual(due);
+      });
+
+      it('shows nothing of the session before: the lists go when the session ends', () => {
+        connectivity.state.set('offline');
+        TestBed.inject(SessionEndService).end();
+
+        openAgain();
+
+        expect(component.vitals()).toEqual([]);
+        expect(component.workboard()).toEqual([]);
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+      });
+
+      it('shows nothing of another hospital', () => {
+        connectivity.state.set('offline');
+        expect(TestBed.inject(NurseStationListsMemory).of('another-hospital')).toBeNull();
+      });
+
+      it('reads the lists again as soon as the connection is back, not at the next poll (QA OFF-06)', () => {
+        connectivity.state.set('offline');
+        openAgain();
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        const fresh = [
+          ...due,
+          { id: 'v2', patientId: 'p2', patientName: 'Binta' },
+        ] as unknown as NurseVitalTask[];
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(fresh));
+        nurseServiceSpy.getWorkboard.and.returnValue(of(board));
+        nurseServiceSpy.getMedicationMAR.and.returnValue(of([]));
+
+        connectivity.state.set('online');
+        fixture.detectChanges();
+
+        expect(component.vitals()).toEqual(fresh);
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+      });
+
+      it('says at once that the lists are the last answer when the connection goes', () => {
+        nurseServiceSpy.getVitalsDue.and.returnValue(of(due));
+        expect(component.listsAsOfLastAnswer()).toBeFalse();
+
+        connectivity.state.set('offline');
+        fixture.detectChanges();
+
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+      });
+    });
+
+    describe('the patient board is read by two paths (#1936 follow-up)', () => {
+      const older = [{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[];
+      const newer = [
+        { patientId: 'p1', patientName: 'Awa' },
+        { patientId: 'p2', patientName: 'Binta' },
+      ] as unknown as NurseWorkboardPatient[];
+
+      it('shows the latest read asked, when the periodic one answers after a live one asked since', () => {
+        fixture.detectChanges();
+        const periodic$ = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getWorkboard.and.returnValue(periodic$);
+        // As the poll reads it: in the background (a live event waits for a read the nurse asked for).
+        component.loadSlow$(true).subscribe();
+        const stampBefore = component.listsAnsweredAt();
+
+        // A live event asks for the board after the periodic read, and is answered first.
+        nurseServiceSpy.getWorkboard.and.returnValue(of(newer));
+        component.loadFlow$().subscribe();
+        expect(component.workboard()).toEqual(newer);
+        const stamp = component.listsAnsweredAt();
+
+        // The older read answers late: it neither replaces the board nor dates it again.
+        periodic$.next(older);
+        periodic$.complete();
+
+        expect(component.workboard()).toEqual(newer);
+        expect(component.listsAnsweredAt()).toBe(stamp);
+        expect(stampBefore).not.toBeUndefined();
+      });
+
+      it('shows the latest read asked, when a live one answers after the periodic one asked since', () => {
+        fixture.detectChanges();
+        const live$ = new Subject<NurseWorkboardPatient[]>();
+        nurseServiceSpy.getWorkboard.and.returnValue(live$);
+        component.loadFlow$().subscribe();
+
+        nurseServiceSpy.getWorkboard.and.returnValue(of(newer));
+        component.loadSlow$().subscribe();
+        expect(component.workboard()).toEqual(newer);
+
+        live$.next(older);
+        live$.complete();
+
+        expect(component.workboard()).toEqual(newer);
+      });
+    });
+
+    it('dates the kept lists by the older of their two last answers: the board is refreshed less often', () => {
+      jasmine.clock().install();
+      try {
+        jasmine.clock().mockDate(new Date('2026-12-29T08:00:00Z'));
+        nurseServiceSpy.getVitalsDue.and.returnValue(
+          of([{ id: 'v1', patientId: 'p1', patientName: 'Awa' }] as unknown as NurseVitalTask[]),
+        );
+        nurseServiceSpy.getWorkboard.and.returnValue(
+          of([{ patientId: 'p1', patientName: 'Awa' }] as unknown as NurseWorkboardPatient[]),
+        );
+        fixture.detectChanges();
+        const bothAnswered = component.listsAnsweredAt();
+        expect(bothAnswered).not.toBeNull();
+
+        // Four minutes on, only the vitals-due list is read again (its own, faster, rate).
+        jasmine.clock().mockDate(new Date('2026-12-29T08:04:00Z'));
+        component.loadFast$().subscribe();
+        expect(component.lastRefreshed()?.getTime()).toBeGreaterThan(bothAnswered!.getTime());
+
+        // The note must not give the board as read at 08:04: it still dates from 08:00.
+        expect(component.listsAnsweredAt()?.getTime()).toBe(bothAnswered!.getTime());
+
+        connectivity.state.set('offline');
+        nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(0));
+        nurseServiceSpy.getWorkboard.and.returnValue(unanswered(0));
+        component.loadAll();
+        expect(component.listsAsOfLastAnswer()).toBeTrue();
+        expect(component.listsAnsweredAt()?.getTime()).toBe(bothAnswered!.getTime());
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('still empties the list and says the read failed when the server answers with an error', () => {
+      nurseServiceSpy.getVitalsDue.and.returnValue(
+        of([{ id: 'v1', patientId: 'p1' }] as unknown as NurseVitalTask[]),
+      );
+      fixture.detectChanges();
+
+      nurseServiceSpy.getVitalsDue.and.returnValue(unanswered(500));
+      component.loadAll();
+
+      expect(component.vitalsFailed()).toBeTrue();
+      expect(component.vitals()).toEqual([]);
+      expect(component.listsAsOfLastAnswer()).toBeFalse();
     });
   });
 
@@ -1749,6 +2943,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       bloodGlucoseMgDl: 101,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
   });
 
@@ -1771,6 +2967,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
       bloodGlucoseMgDl: 126,
       onOxygen: false,
+      // Offline phase 1: every set carries an identifier of its own.
+      clientRequestId: jasmine.any(String),
     });
   });
 
@@ -1816,7 +3014,18 @@ describe('NurseStationComponent — two-tier polling', () => {
   describe('QA round 2 (D78, D130)', () => {
     it('D78: Give asks for an override reason and sends it as overrideReason', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-1', patientName: 'Test', medication: 'Item', dose: 'unit' },
+      ] as never);
       component.administerMedication('rx-1');
+      fixture.detectChanges();
+      const context = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="dose-context"]',
+      );
+      expect(context?.textContent).toContain('Test');
+      expect(context?.textContent).toContain('Item');
+      expect(context?.textContent).toContain('unit');
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(component.reasonPrompt()).toEqual({ taskId: 'rx-1', action: 'GIVEN' });
 

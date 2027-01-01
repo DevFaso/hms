@@ -107,6 +107,8 @@ class HospitalRepositoryCallerCoverageTest {
         entry("PatientNotificationRenderer.prepare#findById", LABEL + " (V312: the hospital named in a patient SMS / email)"),
         entry("AuthBootstrapServiceImpl.resolveCurrentSession#findById", LABEL + " (the caller's own primary facility)"),
         entry("MorbidityAnalyticsServiceImpl.hospitalView#findById", LABEL),
+        entry("SlotInventoryServiceImpl.generateRollingHorizon#findById", "the nightly slot generation: the id comes from"
+            + " the job's own listing of operating hospitals, never from a request; read for its state and its clock"),
         entry("StaffDeactivationEffects.handOverAtCurrentHospital#findById", "Review of #1734: the id is read from the"
             + " locked staff row (findHospitalIdNow), never from a request; the hand-over then works at that hospital"),
         entry("PatientPortalServiceImpl.toProfileDTO#findById", LABEL + " (a hospital on the patient's own record)"),
@@ -177,13 +179,23 @@ class HospitalRepositoryCallerCoverageTest {
             "names the hospitals the session is already permitted to act at (live assignments), whatever their type: a label lookup, not a list of tenants"),
         entry("HospitalLifecycleStatusServiceImpl#findIdsByLifecycleStateIn",
             "the lifecycle gate must block a suspended provider as it blocks a hospital: every type, on purpose"),
+        // QA r123 (PC-2): read on a refusal only, for a facility the refused caller holds a role at.
+        entry("TenantLifecycleGate#findLifecycleNoticeById",
+            "names the caller's own suspended facility in the lifecycle refusal, whatever its type (the gate blocks"
+                + " every type): a label and its suspension reason, not a list of tenants"),
         entry("LabOrderServiceImpl#findByActiveTrueAndLifecycleStateOrderByNameAsc",
             "the performing-lab picker: filtered by performsLabWork today; P2-LAB (AC-40) decides which provider labs it offers"),
         entry("HospitalServiceImpl#findAllForFiltersByFacilityType",
             ANY_TYPE + "the super-admin's explicit facilityType filter on the hospital list (AC-11);"
                 + " anyone else naming a provider type is refused before the read"),
+        entry("SuperAdminAuditSearchServiceImpl#findAllById",
+            LABEL + " (audit rows already in scope may name any facility type, including a lab or pharmacy)"),
         entry("HospitalServiceImpl#existsByNameIgnoreCaseAndZipCode",
             "duplicate check on hospital creation: a name already taken by any facility is taken"),
+        entry("Dhis2ConfigServiceImpl#existsByDhis2OrgUnitUidAndIdNot",
+            "duplicate check on the DHIS2 organisation unit: a unit held by any facility is taken; answers yes or no only"),
+        entry("DhisAdxAggregatorImpl#existsByDhis2OrgUnitUidAndIdNot",
+            "export refusal when another facility of any type holds the same DHIS2 organisation unit; answers yes or no only"),
         entry("ProviderOnboardingServiceImpl#findByCodeIgnoreCase",
             "duplicate facility code on provider onboarding: codes are unique across every type"),
         entry("StaffServiceImpl#findByName",

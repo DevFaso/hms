@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { KeyRingComponent } from './key-ring';
 import { KeyUsageReport, ReEncryptionReport } from './key-ring.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const USAGE = '/super-admin/encryption-keys/usage';
 const RUN = '/super-admin/encryption-keys/re-encrypt';
@@ -72,7 +72,7 @@ describe('KeyRingComponent', () => {
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     TestBed.configureTestingModule({
-      imports: [KeyRingComponent, TranslateModule.forRoot()],
+      imports: [KeyRingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

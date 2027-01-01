@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { ProviderPage } from '../../../services/provider.model';
@@ -8,6 +7,7 @@ import { SuperAdminProviderService } from '../../../services/super-admin-provide
 import { providerFixture } from '../../../testing/provider-fixtures';
 import { lifecycleBadgeClass, verificationBadgeClass } from '../provider-status';
 import { ProviderListComponent } from './provider-list';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 function page(count: number, totalPages = 1, number = 0): ProviderPage {
   return {
@@ -24,7 +24,7 @@ describe('ProviderListComponent', () => {
 
   function setup(): { cmp: ProviderListComponent; host: HTMLElement } {
     TestBed.configureTestingModule({
-      imports: [ProviderListComponent, TranslateModule.forRoot()],
+      imports: [ProviderListComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: SuperAdminProviderService, useValue: service }],
     });
     const fixture = TestBed.createComponent(ProviderListComponent);

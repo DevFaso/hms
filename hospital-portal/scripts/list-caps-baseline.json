@@ -54,14 +54,6 @@
       "count": 1,
       "why": "QA D4302 preview: the detail drawer lists the first 50 rows of one exchange, answers attemptsTotal (countByCorrelationId) and says « the first 50 of N » when there are more"
     },
-    "hospital-core/src/main/java/com/example/hms/service/PermissionMatrixServiceImpl.java::server-query-top::findTop50ByActionOrderByCreatedAtDesc": {
-      "count": 1,
-      "why": "open D1347 sibling found by the round-33 server-query-top rule, tasklist.md round-33 (fix/r33-followup): the newest 50 permission-matrix audit events of one action with no total"
-    },
-    "hospital-core/src/main/java/com/example/hms/service/PermissionMatrixServiceImpl.java::server-query-top::findTop50ByOrderByCreatedAtDesc": {
-      "count": 1,
-      "why": "open D1347 sibling found by the round-33 server-query-top rule, tasklist.md round-33 (fix/r33-followup): the newest 50 permission-matrix audit events with no total"
-    },
     "hospital-core/src/main/java/com/example/hms/service/impl/NurseTaskServiceImpl.java::server-stream-limit::withDoseHistory:DOSE_HISTORY_LIMIT": {
       "count": 1,
       "why": "QA D1225: the last doses shown on a MAR row; the patient's MAR holds the full history"
@@ -70,11 +62,11 @@
       "count": 1,
       "why": "open D1347 sibling found by the round-33 server-query-top rule, tasklist.md round-33 (fix/r33-followup): the newest 50 nursing notes of a patient with no total"
     },
-    "src/app/analytics/analytics.ts::fixed-limit::ngOnInit:getAnalytics:14": {
+    "src/app/analytics/analytics.ts::fixed-limit::load:getAnalytics:14": {
       "count": 1,
       "why": "not a row cap: 14 is the trend window in DAYS (getAnalytics(trendDays)); every day of it is drawn"
     },
-    "src/app/dashboard/dashboard.ts::fixed-limit::loadDashboardData:getMyLabResults:5": {
+    "src/app/dashboard/dashboard.ts::fixed-limit::loadDashboardData:readMyLabResults:5": {
       "count": 1,
       "why": "preview card (QA D1362 checked): the newest results with a View all link to /my-lab-results, and no count shown"
     },
@@ -198,11 +190,11 @@
       "count": 1,
       "why": "open D1347 sibling found by the round-32 default-limit rule (D1379 class), flagged in the fix/r32-list-caps hand-back: the encounter's nursing-notes panel shows the 20 newest notes (50 on a closed visit) with no total"
     },
-    "src/app/services/patient-portal.service.ts::server-limit::getMyLabResults:/lab-results": {
+    "src/app/services/patient-portal.service.ts::server-limit::readMyLabResults:/lab-results": {
       "count": 1,
       "why": "two previews: the dashboard 5 and the my-records card, which counts from the server's labResultTotal (QA D1362); /my-lab-results pages with offset and the total"
     },
-    "src/app/services/patient-portal.service.ts::server-limit::getMyMedications:/medications": {
+    "src/app/services/patient-portal.service.ts::server-limit::readMyMedications:/medications": {
       "count": 1,
       "why": "two previews: the dashboard card of current medicines (every ACTIVE course comes whatever the limit, QA D1346) and the my-records card, which counts from the server's medicationTotal; /my-medications reads every page (QA D1399)"
     },

@@ -27,21 +27,21 @@
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon total">biotech</span>
       <div class="card-info">
-        <span class="card-value">{{ stats().total }}</span>
+        <span class="card-value">{{ statsUnread() ? '—' : stats().total }}</span>
         <span class="card-label">{{ 'LAB_RESULTS.TOTAL' | translate }}</span>
       </div>
     </div>
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon completed">verified</span>
       <div class="card-info">
-        <span class="card-value">{{ stats().released }}</span>
+        <span class="card-value">{{ statsUnread() ? '—' : stats().released }}</span>
         <span class="card-label">{{ 'LAB_RESULTS.RELEASED_LIST' | translate }}</span>
       </div>
     </div>
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon pending">pending</span>
       <div class="card-info">
-        <span class="card-value">{{ stats().pending }}</span>
+        <span class="card-value">{{ statsUnread() ? '—' : stats().pending }}</span>
         <span class="card-label">{{ 'LAB_RESULTS.PENDING_RELEASE' | translate }}</span>
       </div>
     </div>
@@ -72,7 +72,10 @@
       [title]="'COMMON.ALL' | translate"
       [attr.aria-pressed]="activeTab() === 'all'"
     >
-      {{ 'COMMON.ALL' | translate }} ({{ results().length }})
+      {{ 'COMMON.ALL' | translate }}
+      @if (!statsUnread()) {
+        ({{ results().length }})
+      }
     </button>
     <button
       class="tab"
@@ -81,7 +84,10 @@
       [title]="'LAB_RESULTS.RELEASED_LIST' | translate"
       [attr.aria-pressed]="activeTab() === 'released'"
     >
-      {{ 'LAB_RESULTS.RELEASED_LIST' | translate }} ({{ stats().released }})
+      {{ 'LAB_RESULTS.RELEASED_LIST' | translate }}
+      @if (!statsUnread()) {
+        ({{ stats().released }})
+      }
     </button>
     <button
       class="tab"
@@ -90,16 +96,23 @@
       [title]="'LAB_RESULTS.PENDING_RELEASE' | translate"
       [attr.aria-pressed]="activeTab() === 'pending'"
     >
-      {{ 'LAB_RESULTS.PENDING_RELEASE' | translate }} ({{ stats().pending }})
+      {{ 'LAB_RESULTS.PENDING_RELEASE' | translate }}
+      @if (!statsUnread()) {
+        ({{ stats().pending }})
+      }
     </button>
     @if (canEnterResults()) {
       <button
+        class="tab"
         [class.active]="activeTab() === 'corrections'"
         (click)="setTab('corrections')"
         [attr.aria-pressed]="activeTab() === 'corrections'"
         data-testid="my-corrections"
       >
-        {{ 'LAB_RELEASE.TO_CORRECT' | translate }} ({{ corrections().length }})
+        {{ 'LAB_RELEASE.TO_CORRECT' | translate }}
+        @if (!statsUnread()) {
+          ({{ corrections().length }})
+        }
       </button>
     }
 
@@ -478,7 +491,9 @@
               } @else {
                 <span class="field-value"
                   >{{ r.resultValue | labValue }}
-                  {{ r.resultUnit || ('LAB_RESULTS.UNIT_UNKNOWN' | translate) }}</span
+                  {{
+                    showMissingUnit(r) ? ('LAB_RESULTS.UNIT_UNKNOWN' | translate) : r.resultUnit
+                  }}</span
                 >
               }
               @if (detailPreviousText(); as prev) {
@@ -873,6 +888,9 @@
         </button>
       </div>
       <div class="modal-body">
+        @if (editing() && editReason()) {
+          <p class="return-reason" data-testid="edit-return-reason">{{ editReason() }}</p>
+        }
         @if (correcting(); as c) {
           <p class="correction-note" data-testid="correction-note">
             {{

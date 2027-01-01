@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import {
   FrontDeskVisitHistoryComponent,
   FrontDeskVisit,
 } from './front-desk-visit-history.component';
 import { BACKGROUND_REQUEST } from '../../services/ws-transport';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const visit: FrontDeskVisit = {
   id: 'v1',
@@ -20,7 +21,7 @@ describe('FrontDeskVisitHistoryComponent administrative metadata', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [FrontDeskVisitHistoryComponent, TranslateModule.forRoot()],
+      imports: [FrontDeskVisitHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     const translate = TestBed.inject(TranslateService);

@@ -55,9 +55,5 @@ test('dynamic display paths retain their label/name projection', () => {
   );
   assert.match(source('pharmacy/drug-interactions.html'), /row\.displayDrug1Name/u);
   assert.match(source('pharmacy/drug-interactions.html'), /row\.displayDrug2Name/u);
-  assert.match(
-    source('platform/platform.html'),
-    /rel\.environment\s*\|\s*enumLabel:\s*'releaseEnvironment'/u,
-  );
   assert.match(source('billing/price-list/price-list.component.html'), /displayLinkLabel\(item\)/u);
 });

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { PatientListComponent } from './patient-list';
 import { PatientService, PatientResponse } from '../services/patient.service';
@@ -10,6 +10,7 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('PatientListComponent directory', () => {
   let patients: jasmine.SpyObj<PatientService>;
@@ -27,7 +28,12 @@ describe('PatientListComponent directory', () => {
     ...overrides,
   });
   beforeEach(() => {
-    patients = jasmine.createSpyObj('PatientService', ['list', 'searchNationalUniqueId']);
+    patients = jasmine.createSpyObj('PatientService', [
+      'list',
+      'searchNationalUniqueId',
+      'searchNationalHealthCode',
+    ]);
+    patients.searchNationalHealthCode.and.returnValue(of([]));
     patients.searchNationalUniqueId.and.returnValue(of([]));
     patients.list.and.returnValue(
       of([
@@ -56,7 +62,7 @@ describe('PatientListComponent directory', () => {
     superAdmin = signal(true);
     iuAllowed = signal(true);
     TestBed.configureTestingModule({
-      imports: [PatientListComponent, TranslateModule.forRoot()],
+      imports: [PatientListComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

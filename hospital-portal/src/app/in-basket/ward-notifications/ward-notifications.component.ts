@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { NurseInboxItem, NurseTaskService } from '../../services/nurse-task.service';
 import { ToastService } from '../../core/toast.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -23,7 +23,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 @Component({
   selector: 'app-ward-notifications',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section

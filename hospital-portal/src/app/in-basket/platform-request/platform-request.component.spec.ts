@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { PlatformRequestComponent } from './platform-request.component';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 import { SentPlatformRequest } from './sent-platform-requests.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const EMPTY_PAGE = { items: [], total: 0, page: 0, size: 10 };
 
@@ -35,7 +35,7 @@ describe('PlatformRequestComponent (D4308)', () => {
   beforeEach(async () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [PlatformRequestComponent, TranslateModule.forRoot()],
+      imports: [PlatformRequestComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

@@ -1,16 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { AuditTabsComponent, SUPER_ADMIN_AUDIT_TABS } from './audit-tabs.component';
 import { routes as appRoutes } from '../app.routes';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA r65 D2777: the super-admin's two audit screens are two tabs of one sidebar entry. */
 describe('AuditTabsComponent (QA r65 D2777)', () => {
   function render(activeRole: string | null, superAdmin = false): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [AuditTabsComponent, TranslateModule.forRoot()],
+      imports: [AuditTabsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter(appRoutes),
         { provide: RoleContextService, useValue: { activeRole, isSuperAdmin: () => superAdmin } },

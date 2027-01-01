@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { BillingService, InvoiceRefund } from '../../services/billing.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
@@ -24,7 +24,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-refund-queue',
   standalone: true,
-  imports: [DateTimePipe, CommonModule, TranslateModule, CfaPipe, KeyLabelPipe, ServerTimePipe],
+  imports: [DateTimePipe, CommonModule, TranslatePipe, CfaPipe, KeyLabelPipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="refund-queue" data-testid="refund-queue" aria-labelledby="refund-queue-title">

@@ -9,8 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
-import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   CredentialHealth,
   SuperAdminGovernanceService,
@@ -27,12 +26,11 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
   standalone: true,
   imports: [
     DateTimePipe,
-    EnumLabelPipe,
     ModalDialogDirective,
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './credentials-tab.html',
   styleUrl: './admin-governance.scss',

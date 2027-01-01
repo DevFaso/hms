@@ -29,6 +29,7 @@ class EmailChangeWritesTest {
     @Mock private EmailChangeRequestRepository requestRepository;
     @Mock private UserRepository userRepository;
     @Mock private PasswordResetTokenRepository resetTokenRepository;
+    @Mock private com.example.hms.service.notification.OwnContactRecipientProof recipientProof;
     @InjectMocks private EmailChangeWrites writes;
 
     private final UUID userId = UUID.randomUUID();
@@ -46,6 +47,37 @@ class EmailChangeWritesTest {
         InOrder order = inOrder(userRepository, resetTokenRepository);
         order.verify(userRepository).saveAndFlush(user);
         order.verify(resetTokenRepository).deleteByUser_IdAndConsumedAtIsNull(userId);
+        verify(recipientProof).emailProven(userId, "new@example.com");
+    }
+
+    @Test
+    void theRecordsProofIsWrittenInTheSameWriteAndItsFailureIsTheWritesFailure() {
+        User user = new User(); user.setId(userId); user.setEmail("current@example.com");
+        when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(recipientProof.emailProven(any(), any())).thenThrow(new IllegalStateException("patient record locked"));
+        // Thrown out of the REQUIRES_NEW method: its transaction, the account's proof included, rolls back.
+        assertThatThrownBy(() -> writes.verifyCurrentEmail(userId, "current@example.com"))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> writes.applyEmail(userId, "new@example.com"))
+            .isInstanceOf(IllegalStateException.class);
+        InOrder order = inOrder(userRepository, recipientProof);
+        order.verify(userRepository).saveAndFlush(user);
+        order.verify(recipientProof).emailProven(userId, "current@example.com");
+    }
+
+    @Test
+    void aConstraintFailureOfTheRecordsProofIsNeverReportedAsATakenAddress() {
+        User user = new User(); user.setId(userId); user.setEmail("current@example.com");
+        when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(recipientProof.emailProven(any(), any())).thenThrow(new DataIntegrityViolationException("audit row"));
+        // The caller turns a DataIntegrityViolationException into "address taken" and keeps the spent code:
+        // only the account's own flushed write may leave as one.
+        assertThatThrownBy(() -> writes.verifyCurrentEmail(userId, "current@example.com"))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> writes.applyEmail(userId, "new@example.com"))
+            .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -57,6 +89,7 @@ class EmailChangeWritesTest {
         assertThat(user.getLoginVerifiedEmail()).isEqualTo("current@example.com");
         assertThat(user.isLoginByEmail()).isFalse();
         verify(userRepository).saveAndFlush(user);
+        verify(recipientProof).emailProven(userId, "current@example.com");
         verify(resetTokenRepository, never()).deleteByUser_IdAndConsumedAtIsNull(any());
     }
 
@@ -69,6 +102,7 @@ class EmailChangeWritesTest {
         assertThat(user.getEmail()).isEqualTo("replacement@example.com");
         assertThat(user.getLoginVerifiedEmail()).isNull();
         verify(userRepository, never()).saveAndFlush(any());
+        org.mockito.Mockito.verifyNoInteractions(recipientProof);
     }
 
     @Test

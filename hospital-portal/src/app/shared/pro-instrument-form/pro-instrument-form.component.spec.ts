@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ProInstrumentFormComponent, unansweredItems } from './pro-instrument-form.component';
 import { ProInstrumentView } from '../../services/pro-screening.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The fixture is a made-up two-item instrument, never EPDS content — the
@@ -52,7 +52,7 @@ describe('ProInstrumentFormComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ProInstrumentFormComponent, TranslateModule.forRoot()],
+      imports: [ProInstrumentFormComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(ProInstrumentFormComponent);
     component = fixture.componentInstance;

@@ -88,7 +88,6 @@ test('a new LABELS group keys nothing its locale group does not', () => {
     'notificationType',
     'orderSourceType',
     'organizationType',
-    'platformReleaseStatus',
     'platformServiceStatus',
     'postpartumAlertType',
     'procedureOrderStatus',

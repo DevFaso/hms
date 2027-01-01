@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { WatchDataCheckState, WatchFunctionState } from '../../services/watch.model';
 import { WatchDataChecksComponent } from './watch-data-checks';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const check = (overrides: Partial<WatchDataCheckState> = {}): WatchDataCheckState => ({
   check: 'INVOICE_TOTAL_NOT_ITS_LINES',
@@ -44,7 +45,7 @@ describe('WatchDataChecksComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [WatchDataChecksComponent, TranslateModule.forRoot()],
+      imports: [WatchDataChecksComponent, TranslateTestingModule.forRoot()],
     });
   });
 

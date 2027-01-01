@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { PatientSafetyHeaderComponent } from './patient-safety-header.component';
 import { PatientStoryboard, StoryboardService } from '../../services/storyboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r70 D3220: the patient-safety header of every clinical screen. */
 describe('PatientSafetyHeaderComponent', () => {
@@ -36,7 +37,7 @@ describe('PatientSafetyHeaderComponent', () => {
       'getDispenseStrip',
     ]);
     await TestBed.configureTestingModule({
-      imports: [PatientSafetyHeaderComponent, TranslateModule.forRoot()],
+      imports: [PatientSafetyHeaderComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: StoryboardService, useValue: storyboard }],
     }).compileComponents();
     fixture = TestBed.createComponent(PatientSafetyHeaderComponent);

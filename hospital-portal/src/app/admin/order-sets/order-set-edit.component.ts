@@ -10,7 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   OrderItemType,
@@ -67,6 +67,31 @@ const NAME_KEY_BY_TYPE: Record<string, keyof OrderSetItem> = {
   DIET: 'dietType',
   ACTIVITY: 'activityLevel',
   MONITORING: 'monitoringType',
+};
+
+const TYPE_FIELDS: Record<OrderItemType, readonly string[]> = {
+  MEDICATION: [
+    'medicationName',
+    'medicationCode',
+    'medicationCatalogItemId',
+    'dose',
+    'route',
+    'frequency',
+    'duration',
+    'doseRangeMin',
+    'doseRangeMax',
+    'doseUnit',
+    'asNeeded',
+    'prnMinIntervalHours',
+    'frequencyConfirmed',
+    'quantity',
+    'quantityUnit',
+  ],
+  LAB: ['orderName', 'orderCode', 'testName', 'testCode', 'priority', 'frequency'],
+  IMAGING: ['studyType', 'modality', 'bodyRegion', 'priority'],
+  DIET: ['dietType', 'restrictions'],
+  ACTIVITY: ['activityLevel'],
+  MONITORING: ['monitoringType'],
 };
 
 const DOSE_UNITS: Choice[] = [
@@ -138,7 +163,7 @@ import { NumberEntryDirective } from '../../shared/forms/number-entry.directive'
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -229,6 +254,23 @@ export class OrderSetEditComponent implements OnInit {
 
   protected addItem(): void {
     this.items.update((rows) => [...rows, this.blankItem()]);
+  }
+
+  protected changeOrderType(index: number, orderType: OrderItemType): void {
+    const previous = this.items()[index];
+    if (!previous || previous.orderType === orderType) return;
+    const next: EditableItem = { orderType, _synonymsText: '' };
+    if (previous.notes !== undefined) next.notes = previous.notes;
+    this.items.update((rows) => rows.map((row, i) => (i === index ? next : row)));
+    this.catalogChoices.update((all) => ({ ...all, [index]: [] }));
+    this.itemsAskedToConfirm.update((asked) => asked.filter((item) => item !== previous));
+    for (const errors of [
+      this.itemsMissingName,
+      this.itemsMissingPrnInterval,
+      this.itemsMissingFrequency,
+    ]) {
+      errors.update((indices) => indices.filter((i) => i !== index));
+    }
   }
 
   protected removeItem(index: number): void {
@@ -445,9 +487,16 @@ export class OrderSetEditComponent implements OnInit {
     allRows<MedicationCatalogItemResponse>((page, size) =>
       this.pharmacy.searchMedications(name, page, size),
     ).subscribe({
-      next: (rows) => this.catalogChoices.update((all) => ({ ...all, [index]: rows })),
+      next: (rows) => {
+        if (this.items()[index] === item && item.medicationName?.trim() === name) {
+          this.catalogChoices.update((all) => ({ ...all, [index]: rows }));
+        }
+      },
       // The server still decides at save; the list only offers the choice.
-      error: () => this.catalogChoices.update((all) => ({ ...all, [index]: [] })),
+      error: () => {
+        if (this.items()[index] === item)
+          this.catalogChoices.update((all) => ({ ...all, [index]: [] }));
+      },
     });
   }
 
@@ -495,7 +544,15 @@ export class OrderSetEditComponent implements OnInit {
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
+    const type = (rest.orderType || 'MEDICATION').trim().toUpperCase();
+    const fields = TYPE_FIELDS[type as OrderItemType];
     const out: OrderSetItem = { ...rest };
+    if (Array.isArray(fields)) {
+      const allowed = new Set(['orderType', 'notes', ...fields]);
+      for (const key of Object.keys(out)) {
+        if (!allowed.has(key)) delete out[key];
+      }
+    }
     if (synonyms.length > 0) {
       out.synonyms = synonyms;
     } else {

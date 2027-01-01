@@ -135,7 +135,7 @@ public class LabResultReleaseNotifier {
             return;
         }
         LabOrder order = correction.getLabOrder();
-        User clinician = order != null && order.getOrderingStaff() != null ? order.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(order);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()) {
             return;
         }
@@ -160,6 +160,47 @@ public class LabResultReleaseNotifier {
         });
     }
 
+    static final String URGENT_RELEASED_MESSAGE_KEY = "lab.result.urgentReleased.notification";
+
+    /**
+     * QA r127 A-05: a released result of an order marked URGENT or STAT reached its prescriber as an in-basket
+     * item only, while a signed imaging report rang the bell. The clinician who asked for it urgently is told
+     * in-app that it is out: the test and the patient, never the value. Nothing for a routine order (one bell
+     * per result would be noise), nothing when the result paged as critical or is a correction (each has its
+     * own notice), and nothing when the prescriber released it themselves. No SMS, no e-mail. Call it inside
+     * the release transaction: the names are read here, the notice is written after the commit.
+     */
+    public void prescriberUrgentResultReleased(LabResult result, UUID actorUserId) {
+        LabOrder order = result == null ? null : result.getLabOrder();
+        if (order == null || !result.isReleased() || !isUrgent(order.getPriority())) {
+            return;
+        }
+        User clinician = currentPrescriber(order);
+        if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()
+                || (actorUserId != null && actorUserId.equals(clinician.getId()))) {
+            return;
+        }
+        UUID resultId = result.getId();
+        String username = clinician.getUsername();
+        Object[] args = {testNameOf(order), patientNameOf(order)};
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                ownTransaction().executeWithoutResult(status ->
+                    notificationService.createNotification(URGENT_RELEASED_MESSAGE_KEY, args, username,
+                        NOTIFICATION_TYPE, resultId));
+            } catch (RuntimeException ex) {
+                log.warn("Urgent-result notification not written for lab result {}: {}", resultId,
+                    ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** URGENT or STAT, however the order's free-text priority column spells it. */
+    static boolean isUrgent(String priority) {
+        String value = priority == null ? "" : priority.trim().toUpperCase(java.util.Locale.ROOT);
+        return value.equals("URGENT") || value.equals("STAT");
+    }
+
     static final String ORDER_VOIDED_MESSAGE_KEY = "lab.order.voided.notification";
     static final String ORDER_CANCELLED_MESSAGE_KEY = "lab.order.cancelled.notification";
     /** A voided order that had no result: nothing the clinician could have read is withdrawn. */
@@ -180,7 +221,7 @@ public class LabResultReleaseNotifier {
      * a void of an order with none speaks of the order, never of « this result ».
      */
     public void prescriberOrderWithdrawn(LabOrder order, boolean voided, boolean hadResult, UUID actorUserId) {
-        User clinician = order != null && order.getOrderingStaff() != null ? order.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(order);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()
                 || (actorUserId != null && actorUserId.equals(clinician.getId()))) {
             return;
@@ -210,8 +251,7 @@ public class LabResultReleaseNotifier {
      * names are read here, the notice is written after the commit.
      */
     public void prescriberReflexOrderAdded(LabOrder reflexOrder) {
-        User clinician = reflexOrder != null && reflexOrder.getOrderingStaff() != null
-            ? reflexOrder.getOrderingStaff().getUser() : null;
+        User clinician = currentPrescriber(reflexOrder);
         if (clinician == null || clinician.getUsername() == null || clinician.getUsername().isBlank()) {
             return;
         }
@@ -303,5 +343,12 @@ public class LabResultReleaseNotifier {
         return order != null && order.getPatient() != null
             ? order.getPatient().getFullName()
             : NotificationLocalizer.key("patient.fallback.generic");
+    }
+
+    /** The order's prescriber, while their record, account and role are switched on; nobody otherwise. */
+    private static User currentPrescriber(LabOrder order) {
+        com.example.hms.model.Staff prescriber = order != null ? order.getOrderingStaff() : null;
+        return order != null && com.example.hms.service.support.ActivePractitionerGuard.stillAt(prescriber, order.getHospital())
+            ? prescriber.getUser() : null;
     }
 }

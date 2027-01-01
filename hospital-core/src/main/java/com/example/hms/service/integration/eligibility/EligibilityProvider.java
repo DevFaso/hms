@@ -5,11 +5,12 @@ import com.example.hms.enums.EligibilityScheme;
 /**
  * SPI plugged in once per public-payer scheme (NHIS, CNAMGS, mutuelle, …).
  *
- * <p>Real connectors that hit the partner network are deferred (P1 #12
- * follow-up #4); current implementations are deterministic stubs that
- * unblock the FE/BE wiring without making outbound calls. Each provider is
- * a Spring bean and the {@link com.example.hms.service.EligibilityService}
- * resolves the right one at request time via {@link #supports(EligibilityScheme)}.
+ * <p>No connector to a real insurer exists yet. The only implementation is
+ * {@link StubEligibilityProvider}, a simulation that is not a Spring bean
+ * unless a server property asks for it, so by default no provider is
+ * registered and {@link com.example.hms.service.EligibilityService} refuses
+ * every new check. Each provider is a Spring bean and the service resolves
+ * the right one at request time via {@link #supports(EligibilityScheme)}.
  */
 public interface EligibilityProvider {
 
@@ -21,4 +22,13 @@ public interface EligibilityProvider {
 
     /** Prior-authorisation request for a specific service (analogue: X12 278). */
     EligibilityProviderResult requestPriorAuth(EligibilityProviderRequest request);
+
+    /**
+     * True when the answers are made up by the application instead of coming
+     * from an insurer. A simulated provider never counts as a connected
+     * insurer: the integration console reports it as not configured.
+     */
+    default boolean isSimulated() {
+        return false;
+    }
 }

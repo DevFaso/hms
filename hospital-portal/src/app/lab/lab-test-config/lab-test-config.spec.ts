@@ -3,7 +3,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { LabTestConfigComponent } from './lab-test-config';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -11,6 +11,7 @@ import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { routes } from '../../app.routes';
 import { Route } from '@angular/router';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockDefinition(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -104,7 +105,7 @@ describe('LabTestConfigComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabTestConfigComponent, TranslateModule.forRoot()],
+      imports: [LabTestConfigComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
 
@@ -138,6 +139,25 @@ describe('LabTestConfigComponent', () => {
     flushSearch(content, totalElements);
     flushAssignments();
   }
+
+  it('R117-D-15: the lab director and the quality manager see and maintain reflex rules', () => {
+    let activeRole = '';
+    spyOn(TestBed.inject(RoleContextService), 'hasAnyActiveRole').and.callFake((roles) =>
+      roles.includes(activeRole),
+    );
+    for (const [role, view, edit] of [
+      ['ROLE_LAB_DIRECTOR', true, true],
+      ['ROLE_QUALITY_MANAGER', true, true],
+      ['ROLE_LAB_TECHNICIAN', true, false],
+      ['ROLE_DOCTOR', false, false],
+    ] as const) {
+      activeRole = role;
+      // The flags are read when the component is built.
+      const built = TestBed.createComponent(LabTestConfigComponent).componentInstance;
+      expect(built.canViewReflexRules).withContext(role).toBe(view);
+      expect(built.canEditReflexRules).withContext(role).toBe(edit);
+    }
+  });
 
   it('offers the approval link only to the active roles allowed into its destination', () => {
     let activeRole = 'ROLE_HOSPITAL_ADMIN';
@@ -773,6 +793,24 @@ describe('LabTestConfigComponent', () => {
     expect(component.deletingDef()).toBeNull();
   });
 
+  it('flags stored thresholds missing either the operator or the value', () => {
+    for (const condition of [{ thresholdValue: 11 }, { thresholdOperator: 'GT' }]) {
+      expect(
+        component.needsThresholdReview({ condition: JSON.stringify(condition) } as never),
+      ).toBeTrue();
+    }
+  });
+
+  it('shows a numeric threshold without inferring a unit from the trigger', () => {
+    component.definitions.set([{ id: 'trigger', unit: 'mmol/L' } as never]);
+    const instant = spyOn(TestBed.inject(TranslateService), 'instant').and.callThrough();
+    component.describeCondition({
+      triggerTestDefinitionId: 'trigger',
+      condition: JSON.stringify({ thresholdOperator: 'GT', thresholdValue: 7 }),
+    } as never);
+    expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('7');
+  });
+
   it('review of #975: a reflex threshold that is not a number is shown as stored, never as NaN', () => {
     const translate = TestBed.inject(TranslateService);
     const instant = spyOn(translate, 'instant').and.callThrough();
@@ -780,6 +818,11 @@ describe('LabTestConfigComponent', () => {
       condition: JSON.stringify({ thresholdOperator: '>', thresholdValue: 'abc' }),
     } as never);
     expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('abc');
+    expect(
+      component.needsThresholdReview({
+        condition: JSON.stringify({ thresholdOperator: '>', thresholdValue: 2 }),
+      } as never),
+    ).toBeTrue();
     component.describeCondition({ condition: JSON.stringify({ thresholdOperator: '>' }) } as never);
     expect((instant.calls.mostRecent().args[1] as { value: string }).value).toBe('');
     component.describeCondition({

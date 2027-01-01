@@ -1,16 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { LockScreenComponent } from './lock-screen';
 import { AuthService } from '../auth/auth.service';
+import { ConnectivityService } from '../core/connectivity.service';
 import { IdleService } from '../core/idle.service';
 import { SessionEndService } from '../core/session-end.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { SSO_TAB_KEY } from '../core/browser-storage';
 import { signal, WritableSignal } from '@angular/core';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Regression cover for the unlock path.
@@ -70,7 +71,7 @@ describe('LockScreenComponent — unlock', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [LockScreenComponent, TranslateModule.forRoot()],
+      imports: [LockScreenComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -199,6 +200,16 @@ describe('LockScreenComponent — unlock', () => {
 
     httpMock.expectNone('/auth/verify-password');
     expect(component.error).toBe('LOCK.ERROR_VERIFY_FAILED');
+  });
+
+  it('says the connection is missing, not that the password could not be verified, when nothing reached the server (QA OFF-08)', () => {
+    TestBed.inject(ConnectivityService).state.set('unreachable');
+    setUp({ tokenExpired: false });
+    component.unlock();
+    expectVerify().error(new ProgressEvent('error'));
+
+    expect(component.error).toBe('LOCK.ERROR_NO_CONNECTION');
+    TestBed.inject(ConnectivityService).state.set('online');
   });
 
   it('reports a session mismatch on 403', () => {
@@ -370,7 +381,7 @@ describe('LockScreenComponent — a tab signed in at the identity provider (r81 
     reauthenticated = signal(false);
     reauthenticate = jasmine.createSpy('reauthenticate');
     await TestBed.configureTestingModule({
-      imports: [LockScreenComponent, TranslateModule.forRoot()],
+      imports: [LockScreenComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

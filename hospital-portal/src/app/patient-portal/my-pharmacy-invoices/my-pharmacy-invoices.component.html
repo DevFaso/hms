@@ -38,6 +38,16 @@
             <span class="date">{{ p.createdAt | serverTime | dateTime: 'dateTime' }}</span>
             <span class="amount">{{ p.amount | cfa: p.currency }}</span>
           </div>
+          @if (p.medicationName || p.hospitalName) {
+            <div class="row-what" data-testid="pharmacy-payment-what">
+              @if (p.medicationName) {
+                <span class="medicine">{{ p.medicationName }}</span>
+              }
+              @if (p.hospitalName) {
+                <span class="pli-hospital">{{ p.hospitalName }}</span>
+              }
+            </div>
+          }
           <div class="row-meta">
             <span class="method">{{ methodLabel(p.paymentMethod) }}</span>
             @if (p.status === 'VOIDED') {

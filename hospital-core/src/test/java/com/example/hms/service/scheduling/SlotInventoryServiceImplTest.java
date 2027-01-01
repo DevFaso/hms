@@ -202,6 +202,81 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: the hospital is the argument, never the caller's context, and the window starts on the hospital's own day")
+    void rollingHorizonTakesTheHospitalGivenOnItsOwnCalendarDay() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        // NOW is Monday 09:00 on the server; ten hours behind it is still Sunday 23:00 at the hospital.
+        java.time.ZoneOffset server = ZoneId.systemDefault().getRules()
+            .getOffset(NOW.atZone(ZoneId.systemDefault()).toInstant());
+        hospital.setTimeZone(java.time.ZoneOffset.ofTotalSeconds(server.getTotalSeconds() - 10 * 3600).getId());
+
+        SlotGenerationResultDTO result = service.generateRollingHorizon(hospitalId, 1).orElseThrow();
+
+        assertThat(result.getFrom()).isEqualTo(NOW.toLocalDate().minusDays(1));
+        assertThat(result.getTo()).isEqualTo(NOW.toLocalDate());
+        assertThat(result.getSlotsCreated()).isEqualTo(6);
+        verify(templateRepository).findByHospital_IdAndActiveTrue(hospitalId);
+        verify(roleValidator, never()).requireActiveHospitalId();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: a suspended or switched-off hospital, or an unknown one, generates nothing")
+    void rollingHorizonGeneratesNothingForAHospitalThatDoesNotOperate() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        hospital.setLifecycleState(com.example.hms.enums.HospitalLifecycleState.SUSPENDED);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        hospital.setLifecycleState(com.example.hms.enums.HospitalLifecycleState.ACTIVE);
+        hospital.setActive(false);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        hospital.setActive(true);
+        com.example.hms.model.Organization organization = new com.example.hms.model.Organization();
+        organization.setLifecycleState(com.example.hms.enums.OrganizationLifecycleState.SUSPENDED);
+        hospital.setOrganization(organization);
+        assertThat(service.generateRollingHorizon(hospitalId, 28)).isEmpty();
+
+        assertThat(service.generateRollingHorizon(UUID.randomUUID(), 28)).isEmpty();
+        assertThat(service.generateRollingHorizon(null, 28)).isEmpty();
+        verify(templateRepository, never()).findByHospital_IdAndActiveTrue(any());
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("nightly generation: a slot closed by hand, booked or held is left exactly as it is")
+    void rollingHorizonLeavesExistingSlotsAlone() {
+        com.example.hms.repository.HospitalRepository hospitalRepository =
+            mock(com.example.hms.repository.HospitalRepository.class);
+        service.setHospitalRepository(hospitalRepository);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        java.util.List<AppointmentSlot> seen = new java.util.ArrayList<>();
+        SlotStatus[] states = {SlotStatus.BLOCKED, SlotStatus.BOOKED, SlotStatus.HELD};
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            SlotStatus status = states[seen.size() % states.length];
+            AppointmentSlot slot = existingSlot(i.getArgument(1), status,
+                status == SlotStatus.BLOCKED ? "Congé" : null);
+            seen.add(slot);
+            return Optional.of(slot);
+        });
+
+        // NOW is a Monday: seven days on covers two Monday sessions of six slots.
+        SlotGenerationResultDTO result = service.generateRollingHorizon(hospitalId, 7).orElseThrow();
+
+        assertThat(result.getSlotsCreated()).isZero();
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(12);
+        assertThat(seen).hasSize(12).noneMatch(slot -> slot.getStatus() == SlotStatus.OPEN);
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
     void generateSkipsDaysTheTemplateDoesNotCover() {
         // Tuesday: a Monday template must produce nothing.
         SlotGenerationResultDTO result = service.generate(MONDAY.plusDays(1), MONDAY.plusDays(1));
@@ -618,6 +693,156 @@ class SlotInventoryServiceImplTest {
         assertThat(slot.getHeldByUserId()).isNull();
     }
 
+    private com.example.hms.repository.StaffLeaveRequestRepository leaveOver(AppointmentSlot slot) {
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()
+            .status(com.example.hms.enums.StaffLeaveStatus.APPROVED)
+            .hospital(hospital)
+            .startDate(slot.getStartAt().toLocalDate()).endDate(slot.getStartAt().toLocalDate()).build();
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(leave));
+        service.setLeaveRepository(leaves);
+        return leaves;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("approved leave: a slot held before the approval can no longer be booked, nor a free one held")
+    void holdAndBookRefuseASlotInsideAnApprovedLeave() {
+        AppointmentSlot held = bookableSlot();
+        UUID callerId = UUID.randomUUID();
+        held.setStatus(SlotStatus.HELD);
+        held.setHeldUntil(NOW.plusMinutes(5));
+        held.setHeldByUserId(callerId);
+        when(roleValidator.getCurrentUserId()).thenReturn(callerId);
+        leaveOver(held);
+
+        assertThatThrownBy(() -> service.book(held.getId(), patientId, null))
+            .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("messageKey", "slot.unavailable");
+        assertThat(held.getStatus()).isEqualTo(SlotStatus.HELD);
+        verify(appointmentRepository, never()).save(any());
+
+        AppointmentSlot open = openSlot();
+        assertThatThrownBy(() -> service.hold(open.getId(), 10))
+            .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("messageKey", "slot.unavailable");
+        assertThat(open.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: a leave approved at another hospital closes and withholds nothing here")
+    void aLeaveOfAnotherHospitalTouchesNothingHere() {
+        Hospital other = Hospital.builder().name("Other").code("OTH").build();
+        other.setId(UUID.randomUUID());
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
+            com.example.hms.model.StaffLeaveRequest.builder().hospital(other)
+                .status(com.example.hms.enums.StaffLeaveStatus.APPROVED)
+                .startDate(MONDAY.minusDays(30)).endDate(MONDAY.plusDays(30)).build()));
+        service.setLeaveRepository(leaves);
+        AppointmentSlot open = openSlot();
+        when(slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(any(), any(), any()))
+            .thenReturn(List.of(open));
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(6);
+        assertThat(service.closeForApprovedLeave(staff.getId(), hospitalId)).isZero();
+        assertThat(service.coveredByApprovedLeave(open)).isFalse();
+        assertThat(open.getStatus()).isEqualTo(SlotStatus.OPEN);
+        // And a slot of another hospital is never closed from here, even by a leave of this one.
+        open.setHospital(other);
+        assertThat(service.closeForApprovedLeave(staff.getId(), hospitalId)).isZero();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: generation here never closes or reopens the practitioner's slot at another hospital")
+    void generationNeverChangesAnotherHospitalsSlot() {
+        Hospital other = Hospital.builder().name("Other").code("OTH").build();
+        other.setId(UUID.randomUUID());
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
+            com.example.hms.model.StaffLeaveRequest.builder().hospital(hospital)
+                .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(MONDAY).endDate(MONDAY).build()));
+        service.setLeaveRepository(leaves);
+        java.util.List<AppointmentSlot> elsewhere = new java.util.ArrayList<>();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            // Free slots the record left at its former hospital, and one a leave closed there.
+            AppointmentSlot slot = existingSlot(i.getArgument(1),
+                elsewhere.isEmpty() ? SlotStatus.BLOCKED : SlotStatus.OPEN,
+                elsewhere.isEmpty() ? com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON : null);
+            slot.setHospital(other);
+            elsewhere.add(slot);
+            return Optional.of(slot);
+        });
+
+        SlotGenerationResultDTO onLeave = service.generate(MONDAY, MONDAY);
+
+        assertThat(onLeave.getClosedForLeave()).isZero();
+        assertThat(elsewhere).hasSize(6);
+        assertThat(elsewhere.subList(1, 6)).allSatisfy(slot -> assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN));
+
+        // With the leave over, the slot closed at the other hospital is not reopened from here either.
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of());
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsReopened()).isZero();
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864, round 2: a hold released or run out inside an approved leave closes the slot, never reopens it")
+    void aHoldEndingInsideAnApprovedLeaveClosesTheSlot() {
+        AppointmentSlot released = openSlot();
+        released.setStatus(SlotStatus.HELD);
+        released.setHeldUntil(NOW.plusMinutes(5));
+        AppointmentSlot expired = openSlot();
+        expired.setStatus(SlotStatus.HELD);
+        expired.setHeldUntil(NOW.minusMinutes(5));
+        when(slotRepository.findByStatusAndHeldUntilBefore(SlotStatus.HELD, NOW)).thenReturn(List.of(expired));
+        leaveOver(released);
+
+        service.release(released.getId());
+        service.reclaimExpiredHolds();
+
+        assertThat(List.of(released, expired)).allSatisfy(slot -> {
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getBlockedReason()).isEqualTo(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+            assertThat(slot.getHeldUntil()).isNull();
+        });
+
+        // With no leave, both ways still free the slot.
+        service.setLeaveRepository(null);
+        AppointmentSlot free = openSlot();
+        free.setStatus(SlotStatus.HELD);
+        free.setHeldUntil(NOW.plusMinutes(5));
+        service.release(free.getId());
+        assertThat(free.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864, round 2: an existing slot is judged on its own times, not the template's new length")
+    void anExistingSlotOutsideTheLeaveIsNotClosedByALongerTemplate() {
+        // The template now makes 30-minute slots; 09:00-09:15 was published when it made 15-minute ones.
+        // The leave starts at 09:15: it touches 09:00-09:30, not the slot that exists.
+        com.example.hms.repository.StaffLeaveRequestRepository leaves =
+            mock(com.example.hms.repository.StaffLeaveRequestRepository.class);
+        when(leaves.findOverlapping(any(), any(), any(), any())).thenReturn(List.of(
+            com.example.hms.model.StaffLeaveRequest.builder()
+                .hospital(hospital)
+                .status(com.example.hms.enums.StaffLeaveStatus.APPROVED).startDate(MONDAY).endDate(MONDAY)
+                .startTime(LocalTime.of(9, 15)).endTime(LocalTime.of(12, 0)).build()));
+        service.setLeaveRepository(leaves);
+        AppointmentSlot quarter = existingSlot(LocalDateTime.of(MONDAY, LocalTime.of(9, 0)), SlotStatus.OPEN, null);
+        quarter.setEndAt(quarter.getStartAt().plusMinutes(15));
+        when(slotRepository.findFirstByStaff_IdAndStartAt(staff.getId(), quarter.getStartAt()))
+            .thenReturn(Optional.of(quarter));
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(quarter.getStatus()).isEqualTo(SlotStatus.OPEN);
+        assertThat(result.getClosedForLeave()).isZero();
+        assertThat(result.getSlotsCreated()).isZero();
+        // 09:30 to 12:00, five positions, all inside the leave.
+        assertThat(result.getWithheldForLeave()).isEqualTo(5);
+    }
+
     @Test
     void bookRefusesASlotHeldBySomeoneElse() {
         AppointmentSlot slot = bookableSlot();
@@ -717,6 +942,41 @@ class SlotInventoryServiceImplTest {
         assertThat(service.releaseForAppointment(appointmentId)).isEqualTo(1);
         assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
         assertThat(slot.getAppointment()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: a visit cancelled inside an approved leave closes its slot, never reopens it")
+    void aSlotFreedInsideAnApprovedLeaveIsClosed() {
+        AppointmentSlot slot = openSlot();
+        Appointment appointment = new Appointment();
+        UUID appointmentId = UUID.randomUUID();
+        appointment.setId(appointmentId);
+        slot.setStatus(SlotStatus.BOOKED);
+        slot.setAppointment(appointment);
+        when(slotRepository.findByAppointment_Id(appointmentId)).thenReturn(Optional.of(slot));
+        leaveOver(slot);
+
+        assertThat(service.releaseForAppointment(appointmentId)).isEqualTo(1);
+
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(slot.getBlockedReason()).isEqualTo(com.example.hms.service.support.ApprovedLeave.BLOCKED_REASON);
+        assertThat(slot.getAppointment()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1864: the open-slot search never offers a slot inside its practitioner's approved leave")
+    void theSearchLeavesOutASlotInsideAnApprovedLeave() {
+        // A hold that ran out after the leave closed the other slots: the repository still answers it.
+        AppointmentSlot inside = openSlot();
+        inside.setStatus(SlotStatus.HELD);
+        inside.setHeldUntil(NOW.minusMinutes(5));
+        when(slotRepository.searchOpen(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(List.of(inside));
+        assertThat(service.searchOpen(null, null, null, inside.getSlotDate(), inside.getSlotDate(), 50)).hasSize(1);
+
+        leaveOver(inside);
+
+        assertThat(service.searchOpen(null, null, null, inside.getSlotDate(), inside.getSlotDate(), 50)).isEmpty();
     }
 
     @Test
@@ -1026,7 +1286,7 @@ class SlotInventoryServiceImplTest {
     @Test
     void review1734_theOpenSlotQueriesOfferOnlyAPractitionerServingTheSlotsHospital() throws Exception {
         // The database side of the same rule: the search and the department list both carry the clause.
-        for (String name : List.of("searchOpen", "findDepartmentIdsWithOpenSlots")) {
+        for (String name : List.of("searchOpen", "findPatientOpenSlotSpans")) {
             java.lang.reflect.Method method = java.util.Arrays.stream(AppointmentSlotRepository.class.getMethods())
                 .filter(m -> m.getName().equals(name)).findFirst().orElseThrow();
             String jpql = method.getAnnotation(org.springframework.data.jpa.repository.Query.class).value();

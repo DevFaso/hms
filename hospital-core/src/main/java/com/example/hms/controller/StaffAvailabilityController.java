@@ -67,7 +67,7 @@ public class StaffAvailabilityController {
             @Parameter(description = "Datetime to check (e.g., 2025-06-15T10:00:00)", required = true)
             @RequestParam LocalDateTime datetime
     ) {
-        return ResponseEntity.ok(service.isStaffAvailable(staffId, datetime));
+        return ResponseEntity.ok(service.isStaffAvailableAtActingHospital(staffId, datetime));
     }
 }
 

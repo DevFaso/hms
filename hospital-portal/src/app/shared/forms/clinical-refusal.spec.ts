@@ -3,18 +3,18 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { DischargeComponent } from '../../discharge/discharge';
 import { LabResultsComponent } from '../../lab/lab-results/lab-results';
 import { PatientChartComponent } from '../../patients/patient-chart/patient-chart.component';
 import { PatientFormComponent } from '../../patients/patient-form';
 import { ConsultationsComponent } from '../../consultations/consultations';
 import { NurseStationComponent } from '../../nurse-station/nurse-station';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('Clinical refusals mark and focus the rendered field before any write', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }),
   );

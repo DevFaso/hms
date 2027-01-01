@@ -94,10 +94,6 @@
       "count": 2,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
-    "src/app/dashboard/dashboard.ts::load-failure-not-empty::billingRecentInvoices": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/dashboard/dashboard.ts::load-failure-not-empty::myAppointments": {
       "count": 2,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
@@ -247,10 +243,6 @@
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/patient-portal/my-education/my-education.component.ts::load-failure-not-empty::items": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
-    "src/app/patient-portal/my-education/my-education.component.ts::load-failure-not-empty::questions": {
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
@@ -412,10 +404,6 @@
     },
     "src/app/reports/reports.ts::load-failure-not-empty::runs": {
       "count": 2,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
-    "src/app/roles/role-list.ts::load-failure-not-empty::allPermissions": {
-      "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/roles/role-list.ts::load-failure-not-empty::filtered": {

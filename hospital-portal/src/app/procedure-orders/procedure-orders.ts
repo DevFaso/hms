@@ -15,7 +15,7 @@ import { textMatches } from '../shared/person-search';
 import { isOrderCancellable } from '../shared/order-lifecycle';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   ProcedureOrderService,
@@ -79,7 +79,7 @@ const PAST_DATE_KEY = 'PROCEDURES.PAST_DATE';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     EnumLabelPipe,
     ModalDialogDirective,

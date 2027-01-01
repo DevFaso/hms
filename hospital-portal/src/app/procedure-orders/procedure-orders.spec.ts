@@ -3,7 +3,7 @@ import { ElementRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 
 import { ProcedureOrdersComponent } from './procedure-orders';
@@ -12,6 +12,7 @@ import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const order: ProcedureOrderResponse = {
   id: 'o1',
@@ -335,7 +336,7 @@ describe('ProcedureOrdersComponent — inline steps keep Escape (QA D1155)', () 
     ]);
     service.byHospital.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [ProcedureOrdersComponent, TranslateModule.forRoot()],
+      imports: [ProcedureOrdersComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,12 +1,10 @@
 import { ReferenceProviderPipe } from './reference-provider.pipe';
-import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { allRows } from '../shared/all-pages';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
 import { Subscription } from 'rxjs';
 import {
   Component,
-  ElementRef,
   inject,
   OnInit,
   signal,
@@ -15,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { OrganizationService, OrganizationResponse } from '../services/organization.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
@@ -27,29 +25,22 @@ import {
   OrgServiceUpdateRequest,
   OrgServiceRegisterRequest,
   HospitalServiceLink,
-  ReleaseWindowRequest,
-  ReleaseWindowResponse,
   PlatformServiceStatus,
   PlatformServiceType,
   AutomationTask,
 } from '../services/platform.service';
-import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
-import { toServerDateTime, localDateString, toLocalInputValue } from '../shared/date-utils';
+import { localDateString } from '../shared/date-utils';
 import { OrgTextPipe } from '../shared/pipes/org-text.pipe';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
-import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
-import { missingRequiredMessage } from '../shared/required-fields';
 import { PluralPipe } from '../shared/i18n/plural';
-import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { saveBlob } from '../shared/download-file';
 
 /* ── View state types ── */
 
-type ActiveView = 'dashboard' | 'services' | 'catalog' | 'releases';
+type ActiveView = 'dashboard' | 'services' | 'catalog';
 
 interface ServiceForm {
   serviceType: PlatformServiceType;
@@ -65,17 +56,6 @@ interface ServiceForm {
   dataSteward: string;
   serviceLevel: string;
   integrationNotes: string;
-}
-
-interface ReleaseForm {
-  name: string;
-  description: string;
-  environment: string;
-  startsAt: string;
-  endsAt: string;
-  freezeChanges: boolean;
-  ownerTeam: string;
-  notes: string;
 }
 
 /** One hospital of the service's organization and its link, if any (D2/D3). */
@@ -105,17 +85,6 @@ const EMPTY_SERVICE_FORM: ServiceForm = {
   dataSteward: '',
   serviceLevel: '',
   integrationNotes: '',
-};
-
-const EMPTY_RELEASE_FORM: ReleaseForm = {
-  name: '',
-  description: '',
-  environment: 'staging',
-  startsAt: '',
-  endsAt: '',
-  freezeChanges: false,
-  ownerTeam: '',
-  notes: '',
 };
 
 const SERVICE_TYPES: PlatformServiceType[] = [
@@ -180,23 +149,16 @@ function linkKey(serviceId: string, hospitalId: string): string {
   return serviceId + ':' + hospitalId;
 }
 
-/** The required fields of the release-window form (QA D1306). */
-const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsAt'];
-
 @Component({
   selector: 'app-platform',
   standalone: true,
   imports: [
-    DateTimeFieldComponent,
-    DateTimePipe,
     PluralPipe,
     InlineDiscardAskComponent,
     InlineSubFormDirective,
-    ServerTimePipe,
-    ReasonDialogComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     OrgTextPipe,
     ReferenceProviderPipe,
@@ -212,7 +174,6 @@ export class PlatformComponent implements OnInit {
   private readonly orgSvc = inject(OrganizationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly confirmService = inject(ConfirmService);
 
   /* ── Reactive state ── */
@@ -282,17 +243,6 @@ export class PlatformComponent implements OnInit {
   /** D1: the organization to provision to — always an explicit choice, never a default. */
   provisionOrgId = signal<string | null>(null);
 
-  /* Releases */
-  releases = signal<ReleaseWindowResponse[]>([]);
-  releasesLoading = signal(false);
-  releasesError = signal(false);
-  releaseFormOpen = signal(false);
-  releaseForm = signal<ReleaseForm>({ ...EMPTY_RELEASE_FORM });
-  /** QA D4082: the window being corrected; null while a new one is scheduled. */
-  editingReleaseId = signal<string | null>(null);
-  /** QA D4082: the card whose detail is open. */
-  expandedReleaseId = signal<string | null>(null);
-
   /* Computed */
   filteredServices = computed(() => {
     const filter = this.statusFilter();
@@ -357,10 +307,6 @@ export class PlatformComponent implements OnInit {
         break;
       case 'catalog':
         this.loadCatalog();
-        break;
-      case 'releases':
-        this.loadDashboard();
-        this.loadReleases();
         break;
     }
   }
@@ -880,166 +826,6 @@ export class PlatformComponent implements OnInit {
   }
 
   /* ══════════════════════════════════════════
-     Release Windows
-     ══════════════════════════════════════════ */
-
-  /** D6: the list comes from the server, so it survives a reload. */
-  loadReleases(): void {
-    this.releasesLoading.set(true);
-    this.releasesError.set(false);
-    this.platformSvc.listReleaseWindows().subscribe({
-      next: (windows) => {
-        this.releases.set(windows);
-        this.releasesLoading.set(false);
-      },
-      error: (err) => {
-        this.releasesLoading.set(false);
-        this.releasesError.set(true);
-        this.toast.error(this.errorMessage(err, 'PLATFORM.TOAST.RELEASES_LOAD_FAILED'));
-      },
-    });
-  }
-
-  openReleaseForm(): void {
-    this.editingReleaseId.set(null);
-    this.releaseForm.set({ ...EMPTY_RELEASE_FORM });
-    this.releaseFormOpen.set(true);
-  }
-
-  /** QA D4082: a window still ahead is corrected in the same form, with its stored values. */
-  openReleaseEdit(rel: ReleaseWindowResponse): void {
-    this.editingReleaseId.set(rel.id);
-    this.releaseForm.set({
-      name: rel.name,
-      description: rel.description ?? '',
-      environment: rel.environment,
-      startsAt: toLocalInputValue(rel.startsAt),
-      endsAt: toLocalInputValue(rel.endsAt),
-      freezeChanges: !!rel.freezeChanges,
-      ownerTeam: rel.ownerTeam ?? '',
-      notes: rel.notes ?? '',
-    });
-    this.releaseFormOpen.set(true);
-  }
-
-  toggleReleaseDetail(rel: ReleaseWindowResponse): void {
-    this.expandedReleaseId.update((id) => (id === rel.id ? null : rel.id));
-  }
-
-  /** Only a window that has not started can be corrected. */
-  canEditRelease(rel: ReleaseWindowResponse): boolean {
-    return rel.status === 'SCHEDULED';
-  }
-
-  /** A window that has not finished can be withdrawn. */
-  canCancelRelease(rel: ReleaseWindowResponse): boolean {
-    return rel.status === 'SCHEDULED' || rel.status === 'IN_PROGRESS';
-  }
-
-  /** QA D4082: the window whose cancellation is being confirmed in the reason dialog. */
-  cancellingRelease = signal<ReleaseWindowResponse | null>(null);
-
-  startCancelRelease(rel: ReleaseWindowResponse): void {
-    this.cancellingRelease.set(rel);
-  }
-
-  stopCancelRelease(): void {
-    this.cancellingRelease.set(null);
-  }
-
-  /**
-   * QA D4082: a window scheduled by mistake is withdrawn with its reason (the reason dialog
-   * refuses a blank one, and so does the server); it stays in the list as cancelled.
-   */
-  cancelRelease(rel: ReleaseWindowResponse, reason: string): void {
-    this.saving.set(true);
-    this.platformSvc.cancelReleaseWindow(rel.id, reason.trim()).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.stopCancelRelease();
-        this.toast.success(
-          this.translate.instant('PLATFORM.TOAST.RELEASE_CANCELLED', { name: rel.name }),
-        );
-        this.loadReleases();
-        this.loadDashboard();
-      },
-      error: (err) => {
-        this.saving.set(false);
-        this.toast.error(this.errorMessage(err, 'PLATFORM.TOAST.RELEASE_CANCEL_FAILED'));
-      },
-    });
-  }
-
-  closeReleaseForm(): void {
-    this.releaseFormOpen.set(false);
-  }
-
-  scheduleRelease(): void {
-    const f = this.releaseForm();
-    const root = this.host.nativeElement;
-    const blank = blankFields(
-      {
-        relName: f.name,
-        relEnvironment: f.environment,
-        relStartsAt: f.startsAt,
-        relEndsAt: f.endsAt,
-      },
-      RELEASE_FIELD_IDS,
-    );
-    if (blank.length > 0) {
-      // QA D1306 (round 28): every blank field is marked, not only a toast.
-      // QA D1358: name the blank fields, not a fixed list.
-      const message =
-        missingRequiredMessage(this.translate, [
-          { labelKey: 'COMMON.NAME', value: f.name },
-          { labelKey: 'PLATFORM.ENVIRONMENT', value: f.environment },
-          { labelKey: 'PLATFORM.STARTS_AT', value: f.startsAt },
-          { labelKey: 'PLATFORM.ENDS_AT', value: f.endsAt },
-        ]) ?? this.translate.instant('COMMON.SUBMIT_BLOCKED_REQUIRED');
-      refuseFields(root, blank, RELEASE_FIELD_IDS, this.translate.instant('COMMON.FIELD_REQUIRED'));
-      this.toast.error(message);
-      return;
-    }
-    refuseFields(root, [], RELEASE_FIELD_IDS, '');
-
-    const request: ReleaseWindowRequest = {
-      name: f.name,
-      description: f.description || undefined,
-      environment: f.environment,
-      // QA D777/D784: the picker gives local wall time; the server keeps UTC.
-      startsAt: toServerDateTime(f.startsAt),
-      endsAt: toServerDateTime(f.endsAt),
-      freezeChanges: f.freezeChanges,
-      ownerTeam: f.ownerTeam || undefined,
-      notes: f.notes || undefined,
-    };
-
-    this.saving.set(true);
-    const editingId = this.editingReleaseId();
-    const save$ = editingId
-      ? this.platformSvc.updateReleaseWindow(editingId, request)
-      : this.platformSvc.scheduleReleaseWindow(request);
-    save$.subscribe({
-      next: (created) => {
-        this.releaseFormOpen.set(false);
-        this.saving.set(false);
-        this.toast.success(
-          this.translate.instant(
-            editingId ? 'PLATFORM.TOAST.RELEASE_UPDATED' : 'PLATFORM.TOAST.RELEASE_SCHEDULED',
-            { name: created.name },
-          ),
-        );
-        this.loadReleases();
-        this.loadDashboard();
-      },
-      error: (err) => {
-        this.saving.set(false);
-        this.toast.error(this.errorMessage(err, 'PLATFORM.TOAST.RELEASE_SCHEDULE_FAILED'));
-      },
-    });
-  }
-
-  /* ══════════════════════════════════════════
      Helpers
      ══════════════════════════════════════════ */
 
@@ -1100,21 +886,6 @@ export class PlatformComponent implements OnInit {
     }
   }
 
-  releaseStatusClass(status: string): string {
-    switch (status) {
-      case 'SCHEDULED':
-        return 'release-scheduled';
-      case 'IN_PROGRESS':
-        return 'release-in-progress';
-      case 'COMPLETED':
-        return 'release-completed';
-      case 'CANCELLED':
-        return 'release-cancelled';
-      default:
-        return '';
-    }
-  }
-
   serviceTypeIcon(type: PlatformServiceType): string {
     const icons: Record<string, string> = {
       EHR: 'medical_information',
@@ -1160,8 +931,6 @@ export class PlatformComponent implements OnInit {
    */
   taskAction(task: Pick<AutomationTask, 'id'>): TaskAction | null {
     switch (task.id) {
-      case 'release-windows':
-        return { labelKey: 'PLATFORM.TASK_ACTION.OPEN_RELEASES', icon: 'event', view: 'releases' };
       case 'disabled-links':
         return {
           labelKey: 'PLATFORM.TASK_ACTION.OPEN_SERVICES',
@@ -1200,9 +969,5 @@ export class PlatformComponent implements OnInit {
 
   updateRegisterField(field: keyof ServiceForm, value: string | boolean): void {
     this.registerForm.update((f) => ({ ...f, [field]: value }));
-  }
-
-  updateReleaseField(field: keyof ReleaseForm, value: string | boolean): void {
-    this.releaseForm.update((f) => ({ ...f, [field]: value }));
   }
 }

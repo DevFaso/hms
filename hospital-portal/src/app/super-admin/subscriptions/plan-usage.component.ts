@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { OrganizationPlanUse, OutOfPlanModuleUse } from '../../services/subscription.model';
 import { SubscriptionService } from '../../services/subscription.service';
@@ -20,7 +20,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-plan-usage',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe, OrgTextPipe],
+  imports: [TranslatePipe, DateTimePipe, ServerTimePipe, OrgTextPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pu-card" data-testid="plan-usage" aria-labelledby="pu-title">
@@ -84,7 +84,11 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                   @for (use of hospital.outOfPlan; track use.module; let last = $last) {
                     <span class="pu-module"
                       >{{ moduleName(use) }}
+                      <span class="pu-meta" data-testid="module-uses">
+                        {{ 'PLATFORM_SETUP.PLAN_USE.USAGE' | translate }} {{ use.uses }}
+                      </span>
                       @if (use.lastUsedAt) {
+                        {{ ' ' }}
                         <span class="pu-meta"
                           >({{
                             'PLATFORM_SETUP.PLAN_USE.LAST_USE'

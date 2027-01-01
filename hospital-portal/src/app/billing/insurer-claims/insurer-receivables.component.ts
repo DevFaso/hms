@@ -10,7 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
@@ -49,7 +49,7 @@ import { DateFieldDirective } from '../../shared/forms/date-field.directive';
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     FormControlStyleDirective,
     CfaPipe,
     DayMonthPipe,

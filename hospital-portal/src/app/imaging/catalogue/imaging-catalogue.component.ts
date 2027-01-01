@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import {
@@ -50,7 +50,7 @@ function choiceOf(flag: boolean | null): PregnancyFlagChoice {
   imports: [
     FormControlStyleDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ServerTimePipe,
     DateTimePipe,

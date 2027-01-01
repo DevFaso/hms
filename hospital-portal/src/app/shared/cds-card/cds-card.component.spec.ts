@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { CdsCardListComponent } from './cds-card.component';
 import { CdsCard } from './cds-card.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CdsCardListComponent', () => {
   let fixture: ComponentFixture<CdsCardListComponent>;
@@ -10,7 +10,7 @@ describe('CdsCardListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CdsCardListComponent, TranslateModule.forRoot()],
+      imports: [CdsCardListComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CdsCardListComponent);
@@ -25,6 +25,25 @@ describe('CdsCardListComponent', () => {
   it('renders nothing when the input is empty', () => {
     setCards([]);
     expect(fixture.nativeElement.querySelector('[data-testid="cds-card-list"]')).toBeNull();
+  });
+
+  it('puts critical cards first and keeps the order within each priority', () => {
+    const cards = [
+      sampleCard('info', 'A'),
+      sampleCard('critical', 'B'),
+      sampleCard('warning', 'C'),
+      sampleCard('critical', 'D'),
+    ];
+    setCards(cards);
+    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li'));
+    expect(items.map((row) => row.getAttribute('data-indicator'))).toEqual([
+      'critical',
+      'critical',
+      'warning',
+      'info',
+    ]);
+    expect(items[0].textContent).toContain('B');
+    expect(cards[0].indicator).toBe('info');
   });
 
   it('renders one item per card', () => {

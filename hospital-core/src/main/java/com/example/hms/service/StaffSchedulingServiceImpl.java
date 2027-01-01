@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.enums.StaffLeaveCancellationKind;
 import com.example.hms.enums.StaffLeaveStatus;
 import com.example.hms.enums.StaffShiftStatus;
 import com.example.hms.enums.StaffShiftType;
@@ -86,6 +87,14 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * only the mapper reads back.
      */
     private final Clock clock;
+
+    /** Closes the free slots inside an approved leave. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.service.scheduling.SlotInventoryService slotInventoryService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSlotInventoryService(com.example.hms.service.scheduling.SlotInventoryService slotInventoryService) {
+        this.slotInventoryService = slotInventoryService;
+    }
 
     @Override
     @Transactional
@@ -217,7 +226,33 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             .lastModifiedBy(actor)
             .statusChangedAt(LocalDateTime.now(clock))
             .build();
-        return shiftRepository.save(shift);
+        StaffShift saved = shiftRepository.save(shift);
+        reconcileDayRecord(staff.getId(), hospital.getId(), dto.shiftDate());
+        return saved;
+    }
+
+    /**
+     * Review of #1872 (Rex): a cancelled shift recorded as worked without being put back first. Its day lost the
+     * hours written for it when it was cancelled, and only the way back to SCHEDULED writes them again: the shift
+     * counted on a day with no record. The day gets them here too, unless its hospital entered it meanwhile (or
+     * the record has moved to another hospital: that day is no longer planned for it).
+     */
+    private void writeDayOfAShiftNoLongerCancelled(StaffShift shift, StaffShiftStatus newStatus, Locale locale) {
+        if (shift.getStatus() == StaffShiftStatus.CANCELLED && newStatus == StaffShiftStatus.COMPLETED
+            && staffRepository.belongsToHospitalNow(shift.getStaff().getId(), shift.getHospital().getId())
+            && !staffAvailabilityRepository.existsByStaff_IdAndHospital_IdAndDate(shift.getStaff().getId(),
+                shift.getHospital().getId(), shift.getShiftDate())) {
+            provisionAvailabilityForShift(windowOf(shift), shift.getStaff(), locale);
+        }
+    }
+
+    /**
+     * The day record the rota wrote follows the shifts left on that day: its hours, or gone with the last one. A
+     * day the hospital entered itself is never touched. Called by every write that ends or changes a shift.
+     */
+    private void reconcileDayRecord(UUID staffId, UUID hospitalId, LocalDate date) {
+        com.example.hms.service.support.ShiftDayRecord.reconcile(shiftRepository, staffAvailabilityRepository,
+            staffId, hospitalId, date);
     }
 
     @Override
@@ -247,6 +282,10 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
         validateShiftWindow(dto, staff, effectiveLocale, existing.getId());
 
+        // The day the shift leaves (another date, or another person) is brought in line too.
+        UUID staffBefore = existing.getStaff().getId();
+        LocalDate dateBefore = existing.getShiftDate();
+
         existing.setStaff(staff);
         existing.setHospital(hospital);
         existing.setDepartment(department);
@@ -259,6 +298,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         existing.setStatusChangedAt(LocalDateTime.now(clock));
 
         StaffShift saved = shiftRepository.save(existing);
+        reconcileDayRecord(staffBefore, hospital.getId(), dateBefore);
+        reconcileDayRecord(staff.getId(), hospital.getId(), dto.shiftDate());
         log.info("[schedule] shift updated id={} staff={} date={}", shiftId, staff.getId(), dto.shiftDate());
         return mapper.toShiftDto(saved);
     }
@@ -294,12 +335,15 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             validateShiftWindow(windowOf(shift), shift.getStaff(), effectiveLocale, shift.getId());
         }
 
+        writeDayOfAShiftNoLongerCancelled(shift, newStatus, effectiveLocale);
+
         shift.setStatus(newStatus);
         shift.setCancellationReason(newStatus == StaffShiftStatus.CANCELLED ? dto.cancellationReason() : null);
         shift.setLastModifiedBy(getCurrentUser(effectiveLocale));
         shift.setStatusChangedAt(LocalDateTime.now(clock));
 
         StaffShift saved = shiftRepository.save(shift);
+        reconcileDayRecord(shift.getStaff().getId(), shift.getHospital().getId(), shift.getShiftDate());
         log.info("[schedule] shift status change id={} status={}", shiftId, newStatus);
         return mapper.toShiftDto(saved);
     }
@@ -386,14 +430,14 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] request created id={} staff={} start={} end={}",
             saved.getId(), staff.getId(), dto.startDate(), dto.endDate());
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
     @Transactional
     public StaffLeaveResponseDTO decideLeave(UUID leaveId, StaffLeaveDecisionDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveDecisionPermissions(leave, effectiveLocale);
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING) {
@@ -416,16 +460,28 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
 
         StaffLeaveRequest saved = leaveRepository.save(leave);
+        if (newStatus == StaffLeaveStatus.APPROVED && slotInventoryService != null) {
+            // The free slots already published inside the leave are no longer on sale (the query that reads the
+            // leave flushes this approval first).
+            leaveRepository.flush();
+            slotInventoryService.closeForApprovedLeave(saved.getStaff().getId(), saved.getHospital().getId());
+        }
         log.info("[leave] decision leaveId={} status={}", leaveId, newStatus);
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
     @Transactional
-    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, Locale locale) {
+    public StaffLeaveResponseDTO cancelLeave(UUID leaveId, StaffLeaveStatus expectedStatus,
+                                             StaffLeaveCancellationKind expectedKind, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        StaffLeaveRequest leave = loadLeave(leaveId, effectiveLocale);
+        StaffLeaveRequest leave = loadLeaveForWrite(leaveId, effectiveLocale);
         ensureLeaveCancellationPermissions(leave, effectiveLocale);
+        // Review of #1870: the caller confirmed cancelling a request in the state they were shown. One decided
+        // meanwhile is another act (an approved leave has cancelled shifts and closed slots): refused, to be re-read.
+        if (expectedStatus != null && leave.getStatus() != expectedStatus) {
+            throw new BusinessRuleException(message("schedule.leave.changed", effectiveLocale));
+        }
 
         if (leave.getStatus() != StaffLeaveStatus.PENDING && leave.getStatus() != StaffLeaveStatus.APPROVED) {
             throw new BusinessRuleException(message("schedule.leave.cancel.onlyPending", effectiveLocale));
@@ -438,8 +494,16 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
                 && leave.getEndDate().isBefore(today)) {
             throw new BusinessRuleException(message("schedule.leave.cancel.ended", effectiveLocale));
         }
-        boolean endEarly = leave.getStatus() == StaffLeaveStatus.APPROVED
-            && leave.getStartDate() != null && leave.getStartDate().isBefore(today);
+        StaffLeaveCancellationKind kind = StaffLeaveCancellationKind.on(
+            leave.getStatus(), leave.getStartDate(), leave.getEndDate(), today);
+        // Review of #1870: the act is the one the server's date gives, and the one the caller confirmed. Ending a
+        // leave early and cancelling it whole are not the same act (a cancelled leave's shifts do not come back):
+        // when the day turned since the leave was shown, or the caller's PC has another date, it is refused and
+        // read again. The row is locked, so the kind compared is the kind applied.
+        if (expectedKind != null && expectedKind != kind) {
+            throw new BusinessRuleException(message("schedule.leave.cancel.kindChanged", effectiveLocale));
+        }
+        boolean endEarly = kind == StaffLeaveCancellationKind.END_EARLY;
         if (endEarly) {
             leave.setEndDate(today.minusDays(1));
         } else {
@@ -449,7 +513,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] {} leaveId={}", endEarly ? "ended early" : "cancelled", leaveId);
-        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
+        return leaveReader().read(saved);
     }
 
     @Override
@@ -465,29 +529,28 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         List<StaffLeaveRequest> leaves;
         if (staffId != null) {
             UUID person = roleValidator.getCurrentUserId();
-            leaves = leaveRepository.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingOfStaff(
                     staffId, range.start(), range.end()).stream()
                 .filter(leave -> readableOnAPersonsPlanning(person, leave.getStaff(), leave.getHospital()))
                 .toList();
         } else if (departmentId != null) {
-            leaves = leaveRepository.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingInDepartment(
                     departmentId, range.start(), range.end()).stream()
                 .filter(leave -> hospitalInScope(leave.getHospital()))
                 .toList();
         } else if (hospitalId != null) {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 hospitalId, range.start(), range.end());
         } else if (roleValidator.isSuperAdminFromAuth()
                 && ActingScopeResolver.currentScope() instanceof ActingScope.Global) {
-            leaves = leaveRepository.findByStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAnywhere(
                 range.start(), range.end());
         } else {
-            leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+            leaves = leaveRepository.findTouchingAtHospital(
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
         LeaveReader reader = leaveReader();
-        return leaves.stream()
-            .map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
+        return leaves.stream().map(reader::read).toList();
     }
 
     /** The caller, as a reader of leave requests: asked once per request, however many leaves are listed. */
@@ -495,7 +558,23 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         UUID userId = roleValidator.getCurrentUserId();
         Staff actorStaff = userId == null ? null
             : com.example.hms.service.support.StaffRecords.acting(staffRepository, userId).orElse(null);
-        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>());
+        org.springframework.security.core.Authentication authentication =
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>(),
+            holdsOwnRole(authentication, LEAVE_DECISION_ROLES), holdsOwnRole(authentication, LEAVE_CANCELLATION_ROLES));
+    }
+
+    /** The answer of the endpoints' own gate ({@code ClinicalActor.actsWithOwnRole}), with no refusal recorded. */
+    private static boolean holdsOwnRole(org.springframework.security.core.Authentication authentication,
+                                        List<String> roles) {
+        return com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(authentication, roles.toArray(String[]::new));
+    }
+
+    @Override
+    public boolean canRequestLeave() {
+        return roleValidator.getCurrentUserId() != null && holdsOwnRole(
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
+            LEAVE_REQUEST_ROLES);
     }
 
     /**
@@ -504,16 +583,67 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * leave's hospital (who keeps the personnel file) and the verified super-admin; and the head of the department
      * who approves or refuses this very request (the callers {@link #ensureLeaveDecisionPermissions} accepts: nobody
      * decides a request blind). Everyone else with planning access reads « Absence ».
+     *
+     * <p>The same reader says which actions the portal may offer on a request: {@link #canDecide} and
+     * {@link #canCancel} repeat what {@link #decideLeave} and {@link #cancelLeave} check (the endpoint's role
+     * gate, the hospital the request acts at, who the caller is to the request, and its state), so a button
+     * shown is a write accepted.
      */
     private final class LeaveReader {
         private final UUID userId;
         private final Staff staff;
         private final Map<UUID, Boolean> administers;
+        private final boolean holdsADecisionRole;
+        private final boolean holdsACancellationRole;
 
-        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers) {
+        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers, boolean holdsADecisionRole,
+                            boolean holdsACancellationRole) {
             this.userId = userId;
             this.staff = staff;
             this.administers = administers;
+            this.holdsADecisionRole = holdsADecisionRole;
+            this.holdsACancellationRole = holdsACancellationRole;
+        }
+
+        StaffLeaveResponseDTO read(StaffLeaveRequest leave) {
+            return mapper.toLeaveDto(leave, knowsWhy(leave), canDecide(leave), canCancel(leave),
+                StaffLeaveCancellationKind.on(leave.getStatus(), leave.getStartDate(), leave.getEndDate(),
+                    LocalDate.now(clock)));
+        }
+
+        /** {@link #decideLeave} would accept this caller's approval or refusal now. */
+        boolean canDecide(StaffLeaveRequest leave) {
+            return holdsADecisionRole && userId != null && leave != null
+                && leave.getStatus() == StaffLeaveStatus.PENDING
+                && hospitalInScope(leave.getHospital()) && plans(leave);
+        }
+
+        /** {@link #cancelLeave} would accept this caller's cancellation now. */
+        boolean canCancel(StaffLeaveRequest leave) {
+            if (!holdsACancellationRole || userId == null || leave == null || !hospitalInScope(leave.getHospital())) {
+                return false;
+            }
+            boolean open = leave.getStatus() == StaffLeaveStatus.PENDING
+                || (leave.getStatus() == StaffLeaveStatus.APPROVED
+                    && (leave.getEndDate() == null || !leave.getEndDate().isBefore(LocalDate.now(clock))));
+            return open && (filed(leave) || plans(leave));
+        }
+
+        /** The caller filed this request (by account). */
+        private boolean filed(StaffLeaveRequest leave) {
+            return leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId());
+        }
+
+        /** The callers {@link #ensureSchedulerPermissions} accepts for this request. */
+        private boolean plans(StaffLeaveRequest leave) {
+            UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
+            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
+                return true;
+            }
+            Staff onLeave = leave.getStaff();
+            return staff != null
+                && (isDepartmentHeadOf(staff, leave.getDepartment())
+                    || (onLeave != null && headsTargetStaffDepartment(staff, onLeave)));
         }
 
         boolean knowsWhy(StaffLeaveRequest leave) {
@@ -524,18 +654,13 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             if (onLeave != null && onLeave.getUser() != null && userId.equals(onLeave.getUser().getId())) {
                 return true;
             }
-            if (leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId())) {
+            if (filed(leave)) {
                 return true;
             }
             // A verified super-admin, or an administrator of the leave's hospital: the scheduling
-            // administrators, asked once per hospital (a null hospital asks the super-admin question only).
-            UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
-            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
-                return true;
-            }
-            return staff != null
-                && (isDepartmentHeadOf(staff, leave.getDepartment())
-                    || (onLeave != null && headsTargetStaffDepartment(staff, onLeave)));
+            // administrators, asked once per hospital (a null hospital asks the super-admin question only);
+            // or the head of the department who decides it.
+            return plans(leave);
         }
     }
 
@@ -608,6 +733,15 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return shiftRepository.findDetailedById(id)
             .filter(shift -> hospitalInScope(shift.getHospital()))
             .orElseThrow(() -> ResourceNotFoundException.inLocale(locale, "schedule.shift.notFound"));
+    }
+
+    /**
+     * Review of #1870: the request, its row locked first. A decision and a cancellation made at once are taken one
+     * after the other, and the second reads the state the first left (its own check then refuses it).
+     */
+    private StaffLeaveRequest loadLeaveForWrite(UUID id, Locale locale) {
+        leaveRepository.findLockedById(id);
+        return loadLeave(id, locale);
     }
 
     private StaffLeaveRequest loadLeave(UUID id, Locale locale) {
@@ -745,14 +879,46 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (shiftRepository.existsOverlappingShift(staff.getId(), dto.shiftDate(), dto.startTime(), dto.endTime(), excludeShiftId)) {
             throw new BusinessRuleException(message("schedule.shift.overlap", locale));
         }
-        ensureAvailabilityCoversShift(dto, staff, locale);
+        boolean dayNotEntered = ensureAvailabilityCoversShift(dto, staff, locale);
         ensureNoLeaveConflict(dto, staff, locale);
+        // Review of #1869 (Rex): the day's hours are written for the shift only once every check has passed. Written
+        // before them, a bulk date refused afterwards (a day off the next morning, a leave) and skipped kept working
+        // hours with no shift, which then narrowed bookings and stood in the way of the hospital's own entry.
+        if (dayNotEntered) {
+            provisionAvailabilityForShift(dto, staff, locale);
+        }
     }
 
-    private void ensureAvailabilityCoversShift(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
-        StaffAvailability availability = staffAvailabilityRepository
-            .findByStaff_IdAndDate(staff.getId(), dto.shiftDate())
-            .orElseGet(() -> provisionAvailabilityForShift(dto, staff, locale));
+    /**
+     * The shift fits the day as its hospital entered it. Returns whether that hospital has no record of the day yet:
+     * the caller then writes one with the shift's hours, after its other checks.
+     */
+    private boolean ensureAvailabilityCoversShift(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
+        // The day as the shift's hospital entered it (the staff record is of that hospital on every path here): a day
+        // the record keeps from a hospital it left neither refuses the shift nor stands in for this one's hours.
+        Optional<StaffAvailability> entered = staffAvailabilityRepository
+            .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), dto.shiftDate());
+        LocalDate day = dto.shiftDate();
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
+        // No record yet: the one written for the shift has exactly its hours, so there is no window to check. Nor
+        // when the record is one the rota wrote for the day's shifts: it follows them (widened once this shift is
+        // saved), it does not hold them to the hours of the first one. Only a day the hospital entered does.
+        if (entered.isPresent() && !entered.get().isWrittenForShift()) {
+            ensureWithinWindow(entered.get(), dto, shiftEnd, locale);
+        }
+        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
+        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
+        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
+            && staffAvailabilityRepository
+                .findByStaff_IdAndHospital_IdAndDate(staff.getId(), dto.hospitalId(), day.plusDays(1))
+                .map(StaffAvailability::isDayOff).orElse(false)) {
+            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
+        }
+        return entered.isEmpty();
+    }
+
+    private void ensureWithinWindow(StaffAvailability availability, StaffShiftRequestDTO dto, LocalDateTime shiftEnd,
+                                    Locale locale) {
         if (availability.isDayOff()) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
@@ -761,7 +927,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         // compared clock times alone, so a 22:00-06:00 shift passed a 09:00-17:00 window.
         LocalDate day = dto.shiftDate();
         LocalDateTime shiftStart = day.atTime(dto.startTime());
-        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
         LocalTime from = availability.getAvailableFrom();
         LocalTime to = availability.getAvailableTo();
         if (from != null && shiftStart.isBefore(day.atTime(from))) {
@@ -772,13 +937,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             if (shiftEnd.isAfter(availableUntil)) {
                 throw new BusinessRuleException(message("schedule.shift.availability.end", locale));
             }
-        }
-        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
-        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
-        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
-            && staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), day.plusDays(1))
-                .map(StaffAvailability::isDayOff).orElse(false)) {
-            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
     }
 
@@ -795,6 +953,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             .availableFrom(dto.startTime())
             .availableTo(dto.endTime())
             .dayOff(false)
+            .writtenForShift(true)
             .build();
         StaffAvailability saved = staffAvailabilityRepository.save(availability);
         log.info("[schedule] auto-created availability staff={} date={} start={} end={}",
@@ -875,8 +1034,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     private void cancelOverlappingShiftsForLeave(StaffLeaveRequest leave, Locale locale) {
         // Review of #1829: under the lock every shift write takes, so one completed meanwhile is read as completed.
         staffRepository.findLockedById(leave.getStaff().getId());
+        // Review of #1870: only the shifts whose hours the leave holds. A part-day leave keeps the shifts of its
+        // days that it does not touch; a night shift begun the day before that runs into the leave is one it holds
+        // (the same reading as the shift check and the slot inventory).
+        List<StaffLeaveRequest> held = List.of(leave);
         List<StaffShift> shifts = shiftRepository.findActiveShiftsBetween(
-            leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate(), leave.getEndDate());
+                leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate().minusDays(1),
+                leave.getEndDate())
+            .stream()
+            .filter(shift -> shift.getShiftDate() != null && shift.getStartTime() != null
+                && shift.getEndTime() != null
+                && com.example.hms.service.support.ApprovedLeave.covers(held,
+                    shift.getShiftDate().atTime(shift.getStartTime()),
+                    StaffShiftRepository.shiftEnd(shift.getShiftDate(), shift.getStartTime(), shift.getEndTime())))
+            .toList();
         if (shifts.isEmpty()) {
             return;
         }
@@ -889,6 +1060,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             shift.setStatusChangedAt(now);
         }
         shiftRepository.saveAll(shifts);
+        shifts.stream().map(StaffShift::getShiftDate).distinct().forEach(date ->
+            reconcileDayRecord(leave.getStaff().getId(), leave.getHospital().getId(), date));
     }
 
     private void ensureStaffBelongsToHospital(Staff staff, Hospital hospital, Locale locale) {

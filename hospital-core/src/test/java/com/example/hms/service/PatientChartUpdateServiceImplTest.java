@@ -166,9 +166,13 @@ class PatientChartUpdateServiceImplTest {
         when(patientChartUpdateRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(patientChartUpdateMapper.toResponseDto(any())).thenReturn(PatientChartUpdateResponseDTO.builder().build());
 
+        var notices = org.mockito.Mockito.mock(com.example.hms.service.notification.ChartUpdateNotices.class);
+        service.setWorkNotices(notices);
+        request.setNotifyCareTeam(true);
         PatientChartUpdateResponseDTO result = service.createPatientChartUpdate(patientId, hospitalId, staffUserId, assignment, request);
         assertThat(result).isNotNull();
         verify(patientChartUpdateRepository).save(any());
+        verify(notices).chartUpdated(patientId, hospitalId, staff, null);
     }
 
     @Test

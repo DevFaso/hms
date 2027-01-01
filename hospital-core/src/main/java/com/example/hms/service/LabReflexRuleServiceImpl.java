@@ -25,8 +25,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.example.hms.config.SecurityConstants.ROLE_HOSPITAL_ADMIN;
+import static com.example.hms.config.SecurityConstants.ROLE_LAB_DIRECTOR;
 import static com.example.hms.config.SecurityConstants.ROLE_LAB_MANAGER;
 import static com.example.hms.config.SecurityConstants.ROLE_LAB_SCIENTIST;
+import static com.example.hms.config.SecurityConstants.ROLE_QUALITY_MANAGER;
 
 /**
  * A reflex rule has no hospital of its own: it is maintained where its TRIGGER
@@ -49,7 +51,8 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
     private static final String DEFINITION_NOT_FOUND = "labtestdef.notfound";
 
     /** The lab roles that maintain a hospital's rules, as the controller admits them, checked AT that hospital. */
-    static final Set<String> MAINTAIN_ROLES = Set.of(ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_HOSPITAL_ADMIN);
+    static final Set<String> MAINTAIN_ROLES = Set.of(
+        ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_DIRECTOR, ROLE_QUALITY_MANAGER, ROLE_HOSPITAL_ADMIN);
 
     private final LabReflexRuleRepository reflexRuleRepository;
     private final LabTestDefinitionRepository labTestDefinitionRepository;
@@ -68,7 +71,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
 
         LabReflexRule rule = LabReflexRule.builder()
             .triggerTestDefinition(triggerDef)
-            .condition(request.getCondition().trim())
+            .condition(canonicalCondition(request.getCondition()))
             .reflexTestDefinition(reflexDef)
             .active(request.isActive())
             .description(request.getDescription())
@@ -97,8 +100,19 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         // Authority over the rule as it stands, before anything in the request is applied.
         assertMayMaintain(rule.getTriggerTestDefinition(), RULE_NOT_FOUND);
 
+        if (!request.isActive() && request.getTriggerTestDefinitionId() == null
+                && request.getReflexTestDefinitionId() == null && request.getCondition() == null
+                && request.getDescription() == null) {
+            rule.setActive(false);
+            return reflexRuleMapper.toResponseDTO(reflexRuleRepository.save(rule));
+        }
         if (request.getCondition() != null && !request.getCondition().isBlank()) {
-            rule.setCondition(request.getCondition().trim());
+            rule.setCondition(canonicalCondition(request.getCondition()));
+        } else if (request.isActive()) {
+            if (rule.getCondition() == null || rule.getCondition().isBlank()) {
+                throw new FieldBusinessException("condition", "lab.reflex.conditionRequired");
+            }
+            rule.setCondition(canonicalCondition(rule.getCondition()));
         }
         rule.setActive(request.isActive());
         if (request.getDescription() != null) {
@@ -167,6 +181,32 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
 
     private static UUID hospitalIdOf(LabTestDefinition definition) {
         return definition != null && definition.getHospital() != null ? definition.getHospital().getId() : null;
+    }
+
+    static String canonicalCondition(String condition) {
+        var json = new tools.jackson.databind.ObjectMapper();
+        try {
+            var root = json.readTree(condition);
+            if (root instanceof tools.jackson.databind.node.ObjectNode object
+                && (object.has("thresholdOperator") || object.has("thresholdValue"))) {
+                String op = object.path("thresholdOperator").asString("").trim().toUpperCase(java.util.Locale.ROOT);
+                String canonical = switch (op) {
+                    case ">", "GT" -> "GT";
+                    case ">=", "GTE" -> "GTE";
+                    case "<", "LT" -> "LT";
+                    case "<=", "LTE" -> "LTE";
+                    default -> null;
+                };
+                if (canonical == null || !object.path("thresholdValue").isNumber()) {
+                    throw new FieldBusinessException("condition", "lab.reflex.invalidThreshold");
+                }
+                object.put("thresholdOperator", canonical);
+                return json.writeValueAsString(object);
+            }
+            return condition.trim();
+        } catch (tools.jackson.core.JacksonException ex) {
+            throw new FieldBusinessException("condition", "lab.reflex.invalidThreshold");
+        }
     }
 
     private void validateRequest(LabReflexRuleRequestDTO request) {

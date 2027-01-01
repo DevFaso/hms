@@ -63,14 +63,6 @@ export class EnumLabelService implements OnDestroy {
   private static readonly LABELS: Record<string, Record<string, string>> = {
     // Citation text has no controlled codes. asTyped preserves it verbatim.
     referenceSource: {},
-    releaseEnvironment: {
-      staging: 'Staging',
-      uat: 'Acceptance testing',
-      prod: 'Production',
-      production: 'Production',
-      dev: 'Development',
-      development: 'Development',
-    },
     labInventoryCategory: {
       REAGENT: 'Reagents',
       CONSUMABLE: 'Consumables',
@@ -1090,6 +1082,9 @@ export class EnumLabelService implements OnDestroy {
       CRITICAL_LAB_RESULT_ESCALATION: 'Critical Lab Result Escalation',
       DISCHARGE_SUMMARY: 'Discharge Summary',
       LAB_ORDER_RECEIVED: 'Lab Order Received',
+      LAB_CORRECTION_REQUESTED: 'Lab correction requested',
+      LAB_ORDER_URGENT: 'Urgent lab order',
+      IMAGING_ORDER_URGENT: 'Urgent imaging order',
       LAB_REFLEX_ORDER_ADDED: 'Reflex test added',
       LAB_REFLEX_NO_LONGER_INDICATED: 'Reflex test no longer indicated',
       LAB_RESULT: 'Lab result',
@@ -1171,14 +1166,6 @@ export class EnumLabelService implements OnDestroy {
       RESEARCH_INSTITUTION: 'Research Institution',
       SPECIALTY_GROUP: 'Specialty Group',
       SPECIALTY_NETWORK: 'Specialty Network',
-    },
-
-    /* ── Platform release status ───────────────────────────── */
-    platformReleaseStatus: {
-      CANCELLED: 'Cancelled',
-      COMPLETED: 'Completed',
-      IN_PROGRESS: 'In Progress',
-      SCHEDULED: 'Scheduled',
     },
 
     /* ── Platform service status ───────────────────────────── */

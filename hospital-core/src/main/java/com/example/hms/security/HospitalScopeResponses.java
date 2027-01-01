@@ -78,27 +78,66 @@ public final class HospitalScopeResponses {
     }
 
     /**
-     * 423 LOCKED with a clear, non-PII JSON body so the portal can surface an
-     * actionable message. The frontend interceptor only special-cases 401/403,
-     * so a bare 423 with no body would render as a generic request failure.
+     * 423 LOCKED with a JSON body the portal and the apps can show: a
+     * {@code code}, a sentence in the request's language and, for the caller's
+     * own suspended hospital, its name and the reason the suspension was
+     * recorded with (the suspension window says the staff are shown it).
+     * {@code error} and {@code blockReason} are kept for existing clients.
      */
-    public static void writeTenantBlocked(HttpServletResponse response) {
+    public static void writeTenantBlocked(HttpServletResponse response, TenantBlockNotice notice) {
         if (response.isCommitted()) {
             return;
         }
+        TenantBlockNotice told = notice == null ? TenantBlockNotice.general() : notice;
         response.setStatus(423); // LOCKED — RFC 4918
         response.setHeader("X-Block-Reason", "tenant-lifecycle");
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         try {
-            response.getWriter().write(
-                "{\"error\":\"tenant_blocked\","
-                    + "\"message\":\"Access to this organization is currently unavailable due to its lifecycle status. "
-                    + "Contact your super-admin if this is unexpected.\","
-                    + "\"status\":423,"
-                    + "\"blockReason\":\"tenant-lifecycle\"}");
+            // Every text value is escaped: the name and the reason were typed by a person.
+            StringBuilder body = new StringBuilder("{\"error\":\"tenant_blocked\",")
+                .append("\"code\":\"").append(told.code()).append("\",")
+                .append("\"message\":\"").append(jsonEscape(tenantBlockedMessage(told))).append("\",");
+            if (told.facilityName() != null) {
+                body.append("\"facilityName\":\"").append(jsonEscape(told.facilityName())).append("\",");
+            }
+            if (told.reason() != null) {
+                body.append("\"reason\":\"").append(jsonEscape(told.reason())).append("\",");
+            }
+            body.append("\"status\":423,\"blockReason\":\"tenant-lifecycle\"}");
+            response.getWriter().write(body.toString());
         } catch (IOException ex) {
             log.warn("[AUTH] Failed to write 423 tenant-blocked response body", ex);
         }
+    }
+
+    /** The general notice: nothing named. */
+    public static void writeTenantBlocked(HttpServletResponse response) {
+        writeTenantBlocked(response, TenantBlockNotice.general());
+    }
+
+    private static final String BLOCKED_DEFAULT =
+        "Access is currently unavailable: your facility or organisation is not active on the platform. "
+            + "Contact the platform administrator if this is unexpected.";
+
+    /** The sentence in the request's language (Accept-Language), English when no bundle has it. */
+    static String tenantBlockedMessage(TenantBlockNotice notice) {
+        if (!TenantBlockNotice.HOSPITAL_SUSPENDED.equals(notice.code()) || notice.facilityName() == null) {
+            return resolved("tenantLifecycle.blocked", BLOCKED_DEFAULT);
+        }
+        if (notice.reason() == null) {
+            return resolved("tenantLifecycle.hospitalSuspended",
+                "Your facility " + notice.facilityName() + " is suspended. You cannot use the platform until it is "
+                    + "restored. Contact your administrator.", notice.facilityName());
+        }
+        return resolved("tenantLifecycle.hospitalSuspended.withReason",
+            "Your facility " + notice.facilityName() + " is suspended. You cannot use the platform until it is "
+                + "restored. Contact your administrator. Reason given: " + notice.reason(),
+            notice.facilityName(), notice.reason());
+    }
+
+    private static String resolved(String key, String englishDefault, Object... args) {
+        String message = com.example.hms.utility.MessageUtil.resolveOrRaw(key, args);
+        return message == null || message.equals(key) ? englishDefault : message;
     }
 }

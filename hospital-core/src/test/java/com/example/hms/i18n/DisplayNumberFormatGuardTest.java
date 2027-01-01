@@ -78,8 +78,6 @@ class DisplayNumberFormatGuardTest {
             "HL7 v2 OBX on the wire (value type + OBX-5): the value goes out as the laboratory entered it",
         "service/pharmacy/PharmacyClaimExportService.java", 1,
             "insurer claim export is JSON: a JSON number is written with a point",
-        "service/pharmacy/ControlledDrugRegisterService.java", 1,
-            "controlled-drug register CSV export: a machine-readable column, not display text",
         "service/pharmacy/PharmacyReconciliationService.java", 1,
             "QA D2673: pharmacy reconciliation CSV export: a machine-readable column, not display text",
         "service/emar/ControlledAdministrationWaste.java", 2,

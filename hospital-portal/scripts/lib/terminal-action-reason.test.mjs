@@ -110,10 +110,6 @@ const PINS = new Map([
     'services/slot-inventory.service.ts::/session-templates/{}/deactivate',
     'a scheduling configuration (session template) retired by an administrator, not a patient record (QA D1247 widening)',
   ],
-  [
-    'services/staff-scheduling.service.ts::/staff/scheduling/leaves/{}/cancel',
-    'a staff member withdrawing their own leave request, not a clinical record',
-  ],
 ]);
 
 /** The top-level, comma-separated arguments inside a balanced `( … )` group. */

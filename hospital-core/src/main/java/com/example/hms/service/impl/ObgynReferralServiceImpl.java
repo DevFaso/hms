@@ -63,7 +63,9 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     private static final String USER_NOT_FOUND_WITH_ID = "user.notFoundWithId";
     private static final String REFERRAL_NOT_FOUND_WITH_ID = "obgynReferral.notFoundWithId";
     private static final String REFERRAL_ALREADY_CLOSED = "obgynReferral.closed";
-    private static final String ATTACHMENT_REQUIRED_FOR_HIGH_URGENCY = "obgynReferral.attachment.requiredForHighUrgency";
+    private static final int AWAITING_PAGE_CAP = 50;
+    private static final Set<String> AWAITING_QUEUE_READERS = Set.of("ROLE_DOCTOR");
+    private static final Set<String> AWAITING_OWN_READERS = Set.of("ROLE_MIDWIFE");
 
     private final ObgynReferralRepository referralRepository;
     private final ObgynReferralMessageRepository messageRepository;
@@ -78,6 +80,8 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     private final CrossHospitalReachRecorder reachRecorder;
     /** QA D1538 review: audits an obstetric rule skipped for an emergency. */
     private final com.example.hms.service.support.ObstetricRuleSkipRecorder skipRecorder;
+    /** QA r126 A-05: closing a referral tells the midwife who sent it. */
+    private final com.example.hms.service.notification.ReferralNotices notices;
 
     @Override
     public ObgynReferralResponseDTO createReferral(ObgynReferralCreateRequestDTO request, String username) {
@@ -99,8 +103,9 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         boolean ruleSkipped = com.example.hms.utility.ObstetricEligibility.requireObstetricEligible(patient, "patientId",
             request.getUrgency() == com.example.hms.enums.ObgynReferralUrgency.URGENT);
         User midwife = resolveUserByUsername(username);
-
-        validateAttachmentsForUrgency(request);
+        // QA r127 A-02: the urgency never depends on an attachment. A priority or urgent referral was refused
+        // without one, and no screen can attach a file: the urgent obstetric referral could not be sent at all.
+        // The rule had no stated purpose; attachments stay optional at every urgency.
 
         ObgynReferral referral = ObgynReferral.builder()
             .patient(patient)
@@ -128,6 +133,12 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferral saved = referralRepository.save(referral);
         if (ruleSkipped) {
             skipRecorder.record(patient, String.valueOf(request.getUrgency()), com.example.hms.service.support.ObstetricRuleSkipRecorder.ENTITY_REFERRAL, saved.getId(), hospital.getId());
+        }
+        // QA r127 A-02: the doctors who can take it on are told, as the general referral's receiver is.
+        int told = notices.obstetricSubmitted(hospital.getId(), saved.getId(),
+            saved.getUrgency() == null || saved.getUrgency() == ObgynReferralUrgency.ROUTINE, username);
+        if (told == 0) {
+            log.warn("OB-GYN referral {} has nobody to notify at its hospital", saved.getId());
         }
         log.info("Created OB-GYN referral {} for patient {}", saved.getId(), patient.getId());
         return referralMapper.toResponseDTO(saved);
@@ -187,12 +198,66 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<ObgynReferralResponseDTO> getReferralsAwaitingObgyn(Pageable pageable) {
+        // QA r127 A-02: a referral names its obstetrician only once a doctor acknowledges it, so a new one was in
+        // nobody's "assigned to me" list. This is the acting hospital's queue of referrals no doctor has taken yet.
+        // Who reads what, as the general referrals do (received: the doctors; sent: their sender):
+        //  - a doctor of the hospital the request acts at reads the queue, since any of them may acknowledge;
+        //  - a midwife there reads the ones she sent and still waits on;
+        //  - anybody else, and a view with no hospital, reads nothing.
+        // The order is the queue's own (most pressing first) and the page is capped, whatever the request asks.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        Pageable queue = org.springframework.data.domain.PageRequest.of(
+            pageable == null || pageable.isUnpaged() ? 0 : pageable.getPageNumber(),
+            pageable == null || pageable.isUnpaged() ? AWAITING_PAGE_CAP : Math.min(pageable.getPageSize(), AWAITING_PAGE_CAP),
+            org.springframework.data.domain.Sort.by("slaDueAt").ascending().and(org.springframework.data.domain.Sort.by("id")));
+        if (actingHospitalId == null) {
+            return Page.empty(queue);
+        }
+        org.springframework.security.core.Authentication caller =
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Page<ObgynReferral> rows;
+        if (com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(caller, AWAITING_QUEUE_READERS)) {
+            rows = referralRepository.findByHospital_IdAndStatus(actingHospitalId, ObgynReferralStatus.SUBMITTED, queue);
+        } else if (com.example.hms.security.ClinicalActor.holdsOwnRoleWhereTheRequestActs(caller, AWAITING_OWN_READERS)) {
+            UUID callerId = com.example.hms.security.CallerIdentity.currentUserId();
+            if (callerId == null) {
+                return Page.empty(queue);
+            }
+            rows = referralRepository.findByHospital_IdAndStatusAndMidwife_Id(
+                actingHospitalId, ObgynReferralStatus.SUBMITTED, callerId, queue);
+        } else {
+            return Page.empty(queue);
+        }
+        return rows.map(this::toQueueRow);
+    }
+
+    /**
+     * A row of the queue: what the list shows and the referral's own text. The message thread, the attached
+     * files, the letter and the date of birth are read on the referral itself, by its id.
+     */
+    private ObgynReferralResponseDTO toQueueRow(ObgynReferral referral) {
+        ObgynReferralResponseDTO row = referralMapper.toResponseDTO(referral);
+        if (row == null) {
+            return null;
+        }
+        row.setMessages(List.of());
+        row.setAttachments(List.of());
+        row.setLetterStoragePath(null);
+        if (row.getPatient() != null) {
+            row.getPatient().setDateOfBirth(null);
+        }
+        return row;
+    }
+
+    @Override
     public ObgynReferralResponseDTO acknowledgeReferral(
         UUID referralId,
         ObgynReferralAcknowledgeRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
 
         if (request.getObgynUserId() == null) {
             throw new FieldBusinessException("obgynUserId", "obgynReferral.acknowledge.obgynRequired");
@@ -221,7 +286,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
 
     @Override
     public ObgynReferralResponseDTO startReferral(UUID referralId, String username) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(referral.getPatient());
         referral.start();
         referral.setUpdatedBy(username);
@@ -236,9 +301,14 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralCompletionRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         referral.complete(request.getPlanSummary(), request.isUpdateCareTeam());
         referral.setUpdatedBy(username);
+        UUID site = referral.getHospital() == null ? null : referral.getHospital().getId();
+        if (site != null && referral.getMidwife() != null) {
+            staffRepository.findByUserIdAndHospitalId(referral.getMidwife().getId(), site)
+                .ifPresent(midwife -> notices.obstetricClosed(midwife, site, referral.getId(), username));
+        }
 
         log.info("Referral {} marked complete by {}", referralId, username);
         return referralMapper.toResponseDTO(referral);
@@ -250,7 +320,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralCancelRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         requireReferringMidwife(referral);
         // QA D1098: the DTO's @NotBlank holds at the edge; any other caller states why too.
         referral.cancel(com.example.hms.service.support.CancelledOrders.requireCancelReason(
@@ -267,7 +337,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         ObgynReferralMessageRequestDTO request,
         String username
     ) {
-        ObgynReferral referral = findReferral(referralId);
+        ObgynReferral referral = lockReferral(referralId);
         ensureNotCancelled(referral);
 
         User sender = resolveUserByUsername(username);
@@ -336,14 +406,14 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
             : referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(status, actingHospitalId, now);
     }
 
-    private void validateAttachmentsForUrgency(ObgynReferralCreateRequestDTO request) {
-        if (request.getUrgency() == ObgynReferralUrgency.ROUTINE) {
-            return;
-        }
-
-        if (CollectionUtils.isEmpty(request.getAttachments())) {
-            throw new com.example.hms.exception.FieldBusinessException("attachments", ATTACHMENT_REQUIRED_FOR_HIGH_URGENCY);
-        }
+    /**
+     * The referral for a transition: its row is locked first, so the status the transition checks is the one no
+     * other request can change before this one commits. In a request the lock query is the first read of the
+     * row; {@link #findReferral} then answers with that same locked copy and applies the hospital check.
+     */
+    private ObgynReferral lockReferral(UUID referralId) {
+        referralRepository.findByIdForUpdate(referralId);
+        return findReferral(referralId);
     }
 
     private ObgynReferral findReferral(UUID referralId) {

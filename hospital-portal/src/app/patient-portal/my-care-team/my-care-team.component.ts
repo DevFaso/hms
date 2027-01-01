@@ -8,7 +8,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   CareTeamDTO,
   PatientPortalService,
@@ -28,7 +28,7 @@ import { PortalWriteDirective } from '../portal-write.directive';
 @Component({
   selector: 'app-my-care-team',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, TranslateModule, RouterLink, PortalWriteDirective],
+  imports: [DateTimePipe, ServerTimePipe, TranslatePipe, RouterLink, PortalWriteDirective],
   templateUrl: './my-care-team.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-care-team.component.scss', '../patient-portal-pages.scss'],

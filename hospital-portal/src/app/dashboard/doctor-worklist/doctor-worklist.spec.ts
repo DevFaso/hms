@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { DoctorWorklistComponent } from './doctor-worklist';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
 import { ComponentRef } from '@angular/core';
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function makeItem(overrides: Partial<DoctorWorklistItem> = {}): DoctorWorklistItem {
   return {
@@ -30,7 +30,7 @@ describe('DoctorWorklistComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorWorklistComponent, TranslateModule.forRoot()],
+      imports: [DoctorWorklistComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
 
@@ -51,6 +51,35 @@ describe('DoctorWorklistComponent', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('a worklist that could not be read says so and asks again; it is never « no patients » (Rex F5 on #1940)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    let asked = 0;
+    component.readAgain.subscribe(() => asked++);
+    fixture.detectChanges();
+    expect(el.querySelector('.wl-empty')).not.toBeNull();
+    expect(el.querySelector('[data-testid="worklist-unread"]')).toBeNull();
+
+    componentRef.setInput('unavailable', true);
+    fixture.detectChanges();
+    // No « 0 » beside the title for a list that was not read.
+    expect(el.querySelector('.count-badge')).toBeNull();
+    expect(el.querySelector('.wl-empty')).toBeNull();
+    const notice = el.querySelector('[data-testid="worklist-unread"]');
+    expect(notice?.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    notice?.querySelector('button')?.click();
+    expect(asked).toBe(1);
+
+    // Over the rows of the last answer: they stay, under the word that they may be out of date.
+    componentRef.setInput('items', [
+      { encounterId: 'e1', patientId: 'p1', patientName: 'Awa', encounterStatus: 'ARRIVED' },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.wl-row').length).toBe(1);
+    expect(el.querySelector('[data-testid="worklist-unread"]')?.textContent).toContain(
+      'COMMON.LIST_STALE',
+    );
   });
 
   it('review of #1687: re-created by a dashboard refresh, it opens on the day the page reads, not today', async () => {
@@ -170,7 +199,7 @@ describe('DoctorWorklistComponent', () => {
   });
 
   describe('Status Labels', () => {
-    // With TranslateModule.forRoot() and no loader, instant() returns the key
+    // With TranslateTestingModule.forRoot() and no loader, instant() returns the key
     // string, which is exactly what we want to assert here — the mapping from
     // domain status to translation key is what this test owns.
     it('should map CHECKED_IN to its translation key', () => {

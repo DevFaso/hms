@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** QA D6403: why a write action is not offered on a read-only minor's account. */
 @Component({
   selector: 'app-minor-action-note',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<p class="minor-action-note" role="note" data-testid="minor-action-note">
     {{ 'MINOR_RIGHTS.ACTION_NEEDS_PARENT' | translate }}

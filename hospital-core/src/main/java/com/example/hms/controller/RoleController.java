@@ -75,6 +75,9 @@ public class RoleController {
     @ApiResponse(responseCode = "201")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<RoleResponseDTO> create(@Valid @RequestBody RoleRequestDTO request) {
+        if (includesPermissions(request)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return new ResponseEntity<>(roleService.create(request), HttpStatus.CREATED);
     }
 
@@ -82,6 +85,9 @@ public class RoleController {
     @Operation(summary = "Update role")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<RoleResponseDTO> update(@PathVariable UUID id, @Valid @RequestBody RoleRequestDTO request) {
+        if (includesPermissions(request)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return ResponseEntity.ok(roleService.update(id, request));
     }
 
@@ -93,8 +99,12 @@ public class RoleController {
         return ResponseEntity.noContent().build();
     }
 
+    private static boolean includesPermissions(RoleRequestDTO request) {
+        return request.getPermissionIds() != null || request.getTemplateRoleId() != null || request.getBlueprint() != null;
+    }
+
     @PutMapping("/{id}/permissions")
-    @Operation(summary = "Replace permissions for a role")
+    @Operation(summary = "Role permission updates are unavailable")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<RoleResponseDTO> setPermissions(@PathVariable UUID id, @RequestBody Set<UUID> permissionIds) {
         return ResponseEntity.ok(roleService.assignPermissions(id, permissionIds));

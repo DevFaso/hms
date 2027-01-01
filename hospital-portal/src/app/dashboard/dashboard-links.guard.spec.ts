@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { DashboardComponent } from './dashboard';
 import { routes as appRoutes } from '../app.routes';
@@ -15,6 +14,7 @@ import { EmergencyBroadcastService } from '../services/emergency-broadcast.servi
 import { NotificationService } from '../services/notification.service';
 import { ShellComponent } from '../shell/shell';
 import { SHELL_GUARD_ROLES } from '../shell/shell-startup-endpoints';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r65 D2761 (class guard): every tile, counter, quick action and "view all"
@@ -122,7 +122,7 @@ describe('Dashboard links (QA r65 D2761 class guard)', () => {
     Object.defineProperty(authStub, 'getHospitalId', { value: () => 'h1' });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, DashboardComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

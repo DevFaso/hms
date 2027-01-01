@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { BillingService } from '../../services/billing.service';
 import { ToastService } from '../../core/toast.service';
@@ -29,7 +29,7 @@ import { PRE_AUTH_MAX, PRE_AUTH_PATTERN } from './line-pre-authorisation.compone
 @Component({
   selector: 'app-imaging-pre-auth-entry',
   standalone: true,
-  imports: [FormControlStyleDirective, FormsModule, TranslateModule],
+  imports: [FormControlStyleDirective, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!editing()) {

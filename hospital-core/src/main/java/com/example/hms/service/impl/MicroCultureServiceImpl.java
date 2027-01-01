@@ -598,7 +598,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             .isEmpty();
         try {
             LabOrder order = culture.getLabOrder();
-            Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+            Staff orderingStaff = currentOrderer(order);
             User user = orderingStaff != null ? orderingStaff.getUser() : null;
             if (user == null || user.getUsername() == null) {
                 log.warn("Positive culture {} has no resolvable ordering user; skipping notification",
@@ -676,7 +676,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     private static List<String> ordererUsername(MicroCultureResult culture) {
         try {
             LabOrder order = culture.getLabOrder();
-            Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+            Staff orderingStaff = currentOrderer(order);
             User orderer = orderingStaff != null ? orderingStaff.getUser() : null;
             return orderer == null || orderer.getUsername() == null ? List.of() : List.of(orderer.getUsername());
         } catch (RuntimeException unreadable) {
@@ -708,7 +708,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     private void notifyPositiveWithdrawnBestEffort(MicroCultureResult culture) {
         try {
             LabOrder order = culture.getLabOrder();
-            Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+            Staff orderingStaff = currentOrderer(order);
             User user = orderingStaff != null ? orderingStaff.getUser() : null;
             if (user == null || user.getUsername() == null) {
                 log.warn("Corrected culture {} has no resolvable ordering user; skipping notification",
@@ -861,5 +861,12 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                 return combined.isEmpty() ? s.getName() : combined;
             })
             .orElse(null);
+    }
+
+    /** The order's prescriber, while their record, account and role are switched on; nobody otherwise. */
+    private static Staff currentOrderer(LabOrder order) {
+        Staff orderer = order != null ? order.getOrderingStaff() : null;
+        return order != null && com.example.hms.service.support.ActivePractitionerGuard.stillAt(orderer, order.getHospital())
+            ? orderer : null;
     }
 }

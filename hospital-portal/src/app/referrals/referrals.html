@@ -205,6 +205,12 @@
                   {{ r.patientName || ('COMMON.UNKNOWN' | translate) }}
                 </div>
                 <div class="cell-secondary">{{ r.patientMrn }}</div>
+                @if (r.createdAt) {
+                  <div class="cell-secondary">
+                    {{ 'COMMON.CREATED' | translate }}{{ 'COMMON.COLON' | translate }}
+                    {{ r.createdAt | serverTime | dateTime }}
+                  </div>
+                }
               </td>
               <td>{{ specialtyLabel(r.targetSpecialty) || '—' }}</td>
               <td>{{ r.referringProviderName || '—' }}</td>

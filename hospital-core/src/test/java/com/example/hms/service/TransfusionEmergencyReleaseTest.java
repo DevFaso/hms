@@ -1531,6 +1531,7 @@ class TransfusionEmergencyReleaseTest {
         // QA D4178: a bag that is out is not written off from the stock list; the laboratory records that it
         // came back and was destroyed, and that is what closes its release.
         UUID unusedId = unused.getId();
+        when(unitRepository.findRequestIdForReturn(unusedId)).thenReturn(Optional.of(second.getId()));
         assertThatThrownBy(() -> service.discardUnit(unusedId, "Broken seal"))
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
         verify(positive.decisionRepository, org.mockito.Mockito.never()).markNotGiven(any(), any(), any());

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { OrganDamageSymptom } from '../organ-damage-symptoms';
 import { OrganDamageSymptomsComponent } from './organ-damage-symptoms.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** r54: the optional organ-damage checklist; never required, always in the server's order. */
 describe('OrganDamageSymptomsComponent', () => {
@@ -11,7 +11,7 @@ describe('OrganDamageSymptomsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [OrganDamageSymptomsComponent, TranslateModule.forRoot()],
+      imports: [OrganDamageSymptomsComponent, TranslateTestingModule.forRoot()],
     });
     fixture = TestBed.createComponent(OrganDamageSymptomsComponent);
     emitted = [];

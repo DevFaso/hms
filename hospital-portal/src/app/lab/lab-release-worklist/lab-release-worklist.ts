@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../shared/lab-correction-badge.component';
 import { Subject, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
@@ -79,7 +79,7 @@ import { FormsModule } from '@angular/forms';
     EnumLabelPipe,
     LabValuePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './lab-release-worklist.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

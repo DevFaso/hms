@@ -109,12 +109,12 @@ class StaffSchedulingServiceImplTest {
         // D117: a leave request starting in a month sat outside the 14-day
         // shift window, so the admin never saw it to decide on it.
         UUID hospitalId = UUID.randomUUID();
-        when(leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(any(), any(), any()))
+        when(leaveRepository.findTouchingAtHospital(any(), any(), any()))
             .thenReturn(Collections.emptyList());
 
         service.findLeaves(hospitalId, null, null, null, null, Locale.ENGLISH);
 
-        verify(leaveRepository).findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
+        verify(leaveRepository).findTouchingAtHospital(
             hospitalId, TODAY.minusDays(31), TODAY.plusDays(366));
     }
 
@@ -230,7 +230,7 @@ class StaffSchedulingServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(shiftRepository.existsOverlappingShift(staffId, shiftDate, startTime, endTime, null)).thenReturn(false);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staffId, shiftDate)).thenReturn(Optional.empty());
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, shiftDate)).thenReturn(Optional.empty());
         when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(invocation -> {
             StaffAvailability availability = invocation.getArgument(0);
             availability.setId(UUID.randomUUID());
@@ -303,7 +303,7 @@ class StaffSchedulingServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(shiftRepository.existsOverlappingShift(staffId, shiftDate, startTime, endTime, null)).thenReturn(false);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staffId, shiftDate)).thenReturn(Optional.of(availability));
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staffId, hospitalId, shiftDate)).thenReturn(Optional.of(availability));
         // Every day the shift touches, and the day before (review of #1739).
         when(leaveRepository.findLeavesOverlappingDate(eq(staffId), any(), any()))
             .thenReturn(Collections.emptyList());
@@ -724,8 +724,8 @@ class StaffSchedulingServiceImplTest {
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(List.of());
         StaffAvailability off = window(staff, night.shiftDate().plusDays(1), null, null);
         off.setDayOff(true);
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(eq(staff.getId()), any())).thenAnswer(i ->
-            night.shiftDate().equals(i.getArgument(1))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(eq(staff.getId()), any(), any())).thenAnswer(i ->
+            night.shiftDate().equals(i.getArgument(2))
                 ? Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0)))
                 : Optional.of(off));
 
@@ -740,7 +740,7 @@ class StaffSchedulingServiceImplTest {
     void r112_aNightShiftIsRefusedWhenTheNextDayIsOnLeave() {
         Staff staff = buildStaff(UUID.randomUUID(), UUID.randomUUID());
         StaffShiftRequestDTO night = nightShiftFor(staff);
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         StaffLeaveRequest nextDay = new StaffLeaveRequest();
         nextDay.setStartDate(night.shiftDate().plusDays(1));
@@ -752,6 +752,9 @@ class StaffSchedulingServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
         verify(messageSource).getMessage(eq("schedule.shift.leaveConflict"), any(), anyString(), any());
         verify(shiftRepository, never()).save(any(StaffShift.class));
+        // Review of #1869 (Rex): a refused shift leaves no working hours behind for its day (a bulk date that is
+        // skipped commits what was written before the refusal).
+        verify(staffAvailabilityRepository, never()).save(any(StaffAvailability.class));
     }
 
     /** Review of #1739 (Rex): a night shift does not fit a 09:00-17:00 window; it does fit a 20:00-08:00 one. */
@@ -760,7 +763,7 @@ class StaffSchedulingServiceImplTest {
         Staff staff = buildStaff(UUID.randomUUID(), UUID.randomUUID());
         StaffShiftRequestDTO night = nightShiftFor(staff);
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(List.of());
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate()))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate()))
             .thenReturn(Optional.of(window(staff, night.shiftDate(), LocalTime.of(9, 0), LocalTime.of(17, 0))));
 
         assertThatThrownBy(() -> service.scheduleShift(night, Locale.ENGLISH))
@@ -768,9 +771,9 @@ class StaffSchedulingServiceImplTest {
         verify(messageSource).getMessage(eq("schedule.shift.availability.end"), any(), anyString(), any());
         verify(shiftRepository, never()).save(any(StaffShift.class));
 
-        when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate()))
+        when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate()))
             .thenReturn(Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0))));
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate().plusDays(1)))
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(staff.getId(), night.hospitalId(), night.shiftDate().plusDays(1)))
             .thenReturn(Optional.empty());
         lenient().when(userRepository.findById(any())).thenReturn(Optional.of(buildUser(UUID.randomUUID(), "m@example.test")));
         when(shiftRepository.save(any(StaffShift.class))).thenAnswer(i -> {
@@ -853,6 +856,42 @@ class StaffSchedulingServiceImplTest {
         assertThat(over.getEndDate()).isEqualTo(TODAY.minusDays(2));
     }
 
+    /** An approved leave takes the practitioner's free slots off sale at once; a refused one touches none. */
+    @Test
+    void approvingALeaveClosesTheFreeSlotsInsideIt() {
+        UUID here = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(actor);
+        when(roleValidator.isHospitalAdmin(any(), eq(here))).thenReturn(true);
+        when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
+        when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.service.scheduling.SlotInventoryService slots =
+            org.mockito.Mockito.mock(com.example.hms.service.scheduling.SlotInventoryService.class);
+        service.setSlotInventoryService(slots);
+
+        com.example.hms.model.StaffLeaveRequest refused = approvedLeave(here, buildUser(UUID.randomUUID(), "a@example.com"),
+            TODAY, TODAY.plusDays(2));
+        refused.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        refused.setStaff(buildStaff(UUID.randomUUID(), here));
+        service.decideLeave(refused.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.REJECTED, null), Locale.ENGLISH);
+        verify(slots, never()).closeForApprovedLeave(any(), any());
+
+        com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, buildUser(UUID.randomUUID(), "b@example.com"),
+            TODAY, TODAY.plusDays(2));
+        leave.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        leave.setStaff(buildStaff(UUID.randomUUID(), here));
+        service.decideLeave(leave.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
+
+        // After the approval is written (and flushed): the slot query must read it as approved.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository, slots);
+        order.verify(leaveRepository).flush();
+        // Review of #1864: at the leave's own hospital only.
+        order.verify(slots).closeForApprovedLeave(leave.getStaff().getId(), here);
+    }
+
     /** Review of #1820: the record has moved to another hospital since the leave was asked here. */
     @Test
     void approvingTheLeaveOfARecordThatHasMovedTakesThisHospitalsShiftsOnly() {
@@ -872,10 +911,202 @@ class StaffSchedulingServiceImplTest {
             com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
 
         assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
+        // Review of #1870: the request's row is locked before its state is read.
+        org.mockito.InOrder rowFirst = org.mockito.Mockito.inOrder(leaveRepository);
+        rowFirst.verify(leaveRepository).findLockedById(leave.getId());
+        rowFirst.verify(leaveRepository).findDetailedById(leave.getId());
         // Review of #1829: read under the lock a shift being completed holds, never before it.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, shiftRepository);
         order.verify(staffRepository).findLockedById(leave.getStaff().getId());
-        order.verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY, TODAY.plusDays(2));
+        // Review of #1870: from the day before, for a night shift that runs into the leave.
+        order.verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY.minusDays(1),
+            TODAY.plusDays(2));
+    }
+
+    private static com.example.hms.model.StaffShift plannedShift(LocalDate day, int fromHour, int toHour) {
+        com.example.hms.model.StaffShift shift = new com.example.hms.model.StaffShift();
+        shift.setId(UUID.randomUUID());
+        shift.setShiftDate(day);
+        shift.setStartTime(java.time.LocalTime.of(fromHour, 0));
+        shift.setEndTime(java.time.LocalTime.of(toHour, 0));
+        shift.setStatus(com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+        return shift;
+    }
+
+    /**
+     * Review of #1870: approving a leave cancels the shifts whose hours it holds, and no other. A part-day leave
+     * keeps the day's shifts it does not touch; a whole-day leave takes the night shift of the eve that runs into it.
+     */
+    @Test
+    void approvingALeaveCancelsOnlyTheShiftsWhoseHoursItHolds() {
+        UUID here = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(actor);
+        when(roleValidator.isHospitalAdmin(any(), eq(here))).thenReturn(true);
+        when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
+        when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.payload.dto.StaffLeaveDecisionDTO approve = new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.APPROVED, null);
+        LocalDate day = TODAY.plusDays(3);
+
+        // 09:00 to 10:00 on one day.
+        com.example.hms.model.StaffLeaveRequest partDay = approvedLeave(here, buildUser(UUID.randomUUID(), "a@example.com"),
+            day, day);
+        partDay.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        partDay.setStaff(buildStaff(UUID.randomUUID(), here));
+        partDay.setStartTime(java.time.LocalTime.of(9, 0));
+        partDay.setEndTime(java.time.LocalTime.of(10, 0));
+        com.example.hms.model.StaffShift morning = plannedShift(day, 8, 12);
+        com.example.hms.model.StaffShift afternoon = plannedShift(day, 14, 18);
+        com.example.hms.model.StaffShift nightBefore = plannedShift(day.minusDays(1), 22, 6);
+        com.example.hms.model.StaffShift nightAfter = plannedShift(day, 22, 6);
+        when(shiftRepository.findActiveShiftsBetween(partDay.getStaff().getId(), here, day.minusDays(1), day))
+            .thenReturn(List.of(nightBefore, morning, afternoon, nightAfter));
+
+        service.decideLeave(partDay.getId(), approve, Locale.ENGLISH);
+
+        assertThat(morning.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        assertThat(List.of(afternoon, nightBefore, nightAfter))
+            .allMatch(shift -> shift.getStatus() == com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+
+        // The whole day.
+        com.example.hms.model.StaffLeaveRequest wholeDay = approvedLeave(here, buildUser(UUID.randomUUID(), "b@example.com"),
+            day, day);
+        wholeDay.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        wholeDay.setStaff(buildStaff(UUID.randomUUID(), here));
+        com.example.hms.model.StaffShift eveNight = plannedShift(day.minusDays(1), 22, 6);
+        com.example.hms.model.StaffShift eveDay = plannedShift(day.minusDays(1), 8, 16);
+        com.example.hms.model.StaffShift onTheDay = plannedShift(day, 14, 18);
+        when(shiftRepository.findActiveShiftsBetween(wholeDay.getStaff().getId(), here, day.minusDays(1), day))
+            .thenReturn(List.of(eveNight, eveDay, onTheDay));
+
+        service.decideLeave(wholeDay.getId(), approve, Locale.ENGLISH);
+
+        assertThat(List.of(eveNight, onTheDay))
+            .allMatch(shift -> shift.getStatus() == com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        assertThat(eveDay.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+    }
+
+    /**
+     * Review of #1870: a cancellation confirmed on a pending request does not withdraw the leave approved meanwhile.
+     */
+    @Test
+    void cancellingARequestDecidedSinceItWasShownIsRefused() {
+        UUID here = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(requesterId);
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(requesterId);
+        lenient().when(userRepository.findById(requesterId)).thenReturn(Optional.of(requester));
+        lenient().when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, requester, TODAY.plusDays(2), TODAY.plusDays(5));
+
+        UUID leaveId = leave.getId();
+        assertThatThrownBy(() -> service.cancelLeave(leaveId, com.example.hms.enums.StaffLeaveStatus.PENDING,
+                Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        // The row is locked before its state is read: a decision made at the same moment is read, not overwritten.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository);
+        order.verify(leaveRepository).findLockedById(leaveId);
+        order.verify(leaveRepository).findDetailedById(leaveId);
+        assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
+        verify(leaveRepository, never()).save(any());
+
+        service.cancelLeave(leave.getId(), com.example.hms.enums.StaffLeaveStatus.APPROVED, Locale.ENGLISH);
+        assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.CANCELLED);
+    }
+
+    /**
+     * Review of #1870: what a cancellation does is said by the server, on its own date, with each leave; and a
+     * cancellation confirmed as one act is refused when the server would do the other (the PC's date was wrong, or
+     * the day turned). Nothing is written, so an approved leave is not cancelled whole (its cancelled shifts would
+     * not come back) by someone who confirmed ending it early, nor ended early by someone who confirmed cancelling.
+     */
+    @Test
+    void cancellingALeaveAsAnotherActThanTheServersIsRefused() {
+        UUID here = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(requesterId);
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(requesterId);
+        lenient().when(userRepository.findById(requesterId)).thenReturn(Optional.of(requester));
+        lenient().when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.enums.StaffLeaveStatus approved = com.example.hms.enums.StaffLeaveStatus.APPROVED;
+
+        // Starts today on the server: still cancelled whole. A PC already on tomorrow offered « end early ».
+        com.example.hms.model.StaffLeaveRequest startsToday = approvedLeave(here, requester, TODAY, TODAY.plusDays(4));
+        UUID startsTodayId = startsToday.getId();
+        assertThatThrownBy(() -> service.cancelLeave(startsTodayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThat(startsToday.getStatus()).isEqualTo(approved);
+        assertThat(startsToday.getEndDate()).isEqualTo(TODAY.plusDays(4));
+
+        // Started yesterday on the server: ended early. A PC still on yesterday offered « cancel the leave ».
+        com.example.hms.model.StaffLeaveRequest underWay =
+            approvedLeave(here, requester, TODAY.minusDays(1), TODAY.plusDays(4));
+        UUID underWayId = underWay.getId();
+        assertThatThrownBy(() -> service.cancelLeave(underWayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED, Locale.ENGLISH))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThat(underWay.getStatus()).isEqualTo(approved);
+        assertThat(underWay.getEndDate()).isEqualTo(TODAY.plusDays(4));
+
+        verify(messageSource, org.mockito.Mockito.times(2))
+            .getMessage(eq("schedule.leave.cancel.kindChanged"), any(), anyString(), any());
+        verify(leaveRepository, never()).save(any());
+        // The row is locked before the kind is worked out: the kind compared is the kind applied.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leaveRepository);
+        order.verify(leaveRepository).findLockedById(underWayId);
+        order.verify(leaveRepository).findDetailedById(underWayId);
+
+        // The act the server names is accepted, and its answer says what is left to do.
+        assertThat(service.cancelLeave(underWayId, approved,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY, Locale.ENGLISH).cancellationKind())
+            .isNull();
+        assertThat(underWay.getStatus()).isEqualTo(approved);
+        assertThat(underWay.getEndDate()).isEqualTo(TODAY.minusDays(1));
+        service.cancelLeave(startsTodayId, approved,
+            com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED, Locale.ENGLISH);
+        assertThat(startsToday.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.CANCELLED);
+    }
+
+    /** Review of #1870: each leave read carries the act its cancellation is on the server's date. */
+    @Test
+    void aLeaveReadSaysWhatItsCancellationDoesOnTheServersDate() {
+        UUID here = UUID.randomUUID();
+        com.example.hms.model.User requester = new com.example.hms.model.User();
+        requester.setId(UUID.randomUUID());
+        actAt(here);
+        com.example.hms.model.Hospital hospital = buildStaff(UUID.randomUUID(), here).getHospital();
+        com.example.hms.enums.StaffLeaveStatus approved = com.example.hms.enums.StaffLeaveStatus.APPROVED;
+        when(leaveRepository.findTouchingAtHospital(eq(here), any(), any())).thenReturn(List.of(
+            leaveOf(hospital, requester, com.example.hms.enums.StaffLeaveStatus.PENDING, TODAY.minusDays(2), TODAY),
+            leaveOf(hospital, requester, approved, TODAY, TODAY.plusDays(2)),
+            leaveOf(hospital, requester, approved, TODAY.minusDays(1), TODAY),
+            leaveOf(hospital, requester, approved, TODAY.minusDays(5), TODAY.minusDays(1)),
+            leaveOf(hospital, requester, com.example.hms.enums.StaffLeaveStatus.REJECTED, TODAY, TODAY)));
+
+        assertThat(service.findLeaves(here, null, null, TODAY.minusDays(7), TODAY.plusDays(7), Locale.ENGLISH))
+            .extracting(com.example.hms.payload.dto.StaffLeaveResponseDTO::cancellationKind)
+            .containsExactly(
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_REQUEST,
+                com.example.hms.enums.StaffLeaveCancellationKind.CANCEL_APPROVED,
+                com.example.hms.enums.StaffLeaveCancellationKind.END_EARLY,
+                null,
+                null);
+    }
+
+    private static com.example.hms.model.StaffLeaveRequest leaveOf(com.example.hms.model.Hospital hospital,
+            com.example.hms.model.User requester, com.example.hms.enums.StaffLeaveStatus status,
+            LocalDate start, LocalDate end) {
+        com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()
+            .hospital(hospital).requestedBy(requester).status(status).startDate(start).endDate(end).build();
+        leave.setId(UUID.randomUUID());
+        return leave;
     }
 
     private com.example.hms.model.StaffLeaveRequest approvedLeave(UUID hospitalId, com.example.hms.model.User requester,
@@ -923,7 +1154,7 @@ class StaffSchedulingServiceImplTest {
         when(roleValidator.isHospitalAdmin(any(), eq(hospitalA))).thenReturn(true);
         when(staffRepository.findById(doctorA.getId())).thenReturn(Optional.of(doctorA));
         when(hospitalRepository.findClinicalById(hospitalA)).thenReturn(Optional.of(doctorA.getHospital()));
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(Collections.emptyList());
         when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
@@ -973,7 +1204,7 @@ class StaffSchedulingServiceImplTest {
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(staff.getHospital()));
         when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
         when(roleValidator.getCurrentUserId()).thenReturn(actorId);
-        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(any(), any())).thenReturn(Optional.empty());
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndHospital_IdAndDate(any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(staffAvailabilityRepository.save(any(StaffAvailability.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(Collections.emptyList());
         when(userRepository.findById(actorId)).thenReturn(Optional.of(buildUser(actorId, "a@example.com")));

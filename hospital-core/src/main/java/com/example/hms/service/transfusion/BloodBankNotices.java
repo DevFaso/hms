@@ -49,6 +49,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BloodBankNotices {
 
+    private static final String URGENT_TITLE_KEY = "transfusion.urgentRequest.inBasketTitle";
+    private static final String URGENT_BODY_KEY = "transfusion.urgentRequest.inBasketBody";
     public static final String EMERGENCY_TITLE_KEY = "transfusion.emergencyRequest.inBasketTitle";
     public static final String EMERGENCY_BODY_KEY = "transfusion.emergencyRequest.inBasketBody";
     /** The reference is the request; a bag going out, or the request cancelled, closes the notice. */
@@ -81,8 +83,10 @@ public class BloodBankNotices {
             return;
         }
         Patient patient = request.getPatient();
+        boolean urgent = request.getUrgency() == com.example.hms.enums.TransfusionUrgency.URGENT;
         delivery.afterCommit(new Notice(hospitalId, EMERGENCY_REFERENCE_TYPE, request.getId(), InBasketItemType.TASK,
-            InBasketPriority.URGENT, EMERGENCY_TITLE_KEY, EMERGENCY_BODY_KEY,
+            InBasketPriority.URGENT, urgent ? URGENT_TITLE_KEY : EMERGENCY_TITLE_KEY,
+            urgent ? URGENT_BODY_KEY : EMERGENCY_BODY_KEY,
             List.of(nameOf(patient), Objects.requireNonNullElse(request.getUnitsRequested(), 1)),
             about(patient, request.getEncounter())), holders(hospitalId, BLOOD_BANK_ROLE_CODES));
     }

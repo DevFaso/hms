@@ -148,6 +148,8 @@ public class PharmacyClaimController {
         return ResponseEntity.ok(ApiResponseWrapper.success(claimService.listByHospital(pageable)));
     }
 
+    // The rows are one patient's; the request names the parent record, so the patient is read from them.
+    @com.example.hms.security.audit.PatientAccessAudited(fromAnswer = true)
     @GetMapping("/dispense/{dispenseId}")
     @PreAuthorize(CLAIMS_ROLES)
     public ResponseEntity<ApiResponseWrapper<Page<PharmacyClaimResponseDTO>>> listByDispense(

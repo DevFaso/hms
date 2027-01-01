@@ -6,7 +6,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import {
@@ -31,7 +31,7 @@ import { RuleStatusComponent } from '../../shared/rule-status/rule-status.compon
 @Component({
   selector: 'app-lab-sensitivity-recommendations',
   standalone: true,
-  imports: [RuleStatusComponent, TranslateModule, DialogFocusDirective],
+  imports: [RuleStatusComponent, TranslatePipe, DialogFocusDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './lab-sensitivity-recommendations.component.html',
   styleUrl: './lab-sensitivity-recommendations.component.scss',

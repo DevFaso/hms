@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { Subject, Subscription, debounceTime, of, switchMap } from 'rxjs';
 
@@ -125,7 +125,7 @@ const EMPTY_FORM: IntakeFormState = {
   imports: [
     FormControlStyleDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     SubmitGuardDirective,
     ListEscapeDirective,

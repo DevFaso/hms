@@ -81,6 +81,8 @@ export class UrgentAlertsService {
   private readonly marksState = signal<ReadonlyMap<string, UrgentAlertPatientMark>>(new Map());
 
   readonly mine = this.mineState.asReadonly();
+  /** The reader's alerts could not be read at the last attempt: what is shown may be out of date, or nothing. */
+  readonly mineUnread = signal(false);
   /** The alerts waiting on the reader: those to acknowledge and those she documented. */
   readonly waiting = computed(
     () => this.mineState().toAcknowledge + this.mineState().documentedWaiting,
@@ -102,9 +104,15 @@ export class UrgentAlertsService {
     const request = ++this.mineRequest;
     this.http.get<UrgentAlertsMine>(`${this.baseUrl}/mine`).subscribe({
       next: (mine) => {
-        if (request === this.mineRequest) this.mineState.set(readMine(mine));
+        if (request !== this.mineRequest) return;
+        this.mineState.set(readMine(mine));
+        this.mineUnread.set(false);
       },
-      error: () => undefined,
+      // QA OFF-04: the alerts last read stay on screen; with none read, « could not be read » is
+      // said: an empty banner would read as « no urgent alert ».
+      error: () => {
+        if (request === this.mineRequest) this.mineUnread.set(true);
+      },
     });
   }
 
@@ -125,6 +133,7 @@ export class UrgentAlertsService {
   /** Drops the reader's alerts read under the previous hospital, before the next read is issued. */
   resetMine(): void {
     this.mineRequest++;
+    this.mineUnread.set(false);
     this.mineState.set(NONE);
   }
 

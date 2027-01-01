@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { ToastService } from '../../../core/toast.service';
@@ -18,6 +17,7 @@ import { providerFixture } from '../../../testing/provider-fixtures';
 import { ProviderDetailComponent } from './provider-detail';
 import { isSubmitBlocked } from '../../../shared/forms/submit-guard.testing';
 import { expectEmptySubmitRefusal } from '../../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('ProviderDetailComponent', () => {
   let service: jasmine.SpyObj<SuperAdminProviderService>;
@@ -28,7 +28,7 @@ describe('ProviderDetailComponent', () => {
   function setup(provider: ProviderResponse = providerFixture()): ProviderDetailComponent {
     service.get.and.returnValue(of(provider));
     TestBed.configureTestingModule({
-      imports: [ProviderDetailComponent, TranslateModule.forRoot()],
+      imports: [ProviderDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -377,7 +377,7 @@ describe('ProviderDetailComponent', () => {
 
     service.get.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     TestBed.configureTestingModule({
-      imports: [ProviderDetailComponent, TranslateModule.forRoot()],
+      imports: [ProviderDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: SuperAdminProviderService, useValue: service },

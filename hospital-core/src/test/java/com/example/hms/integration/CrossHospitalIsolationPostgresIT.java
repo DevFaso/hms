@@ -285,20 +285,19 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "/transfusions/requests/{requestId}/crossmatch",
             "/transfusions/requests/{requestId}/emergency-release/options");
         exempt(NO_FIXTURE + " (release-of-information request)", "/roi-requests/{requestId}/record.pdf");
-        exempt(NO_FIXTURE + " (ward, report definition, webhook endpoint, organisation security policy/rule)",
-            "/wards/{wardId}/beds", "/reports/{id}/runs", "/webhook-endpoints/{endpointId}/deliveries",
-            "/security-policies/{id}", "/security-rules/{id}");
+        exempt(NO_FIXTURE + " (ward, report definition, webhook endpoint)",
+            "/wards/{wardId}/beds", "/reports/{id}/runs", "/webhook-endpoints/{endpointId}/deliveries");
         exempt(NO_FIXTURE + " (hospital integration settings: ADT intake, DHIS2 export run, MLLP sender)",
             "/admin/adt-intake-configs/{id}", "/admin/integrations/dhis2/exports/runs/{id}",
             "/admin/mllp/allowed-senders/{id}");
         exempt(NO_FIXTURE + " (platform request raised by a hospital)", "/platform-requests/{id}");
         exempt(NO_FIXTURE + " (FHIR bulk export job, owned by its requester)", "/fhir-bulk-status/{jobId}",
             "/fhir-bulk-status/{jobId}/file/{fileName}");
-        exempt(REFERENCE, "/permissions/{id}", "/permissions/matrix/snapshots/{id}", "/roles/{id}",
+        exempt(REFERENCE, "/permissions/{id}", "/roles/{id}",
             "/service-translations/{id}", "/patient-education/resources/{id}",
             "/patient-education/resources/{resourceId}/average-rating", "/patient-education/questions/{questionId}",
             "/pharmacy-registry/{id}");
-        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}", "/super-admin/platform/release-windows/{id}",
+        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}",
             "/super-admin/providers/{providerId}", "/super-admin/providers/{providerId}/lifecycle-events",
             "/super-admin/providers/{providerId}/verifications");
         exempt(PORTAL, "/me/patient/appointments/{appointmentId}/questionnaires",
@@ -333,10 +332,6 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "GET /departments/active-minimal/{hospitalId} with hospital A in the path returns A's departments "
                 + "(id, name, phone, e-mail) to B's staff; it should refuse a hospital the caller does not hold "
                 + "(403, as the ?hospitalId= reads do)", StaffRole.DOCTOR, StaffRole.NURSE);
-        known(KNOWN_LEAKS, "GET /availability/check?staffId=A's",
-            "GET /availability/check?staffId= answers 200 true for A's staff row and false for an unknown id, so "
-                + "B reads which staff ids exist at A and when they are free; it should answer an id outside the "
-                + "acting hospital as it answers an unknown id");
         known(KNOWN_ORACLES, "GET /hospitals/organization/{organizationId}",
             "GET /hospitals/organization/{organizationId} answers 200 [] for A's organisation but 404 for an "
                 + "unknown id, so B learns which organisation ids exist; it should answer the unknown id's 404",

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -36,7 +36,7 @@ const RINGS: readonly { family: KeyRingFamily; titleKey: string }[] = [
 @Component({
   selector: 'app-key-ring',
   standalone: true,
-  imports: [NumberEntryDirective, DateTimePipe, FormsModule, ServerTimePipe, TranslateModule],
+  imports: [NumberEntryDirective, DateTimePipe, FormsModule, ServerTimePipe, TranslatePipe],
   templateUrl: './key-ring.html',
   styleUrl: './key-ring.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,7 +101,7 @@ export class KeyRingComponent {
     if (this.refuseUnreadableNumbers()) return;
     if (this.running() || !this.maxRowsValid() || rows === null) return;
     const confirmed = await this.confirmService.ask({
-      titleKey: 'KEY_RING.CONFIRM_TITLE',
+      titleKey: rows === 1 ? 'KEY_RING.CONFIRM_TITLE_ONE' : 'KEY_RING.CONFIRM_TITLE',
       messageKey: 'KEY_RING.CONFIRM_MESSAGE',
       params: { rows },
       confirmKey: 'KEY_RING.REENCRYPT',

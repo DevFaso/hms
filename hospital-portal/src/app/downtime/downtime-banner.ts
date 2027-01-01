@@ -1,6 +1,6 @@
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { DowntimeService } from '../services/downtime.service';
 
@@ -12,7 +12,7 @@ import { DowntimeService } from '../services/downtime.service';
 @Component({
   selector: 'app-downtime-banner',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   template: `
     @if (visible()) {
       <div class="downtime-banner" role="alert" data-testid="downtime-banner">

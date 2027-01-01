@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { actionRoles } from '../core/action-permissions';
 import { refusalReason, refusedFieldReasons } from './refusal-reason';
@@ -37,7 +37,7 @@ interface VerificationStatus {
     DateTimePipe,
     FormControlStyleDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     SubmitGuardDirective,
     ServerTimePipe,
   ],

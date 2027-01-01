@@ -2,13 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { signal } from '@angular/core';
 
 import { ImpersonationBannerComponent } from './impersonation-banner';
 import { ImpersonationService } from '../services/impersonation.service';
 import { closeScreens, openScreen } from '../testing/screen-frame';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface MockImpersonationService {
   active: ReturnType<typeof signal>;
@@ -34,7 +34,7 @@ describe('ImpersonationBannerComponent', () => {
   ) {
     service.active.set(activeValue);
     TestBed.configureTestingModule({
-      imports: [ImpersonationBannerComponent, TranslateModule.forRoot()],
+      imports: [ImpersonationBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

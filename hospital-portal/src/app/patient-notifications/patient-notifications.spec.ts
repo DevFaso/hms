@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import es from '../../assets/i18n/es.json';
 import fr from '../../assets/i18n/fr.json';
@@ -15,6 +15,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Patient notification sends (V312, scorecard K3): the hospital administrator
@@ -91,7 +92,7 @@ describe('PatientNotificationsComponent', () => {
     confirm.ask.and.resolveTo(true);
 
     TestBed.configureTestingModule({
-      imports: [PatientNotificationsComponent, TranslateModule.forRoot()],
+      imports: [PatientNotificationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientNotificationDeliveryService, useValue: service },
@@ -401,7 +402,7 @@ describe('PatientNotificationsComponent', () => {
       expect(row).toContain('Patient FICTIF');
       expect(row).toContain('SMS');
       expect(row).toContain('non envoyé');
-      expect(row).toContain('numéro non autorisé sur ce serveur');
+      expect(row).toContain('Numéro non autorisé sur ce serveur');
       expect(row).toContain('2026');
       const link = host.querySelector(
         '[data-testid="pn-activation-open-a-1"]',

@@ -4,7 +4,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../../../shared/pipes/cfa.pipe';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../../lab/shared/lab-correction-badge.component';
 import {
   PatientPortalService,
@@ -68,7 +68,7 @@ function normalizeScopes(csv: string | null | undefined): Set<string> {
     DateTimePipe,
     RouterLink,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     MyImagingComponent,
   ],

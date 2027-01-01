@@ -1,7 +1,6 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 import { of, Subject, throwError } from 'rxjs';
 
@@ -21,6 +20,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { invalidDateInputs } from '../shared/forms/date-submit-guard';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockOrder(overrides: Partial<ImagingOrderResponse> = {}): ImagingOrderResponse {
   return {
@@ -96,7 +96,7 @@ describe('ImagingComponent', () => {
     } as unknown as RoleContextService;
 
     await TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -387,7 +387,7 @@ describe('ImagingComponent', () => {
     host.querySelector<HTMLButtonElement>('[data-testid="imaging-order-submit"]')!.click();
     fixture.detectChanges();
     expect(imagingSpy.createOrder).toHaveBeenCalled();
-    // The label key (TranslateModule without translations echoes it) precedes the reason.
+    // The label key (TranslatePipe without translations echoes it) precedes the reason.
     expect(cmp.formError()).toBe('FIELD_LIMITS.FIELD_REASON');
     expect(host.querySelector('#img-studyType')?.getAttribute('aria-invalid')).toBe('true');
   }));
@@ -460,6 +460,31 @@ describe('ImagingComponent', () => {
     expect(component.visibleReports().map((r) => r.id)).toEqual(['r2']);
   });
 
+  it('shows an outstanding critical version before a later acknowledged one', () => {
+    const first = mockReport({
+      id: 'v1',
+      reportVersion: 1,
+      criticalResultFlaggedAt: '2026-08-18T10:00:00',
+      criticalResultAcknowledgedAt: null,
+    });
+    const second = {
+      ...first,
+      id: 'v2',
+      reportVersion: 2,
+      criticalResultFlaggedAt: '2026-08-18T11:00:00',
+      criticalResultAcknowledgedAt: '2026-08-18T11:30:00',
+    };
+    const current = mockReport({ id: 'v3', reportVersion: 3, criticalResultFlaggedAt: null });
+    component.selectedReportVersions.set([first, second]);
+    expect(component.earlierCritical(current)).toBe(first);
+
+    component.selectedReportVersions.set([
+      { ...first, criticalResultAcknowledgedAt: '2026-08-18T12:00:00' },
+      second,
+    ]);
+    expect(component.earlierCritical(current)).toBe(second);
+  });
+
   it('flags critical and unacknowledged-critical reports', () => {
     const flagged = mockReport({ criticalResultFlaggedAt: '2026-08-18T10:00:00' });
     const acked = mockReport({
@@ -469,6 +494,19 @@ describe('ImagingComponent', () => {
     expect(component.isCritical(flagged)).toBeTrue();
     expect(component.isCriticalUnacked(flagged)).toBeTrue();
     expect(component.isCriticalUnacked(acked)).toBeFalse();
+    component.selectedReportVersions.set([{ ...acked, reportVersion: 1 }]);
+    expect(
+      component.earlierCritical({ ...acked, reportVersion: 2, criticalResultFlaggedAt: null })
+        ?.criticalResultAcknowledgedAt,
+    ).toBeTruthy();
+    component.selectedReportVersions.set([
+      { ...acked, reportVersion: 1 },
+      { ...flagged, reportVersion: 2 },
+    ]);
+    expect(
+      component.earlierCritical({ ...flagged, reportVersion: 3, criticalResultFlaggedAt: null })
+        ?.reportVersion,
+    ).toBe(2);
     expect(component.isCritical(mockReport())).toBeFalse();
   });
 
@@ -806,7 +844,7 @@ describe('ImagingComponent — order actions by role (QA D527)', () => {
     const patients = jasmine.createSpyObj('PatientService', ['list']);
     patients.list.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

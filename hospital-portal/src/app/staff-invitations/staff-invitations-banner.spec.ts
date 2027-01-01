@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { StaffInvitationsBannerComponent } from './staff-invitations-banner';
@@ -10,6 +9,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('StaffInvitationsBannerComponent (V755)', () => {
   let service: jasmine.SpyObj<StaffInvitationService>;
@@ -29,7 +29,7 @@ describe('StaffInvitationsBannerComponent (V755)', () => {
   function setup(list: StaffInvitationReceived[]) {
     service.listMine.and.returnValue(of(list));
     TestBed.configureTestingModule({
-      imports: [StaffInvitationsBannerComponent, TranslateModule.forRoot()],
+      imports: [StaffInvitationsBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: StaffInvitationService, useValue: service },
         { provide: ToastService, useValue: toast },
@@ -65,7 +65,7 @@ describe('StaffInvitationsBannerComponent (V755)', () => {
   it('stays hidden when the list cannot be read', () => {
     service.listMine.and.returnValue(throwError(() => ({ status: 500 })));
     TestBed.configureTestingModule({
-      imports: [StaffInvitationsBannerComponent, TranslateModule.forRoot()],
+      imports: [StaffInvitationsBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: StaffInvitationService, useValue: service },
         { provide: ToastService, useValue: toast },

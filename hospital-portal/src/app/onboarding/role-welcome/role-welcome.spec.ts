@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import {
@@ -8,6 +8,7 @@ import {
   AssignmentPublicView,
 } from '../../services/assignment-public.service';
 import { RoleWelcomeComponent } from './role-welcome';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('RoleWelcomeComponent', () => {
   let service: jasmine.SpyObj<AssignmentPublicService>;
@@ -34,7 +35,7 @@ describe('RoleWelcomeComponent', () => {
 
   function create(code: string | null): void {
     TestBed.configureTestingModule({
-      imports: [RoleWelcomeComponent, TranslateModule.forRoot()],
+      imports: [RoleWelcomeComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AssignmentPublicService, useValue: service },

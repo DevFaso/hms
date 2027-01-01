@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 
 import { ImagingImagesComponent } from './imaging-images.component';
 import { ImagingImagesService, ImagingStudyImage } from '../../services/imaging-images.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function image(id: string, patch: Partial<ImagingStudyImage> = {}): ImagingStudyImage {
   return {
@@ -45,7 +45,7 @@ describe('ImagingImagesComponent (V316)', () => {
     confirm = jasmine.createSpyObj('ConfirmService', ['ask']);
 
     await TestBed.configureTestingModule({
-      imports: [ImagingImagesComponent, TranslateModule.forRoot()],
+      imports: [ImagingImagesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingImagesService, useValue: service },
         {
@@ -143,11 +143,10 @@ describe('ImagingImagesComponent (V316)', () => {
     expect(changes).toBe(1);
 
     service.delete.and.returnValue(of(undefined));
-    confirm.ask.and.resolveTo(false);
-    await component.remove(component.images()[0]);
+    component.remove(component.images()[0]);
+    component.confirmRemoval('  ');
     expect(changes).withContext('a removal called off').toBe(1);
-    confirm.ask.and.resolveTo(true);
-    await component.remove(component.images()[0]);
+    component.confirmRemoval('Duplicate');
     expect(changes).toBe(2);
 
     service.withdraw.and.returnValue(of(undefined));
@@ -160,13 +159,12 @@ describe('ImagingImagesComponent (V316)', () => {
     init([image('a')]);
     service.delete.and.returnValue(of(undefined));
 
-    confirm.ask.and.resolveTo(false);
-    await component.remove(component.images()[0]);
+    component.remove(component.images()[0]);
+    component.confirmRemoval('  ');
     expect(service.delete).not.toHaveBeenCalled();
 
-    confirm.ask.and.resolveTo(true);
-    await component.remove(component.images()[0]);
-    expect(service.delete).toHaveBeenCalledWith('a');
+    component.confirmRemoval('Duplicate');
+    expect(service.delete).toHaveBeenCalledWith('a', 'Duplicate');
   });
 
   it('hides the remove button on a locked image', () => {

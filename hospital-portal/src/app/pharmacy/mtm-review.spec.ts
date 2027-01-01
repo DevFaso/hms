@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MtmReviewComponent } from './mtm-review';
@@ -11,6 +10,7 @@ import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.
 import { By } from '@angular/platform-browser';
 import { displayTimeZone } from '../shared/hospital-clock';
 import { LocalDayService } from '../shared/local-day.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D886: PHARMACIST_A moved a COMPLETED review back to DRAFT and saved a
@@ -66,7 +66,7 @@ describe('MtmReviewComponent (QA D886)', () => {
     patients.search.and.returnValue(of([]));
     patients.lookup.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [MtmReviewComponent, TranslateModule.forRoot()],
+      imports: [MtmReviewComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },

@@ -205,7 +205,8 @@ public class MaternalEarlyWarningService {
      * a severe pressure is a new emergency whatever was paged before. On the vitals paths nothing else
      * pages for it; a high page of ten minutes ago must not silence it.
      *
-     * <p>The reading that pages is marked with its level and the time, which is what the cool-down reads.
+     * <p>The reading that pages is marked with its level and the time, which is what the cool-down reads;
+     * a reading received late or of uncertain time is never marked.
      */
     public Page page(PatientVitalSign saved, Score score, UUID patientId, UUID hospitalId,
                      String recorderUsername, String visitPhysicianUsername, Collection<String> alreadyPaged) {
@@ -220,7 +221,10 @@ public class MaternalEarlyWarningService {
         Set<String> paged = notifyCircle(saved, score, alreadyTold,
             recipients(score.responseTier(), patientId, hospitalId, recorderUsername, visitPhysicianUsername));
         boolean told = toldByAnotherNotice || !paged.isEmpty();
-        if (saved != null && told) {
+        // Offline capture: a set received late, or of uncertain time, is told (its page says when it was
+        // measured) but never starts or extends the cool-down: a reading taken now, minutes later, at this
+        // level or a lower one, must still page. Only a current reading holds the next ones back.
+        if (saved != null && told && News2EscalationService.lateMeasureTime(saved) == null) {
             saved.setMewsPagedTier(score.responseTier().name());
             saved.setMewsPagedAt(LocalDateTime.now(clock));
         }
@@ -273,6 +277,14 @@ public class MaternalEarlyWarningService {
             List<Object> messageArgs = NotificationLocalizer.storable(new Object[]{score.total(), review == null ? 0 : review,
                 MaternalEarlyWarning.observationInterval(rules, score, java.time.Duration.ofHours(12)).toMinutes(), red});
             String messageKey = ITEM_MESSAGE_PREFIX + alertType;
+            // Offline capture: the alert of a set received late says so itself, with when it was measured.
+            String measuredOn = News2EscalationService.lateMeasureTime(saved);
+            if (measuredOn != null) {
+                messageArgs = NotificationLocalizer.storable(new Object[]{
+                    com.example.hms.service.maternity.ObstetricAlertEscalationWorker.alertMessageArg(messageKey,
+                        messageArgs, ""), measuredOn});
+                messageKey = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+            }
             String typeLabel = localizer.render(ITEM_TYPE_PREFIX + alertType, List.of(), staff);
             String message = localizer.render(messageKey, messageArgs, staff);
             String title = localizer.render(ITEM_TITLE_KEY, List.of(typeLabel, patientName, message), staff);
@@ -315,6 +327,12 @@ public class MaternalEarlyWarningService {
             ? NotificationLocalizer.key("patient.fallback.generic") : patientName;
         String key = keyOf(score);
         Object[] args = argsOf(score, patientArg);
+        // Offline capture: the page of a set received late says so itself, to every member of the circle.
+        String measuredOn = News2EscalationService.lateMeasureTime(saved);
+        if (measuredOn != null) {
+            args = new Object[]{NotificationLocalizer.key(key, args), measuredOn};
+            key = com.example.hms.service.escalation.UrgentAlertReading.RECEIVED_LATE_KEY;
+        }
         for (String recipient : circle) {
             if (!alreadyTold.add(recipient.toLowerCase(Locale.ROOT))) {
                 continue;
@@ -430,8 +448,8 @@ public class MaternalEarlyWarningService {
             }
             Staff staff = shift.getStaff();
             User user = staff == null ? null : staff.getUser();
-            if (staff != null && staff.isActive() && user != null && user.getUsername() != null
-                && user.isActive() && !user.isDeleted()) {
+            if (com.example.hms.service.support.ActivePractitionerGuard.stillAt(staff, hospitalId) && user != null
+                    && user.getUsername() != null) {
                 usernames.add(user.getUsername());
             }
         }
@@ -446,8 +464,9 @@ public class MaternalEarlyWarningService {
                 Comparator.nullsFirst(Comparator.naturalOrder())))
             .map(Admission::getDepartment)
             .map(com.example.hms.model.Department::getHeadOfDepartment)
-            .filter(head -> head.isActive() && head.getUser() != null && head.getUser().getUsername() != null
-                && head.getUser().isActive() && !head.getUser().isDeleted())
+            // A head who works at another hospital now is not told of this one's patients.
+            .filter(head -> com.example.hms.service.support.ActivePractitionerGuard.stillAt(head, hospitalId)
+                && head.getUser() != null && head.getUser().getUsername() != null)
             .map(head -> head.getUser().getUsername());
     }
 }

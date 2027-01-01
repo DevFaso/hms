@@ -3,12 +3,12 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { LabInventoryComponent } from './lab-inventory';
 import { AuthService } from '../../auth/auth.service';
 import { LabInventoryItemResponse } from '../../services/lab-instrument.service';
 import { PagedResponse } from '../../services/staff.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockItem(overrides: Partial<LabInventoryItemResponse> = {}): LabInventoryItemResponse {
   return {
@@ -69,7 +69,7 @@ describe('LabInventoryComponent', () => {
     authSpy.getHospitalId.and.returnValue('h-1');
 
     TestBed.configureTestingModule({
-      imports: [LabInventoryComponent, TranslateModule.forRoot()],
+      imports: [LabInventoryComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

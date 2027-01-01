@@ -138,6 +138,9 @@ class RequestBodyScopeGuardTest {
             + " resolves to be the acting hospital (TenantOwnership), whichever field named it"),
         entry("EncounterRequestDTO#patientIdentifier", "EncounterServiceImpl requires a registration at the visit's"
             + " hospital, which is the acting hospital"),
+        entry("NurseVitalCaptureRequestDTO#capturedByUserId", "offline capture: NurseTaskServiceImpl.captureVitals"
+            + " refuses (403) a set whose author is not the caller, before it reads anything; the field names"
+            + " nobody else and is never used to look a person up"),
         entry("EncounterRequestDTO#staffIdentifier", STAFF_OF_THE_VISIT),
         entry("EncounterRequestDTO#staffEmail", STAFF_OF_THE_VISIT),
         entry("AppointmentRequestDTO#hospitalCode", APPOINTMENT_HOSPITAL),

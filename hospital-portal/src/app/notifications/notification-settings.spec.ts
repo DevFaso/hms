@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { provideRouter } from '@angular/router';
 import { NotificationSettingsComponent } from './notification-settings';
 import { NotificationPreference, NotificationService } from '../services/notification.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('NotificationSettingsComponent consent preservation', () => {
   let api: jasmine.SpyObj<NotificationService>;
@@ -15,7 +15,7 @@ describe('NotificationSettingsComponent consent preservation', () => {
     ]);
     api.getPreferences.and.returnValue(failed ? throwError(() => new Error('offline')) : of([]));
     TestBed.configureTestingModule({
-      imports: [NotificationSettingsComponent, TranslateModule.forRoot()],
+      imports: [NotificationSettingsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: NotificationService, useValue: api },

@@ -456,6 +456,14 @@
   }
 }
 
+.qc-target-readout .qc-flag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  border-radius: 0.5rem;
+}
 .qc-flag {
   padding: 0.15rem 0.5rem;
   border-radius: 999px;

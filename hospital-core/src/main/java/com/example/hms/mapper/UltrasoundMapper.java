@@ -33,7 +33,8 @@ public class UltrasoundMapper {
             .authorUserId(order.getOrderedByUserId())
             .patientId(order.getPatient() != null ? order.getPatient().getId() : null)
             .patientDisplayName(resolvePatientDisplayName(order.getPatient()))
-            .patientMrn(resolvePatientMrn(order.getPatient()))
+            .patientMrn(order.getPatient() == null || order.getHospital() == null ? null
+                : order.getPatient().getMrnForHospital(order.getHospital().getId()))
             .hospitalId(order.getHospital() != null ? order.getHospital().getId() : null)
             .hospitalName(order.getHospital() != null ? order.getHospital().getName() : null)
             .scanType(order.getScanType())
@@ -407,17 +408,5 @@ public class UltrasoundMapper {
         // "Last, First": the imaging list read "Traoré, Seydou" where every
         // other screen reads "Seydou Traoré".
         return patient == null ? null : patient.getFullName();
-    }
-
-    /**
-     * Resolve patient MRN (Medical Record Number).
-     * In this system, we use the patient ID as MRN if no specific MRN field exists.
-     */
-    private String resolvePatientMrn(Patient patient) {
-        if (patient == null || patient.getId() == null) {
-            return null;
-        }
-        // Future: Use Patient.mrn field if available
-        return patient.getId().toString();
     }
 }

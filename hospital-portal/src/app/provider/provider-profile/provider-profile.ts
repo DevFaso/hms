@@ -1,7 +1,7 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { ProviderContextService } from '../../core/provider-context.service';
@@ -37,7 +37,7 @@ import { PhoneFieldDirective } from '../../shared/forms/phone-field.directive';
     SubmitGuardDirective,
     ServerTimePipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './provider-profile.html',

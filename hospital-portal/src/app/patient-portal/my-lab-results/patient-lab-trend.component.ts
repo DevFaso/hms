@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { formatDecimal } from '../../shared/i18n/app-locale';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -25,7 +25,7 @@ const BOTTOM = 136;
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-patient-lab-trend',
   imports: [
-    TranslateModule,
+    TranslatePipe,
     DateTimePipe,
     ServerTimePipe,
     LabValuePipe,

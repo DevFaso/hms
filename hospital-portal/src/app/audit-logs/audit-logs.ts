@@ -19,7 +19,7 @@ import {
   AuditEventTypeStatus,
 } from '../services/audit-log.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuditTabsComponent } from '../super-admin/audit-tabs.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -47,7 +47,7 @@ const SEARCH_DEBOUNCE_MS = 300;
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     AuditTabsComponent,
@@ -73,6 +73,14 @@ export class AuditLogsComponent implements OnInit {
   /** QA D330 / D774 / D894: the description in the reader's language. */
   describe(log: AuditEventLog): string {
     return this.descriptions.describe(log);
+  }
+
+  /**
+   * Which record the row is about (which hospital was suspended, which organisation), as the
+   * server names it: only for the entities whose rows keep a business name, never a person.
+   */
+  entityName(log: AuditEventLog): string {
+    return log.entityName?.trim() ?? '';
   }
 
   /**
@@ -177,6 +185,9 @@ export class AuditLogsComponent implements OnInit {
       })
       .subscribe({
         next: (res) => {
+          // The open detail belongs to a row of the page being replaced, not to the row that
+          // takes its place.
+          this.openDetail.set(null);
           this.logs.set(res?.content ?? []);
           this.totalElements.set(res?.totalElements ?? 0);
           this.totalPages.set(res?.totalPages ?? 0);

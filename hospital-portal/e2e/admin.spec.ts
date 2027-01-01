@@ -17,9 +17,7 @@ test.describe('Admin Modules', () => {
     test('organizations page loads data or empty state', async ({ page }) => {
       await page.goto('/organizations', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(
-        () =>
-          document.querySelector('.page-container') ||
-          document.querySelector('.page-title'),
+        () => document.querySelector('.page-container') || document.querySelector('.page-title'),
         { timeout: 15_000 },
       );
       await page.waitForFunction(() => !document.querySelector('.loading-state'), {
@@ -62,12 +60,17 @@ test.describe('Admin Modules', () => {
   });
 
   test.describe('Platform', () => {
-    test('displays platform page', async ({ page }) => {
-      await page.goto('/platform', { waitUntil: 'domcontentloaded' });
-      expect(page.url()).not.toContain('/login');
-      const content = page.locator('.page-container, .page-title, .platform');
-      await expect(content.first()).toBeVisible({ timeout: 10_000 });
-    });
+    // The services register is hidden for now (core/platform-registry-ui.ts): its addresses
+    // land on the dashboard, like any retired page.
+    for (const path of ['/platform', '/super-admin/platform']) {
+      test(`${path} is hidden: it lands on the dashboard`, async ({ page }) => {
+        await page.goto(path, { waitUntil: 'domcontentloaded' });
+        await expect(page).not.toHaveURL(/\/platform(\?|$)/, { timeout: 10_000 });
+        expect(page.url()).not.toContain('/login');
+        await expect(page.locator('.platform-registry, app-platform')).toHaveCount(0);
+        await expect(page.locator('.shell').first()).toBeVisible({ timeout: 10_000 });
+      });
+    }
   });
 
   test.describe('Audit Logs', () => {

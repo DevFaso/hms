@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LabQcDashboardComponent } from './lab-qc-dashboard';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import {
   LabService,
@@ -15,6 +15,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { of, throwError } from 'rxjs';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('LabQcDashboardComponent', () => {
   let component: LabQcDashboardComponent;
@@ -84,7 +85,7 @@ describe('LabQcDashboardComponent', () => {
     activeRoles = ['ROLE_LAB_DIRECTOR'];
 
     await TestBed.configureTestingModule({
-      imports: [LabQcDashboardComponent, TranslateModule.forRoot()],
+      imports: [LabQcDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -138,6 +139,20 @@ describe('LabQcDashboardComponent', () => {
       show(summary);
       expect(badge().textContent).toContain('100');
       expect(badge().classList).toContain('fail');
+    });
+
+    it('QA r127 B-03: the controls that could not be judged are counted beside the rate, with a note', () => {
+      show(row({ totalEvents: 4, passedEvents: 1, failedEvents: 1, notEvaluableEvents: 2 }));
+      const host = fixture.nativeElement as HTMLElement;
+      const cell = host.querySelector('[data-testid="qc-not-evaluable-def-r"]');
+      expect(cell?.textContent?.trim()).toBe('2');
+      expect(badge().textContent).toContain('50');
+      expect(host.querySelector('[data-testid="qc-failure-rate-note"]')).not.toBeNull();
+      // An older server that does not send the count: zero, never a blank.
+      show(row({ totalEvents: 4, failedEvents: 1 }));
+      expect(
+        host.querySelector('[data-testid="qc-not-evaluable-def-r"]')?.textContent?.trim(),
+      ).toBe('0');
     });
 
     it('a set that is entirely non-evaluable shows a dash, neither green nor red', () => {

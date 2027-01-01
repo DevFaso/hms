@@ -1,0 +1,94 @@
+.monthly {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+.monthly__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+}
+
+.monthly__range {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.monthly__range-btn {
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+// Pressed is said by aria-pressed and shown by weight and border, not by colour alone.
+.monthly__range-btn--active {
+  font-weight: 700;
+  border-width: 2px;
+  border-color: var(--text-primary, #0f172a);
+}
+
+.monthly__hint,
+.monthly__total,
+.monthly__state {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.monthly__hint {
+  margin: 0 0 14px;
+}
+
+.monthly__state {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.monthly__state--error {
+  color: var(--danger, #b91c1c);
+}
+
+.monthly__retry {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+}
+
+.monthly__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+  }
+}
+
+.monthly__total {
+  margin-left: 8px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}

@@ -2,9 +2,9 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { LabOpsDashboardComponent } from './lab-ops-dashboard';
 import { LabOpsSummary } from '../../services/dashboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const MOCK_SUMMARY: LabOpsSummary = {
   hospitalId: '00000000-0000-0000-0000-000000000001',
@@ -37,7 +37,7 @@ describe('LabOpsDashboardComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabOpsDashboardComponent, TranslateModule.forRoot()],
+      imports: [LabOpsDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
 

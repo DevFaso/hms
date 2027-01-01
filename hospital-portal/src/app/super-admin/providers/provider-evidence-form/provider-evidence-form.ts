@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { FacilityType, ProviderEvidence } from '../../../services/provider.model';
 import { PhoneFieldDirective } from '../../../shared/forms/phone-field.directive';
@@ -44,7 +44,7 @@ export type ProfessionalField =
 @Component({
   selector: 'app-provider-evidence-form',
   standalone: true,
-  imports: [DateFieldDirective, PhoneFieldDirective, FormsModule, TranslateModule],
+  imports: [DateFieldDirective, PhoneFieldDirective, FormsModule, TranslatePipe],
   templateUrl: './provider-evidence-form.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './provider-evidence-form.scss',

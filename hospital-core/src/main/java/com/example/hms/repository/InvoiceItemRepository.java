@@ -138,4 +138,89 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
     long sumLiveQuantityOfOrder(@org.springframework.data.repository.query.Param("type") String type,
                                 @org.springframework.data.repository.query.Param("orderId") UUID orderId,
                                 @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /** The lines of {@link #findIssuedLinesNamingNoVisit}, for it and for the lock taken before it. */
+    String ISSUED_NAMING_NO_VISIT = """
+
+            WHERE b.patient.id = :patientId
+              AND b.hospital.id = :hospitalId
+              AND b.encounter IS NULL
+              AND b.status IN (com.example.hms.enums.InvoiceStatus.SENT,
+                               com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID,
+                               com.example.hms.enums.InvoiceStatus.PAID)
+              AND b.checkInCopay = false
+              AND (b.deliveryCharge IS NULL OR b.deliveryCharge = false)
+              AND i.sourceOrderId IS NULL
+              AND i.createdAt >= :from
+              AND i.createdAt <= :until
+              AND (i.countedForEncounterId IS NULL OR i.countedForEncounterId = :encounterId)
+           """;
+
+    /**
+     * Review of #1947: the invoices of {@link #findIssuedLinesNamingNoVisit}, by id, in the order they are locked
+     * in. Only the ids: the lines are read once their invoices are locked.
+     */
+    @Query("SELECT DISTINCT b.id FROM InvoiceItem i JOIN i.billingInvoice b" + ISSUED_NAMING_NO_VISIT
+        + " ORDER BY b.id")
+    List<UUID> findInvoiceIdsOfIssuedLinesNamingNoVisit(
+        @org.springframework.data.repository.query.Param("patientId") UUID patientId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("encounterId") UUID encounterId,
+        @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+        @org.springframework.data.repository.query.Param("until") java.time.LocalDateTime until);
+
+    /**
+     * QA r127: the lines a checkout may count as already billing a visit's care although their invoice names no
+     * visit: lines of the same patient at the same hospital, on an invoice already issued (never a draft, whose
+     * lines can still be removed, nor a cancelled one), that is neither a check-in copay nor a birth charge, that
+     * name no order, written in the visit's own window, and not yet counted for another visit.
+     */
+    @Query("SELECT i FROM InvoiceItem i JOIN FETCH i.billingInvoice b" + ISSUED_NAMING_NO_VISIT)
+    List<InvoiceItem> findIssuedLinesNamingNoVisit(
+        @org.springframework.data.repository.query.Param("patientId") UUID patientId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("encounterId") UUID encounterId,
+        @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+        @org.springframework.data.repository.query.Param("until") java.time.LocalDateTime until);
+
+    /**
+     * QA r127: records that one line of one hospital was counted for a visit, unless another visit already took it.
+     * A plain UPDATE: the line's amounts and its lifecycle checks are not touched. Returns 1 when the line is this
+     * visit's (now or already), 0 when another visit's checkout took it first.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("""
+           UPDATE InvoiceItem i
+              SET i.countedForEncounterId = :encounterId
+            WHERE i.id = :id
+              AND (i.countedForEncounterId IS NULL OR i.countedForEncounterId = :encounterId)
+              AND i.billingInvoice.id IN (SELECT b.id FROM BillingInvoice b WHERE b.hospital.id = :hospitalId)
+           """)
+    int countForEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
+                          @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                          @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
+
+    /**
+     * Review of #1947: takes back {@link #countForEncounter} for one line of one hospital, only while it is still
+     * recorded for that visit. Returns the number of lines released.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("""
+           UPDATE InvoiceItem i
+              SET i.countedForEncounterId = NULL
+            WHERE i.id = :id
+              AND i.countedForEncounterId = :encounterId
+              AND i.billingInvoice.id IN (SELECT b.id FROM BillingInvoice b WHERE b.hospital.id = :hospitalId)
+           """)
+    int releaseFromEncounter(@org.springframework.data.repository.query.Param("id") UUID id,
+                             @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                             @org.springframework.data.repository.query.Param("encounterId") UUID encounterId);
+
+    /**
+     * QA r128: the lines of one invoice recorded as counted for a visit: the ones whose care a cancellation of
+     * the invoice may leave on no invoice ({@code CountedCareWarning}). Read only.
+     */
+    @Query("SELECT i FROM InvoiceItem i WHERE i.billingInvoice.id = :invoiceId AND i.countedForEncounterId IS NOT NULL")
+    List<InvoiceItem> findCountedLinesOfInvoice(
+        @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
 }

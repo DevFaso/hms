@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 import { RoleContextService } from '../../core/role-context.service';
 import { ChartReviewMedication, ChartReviewService } from '../../services/chart-review.service';
@@ -17,6 +17,8 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { MedicationLinePipe } from '../../shared/pipes/medication-line.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { SourceHospitalChipComponent } from '../../shared/source-hospital-chip/source-hospital-chip.component';
+import { mixesHospitals } from '../../shared/source-hospital-chip/mixes-hospitals';
 import { CHART_REVIEW_VIEW_ROLES, isFrontDeskOnly } from '../patient-chart/chart-access';
 import { isActiveMedication } from './active-medications';
 import { HospitalDayService } from '../../shared/hospital-day.service';
@@ -28,13 +30,25 @@ const PAGE = 100;
  * QA R96-N5: the medications the patient is on now, in the record's clinical summary. Read from
  * the chart review's medications (the list its own tab shows), with the record's hospital.
  *
+ * QA J125-04: the list follows the patient across hospitals, so a line prescribed at another
+ * hospital names it (the chart review's own chip); the same medicine prescribed at three hospitals
+ * read as three identical lines. When the lines come from more than one hospital, the reader's own
+ * are named too. `scripts/chart-row-source.test.mjs` keeps the chip on the list.
+ *
  * Clinical content: shown to the roles that read the chart review, never to the front desk. The
  * component holds that rule itself, so a page that embeds it cannot show it more widely.
  */
 @Component({
   selector: 'app-active-medications-summary',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe, FrequencyLabelPipe, MedicationLinePipe],
+  imports: [
+    TranslatePipe,
+    ServerTimePipe,
+    DateTimePipe,
+    FrequencyLabelPipe,
+    MedicationLinePipe,
+    SourceHospitalChipComponent,
+  ],
   templateUrl: './active-medications-summary.component.html',
   styleUrl: './active-medications-summary.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +86,16 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
     this.hospitalDay.today();
     return this.read().filter((m) => isActiveMedication(m));
   });
+  /**
+   * QA J125-04: the hospital the reader acts at; its own lines carry no hospital. Never the hospital
+   * the read was scoped to (review of #1922): a platform administrator with no hospital selected reads
+   * with the patient's registration hospital, and its lines would then lose their hospital.
+   */
+  readonly readerHospitalId = computed(
+    () => this.roleContext.effectiveHospitalIdForRequest() ?? null,
+  );
+  /** The lines shown come from more than one hospital: each names its own, the reader's included. */
+  readonly mixed = computed(() => mixesHospitals(this.medications()));
   /** The patient has more prescriptions than one page: older ones were not looked at. */
   readonly partial = signal(false);
 

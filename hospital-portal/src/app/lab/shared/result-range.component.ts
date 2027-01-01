@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabResultResponse } from '../../services/lab.service';
 import { LabValuePipe } from './lab-value.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -13,7 +13,7 @@ import { labSeverityFlag } from './lab-severity';
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-result-range',
   imports: [
-    TranslateModule,
+    TranslatePipe,
     LabValuePipe,
     DateTimePipe,
     ServerTimePipe,

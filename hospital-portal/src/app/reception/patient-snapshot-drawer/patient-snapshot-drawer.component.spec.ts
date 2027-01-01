@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer.component';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
 import { Observable, of } from 'rxjs';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PatientSnapshotDrawerComponent', () => {
   let component: PatientSnapshotDrawerComponent;
@@ -118,7 +118,7 @@ describe('PatientSnapshotDrawerComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PatientSnapshotDrawerComponent, TranslateModule.forRoot()],
+      imports: [PatientSnapshotDrawerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

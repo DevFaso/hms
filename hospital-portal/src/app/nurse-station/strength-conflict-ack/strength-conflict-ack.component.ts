@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 
@@ -242,7 +242,7 @@ export function strengthConflictFields(
 @Component({
   selector: 'app-strength-conflict-ack',
   standalone: true,
-  imports: [FormControlStyleDirective, TranslateModule],
+  imports: [FormControlStyleDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="strength-conflict" role="alert" data-testid="strength-conflict-warning">

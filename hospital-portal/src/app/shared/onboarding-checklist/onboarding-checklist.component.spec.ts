@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../../assets/i18n/fr.json';
 import { Subject, of, throwError } from 'rxjs';
 
@@ -15,6 +15,7 @@ import {
   HospitalService,
   OnboardingStep,
 } from '../../services/hospital.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r65 D2731: the onboarding checklist of a hospital. */
 describe('OnboardingChecklistComponent (QA r65 D2731)', () => {
@@ -60,7 +61,7 @@ describe('OnboardingChecklistComponent (QA r65 D2731)', () => {
     hideWhenComplete?: boolean;
   }): ComponentFixture<OnboardingChecklistComponent> {
     TestBed.configureTestingModule({
-      imports: [OnboardingChecklistComponent, TranslateModule.forRoot()],
+      imports: [OnboardingChecklistComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter(appRoutes), { provide: HospitalService, useValue: hospitals }],
     });
     const fixture = TestBed.createComponent(OnboardingChecklistComponent);
@@ -115,7 +116,7 @@ describe('OnboardingChecklistComponent (QA r65 D2731)', () => {
       }),
     );
     TestBed.configureTestingModule({
-      imports: [OnboardingChecklistComponent, TranslateModule.forRoot()],
+      imports: [OnboardingChecklistComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter(appRoutes), { provide: HospitalService, useValue: hospitals }],
     });
     const translate = TestBed.inject(TranslateService);

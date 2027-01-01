@@ -1,6 +1,6 @@
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MyMedicationsComponent } from './my-medications.component';
 import {
@@ -11,6 +11,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyMedicationsComponent', () => {
   let component: MyMedicationsComponent;
@@ -37,7 +38,7 @@ describe('MyMedicationsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [MyMedicationsComponent, TranslateModule.forRoot()],
+      imports: [MyMedicationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: mockPortalService },
         { provide: ToastService, useValue: mockToast },
@@ -271,7 +272,7 @@ describe('MyMedicationsComponent — refill visibility', () => {
       );
 
     await TestBed.configureTestingModule({
-      imports: [MyMedicationsComponent, TranslateModule.forRoot()],
+      imports: [MyMedicationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,
@@ -562,7 +563,7 @@ describe('MyMedicationsComponent — ready for collection', () => {
 
   async function render(meds: MedicationSummary[], rxs: unknown[] = []): Promise<HTMLElement> {
     await TestBed.configureTestingModule({
-      imports: [MyMedicationsComponent, TranslateModule.forRoot()],
+      imports: [MyMedicationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,
@@ -642,7 +643,7 @@ describe('MyMedicationsComponent — ready for collection', () => {
     async function renderWith(service: object): Promise<HTMLElement> {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [MyMedicationsComponent, TranslateModule.forRoot()],
+        imports: [MyMedicationsComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: PatientPortalService, useValue: service },
           {
@@ -740,7 +741,7 @@ describe('MyMedicationsComponent — prescription document (QA D2353)', () => {
 
   async function render(prescriptions: unknown[]) {
     await TestBed.configureTestingModule({
-      imports: [MyMedicationsComponent, TranslateModule.forRoot()],
+      imports: [MyMedicationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,
