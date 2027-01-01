@@ -22,6 +22,8 @@ export type ConsultationType =
 export interface ConsultationResponse {
   /** QA D1081: the user the server's author check compares with (shared/authorship.service). */
   authorUserId?: string | null;
+  /** QA r129 A-02: the user the server's consultant check compares with; absent while nobody is assigned. */
+  consultantUserId?: string | null;
 
   id: string;
   patientId: string;

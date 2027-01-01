@@ -16,6 +16,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
+import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
@@ -405,7 +406,66 @@ describe('ConsultationsComponent', () => {
     );
   });
 
+  /** The signed-in user, as the server's actor rules see them. */
+  function signInAs(userId: string): void {
+    const auth = TestBed.inject(AuthService);
+    spyOn(auth, 'getUserProfile').and.returnValue({ id: userId } as never);
+  }
+
+  it('QA r129 A-02: a row offers each action only to the people the server accepts', () => {
+    signInAs('u-me');
+    const fixture = TestBed.createComponent(ConsultationsComponent);
+    fixture.detectChanges();
+    const offeredTo = (row: Partial<ConsultationResponse>): string[] => {
+      fixture.componentInstance.filtered.set([mockConsult(row)]);
+      fixture.detectChanges();
+      const icons: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          'tr.data-row .action-link .material-symbols-outlined',
+        ),
+      );
+      return icons.map((i) => i.textContent?.trim() ?? '').filter((i) => i !== 'visibility');
+    };
+    const other = { authorUserId: 'u-requester', consultantUserId: 'u-consultant' };
+    const mine = { authorUserId: 'u-me', consultantUserId: 'u-consultant' };
+    const toMe = { authorUserId: 'u-requester', consultantUserId: 'u-me' };
+
+    // The chief doctor's case: another doctor's unaddressed request offers nothing that would be refused.
+    expect(offeredTo({ status: 'REQUESTED', authorUserId: 'u-requester' })).toEqual([]);
+    expect(offeredTo({ status: 'REQUESTED', authorUserId: 'u-me' })).toContain('person_add');
+    for (const status of ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'] as const) {
+      expect(offeredTo({ status, ...other })).toEqual([]);
+    }
+    // The requester decides who answers and when; the consultant's steps stay the consultant's.
+    expect(offeredTo({ status: 'ASSIGNED', ...mine })).toEqual([
+      'person_search',
+      'event',
+      'cancel',
+    ]);
+    expect(offeredTo({ status: 'IN_PROGRESS', ...mine })).toEqual(['person_search', 'cancel']);
+    expect(offeredTo({ status: 'ASSIGNED', ...toMe })).toEqual([
+      'person_search',
+      'check_circle',
+      'event',
+      'play_arrow',
+      'thumb_down',
+    ]);
+    expect(offeredTo({ status: 'IN_PROGRESS', ...toMe })).toEqual([
+      'person_search',
+      'task_alt',
+      'thumb_down',
+    ]);
+  });
+
+  it('QA r129 A-02: a super-admin is not offered the steps the server keeps for the named clinician', () => {
+    signInAs('u-root');
+    roleCtx.set({ superAdmin: true });
+    const row = mockConsult({ status: 'REQUESTED', authorUserId: 'u-requester' });
+    expect(component.canAssign(row)).toBeFalse();
+  });
+
   it('offers Reassign while the consult is held, not only when ASSIGNED (D749)', () => {
+    signInAs('u-me');
     const fixture = TestBed.createComponent(ConsultationsComponent);
     fixture.detectChanges();
     const statuses: ConsultationStatus[] = [
@@ -417,7 +477,7 @@ describe('ConsultationsComponent', () => {
       'REQUESTED',
     ];
     fixture.componentInstance.filtered.set(
-      statuses.map((status, i) => mockConsult({ id: 'r' + i, status })),
+      statuses.map((status, i) => mockConsult({ id: 'r' + i, status, authorUserId: 'u-me' })),
     );
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));

@@ -36,6 +36,12 @@ public class ConsultationResponseDTO {
      */
     private java.util.UUID authorUserId;
 
+    /**
+     * QA r129 A-02: the user the server's consultant check compares the caller with, so a list offers the
+     * consultant's own steps (acknowledge, start, complete, decline, hand over) only to that consultant.
+     */
+    private java.util.UUID consultantUserId;
+
     private String requestingProviderName;
 
     private UUID consultantId;

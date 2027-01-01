@@ -48,6 +48,12 @@
           {{ 'VISIT_SUMMARY.PENDING_SIGNATURE' | translate }}
         </p>
       }
+      @if (summary().unsignedPrescriptions) {
+        <p class="avs-pending-signature" role="status" data-testid="avs-unsigned-rx">
+          <span class="material-symbols-outlined" aria-hidden="true">prescriptions</span>
+          {{ 'CHECKOUT.UNSIGNED_RX_AFTER' | translate: { count: summary().unsignedPrescriptions } }}
+        </p>
+      }
       <app-visit-summary-sections [summary]="summary()" audience="staff" />
       @if (!hasSections()) {
         <p class="avs-empty" role="status">{{ 'VISIT_SUMMARY.NO_SECTIONS' | translate }}</p>

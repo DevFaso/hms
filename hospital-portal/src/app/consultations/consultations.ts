@@ -418,6 +418,59 @@ export class ConsultationsComponent implements OnInit {
     return isOrderCancellable(c.status) && this.authorship.isAuthor(c);
   }
 
+  /**
+   * QA r129 A-02: each row action is offered to the people the server accepts for it
+   * (ConsultationServiceImpl's actor rules), so no button can only fail. Choosing who answers is the
+   * requester's call; the consultant's steps are the assigned consultant's.
+   */
+  isRequester(c: ConsultationResponse): boolean {
+    return this.authorship.isUser(c.authorUserId);
+  }
+
+  isAssignedConsultant(c: ConsultationResponse): boolean {
+    return this.authorship.isUser(c.consultantUserId);
+  }
+
+  canAssign(c: ConsultationResponse): boolean {
+    return c.status === 'REQUESTED' && this.isRequester(c);
+  }
+
+  /** The requester, or the current consultant handing it over to a colleague. */
+  canReassign(c: ConsultationResponse): boolean {
+    return (
+      ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status) &&
+      (this.isRequester(c) || this.isAssignedConsultant(c))
+    );
+  }
+
+  canAcknowledge(c: ConsultationResponse): boolean {
+    return c.status === 'ASSIGNED' && this.isAssignedConsultant(c);
+  }
+
+  canSchedule(c: ConsultationResponse): boolean {
+    return (
+      ['ASSIGNED', 'ACKNOWLEDGED'].includes(c.status) &&
+      (this.isRequester(c) || this.isAssignedConsultant(c))
+    );
+  }
+
+  canStart(c: ConsultationResponse): boolean {
+    return (
+      ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED'].includes(c.status) && this.isAssignedConsultant(c)
+    );
+  }
+
+  canComplete(c: ConsultationResponse): boolean {
+    return c.status === 'IN_PROGRESS' && this.isAssignedConsultant(c);
+  }
+
+  canDecline(c: ConsultationResponse): boolean {
+    return (
+      ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status) &&
+      this.isAssignedConsultant(c)
+    );
+  }
+
   confirmCancel(c: ConsultationResponse): void {
     this.deletingItem.set(c);
     this.cancelReason.set('');

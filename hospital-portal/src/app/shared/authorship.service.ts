@@ -37,4 +37,13 @@ export class AuthorshipService {
     const me = this.auth.getUserProfile()?.id ?? this.auth.getUserId();
     return !!me && author === me;
   }
+
+  /**
+   * QA r129 A-02: the signed-in user is exactly this user. For a step the server gives to one named
+   * person and to nobody else, a super-admin included (a consultation's requester or consultant).
+   */
+  isUser(userId: string | null | undefined): boolean {
+    const me = this.auth.getUserProfile()?.id ?? this.auth.getUserId();
+    return !!me && !!userId && userId === me;
+  }
 }

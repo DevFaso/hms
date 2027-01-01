@@ -67,6 +67,11 @@ public class AfterVisitSummaryDTO {
      * shown "not finalised". It returns to normal once every note is signed.
      */
     private boolean pendingSignature;
+    /**
+     * QA r129 A-01: how many prescriptions of the visit still wait for a signature. The patient was not given
+     * them; the close screen and the staff summary warn about it. Staff only: 0 for the desk and the patient.
+     */
+    private int unsignedPrescriptions;
 
     /* --- Follow-up --- */
     private UUID followUpAppointmentId;

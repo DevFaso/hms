@@ -231,6 +231,7 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("RecordAccessPolicyImpl.unlessRestricted#findByIdUnscoped", "the access policy itself decides reach"),
         entry("RecordSharingOptOutServiceImpl.reach#findByIdUnscoped", PATIENT),
         entry("ReferralExpiryPersistence.tryExpire#findById", SYSTEM),
+        entry("UnsignedPrescriptionFollowUp.remindOverdue#findById", SYSTEM + " (the order the reminder row names; the reminder stays at that row's hospital, for its reader)"),
         entry("UnsignedNoteFollowUp.remindOverdue#findById", SYSTEM + " (the note the reminder row names; the reminder stays at that row's hospital, for its author)"),
         entry("SignableReportLocator.owningHospitalId#findById", "resolves the owning hospital FOR the caller's check"),
         entry("StaffSchedulingServiceImpl.findStaff#findById", ACTOR),

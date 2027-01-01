@@ -417,6 +417,34 @@ describe('InBasketPanelComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/encounters', 'enc-42']);
   });
 
+  it("QA r129 A-01: a prescription to sign opens that patient's prescriptions, and only for that item", () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'rx-1',
+            itemType: 'TASK',
+            referenceType: 'PRESCRIPTION_SIGNATURE',
+            patientId: 'pat-7',
+          }),
+          mockItem({ id: 'lab-1' }),
+        ]),
+      ),
+    );
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll(
+      '[data-testid="in-basket-open-prescriptions"]',
+    );
+    expect(buttons.length).toBe(1);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/prescriptions'], {
+      queryParams: { patientId: 'pat-7' },
+    });
+  });
+
   it('D4086: a chat item opens the conversation with its sender, and only that item', () => {
     inBasketSpy.getItems.and.returnValue(
       of(

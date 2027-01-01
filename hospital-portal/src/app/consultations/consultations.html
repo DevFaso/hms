@@ -260,7 +260,7 @@
                   >
                     <span class="material-symbols-outlined">visibility</span>
                   </button>
-                  @if (c.status === 'REQUESTED') {
+                  @if (canAssign(c)) {
                     <button
                       class="action-link assign"
                       (click)="openAssign(c, false)"
@@ -270,9 +270,7 @@
                       <span class="material-symbols-outlined">person_add</span>
                     </button>
                   }
-                  @if (
-                    ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status)
-                  ) {
+                  @if (canReassign(c)) {
                     <button
                       class="action-link assign reassign-btn"
                       (click)="openAssign(c, true)"
@@ -282,7 +280,7 @@
                       <span class="material-symbols-outlined">person_search</span>
                     </button>
                   }
-                  @if (c.status === 'ASSIGNED') {
+                  @if (canAcknowledge(c)) {
                     <button
                       class="action-link"
                       (click)="acknowledgeConsultation(c)"
@@ -292,7 +290,7 @@
                       <span class="material-symbols-outlined">check_circle</span>
                     </button>
                   }
-                  @if (['ASSIGNED', 'ACKNOWLEDGED'].includes(c.status)) {
+                  @if (canSchedule(c)) {
                     <button
                       class="action-link"
                       (click)="openSchedule(c)"
@@ -302,7 +300,7 @@
                       <span class="material-symbols-outlined">event</span>
                     </button>
                   }
-                  @if (['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED'].includes(c.status)) {
+                  @if (canStart(c)) {
                     <button
                       class="action-link"
                       (click)="startConsultation(c)"
@@ -312,7 +310,7 @@
                       <span class="material-symbols-outlined">play_arrow</span>
                     </button>
                   }
-                  @if (c.status === 'IN_PROGRESS') {
+                  @if (canComplete(c)) {
                     <button
                       class="action-link complete"
                       (click)="openComplete(c)"
@@ -322,9 +320,7 @@
                       <span class="material-symbols-outlined">task_alt</span>
                     </button>
                   }
-                  @if (
-                    ['ASSIGNED', 'ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(c.status)
-                  ) {
+                  @if (canDecline(c)) {
                     <button
                       class="action-link decline"
                       (click)="openDecline(c)"

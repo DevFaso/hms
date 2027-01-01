@@ -12340,6 +12340,9 @@
     "EDUCATION_PLACEHOLDER": "p. ej. Folleto de manejo de medicamentos",
     "FOLLOWUP_REASON_PLACEHOLDER": "p. ej. Control en 2 semanas",
     "SUMMARY_REQUIRED": "Introduzca un diagnóstico de alta o instrucciones para el paciente: el resumen de la visita no puede estar vacío.",
+    "UNSIGNED_RX_TITLE": "Recetas de esta visita sin firmar: {{count}}",
+    "UNSIGNED_RX_HINT": "Una receta sin firmar no se entrega al paciente, no puede dispensarse en farmacia y no figura en el resumen de la visita. Fírmela desde la página de recetas antes de completar el alta, o anúlela. También puede completar el alta ahora: quedará pendiente de firma en la bandeja de entrada del prescriptor.",
+    "UNSIGNED_RX_AFTER": "Visita cerrada con recetas sin firmar: {{count}}. El paciente no las recibió. Quedan pendientes de firma en la bandeja de entrada del prescriptor.",
     "DIAGNOSES_TOO_LONG": "Los diagnósticos de alta no deben superar los {{max}} caracteres en total (cada salto de línea cuenta como dos)."
   },
   "inBasket": {
@@ -12387,6 +12390,7 @@
     "unread_OTHER": "{{count}} sin leer",
     "urgent": "Urgente",
     "openVisitToSign": "Abrir la visita para firmar",
+    "openPrescriptionToSign": "Abrir las recetas para firmar",
     "lastUpdated": "Última actualización: {{time}}",
     "refreshing": "Actualizando...",
     "loadFailed": "No se pudo actualizar su bandeja de entrada. Inténtelo de nuevo.",

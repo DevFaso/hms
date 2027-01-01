@@ -442,10 +442,22 @@ public class EncounterServiceImpl implements EncounterService {
      */
     private void fillSummarySections(Encounter encounter,
                                      com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO avs) {
+        boolean desk = com.example.hms.controller.support.ReceptionistResponseShaping.isReceptionistOnly();
         if (afterVisitSummarySections != null) {
-            afterVisitSummarySections.fill(encounter, avs,
-                com.example.hms.controller.support.ReceptionistResponseShaping.isReceptionistOnly());
+            afterVisitSummarySections.fill(encounter, avs, desk);
         }
+        // QA r129 A-01: a visit closed with an order nobody signed says so to the clinician who closes or reads it.
+        if (unsignedPrescriptions != null && !desk && encounter != null) {
+            avs.setUnsignedPrescriptions((int) unsignedPrescriptions.countAwaitingSignature(encounter.getId()));
+        }
+    }
+
+    /** QA r129 A-01. Setter-injected like {@link #unsignedNotes}; null in constructor-built unit tests. */
+    private UnsignedPrescriptionFollowUp unsignedPrescriptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUnsignedPrescriptions(UnsignedPrescriptionFollowUp unsignedPrescriptions) {
+        this.unsignedPrescriptions = unsignedPrescriptions;
     }
 
     /**

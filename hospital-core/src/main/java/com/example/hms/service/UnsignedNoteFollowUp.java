@@ -75,6 +75,17 @@ public class UnsignedNoteFollowUp {
     private final Clock clock;
 
     /**
+     * QA r129 A-01: the same close also hands the visit's unsigned prescriptions to who can sign them, so every
+     * path that closes a visit does both. Setter-injected; null in hand-built unit tests.
+     */
+    private UnsignedPrescriptionFollowUp unsignedPrescriptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUnsignedPrescriptions(UnsignedPrescriptionFollowUp unsignedPrescriptions) {
+        this.unsignedPrescriptions = unsignedPrescriptions;
+    }
+
+    /**
      * The visit is closed: each of its notes still waiting for a signature goes to its author. Does nothing while
      * the visit is open, so a close path may call it whatever status it wrote.
      */
@@ -105,6 +116,18 @@ public class UnsignedNoteFollowUp {
             tx.executeWithoutResult(status -> fileNotesOf(encounterId));
         } catch (RuntimeException ex) {
             log.warn("Notes to sign not filed for encounter {}: {}", encounterId, ex.getClass().getSimpleName());
+        }
+        if (unsignedPrescriptions == null) {
+            return;
+        }
+        try {
+            // A transaction of its own again: a failure of one filing never costs the other, nor the close.
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            tx.executeWithoutResult(status -> unsignedPrescriptions.fileForVisit(encounterId));
+        } catch (RuntimeException ex) {
+            log.warn("Prescriptions to sign not filed for encounter {}: {}", encounterId,
+                ex.getClass().getSimpleName());
         }
     }
 

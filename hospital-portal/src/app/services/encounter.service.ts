@@ -315,6 +315,8 @@ export interface AfterVisitSummary {
   checkoutTimestamp: string;
   /** Provisional platform rule: a note of the visit still waits for its author's signature. */
   pendingSignature?: boolean;
+  /** QA r129 A-01: prescriptions of the visit still waiting for a signature (staff only). */
+  unsignedPrescriptions?: number;
   followUpAppointmentId?: string;
   followUpAppointmentDate?: string;
   /** The booked follow-up's time ("HH:mm"), service and clinician, when known. */

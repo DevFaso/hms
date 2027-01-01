@@ -12340,6 +12340,9 @@
     "EDUCATION_PLACEHOLDER": "ex. Fiche de gestion des médicaments",
     "FOLLOWUP_REASON_PLACEHOLDER": "ex. Contrôle dans 2 semaines",
     "SUMMARY_REQUIRED": "Saisissez un diagnostic de sortie ou des consignes pour le patient : le résumé de visite ne peut pas être vide.",
+    "UNSIGNED_RX_TITLE": "Prescriptions de cette consultation non signées : {{count}}",
+    "UNSIGNED_RX_HINT": "Une prescription non signée n’est pas remise au patient, ne peut pas être délivrée en pharmacie et ne figure pas dans le résumé de visite. Signez-la depuis la page des prescriptions avant de terminer la sortie, ou annulez-la. Vous pouvez aussi terminer la sortie maintenant : elle attendra une signature dans la boîte de réception du prescripteur.",
+    "UNSIGNED_RX_AFTER": "Consultation clôturée avec des prescriptions non signées : {{count}}. Le patient ne les a pas reçues. Elles attendent une signature dans la boîte de réception du prescripteur.",
     "DIAGNOSES_TOO_LONG": "Les diagnostics de sortie ne doivent pas dépasser {{max}} caractères au total (chaque retour à la ligne compte pour deux)."
   },
   "inBasket": {
@@ -12387,6 +12390,7 @@
     "unread_OTHER": "{{count}} non lus",
     "urgent": "Urgent",
     "openVisitToSign": "Ouvrir la consultation pour signer",
+    "openPrescriptionToSign": "Ouvrir les prescriptions pour signer",
     "lastUpdated": "Dernière actualisation : {{time}}",
     "refreshing": "Actualisation...",
     "loadFailed": "Impossible d’actualiser votre boîte de réception. Veuillez réessayer.",

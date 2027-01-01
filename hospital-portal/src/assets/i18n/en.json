@@ -12340,6 +12340,9 @@
     "EDUCATION_PLACEHOLDER": "e.g. Medication management handout",
     "FOLLOWUP_REASON_PLACEHOLDER": "e.g. Recheck in 2 weeks",
     "SUMMARY_REQUIRED": "Enter a discharge diagnosis or instructions for the patient: the after-visit summary cannot be empty.",
+    "UNSIGNED_RX_TITLE": "Prescriptions of this visit not signed: {{count}}",
+    "UNSIGNED_RX_HINT": "An unsigned prescription is not given to the patient, cannot be dispensed by a pharmacy and is left out of the visit summary. Sign it from the prescriptions page before you complete the discharge, or cancel it. You can also complete the discharge now: it will wait for a signature in the prescriber’s in-basket.",
+    "UNSIGNED_RX_AFTER": "Visit closed with prescriptions not signed: {{count}}. The patient was not given them. They wait for a signature in the prescriber’s in-basket.",
     "DIAGNOSES_TOO_LONG": "The discharge diagnoses must not exceed {{max}} characters in all (each line break counts as two)."
   },
   "inBasket": {
@@ -12387,6 +12390,7 @@
     "unread_OTHER": "{{count}} unread",
     "urgent": "Urgent",
     "openVisitToSign": "Open the visit to sign",
+    "openPrescriptionToSign": "Open the prescriptions to sign",
     "lastUpdated": "Last updated: {{time}}",
     "refreshing": "Refreshing...",
     "loadFailed": "Unable to refresh your inbox. Please try again.",

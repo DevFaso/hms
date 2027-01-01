@@ -1155,6 +1155,7 @@ public class ConsultationServiceImpl implements ConsultationService {
             .requestingProviderName(requester != null ? requester.getFullName() : null)
             .consultantId(consultant != null ? consultant.getId() : null)
             .consultantName(consultant != null ? consultant.getFullName() : null)
+            .consultantUserId(consultant != null && consultant.getUser() != null ? consultant.getUser().getId() : null)
             .encounterId(encounter != null ? encounter.getId() : null)
             .consultationType(consultation.getConsultationType())
             .specialtyRequested(consultation.getSpecialtyRequested())

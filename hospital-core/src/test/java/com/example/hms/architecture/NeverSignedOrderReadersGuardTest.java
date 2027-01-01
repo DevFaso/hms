@@ -49,6 +49,8 @@ class NeverSignedOrderReadersGuardTest {
         // The patient's own readers, the proxy's, the health summary, the patient apps (same API).
         Map.entry("service/impl/PatientMedicationServiceImpl.java", new Reader(ISSUED,
             "the patient's and the proxy's list, page and count: issued orders only")),
+        Map.entry("service/UnsignedPrescriptionFollowUp.java", new Reader("isProposal()",
+            "QA r129 A-01: reads only the never-signed orders of a closed visit, to ask their prescriber to sign")),
         Map.entry("service/PrescriptionServiceImpl.java", new Reader("PrescriptionIssuance.issuedOnly(",
             "/me/patient/prescriptions: issued orders only; the staff lists carry each row's status")),
         // Exports.
