@@ -38,6 +38,62 @@ class BillingInvoiceMapperTest {
         assertThat(dto.getEncounterDate()).startsWith("2026-11-03");
     }
 
+    /**
+     * QA r129 B-07: an invoice its credit notes took off whole, with nothing ever paid, is stored PAID; the
+     * answer marks it so the desk and the patient read "fully credited". Paid then credited stays plain PAID.
+     */
+    @Test
+    void anInvoiceCreditedWholeAndNeverPaidIsMarkedFullyCredited_r129B07() {
+        com.example.hms.repository.InvoiceAdjustmentRepository ledger =
+            org.mockito.Mockito.mock(com.example.hms.repository.InvoiceAdjustmentRepository.class);
+        BillingInvoiceMapper withLedger = new BillingInvoiceMapper();
+        withLedger.setAdjustments(ledger);
+        BillingInvoice invoice = new BillingInvoice();
+        invoice.setId(java.util.UUID.randomUUID());
+        invoice.setStatus(com.example.hms.enums.InvoiceStatus.PAID);
+        invoice.setTotalAmount(new java.math.BigDecimal("0.00"));
+        invoice.setAmountPaid(new java.math.BigDecimal("0.00"));
+        com.example.hms.model.InvoiceAdjustment creditNote = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+            .amount(new java.math.BigDecimal("1500.00")).build();
+        com.example.hms.model.InvoiceAdjustment waiver = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.WAIVER)
+            .amount(new java.math.BigDecimal("500.00")).build();
+        org.mockito.Mockito.when(ledger.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId()))
+            .thenReturn(java.util.List.of(creditNote));
+
+        BillingInvoiceResponseDTO dto = withLedger.toBillingInvoiceResponseDTO(invoice);
+        assertThat(dto.isFullyCredited()).isTrue();
+        // The stored status is untouched: receivables and reports read what they read before.
+        assertThat(dto.getStatus()).isEqualTo("PAID");
+        assertThat(withLedger.listMapping().apply(invoice).isFullyCredited()).isTrue();
+
+        // An exemption among them, or no adjustment at all (a bill of zero): not "fully credited".
+        org.mockito.Mockito.when(ledger.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId()))
+            .thenReturn(java.util.List.of(creditNote, waiver));
+        assertThat(withLedger.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+        org.mockito.Mockito.when(ledger.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId()))
+            .thenReturn(java.util.List.of());
+        assertThat(withLedger.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+
+        // Money came in (paid, then credited or refunded), or the invoice is not PAID: the ledger is not even read.
+        org.mockito.Mockito.clearInvocations(ledger);
+        invoice.setAmountPaid(new java.math.BigDecimal("1500.00"));
+        assertThat(withLedger.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+        invoice.setAmountPaid(new java.math.BigDecimal("0.00"));
+        invoice.setStatus(com.example.hms.enums.InvoiceStatus.CANCELLED);
+        assertThat(withLedger.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+        invoice.setStatus(com.example.hms.enums.InvoiceStatus.PAID);
+        invoice.setTotalAmount(new java.math.BigDecimal("1500.00"));
+        invoice.setAmountPaid(new java.math.BigDecimal("1500.00"));
+        assertThat(withLedger.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(ledger);
+        // A mapper built by hand (no ledger) answers false rather than failing.
+        invoice.setTotalAmount(new java.math.BigDecimal("0.00"));
+        invoice.setAmountPaid(new java.math.BigDecimal("0.00"));
+        assertThat(mapper.toBillingInvoiceResponseDTO(invoice).isFullyCredited()).isFalse();
+    }
+
     /** QA D148: the edit form sends the encounter code back; without it the link was dropped on save. */
     @Test
     void responseCarriesTheEncounterCode_D148() {

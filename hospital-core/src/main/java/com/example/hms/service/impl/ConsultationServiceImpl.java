@@ -940,6 +940,14 @@ public class ConsultationServiceImpl implements ConsultationService {
         }
     }
 
+    /** The role the consultation write endpoints ask for in their {@code @PreAuthorize}: held on the caller's own. */
+    private static boolean ownsRole(String... roles) {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext()
+            .getAuthentication();
+        return authentication != null
+            && com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(authentication, roles);
+    }
+
     private boolean isCoordinator(Consultation consultation) {
         if (scopeResolver.isVerifiedSuperAdmin()) {
             return true;
@@ -1142,6 +1150,12 @@ public class ConsultationServiceImpl implements ConsultationService {
             }
         }
 
+        // The same rules the write endpoints apply, so the list offers exactly what they accept.
+        boolean coordinates = isCoordinator(consultation);
+        UUID viewer = roleValidator.getCurrentUserId();
+        boolean isConsultant = viewer != null && consultant != null && consultant.getUser() != null
+            && viewer.equals(consultant.getUser().getId());
+
         return ConsultationResponseDTO.builder()
             .id(consultationId)
             .authorUserId(consultation.getRequestingProvider() != null && consultation.getRequestingProvider().getUser() != null
@@ -1155,6 +1169,9 @@ public class ConsultationServiceImpl implements ConsultationService {
             .requestingProviderName(requester != null ? requester.getFullName() : null)
             .consultantId(consultant != null ? consultant.getId() : null)
             .consultantName(consultant != null ? consultant.getFullName() : null)
+            .viewerMayAssign(coordinates && ownsRole("DOCTOR", "NURSE", "MIDWIFE"))
+            .viewerMaySchedule((coordinates || isConsultant) && ownsRole("DOCTOR"))
+            .viewerIsConsultant(isConsultant && ownsRole("DOCTOR"))
             .encounterId(encounter != null ? encounter.getId() : null)
             .consultationType(consultation.getConsultationType())
             .specialtyRequested(consultation.getSpecialtyRequested())

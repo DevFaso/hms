@@ -11,6 +11,16 @@ describe('DayMonthPipe (QA D1140)', () => {
     expect(pipe.transform(local, 'en-US')).toBe('Oct 31');
   });
 
+  // QA r129 B-02: the insurer pages (batches, payments, receivables) wrote « 1 janv. 2027 ».
+  it('writes the French first of a month "1er", and only the first', () => {
+    expect(pipe.transform('2027-01-01', 'fr-BF', true)).toBe('1er janv. 2027');
+    expect(pipe.transform('2027-01-01', 'fr-BF')).toBe('1er janv.');
+    expect(pipe.transform('2027-01-21', 'fr-BF', true)).toBe('21 janv. 2027');
+    expect(pipe.transform('2027-01-31', 'fr-BF', true)).toBe('31 janv. 2027');
+    expect(pipe.transform('2027-01-01', 'en-US', true)).toBe('Jan 1, 2027');
+    expect(pipe.transform('2027-01-01', 'es-ES', true)).toBe('1 ene 2027');
+  });
+
   it('includes an explicitly requested year in each supported locale', () => {
     for (const locale of ['en-US', 'fr-BF', 'es-ES']) {
       expect(pipe.transform(new Date(2024, 10, 12, 12), locale, true)).toContain('2024');

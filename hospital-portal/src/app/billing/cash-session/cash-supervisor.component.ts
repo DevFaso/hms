@@ -170,6 +170,8 @@ export class CashSupervisorComponent {
         this.busy.set(false);
         this.pending.set(null);
         this.sessions.update((list) => list.map((s) => (s.id === updated.id ? updated : s)));
+        // QA r129 B-01: a reopened till of an earlier day joins the « left open » list at once.
+        if (action.mode === 'reopen') this.loadLeftOpen(this.request);
         this.toast.success(
           this.translate.instant(
             action.mode === 'reopen'
@@ -236,17 +238,7 @@ export class CashSupervisorComponent {
           this.loading.set(false);
         },
       });
-    this.api
-      .leftOpen()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (rows) => {
-          if (seq === this.request) this.leftOpen.set(Array.isArray(rows) ? rows : []);
-        },
-        error: () => {
-          if (seq === this.request) this.leftOpen.set([]);
-        },
-      });
+    this.loadLeftOpen(seq);
     this.api
       .removedLines(this.date())
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -256,6 +248,20 @@ export class CashSupervisorComponent {
         },
         error: () => {
           if (seq === this.request) this.removed.set([]);
+        },
+      });
+  }
+
+  private loadLeftOpen(seq: number): void {
+    this.api
+      .leftOpen()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => {
+          if (seq === this.request) this.leftOpen.set(Array.isArray(rows) ? rows : []);
+        },
+        error: () => {
+          if (seq === this.request) this.leftOpen.set([]);
         },
       });
   }

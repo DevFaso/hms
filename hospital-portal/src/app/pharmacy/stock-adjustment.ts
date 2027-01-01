@@ -44,7 +44,7 @@ import {
   QuarantineLine,
 } from '../services/pharmacy.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { currentLocale } from '../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../shared/i18n/app-locale';
 import { serverInstant } from '../shared/date-utils';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -1369,7 +1369,7 @@ export class StockAdjustmentComponent implements OnInit {
     // by serverInstant, shown in the hospital's zone (r96), as the dateTime pipe does.
     // QA D4195 (r82): the pharmacy screens' one format, "28 oct. 2026, 23:58" (the dateTime pipe's).
     const at = serverInstant(stamp.replace(' ', 'T'));
-    const date = `${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ dateStyle: 'medium' })).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ timeStyle: 'short' })).format(at)}`;
+    const date = `${frenchFirst(new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ dateStyle: 'medium' })).format(at), currentLocale())}, ${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ timeStyle: 'short' })).format(at)}`;
     return lot
       ? this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL', { lot, date })
       : this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL_DATE', { date });

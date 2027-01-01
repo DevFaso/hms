@@ -100,6 +100,11 @@ public class BillingInvoiceResponseDTO {
     private String updatedAt;
 
     private String status;
+    /**
+     * QA r129 B-07: the status is PAID only because credit notes took the whole bill off, and nothing was ever
+     * paid: the screens write "fully credited", not "paid" ({@code InvoiceBalance.fullyCreditedOf}).
+     */
+    private boolean fullyCredited;
     private String notes;
 
     /** QA D1069: why, and when (ISO, server time), a cancelled invoice was cancelled. */

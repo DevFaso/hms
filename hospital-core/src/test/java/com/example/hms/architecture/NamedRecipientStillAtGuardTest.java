@@ -40,6 +40,7 @@ class NamedRecipientStillAtGuardTest {
         Map.entry("notification/ReferralNotices.java", 1),
         Map.entry("notification/DischargeNotices.java", 1),
         Map.entry("notification/ConsultationNotices.java", 1),
+        Map.entry("UnsignedPrescriptionFollowUp.java", 1),
         Map.entry("impl/PatientEducationServiceImpl.java", 1),
         Map.entry("CriticalValueNotificationService.java", 1),
         Map.entry("EncounterServiceImpl.java", 1),

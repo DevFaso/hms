@@ -25,6 +25,7 @@ import {
 } from '../../services/patient-portal.service';
 import { saveResponse } from '../../shared/download-file';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
+import { ShownInvoiceStatusPipe } from '../../shared/pipes/shown-invoice-status.pipe';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -62,6 +63,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
     CommonModule,
     FormsModule,
     EnumLabelPipe,
+    ShownInvoiceStatusPipe,
     TranslatePipe,
     CfaPipe,
     DialogA11yDirective,

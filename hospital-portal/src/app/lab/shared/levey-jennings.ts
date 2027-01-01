@@ -1,7 +1,7 @@
 import { LabQcEvent } from '../../services/lab.service';
 import { serverInstant } from '../../shared/date-utils';
 import { inHospitalZone } from '../../shared/hospital-clock';
-import { currentLocale, formatDecimal } from '../../shared/i18n/app-locale';
+import { currentLocale, formatDecimal, frenchFirst } from '../../shared/i18n/app-locale';
 
 /**
  * r96 (QC3): the Levey-Jennings geometry, shared by the QC dashboard and the approval queue.
@@ -105,9 +105,12 @@ function xLabels(
   const picks = [...new Set([0, Math.floor(n / 2), n - 1])];
   const at = (index: number) => serverInstant(events[index].recordedAt);
   const day = (index: number) =>
-    at(index).toLocaleDateString(
+    frenchFirst(
+      at(index).toLocaleDateString(
+        currentLocale(),
+        inHospitalZone({ month: 'short', day: 'numeric' }),
+      ),
       currentLocale(),
-      inHospitalZone({ month: 'short', day: 'numeric' }),
     );
   const time = (index: number) =>
     at(index).toLocaleTimeString(
@@ -201,15 +204,18 @@ export function buildLeveyJenningsGroups(events: LabQcEvent[]): LjGroup[] {
     ];
 
     const points: LjPoint[] = levelEvents.map((e, i) => {
-      const when = serverInstant(e.recordedAt).toLocaleString(
+      const when = frenchFirst(
+        serverInstant(e.recordedAt).toLocaleString(
+          currentLocale(),
+          inHospitalZone({
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        ),
         currentLocale(),
-        inHospitalZone({
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
       );
       return {
         x: xOf(i),

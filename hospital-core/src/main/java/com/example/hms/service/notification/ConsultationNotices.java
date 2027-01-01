@@ -19,7 +19,9 @@ import java.util.UUID;
 public class ConsultationNotices {
     private final NotificationService notifications;
     private final News2CareTeam teams;
-    private final com.example.hms.repository.StaffRepository staff;
+
+    /** Told to the requester: the urgent request reached nobody, and the requester chooses the consultant. */
+    static final String UNADDRESSED_KEY = "clinicalWork.consultation.urgentUnaddressed";
 
     public void requested(ConsultationUrgency urgency, Staff consultant, UUID hospital, UUID id, String requester) {
         if (urgency == null || urgency == ConsultationUrgency.ROUTINE || hospital == null) return;
@@ -31,13 +33,15 @@ public class ConsultationNotices {
             readers.removeIf(name -> name == null || name.isBlank() || name.equalsIgnoreCase(requester));
         }
         if (readers.isEmpty()) {
-            // QA r127 A-02, same class: an urgent request with no consultant here and nobody on call was only
-            // logged. The hospital's administrators are told, as a referral nobody can receive ends.
-            readers.addAll(staff.findActiveUsernamesByHospitalAndRole(hospital, "ROLE_HOSPITAL_ADMIN"));
-            readers.removeIf(name -> name == null || name.isBlank() || name.equalsIgnoreCase(requester));
-        }
-        if (readers.isEmpty()) {
-            log.warn("Priority consultation has no eligible recipient");
+            // QA r129 A-02: nobody is addressed and nobody is on call. Only the requester (or a super-admin) may
+            // choose who answers (ConsultationServiceImpl.requireCoordinator), so the requester is told at once
+            // that the request reached nobody. The administrators told since r127 are refused on the page.
+            if (requester != null && !requester.isBlank()) {
+                notifications.createNotification(UNADDRESSED_KEY, new Object[0], requester, "CONSULTATION_UPDATE", id);
+            } else {
+                log.warn("Priority consultation has no eligible recipient");
+            }
+            return;
         }
         for (String reader : readers) {
             notifications.createNotification("clinicalWork.consultation.urgent", new Object[0], reader,

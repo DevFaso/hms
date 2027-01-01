@@ -292,8 +292,63 @@ class InsurerClaimsPostgresIT {
     }
 
     private InsurerClaimBatchDTO draft(UUID payer) {
-        return batches.create(InsurerClaimBatchRequestDTO.builder().payerId(payer).periodFrom(FROM).periodTo(TO)
+        return draft(payer, FROM, TO);
+    }
+
+    /** A draft asked for under a new key each time, as a page opened again asks for it. */
+    private InsurerClaimBatchDTO draft(UUID payer, LocalDate from, LocalDate to) {
+        return batches.create(InsurerClaimBatchRequestDTO.builder().payerId(payer).periodFrom(from).periodTo(to)
             .clientRequestId(UUID.randomUUID()).build());
+    }
+
+    @Test
+    @DisplayName("QA r129 B-08: a period that has a draft is not prepared twice, even by two requests at once; "
+        + "another period, another payer and a period whose draft was sent still get their own draft")
+    void aPeriodIsPreparedOnce() throws Exception {
+        Issued first = issued("Premier", planP, NOVEMBER, "5000");
+        issued("AutrePayeur", planQ, NOVEMBER, "4000");
+
+        InsurerClaimBatchDTO draft = draft(payerP);
+        assertThat(draft.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(first.share());
+        // Asked again under another key (the page opened again): the standing draft, with its lines.
+        InsurerClaimBatchDTO again = draft(payerP);
+        assertThat(again.getId()).isEqualTo(draft.getId());
+        assertThat(again.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(first.share());
+        assertThat(draftsOf(payerP)).isEqualTo(1);
+        // Another period and another payer are other bordereaux.
+        assertThat(draft(payerP, FROM.plusDays(1), TO).getId()).isNotEqualTo(draft.getId());
+        assertThat(draft(payerQ).getId()).isNotEqualTo(draft.getId());
+        assertThat(draftsOf(payerP)).isEqualTo(2);
+
+        // Two requests at the same moment, each under its own key, for a period with no draft yet: one draft.
+        LocalDate from = FROM.plusDays(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<UUID>> asked = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            Callable<UUID> attempt = () -> {
+                LocaleContextHolder.setLocale(Locale.FRENCH);
+                start.await();
+                return draft(payerP, from, TO).getId();
+            };
+            asked.add(pool.submit(attempt));
+        }
+        start.countDown();
+        UUID one = asked.get(0).get(60, TimeUnit.SECONDS);
+        UUID other = asked.get(1).get(60, TimeUnit.SECONDS);
+        pool.shutdownNow();
+        assertThat(one).isEqualTo(other);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.insurer_claim_batches WHERE hospital_id = ?"
+            + " AND payer_id = ? AND period_from = ?", Integer.class, hospitalA, payerP, from)).isEqualTo(1);
+
+        // Once the draft is sent, the period can be prepared again (for what became claimable since).
+        batches.submit(draft.getId(), new InsurerClaimBatchSubmitRequestDTO());
+        assertThat(draft(payerP).getId()).isNotEqualTo(draft.getId());
+    }
+
+    private int draftsOf(UUID payer) {
+        return jdbc.queryForObject("SELECT count(*) FROM billing.insurer_claim_batches WHERE hospital_id = ?"
+            + " AND payer_id = ? AND status = 'DRAFT'", Integer.class, hospitalA, payer);
     }
 
     private InsurerClaimBatchDTO sent(UUID payer) {
@@ -489,7 +544,8 @@ class InsurerClaimsPostgresIT {
         assertThat(draft.getWarningCount()).isPositive();
 
         // A share is on one bordereau at a time: a second draft finds nothing, and adding it by hand is refused.
-        InsurerClaimBatchDTO second = draft(payerP);
+        // QA r129 B-08: the same period again answers the first draft, so the second one is of another period.
+        InsurerClaimBatchDTO second = draft(payerP, FROM.plusDays(1), TO);
         assertThat(second.getLines()).isEmpty();
         UUID secondId = second.getId();
         InsurerClaimBatchSharesRequestDTO add = InsurerClaimBatchSharesRequestDTO.builder()
@@ -1226,7 +1282,18 @@ class InsurerClaimsPostgresIT {
         InsurerClaimBatchDTO lastClaim = draft(payerQ);
         assertThat(lastClaim.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(owed.share());
 
-        // Nothing left to claim once that share is on a bordereau: no new bordereau for it.
+        // Review of #1955 (F4): asked again for the same period, the standing draft is answered, not "nothing
+        // owed" (its own lines took the payer's last claimable share). No second bordereau.
+        InsurerClaimBatchDTO again = draft(payerQ);
+        assertThat(again.getId()).isEqualTo(lastClaim.getId());
+        assertThat(draftsOf(payerQ)).isEqualTo(1);
+
+        // Nothing left to claim once that share is on a bordereau: no new bordereau for it, in another period
+        // or once the draft is sent.
+        assertThatThrownBy(() -> draft(payerQ, FROM.plusDays(1), TO))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));
+        batches.submit(lastClaim.getId(), new InsurerClaimBatchSubmitRequestDTO());
         assertThatThrownBy(() -> draft(payerQ))
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));

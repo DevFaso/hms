@@ -569,7 +569,8 @@
             @for (r of visibleReferrals(); track r.id) {
               <tr class="data-row" [class.row-overdue]="isOverdue(r)">
                 <td>
-                  {{ patientDisplay(r) }}<small>{{ r.patient?.mrn }}</small>
+                  {{ patientDisplay(r) }}
+                  <small class="row-sub" data-testid="referral-row-mrn">{{ r.patient?.mrn }}</small>
                 </td>
                 <td>{{ r.obgyn?.displayName || ('CARE_DASH.UNASSIGNED' | translate) }}</td>
                 <td>{{ 'MATERNITY.CONTEXT_' + r.careContext | translate }}</td>

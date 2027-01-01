@@ -71,6 +71,45 @@ public final class InvoiceBalance {
     }
 
     /**
+     * QA r129 B-07: an invoice whose credit notes took the whole bill off, with nothing ever paid. Its stored
+     * status is PAID (nothing is owed: {@link #settledStatusOf}), and the desk and the patient read "Paid" at
+     * 0 F for a bill nobody paid. Every surface that writes the status to a reader (the API's
+     * {@code fullyCredited}, the invoice PDF) says "fully credited" instead. The stored status is unchanged, so
+     * receivables and reports read what they read before. An invoice that was paid, then credited or refunded,
+     * stays "Paid": money did come in.
+     *
+     * @param standing the adjustments in force on the invoice (reversed ones left out)
+     */
+    public static boolean fullyCreditedOf(BillingInvoice invoice,
+                                          java.util.List<com.example.hms.model.InvoiceAdjustment> standing) {
+        if (!settledWithNothingPaid(invoice) || standing == null) {
+            return false;
+        }
+        boolean credited = false;
+        for (com.example.hms.model.InvoiceAdjustment adjustment : standing) {
+            if (adjustment == null || !adjustment.isLive()) {
+                continue;
+            }
+            // A discount or an exemption is not a credit note: such a bill keeps its status.
+            if (adjustment.getType() != com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE) {
+                return false;
+            }
+            credited = true;
+        }
+        return credited;
+    }
+
+    /**
+     * QA r129 B-07: PAID with a bill of zero and no money ever received: the only invoices
+     * {@link #fullyCreditedOf} needs the adjustments of (a list reads them for these rows alone).
+     */
+    public static boolean settledWithNothingPaid(BillingInvoice invoice) {
+        return invoice != null && invoice.getStatus() == InvoiceStatus.PAID
+            && (invoice.getTotalAmount() == null || invoice.getTotalAmount().signum() == 0)
+            && (invoice.getAmountPaid() == null || invoice.getAmountPaid().signum() == 0);
+    }
+
+    /**
      * Billing-money plan PR 8: the money the hospital still holds on the invoice: every franc received less what
      * was handed back on refunds paid out. Never below zero.
      */

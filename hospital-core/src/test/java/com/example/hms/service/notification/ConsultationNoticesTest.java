@@ -16,17 +16,22 @@ import static org.mockito.Mockito.*;
 class ConsultationNoticesTest {
     private final NotificationService bell = mock(NotificationService.class);
     private final News2CareTeam teams = mock(News2CareTeam.class);
-    private final com.example.hms.repository.StaffRepository staff = mock(com.example.hms.repository.StaffRepository.class);
-    private final ConsultationNotices notices = new ConsultationNotices(bell, teams, staff);
+        private final ConsultationNotices notices = new ConsultationNotices(bell, teams);
 
     @Test
-    void qaR127A02_anUrgentRequestNobodyCoversReachesTheAdministrators() {
+    void qaR129A02_anUrgentRequestNobodyCoversTellsTheRequesterWhoMayAssignIt() {
         when(teams.onCallDoctors(site)).thenReturn(Set.of());
-        when(staff.findActiveUsernamesByHospitalAndRole(site, "ROLE_HOSPITAL_ADMIN"))
-            .thenReturn(java.util.List.of("admin", "requester"));
         notices.requested(ConsultationUrgency.URGENT, null, site, id, "requester");
-        verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "admin", "CONSULTATION_UPDATE", id);
+        verify(bell).createNotification(ConsultationNotices.UNADDRESSED_KEY, new Object[0], "requester",
+            "CONSULTATION_UPDATE", id);
         verifyNoMoreInteractions(bell);
+    }
+
+    @Test
+    void qaR129A02_noAdministratorIsSentToAPageThatRefusesThem() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+            "src/main/java/com/example/hms/service/notification/ConsultationNotices.java"));
+        org.assertj.core.api.Assertions.assertThat(source).doesNotContain("ROLE_HOSPITAL_ADMIN");
     }
     private final UUID site = UUID.randomUUID();
     private final UUID id = UUID.randomUUID();
@@ -89,7 +94,8 @@ class ConsultationNoticesTest {
         checkUnavailable(provider);
         provider.setUser(null);
         checkUnavailable(provider);
-        verifyNoInteractions(bell);
+        verify(bell, never()).createNotification(eq("clinicalWork.consultation.urgent"), any(), any(), any(),
+            any(UUID.class));
     }
 
     @Test
@@ -99,6 +105,9 @@ class ConsultationNoticesTest {
         verify(bell).createNotification("clinicalWork.consultation.urgent", new Object[0], "cover", "CONSULTATION_UPDATE", id);
         notices.requested(ConsultationUrgency.STAT, null, site, id, "reader");
         notices.requested(ConsultationUrgency.URGENT, null, site, id, "reader");
+        // QA r129 A-02: with nobody else to tell, the requester learns the request reached nobody.
+        verify(bell, times(2)).createNotification(ConsultationNotices.UNADDRESSED_KEY, new Object[0], "reader",
+            "CONSULTATION_UPDATE", id);
         verifyNoMoreInteractions(bell);
     }
 

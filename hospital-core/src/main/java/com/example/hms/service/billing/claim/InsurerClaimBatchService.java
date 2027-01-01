@@ -128,8 +128,20 @@ public class InsurerClaimBatchService {
                 return detailOf(replay);
             }
         }
-        Payer payer = payerRepository.findByIdAndHospitalId(body.getPayerId(), actor.hospitalId())
+        // QA r129 B-08: the payer's row is locked to the end of the transaction, so two requests for the same
+        // payer are served one after the other and the second one reads the draft the first one made.
+        Payer payer = payerRepository.lockByIdAtHospital(body.getPayerId(), actor.hospitalId())
             .orElseThrow(() -> new FieldBusinessException("payerId", "billing.claim.payerNotFound"));
+        // QA r129 B-08: a period that already has a draft is not prepared again (a second click under another key,
+        // the page reopened while the first answer was slow): its shares are on the first draft, so the second was
+        // empty. The standing draft is answered; shares that became claimable since are added to it from its page.
+        List<InsurerClaimBatch> standing = batchRepository.findDraftsAtHospitalFor(actor.hospitalId(), payer.getId(),
+            body.getPeriodFrom(), body.getPeriodTo());
+        if (!standing.isEmpty()) {
+            return detailOf(standing.get(0));
+        }
+        // After the standing draft (review of #1955): a deactivated payer's first draft took its last claimable
+        // shares, so asking for the same period again answers that draft instead of "nothing owed".
         List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(payer.getId(), actor.hospitalId());
         // Review of #1421 (F2): a deactivated payer takes a bordereau only to claim the shares it still owes.
         if (!payer.isActive() && open.isEmpty()) {

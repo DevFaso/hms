@@ -630,6 +630,7 @@ public final class PatientSafeView {
             .createdAt(staff.getCreatedAt())
             .updatedAt(staff.getUpdatedAt())
             .status(staff.getStatus())
+            .fullyCredited(staff.isFullyCredited())
             .cancelledAt(staff.getCancelledAt())
             .build();
     }

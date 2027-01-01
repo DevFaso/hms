@@ -287,9 +287,11 @@
                     <td>{{ inv.amount | cfa }}</td>
                     <td>{{ inv.balance | cfa }}</td>
                     <td>
-                      <span class="portal-status-chip" [attr.data-status]="inv.status">{{
-                        inv.status | enumLabel: 'invoiceStatus'
-                      }}</span>
+                      <span
+                        class="portal-status-chip"
+                        [attr.data-status]="inv | shownInvoiceStatus"
+                        >{{ inv | shownInvoiceStatus | enumLabel: 'invoiceStatus' }}</span
+                      >
                     </td>
                   </tr>
                 }

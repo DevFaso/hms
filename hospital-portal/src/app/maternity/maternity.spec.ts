@@ -1205,6 +1205,25 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
 
   // Review of #1809: what a save changed is shown wherever it is still on screen, the form it was
   // sent from dismissed or not; and a page left and opened again reads it again.
+  it('QA r129 A L-04: in the referral queue the record number sits under the name, never glued to it', () => {
+    const cmp = fixture.componentInstance;
+    cmp.activeTab.set('referrals');
+    cmp.referrals.set([
+      {
+        id: 'r-a',
+        status: 'SUBMITTED',
+        patientId: 'p-a',
+        patient: { id: 'p-a', firstName: 'Test', lastName: 'Patiente', mrn: 'MRN-TEST-1' },
+      } as never,
+    ]);
+    fixture.detectChanges();
+    const mrn = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="referral-row-mrn"]',
+    )!;
+    expect(mrn.textContent).toBe('MRN-TEST-1');
+    expect(getComputedStyle(mrn).display).toBe('block');
+  });
+
   it('a referral started that ends after its detail was closed and opened again shows it started, and no longer offers to start it', () => {
     const cmp = fixture.componentInstance;
     // The doctor's own list: a referral started stays on it (the awaiting queue is read again instead).

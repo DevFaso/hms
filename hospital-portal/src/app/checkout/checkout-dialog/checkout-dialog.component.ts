@@ -71,6 +71,7 @@ export class CheckoutDialogComponent {
   @Input() set encounter(value: EncounterResponse | null) {
     const changed = value?.id !== this._encounter?.id;
     this._encounter = value;
+    if (changed) this.unsignedRx.set([]);
     if (changed && value) this.prefill(value);
   }
   get encounter(): EncounterResponse | null {
@@ -103,6 +104,14 @@ export class CheckoutDialogComponent {
     'PARTNER_REJECTED',
   ]);
   private static readonly CLOSED_REFERRAL = new Set(['CANCELLED', 'REJECTED']);
+  /** QA r129 A-01: written, never signed. The patient has not been given these. */
+  private static readonly UNSIGNED_RX = new Set(['DRAFT', 'PENDING_SIGNATURE']);
+
+  /**
+   * QA r129 A-01: the visit's prescriptions still waiting for a signature. The close is never blocked:
+   * the form warns before it, and the summary says it again after.
+   */
+  readonly unsignedRx = signal<PrescriptionResponse[]>([]);
 
   /* ── Form fields ──────────────────────── */
   followUpInstructions = signal('');
@@ -236,6 +245,11 @@ export class CheckoutDialogComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(({ problems, prescriptions, referrals }) => {
         if (this._encounter?.id !== enc.id) return;
+        this.unsignedRx.set(
+          prescriptions
+            .filter((rx) => rx.encounterId === enc.id)
+            .filter((rx) => CheckoutDialogComponent.UNSIGNED_RX.has(rx.status)),
+        );
         const diagnoses = problems
           .filter((p) => p.status !== 'RESOLVED' && p.status !== 'INACTIVE')
           // Recorded or reviewed during the visit (not the illness's onset).

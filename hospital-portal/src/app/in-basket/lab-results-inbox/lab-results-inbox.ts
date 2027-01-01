@@ -19,7 +19,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { DashboardService, DoctorResultQueueItem } from '../../services/dashboard.service';
 import { HospitalScopeChipComponent } from '../../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { HospitalScopeHintComponent } from '../../shared/hospital-scope-chip/hospital-scope-hint.component';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../../shared/i18n/app-locale';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { LabValuePipe } from '../../lab/shared/lab-value.pipe';
 import { LabService } from '../../services/lab.service';
@@ -441,15 +441,18 @@ export class LabResultsInboxComponent {
     // D4161: the year and a two-digit hour are always shown, as every other
     // lane screen does (the dateTime pipe); a critical result from two years
     // ago must not read like one released this morning.
-    return parsed.toLocaleString(
+    return frenchFirst(
+      parsed.toLocaleString(
+        currentLocale(),
+        inHospitalZone({
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      ),
       currentLocale(),
-      inHospitalZone({
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
     );
   }
 }

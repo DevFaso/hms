@@ -16,6 +16,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { markServerFieldErrors } from '../../shared/forms/server-field-errors';
 import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const BASE = '/billing/payers';
@@ -309,6 +310,12 @@ describe('PayersComponent (billing-money plan PR 6)', () => {
     expect(el().querySelector('[data-testid="payers-replace-question"]')?.textContent).toContain(
       '01/12/2026',
     );
+    // QA r129 B-04: the app-wide field marks leave the tick box alone; the question is printed once.
+    const box = el().querySelector<HTMLInputElement>('#pr-replace')!;
+    const again = fieldErrorsResponse({ replaceScheduled: 'Une règle est déjà prévue.' });
+    expect(markServerFieldErrors(box.closest('form'), again)).toEqual([]);
+    expect(el().querySelectorAll('.invalid-field-msg').length).toBe(0);
+    expect(getComputedStyle(box).flexShrink).toBe('0');
   });
 
   it('edits a payer: the code stays, the name and type are sent, the answer is shown', async () => {
@@ -387,6 +394,11 @@ describe('PayersComponent (billing-money plan PR 6)', () => {
     expect(el().querySelector('[data-testid="payers-terms-question"]')?.textContent).toContain(
       'janv. 2027',
     );
+    // QA r129 B-04: the same for the terms' tick box.
+    const termsBox = el().querySelector<HTMLInputElement>('#pt-replace')!;
+    const asked = fieldErrorsResponse({ replaceScheduled: 'Des taux sont déjà prévus.' });
+    expect(markServerFieldErrors(termsBox.closest('form'), asked)).toEqual([]);
+    expect(el().querySelectorAll('.invalid-field-msg').length).toBe(0);
     component.termsForm.replaceScheduled = true;
     component.saveTerms();
     const again = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/terms'));

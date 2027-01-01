@@ -38,8 +38,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -418,7 +416,7 @@ public class MedicalCertificateServiceImpl implements MedicalCertificateService 
     }
 
     private static String date(LocalDate day, Locale locale) {
-        return day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale));
+        return com.example.hms.utility.DisplayDates.longDate(day, locale);
     }
 
     private static String doctorName(Staff doctor) {

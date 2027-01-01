@@ -15,6 +15,7 @@ import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.EndedStayOrderGuard;
 import com.example.hms.service.support.DeceasedPatientGuard;
 import com.example.hms.service.support.OrderReviewHoldGuard;
+import com.example.hms.utility.DisplayDates;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +29,6 @@ import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -195,7 +194,6 @@ public class OrdonnancePdfService {
     }
 
     byte[] render(Prescription rx, List<Prescription> lines, Locale locale) {
-        DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale);
         try (PharmacyPdfWriter pdf = new PharmacyPdfWriter(false)) {
             writeHospital(pdf, rx.getHospital());
             pdf.rule();
@@ -204,8 +202,8 @@ public class OrdonnancePdfService {
             pdf.space(4f);
             LocalDate prescribedOn = rx.getCreatedAt() != null ? rx.getCreatedAt().toLocalDate() : null;
             pdf.field(label(locale, "pdf.ordonnance.date"),
-                    prescribedOn == null ? null : date.format(prescribedOn), 11f);
-            writePatient(pdf, rx, locale, date);
+                    prescribedOn == null ? null : DisplayDates.longDate(prescribedOn, locale), 11f);
+            writePatient(pdf, rx, locale);
             pdf.field(label(locale, "pdf.ordonnance.prescriber"), prescriberLine(rx, locale), 11f);
             pdf.space(6f);
             pdf.rule();
@@ -247,15 +245,14 @@ public class OrdonnancePdfService {
         }
     }
 
-    private void writePatient(PharmacyPdfWriter pdf, Prescription rx, Locale locale,
-                                     DateTimeFormatter date) throws IOException {
+    private void writePatient(PharmacyPdfWriter pdf, Prescription rx, Locale locale) throws IOException {
         Patient patient = rx.getPatient();
         pdf.field(label(locale, "pdf.ordonnance.patient"), patient == null ? null : patient.getFullName(), 11f);
         if (patient == null) {
             return;
         }
         if (patient.getDateOfBirth() != null) {
-            pdf.field(label(locale, "pdf.rxcopy.birthDate"), date.format(patient.getDateOfBirth()), 11f);
+            pdf.field(label(locale, "pdf.rxcopy.birthDate"), DisplayDates.longDate(patient.getDateOfBirth(), locale), 11f);
             if (rx.getCreatedAt() != null && !patient.getDateOfBirth().isAfter(rx.getCreatedAt().toLocalDate())) {
                 java.time.Period age = java.time.Period.between(patient.getDateOfBirth(), rx.getCreatedAt().toLocalDate());
                 pdf.field(label(locale, "pdf.ordonnance.age"), label(locale, "pdf.ordonnance.ageValue",

@@ -65,6 +65,17 @@ export function currentLocale(): string {
 }
 
 /**
+ * QA r129 B-02: French writes the first day of a month "1er" ("1er janv. 2027", "vendredi
+ * 1er janvier"), and only the first; `Intl` and Angular's `formatDate` write "1". THE one place
+ * that adds it: the `dateTime` and `dayMonth` pipes and every `Intl` date with a spelled month go
+ * through here (scripts/lib/display-dates.test.mjs fails on one that does not). English and
+ * Spanish are returned as they came.
+ */
+export function frenchFirst(text: string, locale: string = currentLocale()): string {
+  return /^fr(?:-|$)/i.test(locale) ? text.replace(/\b1(?=[ \u00a0]\p{L})/u, '1er') : text;
+}
+
+/**
  * THE hour-and-minute options of a clock time: "08:30" in French and Spanish, "8:30 AM" in English
  * (QA D348). `hour: 'numeric'` alone printed « 2:04 » on a French screen (QA Low 2026-12-16, the
  * results panel); scripts/lib/clock-time-format.test.mjs keeps every formatter on this rule.

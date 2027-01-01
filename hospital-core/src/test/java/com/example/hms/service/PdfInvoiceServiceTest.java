@@ -750,6 +750,65 @@ class PdfInvoiceServiceTest {
         assertThat(today).contains("Refusé par RAMU (", ") : Hors délai").doesNotContain("l’assureur");
     }
 
+    /** QA r129 B-07: a bill its credit notes took off whole, never paid, is not printed "Payée". */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "fr|Entièrement créditée|Payée", "en|Fully credited|Paid", "es|Totalmente abonada|Pagada"})
+    void aFullyCreditedInvoiceNobodyPaidIsNotPrintedPaid_r129B07(String lang, String credited, String paid)
+            throws Exception {
+        PdfInvoiceService real = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
+        Locale locale = Locale.forLanguageTag(lang);
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setTotalAmount(new BigDecimal("0.00"));
+        invoice.setAmountPaid(new BigDecimal("0.00"));
+        com.example.hms.model.InvoiceAdjustment creditNote = com.example.hms.model.InvoiceAdjustment.builder()
+            .type(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE)
+            .amount(new BigDecimal("1500.00")).reason("Acte non réalisé").build();
+
+        String statusLine = statusLineOf(real.generateInvoicePdf(invoice, items, List.of(), List.of(creditNote), locale),
+            locale);
+        assertThat(statusLine).contains(credited).doesNotContain(paid);
+
+        // Money came in, then the bill was credited: it stays "Paid".
+        invoice.setAmountPaid(new BigDecimal("1500.00"));
+        invoice.setAmountRefunded(new BigDecimal("1500.00"));
+        assertThat(statusLineOf(real.generateInvoicePdf(invoice, items, List.of(), List.of(creditNote), locale),
+            locale)).contains(paid).doesNotContain(credited);
+
+        // A reversed credit note, or an exemption, is not a credit note in force.
+        invoice.setAmountPaid(new BigDecimal("0.00"));
+        invoice.setAmountRefunded(BigDecimal.ZERO);
+        creditNote.setReversedAt(java.time.LocalDateTime.of(2027, 1, 2, 9, 0));
+        assertThat(statusLineOf(real.generateInvoicePdf(invoice, items, List.of(), List.of(creditNote), locale),
+            locale)).contains(paid).doesNotContain(credited);
+    }
+
+    /** The PDF's line "Statut : …", found by the label's own prefix in the real bundle. */
+    private static String statusLineOf(byte[] pdf, Locale locale) throws Exception {
+        String prefix = com.example.hms.i18n.TestMessageSources.bundles()
+            .getMessage("pdf.invoice.status", new Object[] {"@"}, locale);
+        prefix = prefix.substring(0, prefix.indexOf('@')).strip();
+        for (String line : textOf(pdf).split("\\R")) {
+            if (line.strip().startsWith(prefix)) {
+                return line;
+            }
+        }
+        throw new AssertionError("no status line in the PDF");
+    }
+
+    /** QA r129 B-02: an invoice of the first of a month reads "1er janv. 2027" in French, unchanged elsewhere. */
+    @Test
+    void theFirstOfAMonthIsPrintedTheFrenchWay_r129B02() throws Exception {
+        PdfInvoiceService real = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
+        invoice.setInvoiceDate(LocalDate.of(2027, 1, 1));
+        invoice.setDueDate(LocalDate.of(2027, 1, 31));
+
+        assertThat(textOf(real.generateInvoicePdf(invoice, items, Locale.FRENCH)))
+            .contains("Date : 1er janv. 2027", "31 janv. 2027").doesNotContain("Date : 1 janv. 2027");
+        assertThat(textOf(real.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Jan 1, 2027");
+        assertThat(textOf(real.generateInvoicePdf(invoice, items, Locale.forLanguageTag("es")))).contains("1 ene 2027");
+    }
+
     private static List<String> amounts(java.util.regex.Pattern money, String text) {
         List<String> found = new java.util.ArrayList<>();
         java.util.regex.Matcher m = money.matcher(text);

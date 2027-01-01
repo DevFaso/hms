@@ -426,6 +426,113 @@ describe('CheckoutDialogComponent — prefilled from the visit (QA D960)', () =>
     expect(TestBed.inject(PrescriptionService).list).toHaveBeenCalledWith({ encounterId: 'enc-9' });
   });
 
+  it('QA r129 A-01: warns that a prescription of the visit is unsigned, and still lets the visit close', async () => {
+    await open(true);
+    const fixture = TestBed.createComponent(CheckoutDialogComponent);
+    fixture.componentInstance.encounter = {
+      id: 'enc-9',
+      patientId: 'p1',
+      hospitalId: 'h1',
+      encounterDate: '2026-10-27T08:00:00',
+    } as unknown as EncounterResponse;
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    // Only this visit's unsigned order: not the signed, the cancelled or another visit's.
+    const warning = el.querySelector('[data-testid="checkout-unsigned-rx"]');
+    expect(warning?.getAttribute('role')).toBe('alert');
+    expect(Array.from(warning!.querySelectorAll('li')).map((li) => li.textContent?.trim())).toEqual(
+      ['Brouillon'],
+    );
+
+    // A warning, not a block: the same submit closes the visit, and the summary says it again.
+    const encounters = TestBed.inject(EncounterService) as jasmine.SpyObj<EncounterService>;
+    encounters.checkOut.and.returnValue(
+      of({
+        encounterId: 'enc-9',
+        dischargeDiagnoses: [],
+        unsignedPrescriptions: 1,
+      } as unknown as AfterVisitSummary),
+    );
+    expect(fixture.componentInstance.checkoutBlockReason()).toBeNull();
+    fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(encounters.checkOut).toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="avs-unsigned-rx"]')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('review of #1955: after the close it says who was asked to sign, and never promises a task nobody got', async () => {
+    await open(true);
+    const encounters = TestBed.inject(EncounterService) as jasmine.SpyObj<EncounterService>;
+    const closeWith = (unsigned: number, nobody: number | undefined): HTMLElement => {
+      const fixture = TestBed.createComponent(CheckoutDialogComponent);
+      fixture.componentInstance.encounter = {
+        id: 'enc-9',
+        patientId: 'p1',
+        hospitalId: 'h1',
+        encounterDate: '2026-10-27T08:00:00',
+      } as unknown as EncounterResponse;
+      encounters.checkOut.and.returnValue(
+        of({
+          encounterId: 'enc-9',
+          dischargeDiagnoses: [],
+          unsignedPrescriptions: unsigned,
+          unsignedPrescriptionsNobodyAsked: nobody,
+        } as unknown as AfterVisitSummary),
+      );
+      fixture.detectChanges();
+      fixture.componentInstance.submit();
+      fixture.detectChanges();
+      return fixture.nativeElement;
+    };
+    const asked = '[data-testid="avs-unsigned-rx-asked"]';
+    const nobody = '[data-testid="avs-unsigned-rx-nobody"]';
+
+    // A midwife closing her own visit with her own draft: nobody is asked, and the text says so.
+    const alone = closeWith(1, 1);
+    expect(alone.querySelector(nobody)).not.toBeNull();
+    expect(alone.querySelector(asked)).toBeNull();
+    // The prescriber was asked.
+    const told = closeWith(1, 0);
+    expect(told.querySelector(asked)).not.toBeNull();
+    expect(told.querySelector(nobody)).toBeNull();
+    // Both kinds on one visit.
+    const mixed = closeWith(3, 1);
+    expect(mixed.querySelector(asked)).not.toBeNull();
+    expect(mixed.querySelector(nobody)).not.toBeNull();
+    // A server that does not say promises nothing.
+    const silent = closeWith(2, undefined);
+    expect(silent.querySelector('[data-testid="avs-unsigned-rx"]')).not.toBeNull();
+    expect(silent.querySelector(asked)).toBeNull();
+  });
+
+  it('QA r129 A-01: says nothing when every prescription of the visit is signed', async () => {
+    await open(true);
+    const rx = TestBed.inject(PrescriptionService) as jasmine.SpyObj<PrescriptionService>;
+    rx.list.and.returnValue(
+      of([
+        { id: 'r1', encounterId: 'enc-8', medicationName: 'Signée', status: 'SIGNED' },
+      ] as PrescriptionResponse[]),
+    );
+    const fixture = TestBed.createComponent(CheckoutDialogComponent);
+    fixture.componentInstance.encounter = { id: 'enc-8', patientId: 'p1' } as EncounterResponse;
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="checkout-unsigned-rx"]')).toBeNull();
+
+    const encounters = TestBed.inject(EncounterService) as jasmine.SpyObj<EncounterService>;
+    encounters.checkOut.and.returnValue(
+      of({
+        encounterId: 'enc-8',
+        dischargeDiagnoses: [],
+        unsignedPrescriptions: 0,
+      } as unknown as AfterVisitSummary),
+    );
+    fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="avs-unsigned-rx"]')).toBeNull();
+  });
+
   it('falls back to the note assessment for a role that cannot read the record', async () => {
     await open(false);
     expect(component.dischargeDiagnosesText()).toBe('Accès palustre');

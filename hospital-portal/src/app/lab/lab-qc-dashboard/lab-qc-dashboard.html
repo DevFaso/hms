@@ -322,8 +322,11 @@
         </div>
 
         <div class="summary-card">
+          <!-- QA r129 B-05: no study yet, the icon still has a background (it was white on white). -->
           <div
             class="icon-box"
+            data-testid="validation-pass-rate-icon"
+            [class.bg-neutral]="totalValidationStudies() === 0"
             [class.bg-green]="totalValidationStudies() > 0 && overallPassRate() >= 90"
             [class.bg-amber]="totalValidationStudies() > 0 && overallPassRate() < 90"
           >

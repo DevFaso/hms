@@ -628,6 +628,8 @@ export interface InvoiceApiResponse {
   /** QA D1466: paid above the total (a copay above the visit total), owed back. */
   refundDue?: number | null;
   status?: string | null;
+  /** QA r129 B-07. */
+  fullyCredited?: boolean | null;
   hospitalName?: string | null;
   /** QA D1421: a visit is named by its type and date, never by the visit's clinical notes. */
   encounterType?: string | null;
@@ -674,6 +676,7 @@ export function mapPortalInvoice(api: InvoiceApiResponse): PortalInvoice {
           ? Number(api.balanceDue)
           : Math.max(total - paid, 0),
     status: api.status ?? '',
+    fullyCredited: api.fullyCredited === true,
     facility: api.hospitalName ?? '',
     taxAttachment: api.taxAttachment ?? null,
     visitType: api.encounterType ?? null,
@@ -762,6 +765,8 @@ export interface PortalInvoice {
   pending?: number;
   /** QA D428: the invoice a folded check-in copay was credited to. */
   creditedTo?: string | null;
+  /** QA r129 B-07: PAID only because credit notes took the whole bill off; nothing was ever paid. */
+  fullyCredited?: boolean;
   /** Billing-money plan PR 7: what my insurer pays on it ("Part assureur"); 0 when none. */
   payerShare?: number;
   /** Billing-money plan PR 7: my share of the bill before payments ("Part patient"). */

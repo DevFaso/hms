@@ -109,6 +109,11 @@ tr.money-out td {
   margin-top: 0.75rem;
 }
 
+// QA r129 B-06: « Imprimer la feuille de caisse » touched the table above once the till was closed.
+.session-actions {
+  margin-top: 0.75rem;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

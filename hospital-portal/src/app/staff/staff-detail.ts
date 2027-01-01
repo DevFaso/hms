@@ -22,7 +22,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
+import { currentLocale, formatClockTime, frenchFirst } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { serverDateOrInstant, localDateString } from '../shared/date-utils';
 import { inHospitalZone } from '../shared/hospital-clock';
@@ -246,8 +246,13 @@ export class StaffDetailComponent implements OnInit {
     const { start, end } = this.getWeekRange();
     const s = new Date(start + 'T00:00:00');
     const e = new Date(end + 'T00:00:00');
-    const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-    return `${s.toLocaleDateString(currentLocale(), opts)} – ${e.toLocaleDateString(currentLocale(), { ...opts, year: 'numeric' })}`;
+    const from = frenchFirst(
+      s.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric' }),
+    );
+    const to = frenchFirst(
+      e.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
+    );
+    return `${from} – ${to}`;
   }
 
   // ── Helpers ──
@@ -261,19 +266,24 @@ export class StaffDetailComponent implements OnInit {
   formatDate(date?: string): string {
     if (!date) return '—';
     // #948 review: startDate/endDate are calendar dates, createdAt/updatedAt UTC times.
-    const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' };
     // r100: a calendar date keeps its day; an instant (createdAt) is read in the hospital's zone.
-    return serverDateOrInstant(date).toLocaleDateString(
-      currentLocale(),
-      date.includes('T') ? inHospitalZone(options) : options,
+    return frenchFirst(
+      serverDateOrInstant(date).toLocaleDateString(currentLocale(), {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        ...(date.includes('T') ? inHospitalZone() : {}),
+      }),
     );
   }
 
   formatShortDate(date: string): string {
-    return new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
-      month: 'short',
-      day: 'numeric',
-    });
+    return frenchFirst(
+      new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
+        month: 'short',
+        day: 'numeric',
+      }),
+    );
   }
 
   formatTime(time?: string): string {

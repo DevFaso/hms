@@ -970,6 +970,37 @@ describe('BillingComponent', () => {
     expect(badge?.textContent?.trim()).not.toBe('');
   });
 
+  // QA r129 B-07: credit notes took the whole bill off and nothing was paid: not « Payée » at 0 F.
+  it('never labels a fully credited invoice nobody paid « Paid »', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(
+        mockPage([
+          mockInvoice({
+            id: 'i-credited',
+            status: 'PAID',
+            fullyCredited: true,
+            totalAmount: 0,
+            amountPaid: 0,
+            balanceDue: 0,
+          }),
+          mockInvoice({ id: 'i-paid', status: 'PAID', amountPaid: 1000, balanceDue: 0 }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+    const badges = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid="invoice-status-badge"]',
+      ),
+    );
+    const paidLabel = badges[1].textContent?.trim();
+    expect(paidLabel).withContext('a paid invoice keeps its label').toBeTruthy();
+    expect(badges[0].textContent?.trim()).not.toBe(paidLabel);
+    expect(badges[0].textContent?.trim()).toBe('Fully credited');
+    expect(badges[0].classList).not.toContain('status-paid');
+    expect(badges[1].classList).toContain('status-paid');
+  });
+
   // r96: « Effacer » was a link here and a button « Effacer les filtres » on /admissions.
   it('clears the filters with the shared button, not a link', () => {
     fixture.detectChanges();

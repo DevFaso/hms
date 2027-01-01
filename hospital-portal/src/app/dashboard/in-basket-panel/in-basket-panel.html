@@ -248,6 +248,16 @@
                 {{ 'inBasket.openVisitToSign' | translate }}
               </button>
             }
+            @if (isPrescriptionToSign(item)) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-prescriptions"
+                (click)="openPrescriptions(item)"
+              >
+                {{ 'inBasket.openPrescriptionToSign' | translate }}
+              </button>
+            }
             @if (item.status !== 'ACKNOWLEDGED') {
               <button
                 class="btn-acknowledge"

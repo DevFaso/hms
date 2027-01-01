@@ -96,6 +96,13 @@ describe('VisitSummaryDialogComponent', () => {
     expect(signed.nativeElement.querySelector('[data-testid="avs-pending-signature"]')).toBeNull();
   });
 
+  it('QA r129 A-01: says a prescription of the visit is still unsigned, and nothing once none is', () => {
+    const waiting = render({ ...summary, unsignedPrescriptions: 2 });
+    expect(waiting.nativeElement.querySelector('[data-testid="avs-unsigned-rx"]')).not.toBeNull();
+    const none = render({ ...summary, unsignedPrescriptions: 0 });
+    expect(none.nativeElement.querySelector('[data-testid="avs-unsigned-rx"]')).toBeNull();
+  });
+
   it('does not invent clinical sections when they are absent', () => {
     const fixture = render({
       encounterId: 'cdx-empty',

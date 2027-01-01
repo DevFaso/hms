@@ -120,6 +120,9 @@ class InBasketRecipientGuardTest {
         // Provisional platform rule: a closed visit's unsigned note, for its author only, who wrote it as one
         // of the roles the note endpoint admits.
         Map.entry("UnsignedNoteFollowUp.java", noteAuthors()),
+        // QA r129 A-01: a closed visit's unsigned prescription, for its prescriber, or for the visit's signing
+        // physician when a nurse or a midwife drafted it.
+        Map.entry("UnsignedPrescriptionFollowUp.java", rolesOf(constant(TransfusionController.class, "PRESCRIBER"))),
         // QA D1592: a baby a delivery could not register, for the delivering hospital's reception.
         Map.entry("NewbornRegistrationService.java", codes(setConstant(
             com.example.hms.service.maternity.NewbornRegistrationService.class, "PENDING_ROLE_CODES"))),

@@ -3678,8 +3678,8 @@
                       {{ 'PORTAL.BILLING.CREDITED_TO' | translate: { number: inv.creditedTo } }}
                     </span>
                   } @else {
-                    <span class="bill-status" [attr.data-status]="inv.status">
-                      {{ inv.status | enumLabel: 'invoiceStatus' }}
+                    <span class="bill-status" [attr.data-status]="inv | shownInvoiceStatus">
+                      {{ inv | shownInvoiceStatus | enumLabel: 'invoiceStatus' }}
                     </span>
                   }
                 </div>
@@ -4020,7 +4020,7 @@
                     >
                     <span class="sched-reason">
                       {{ formatInvoiceAmount(inv.balanceDue ?? inv.totalAmount) }} ·
-                      {{ (inv.status | enumLabel: 'invoiceStatus') || '—' }}
+                      {{ (inv | shownInvoiceStatus | enumLabel: 'invoiceStatus') || '—' }}
                     </span>
                   </div>
                   <span class="material-symbols-outlined chevron">chevron_right</span>
@@ -4063,7 +4063,7 @@
                   >
                   <span class="sched-reason">
                     {{ formatInvoiceAmount(inv.totalAmount) }} ·
-                    {{ (inv.status | enumLabel: 'invoiceStatus') || '—' }}
+                    {{ (inv | shownInvoiceStatus | enumLabel: 'invoiceStatus') || '—' }}
                   </span>
                 </div>
                 <span class="material-symbols-outlined chevron">chevron_right</span>

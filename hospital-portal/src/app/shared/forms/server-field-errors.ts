@@ -79,6 +79,12 @@ const CONTROL_SELECTOR = [
   '[data-server-field]',
 ].join(', ');
 
+/**
+ * QA r129 B-04: a control the server's key names but the page answers itself (a « replace the planned
+ * one? » tick box shown with the server's question): never marked, the question is printed once.
+ */
+export const SERVER_ASKED_ATTR = 'data-server-asked';
+
 /** Marks this module set (so a field the page marked itself is left alone). */
 const SERVER_MARK = 'data-server-invalid';
 
@@ -135,7 +141,9 @@ function namesOf(el: HTMLElement): string[] {
  * module comment for the order). Exported for the behavioural spec.
  */
 export function fieldControlFor(scope: ParentNode, key: string): HTMLElement | null {
-  const controls = Array.from(scope.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)).filter(usable);
+  const controls = Array.from(scope.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)).filter(
+    (el) => usable(el) && !el.hasAttribute(SERVER_ASKED_ATTR),
+  );
   for (const form of keyForms(key)) {
     const declared = controls.find((el) =>
       (el.getAttribute('data-server-field') ?? '')

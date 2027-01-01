@@ -31,7 +31,7 @@ import {
   SignatureType,
 } from '../services/digital-signature.service';
 
-import { currentLocale } from '../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../shared/i18n/app-locale';
 import { serverInstant, toServerDateTime } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -500,15 +500,18 @@ export class DigitalSignaturesComponent implements OnInit {
 
   formatDate(dt: string | undefined): string {
     if (!dt) return '—';
-    return serverInstant(dt).toLocaleDateString(
+    return frenchFirst(
+      serverInstant(dt).toLocaleDateString(
+        currentLocale(),
+        inHospitalZone({
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      ),
       currentLocale(),
-      inHospitalZone({
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
     );
   }
 

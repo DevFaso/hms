@@ -34,7 +34,7 @@ import { AuthService } from '../auth/auth.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
-import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
+import { currentLocale, formatClockTime, frenchFirst } from '../shared/i18n/app-locale';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -838,8 +838,13 @@ export class SchedulingComponent implements OnInit {
     const { start, end } = this.getWeekRange();
     const s = new Date(start + 'T00:00:00');
     const e = new Date(end + 'T00:00:00');
-    const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-    return `${s.toLocaleDateString(currentLocale(), opts)} – ${e.toLocaleDateString(currentLocale(), { ...opts, year: 'numeric' })}`;
+    const from = frenchFirst(
+      s.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric' }),
+    );
+    const to = frenchFirst(
+      e.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
+    );
+    return `${from} – ${to}`;
   }
 
   // ── Leaves ──
@@ -903,18 +908,22 @@ export class SchedulingComponent implements OnInit {
 
   formatDate(date?: string): string {
     if (!date) return '—';
-    return new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    return frenchFirst(
+      new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    );
   }
 
   formatShortDate(date: string): string {
-    return new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
-      month: 'short',
-      day: 'numeric',
-    });
+    return frenchFirst(
+      new Date(date + 'T00:00:00').toLocaleDateString(currentLocale(), {
+        month: 'short',
+        day: 'numeric',
+      }),
+    );
   }
 
   shiftTypeIcon(type: string): string {

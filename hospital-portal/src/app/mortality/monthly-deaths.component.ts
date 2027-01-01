@@ -14,6 +14,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DiagnosisBarsComponent } from '../morbidity/diagnosis-bars/diagnosis-bars.component';
 import { DiagnosisSlice } from '../morbidity/morbidity.service';
 import { MonthlyDeaths, MortalityService } from '../services/mortality.service';
+import { frenchFirst } from '../shared/i18n/app-locale';
 
 /**
  * Deaths per month at this hospital, beside the register: totals only, no death record and no
@@ -182,11 +183,14 @@ export class MonthlyDeathsComponent {
   /** « novembre 2026 » for 2026-11, in the reader's language. */
   monthLabel(month: string): string {
     const locale = this.translate.getCurrentLang() || 'fr';
-    return new Intl.DateTimeFormat(locale, {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(`${month}-01T00:00:00Z`));
+    return frenchFirst(
+      new Intl.DateTimeFormat(locale, {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(`${month}-01T00:00:00Z`)),
+      locale,
+    );
   }
 
   private slice(month: string, count: number): DiagnosisSlice {
