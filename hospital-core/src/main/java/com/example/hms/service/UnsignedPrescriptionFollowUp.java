@@ -23,7 +23,10 @@ import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -69,6 +72,7 @@ public class UnsignedPrescriptionFollowUp {
     private final InBasketService inBasket;
     private final InBasketItemRepository inBasketItemRepository;
     private final RoleValidator roleValidator;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
     /**
@@ -82,8 +86,8 @@ public class UnsignedPrescriptionFollowUp {
      * Review of #1955: the screen must not promise a task that was never filed. An order counts as "asked" when
      * its "prescription to sign" item exists or, at the close itself ({@code closingNow}: the items are filed
      * right after it commits), when somebody can be asked. A nurse's or a midwife's draft on a visit with no
-     * signing physician, an order whose prescriber left, and a visit closed before this rule existed have nobody
-     * asked.
+     * signing physician, an order whose prescriber left (nobody else may sign it, whoever ran the visit), and a
+     * visit closed before this rule existed have nobody asked.
      */
     @Transactional(readOnly = true)
     public Waiting waitingOf(UUID encounterId, boolean closingNow) {
@@ -110,23 +114,38 @@ public class UnsignedPrescriptionFollowUp {
     }
 
     /**
-     * The closed visit's unsigned prescriptions, each to the person who can sign it. Runs in the caller's
-     * transaction (the one {@link UnsignedNoteFollowUp} opens after the close committed).
+     * The closed visit's unsigned prescriptions, each to the person who can sign it. Called by
+     * {@link UnsignedNoteFollowUp} after the close committed, outside any transaction.
+     *
+     * <p>Review of #1955: only the ids are listed, and each order is then read under its row lock in a
+     * transaction of its own. An order loaded first and locked afterwards fails on its version when a signature
+     * commits in between, and in one shared transaction that failure took every task of the visit with it. One
+     * order that cannot be filed is logged and costs the others nothing.
      */
-    @Transactional
     public void fileForVisit(UUID encounterId) {
         if (encounterId == null) {
             return;
         }
-        List<Prescription> waiting = prescriptions.findByEncounter_IdAndStatusIn(encounterId, AWAITING_SIGNATURE,
-            PrescriptionRepository.EVERY_ORDER_OF_THE_VISIT).getContent();
-        for (Prescription listed : waiting) {
-            // The row lock a signature waits for: either this read sees the signature and files nothing, or the
-            // signature commits afterwards and removes the item.
-            prescriptions.findByIdForUpdate(listed.getId())
-                .filter(rx -> rx.getStatus() != null && rx.getStatus().isProposal())
-                .ifPresent(this::fileFor);
+        TransactionTemplate each = new TransactionTemplate(transactionManager);
+        each.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        for (UUID id : prescriptions.findIdsByEncounterAndStatusIn(encounterId, AWAITING_SIGNATURE)) {
+            try {
+                each.executeWithoutResult(status -> fileUnderLock(id));
+            } catch (RuntimeException ex) {
+                log.warn("Prescription {} to sign not filed for encounter {}: {}", id, encounterId,
+                    ex.getClass().getSimpleName());
+            }
         }
+    }
+
+    /**
+     * The row lock a signature waits for: either this read sees the signature and files nothing, or the
+     * signature commits afterwards and removes the item.
+     */
+    private void fileUnderLock(UUID prescriptionId) {
+        prescriptions.findByIdForUpdate(prescriptionId)
+            .filter(rx -> rx.getStatus() != null && rx.getStatus().isProposal())
+            .ifPresent(this::fileFor);
     }
 
     private void fileFor(Prescription rx) {
@@ -163,25 +182,28 @@ public class UnsignedPrescriptionFollowUp {
     }
 
     /**
-     * Who can sign the order: its prescriber, or, for a nurse's or a midwife's draft (QA D934: a doctor of the
-     * hospital signs it), the visit's clinician when that is a physician who signs there. Nobody else is told:
-     * the order stays in the prescription list for any doctor of the hospital.
+     * Who can sign the order, by the rule the signature itself applies
+     * ({@code PrescriptionServiceImpl.resolveSigningPrescriber}): its prescriber, or, for a nurse's or a
+     * midwife's draft only (QA D934: a doctor of the hospital signs it), the visit's clinician when that is a
+     * physician who signs there. Nobody else is told: such a draft stays in the prescription list for any doctor
+     * of the hospital.
+     *
+     * <p>Review of #1955: the visit's physician is asked only for such a draft, whether or not its author still
+     * works there. Any other order is signed by its prescriber alone, so when that prescriber left nobody is
+     * asked: the physician would be refused.
      */
     private UUID signerOf(Prescription rx, UUID hospitalId) {
         if (hospitalId == null) {
             return null;
         }
-        UUID prescriber = activeUserOf(rx.getStaff(), hospitalId);
-        if (prescriber != null && !roleValidator.draftsForPhysicianSignature(prescriber, hospitalId)) {
-            return prescriber;
+        Staff author = rx.getStaff();
+        UUID authorUser = author != null && author.getUser() != null ? author.getUser().getId() : null;
+        if (authorUser == null || !roleValidator.draftsForPhysicianSignature(authorUser, hospitalId)) {
+            return activeUserOf(author, hospitalId);
         }
         Encounter encounter = rx.getEncounter();
         UUID clinician = encounter != null ? activeUserOf(encounter.getStaff(), hospitalId) : null;
-        if (clinician != null && !clinician.equals(prescriber)
-                && roleValidator.isSigningPhysician(clinician, hospitalId)) {
-            return clinician;
-        }
-        return null;
+        return clinician != null && roleValidator.isSigningPhysician(clinician, hospitalId) ? clinician : null;
     }
 
     private static UUID activeUserOf(Staff staff, UUID hospitalId) {

@@ -63,6 +63,7 @@ class UnsignedPrescriptionFollowUpTest {
     @Mock private InBasketService inBasket;
     @Mock private InBasketItemRepository items;
     @Mock private RoleValidator roleValidator;
+    @Mock private PlatformTransactionManager transactions;
 
     private UnsignedPrescriptionFollowUp followUp;
     private Hospital hospital;
@@ -73,7 +74,7 @@ class UnsignedPrescriptionFollowUpTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
-        followUp = new UnsignedPrescriptionFollowUp(prescriptions, inBasket, items, roleValidator, clock);
+        followUp = new UnsignedPrescriptionFollowUp(prescriptions, inBasket, items, roleValidator, transactions, clock);
         hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         patient = Patient.builder().firstName("Awa").lastName("Fictive").build();
@@ -88,6 +89,10 @@ class UnsignedPrescriptionFollowUpTest {
             eq(UnsignedPrescriptionFollowUp.AWAITING_SIGNATURE), any(Pageable.class)))
             .thenAnswer(call -> new PageImpl<>(ofTheVisit.stream()
                 .filter(rx -> rx.getStatus().isProposal()).toList()));
+        when(prescriptions.findIdsByEncounterAndStatusIn(encounter.getId(),
+            UnsignedPrescriptionFollowUp.AWAITING_SIGNATURE))
+            .thenAnswer(call -> ofTheVisit.stream()
+                .filter(rx -> rx.getStatus().isProposal()).map(Prescription::getId).toList());
     }
 
     private Staff staff(String name) {
@@ -202,6 +207,66 @@ class UnsignedPrescriptionFollowUpTest {
         followUp.fileForVisit(encounter.getId());
 
         verifyNoInteractions(inBasket);
+    }
+
+    /**
+     * Review of #1955 (F2): the server lets another physician sign only a nurse's or a midwife's draft. A
+     * doctor's own order whose doctor left is signed by nobody, so the visit's physician is not asked and the
+     * close screen counts it as such.
+     */
+    @Test
+    void aDoctorsOrderWhoseDoctorLeftIsNotHandedToTheVisitsPhysician() {
+        Staff gone = staff("gone");
+        gone.setActive(false);
+        Staff visitDoctor = staff("visit-doctor");
+        encounter.setStaff(visitDoctor);
+        when(roleValidator.isSigningPhysician(visitDoctor.getUser().getId(), hospital.getId())).thenReturn(true);
+        order(gone, PrescriptionStatus.PENDING_SIGNATURE);
+
+        followUp.fileForVisit(encounter.getId());
+
+        verifyNoInteractions(inBasket);
+        assertThat(followUp.waitingOf(encounter.getId(), true))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(1, 1));
+    }
+
+    /** The same rule the other way: a nurse's draft is still the visit physician's to sign once she has left. */
+    @Test
+    void aDraftWhoseNurseLeftStillGoesToTheVisitsPhysician() {
+        Staff nurse = staff("nurse");
+        nurse.setActive(false);
+        Staff visitDoctor = staff("visit-doctor");
+        encounter.setStaff(visitDoctor);
+        when(roleValidator.draftsForPhysicianSignature(nurse.getUser().getId(), hospital.getId())).thenReturn(true);
+        when(roleValidator.isSigningPhysician(visitDoctor.getUser().getId(), hospital.getId())).thenReturn(true);
+        order(nurse, PrescriptionStatus.DRAFT);
+
+        followUp.fileForVisit(encounter.getId());
+
+        ArgumentCaptor<CreateInBasketItemRequest> filed = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
+        verify(inBasket).createItem(filed.capture());
+        assertThat(filed.getValue().getRecipientUserId()).isEqualTo(visitDoctor.getUser().getId());
+        assertThat(followUp.waitingOf(encounter.getId(), true))
+            .isEqualTo(new UnsignedPrescriptionFollowUp.Waiting(1, 0));
+    }
+
+    /** Review of #1955 (F1): one order that cannot be filed costs the others nothing. */
+    @Test
+    void anOrderThatFailsToFileDoesNotDropTheOthers() {
+        Staff doctor = staff("doctor");
+        Prescription first = order(doctor, PrescriptionStatus.PENDING_SIGNATURE);
+        Prescription failing = order(doctor, PrescriptionStatus.PENDING_SIGNATURE);
+        Prescription last = order(doctor, PrescriptionStatus.DRAFT);
+        when(prescriptions.findByIdForUpdate(failing.getId()))
+            .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Prescription.class,
+                failing.getId()));
+
+        followUp.fileForVisit(encounter.getId());
+
+        ArgumentCaptor<CreateInBasketItemRequest> filed = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
+        verify(inBasket, times(2)).createItem(filed.capture());
+        assertThat(filed.getAllValues()).extracting(CreateInBasketItemRequest::getReferenceId)
+            .containsExactly(first.getId(), last.getId());
     }
 
     @Test

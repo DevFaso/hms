@@ -121,10 +121,9 @@ public class UnsignedNoteFollowUp {
             return;
         }
         try {
-            // A transaction of its own again: a failure of one filing never costs the other, nor the close.
-            TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            tx.executeWithoutResult(status -> unsignedPrescriptions.fileForVisit(encounterId));
+            // It opens a transaction per order itself: a failure of one filing never costs the other, nor the
+            // close.
+            unsignedPrescriptions.fileForVisit(encounterId);
         } catch (RuntimeException ex) {
             log.warn("Prescriptions to sign not filed for encounter {}: {}", encounterId,
                 ex.getClass().getSimpleName());

@@ -652,6 +652,16 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
     Optional<Prescription> findByIdForUpdate(@Param("id") UUID id);
 
     /**
+     * Review of #1955: the ids only, in the order written, for a caller that then takes each row under
+     * {@link #findByIdForUpdate}. Loading the orders first and locking them afterwards fails on the version of
+     * any order written in between.
+     */
+    @Query("select p.id from Prescription p where p.encounter.id = :encounterId and p.status in :statuses "
+        + "order by p.createdAt, p.id")
+    List<UUID> findIdsByEncounterAndStatusIn(@Param("encounterId") UUID encounterId,
+                                             @Param("statuses") Collection<PrescriptionStatus> statuses);
+
+    /**
      * {@link #findByIdForUpdate}, but only within one hospital: the
      * hospital is part of the locking query, so a caller can never take the
      * row lock on another tenant's prescription (#825 security finding 3).
