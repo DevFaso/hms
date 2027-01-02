@@ -5,7 +5,7 @@ plugins {
 dependencies {
     constraints {
         // Transitive via hapi-fhir-server; pin the patched HTML sanitizer release.
-        implementation('com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1') {
+        implementation('com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261230.1') {
             because 'patch release of the HTML sanitizer pulled in by hapi-fhir-server'
         }
     }
