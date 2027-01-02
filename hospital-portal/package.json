@@ -124,7 +124,7 @@
     "@angular/compiler-cli": "22.3.4",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
-    "@fontsource-variable/material-symbols-outlined": "5.3.13",
+    "@fontsource-variable/material-symbols-outlined": "6.0.0",
     "@playwright/test": "^1.66.1",
     "@types/express": "^5.0.6",
     "@types/jasmine": "6.0.0",
