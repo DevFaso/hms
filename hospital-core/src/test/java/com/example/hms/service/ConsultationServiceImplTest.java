@@ -1907,6 +1907,67 @@ class ConsultationServiceImplTest {
 
             assertThat(service.cancelConsultation(consultationId, "duplicate").getStatus()).isEqualTo(ConsultationStatus.CANCELLED);
         }
+
+        private void signedInWith(String... authorities) {
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("reader", "n/a", authorities));
+        }
+
+        @Test
+        @DisplayName("review of #1955: each row says what its reader may do, by the endpoints' own rules")
+        void theRowSaysWhatItsReaderMayDo() {
+            Consultation consultation = buildConsultation(ConsultationStatus.ASSIGNED);
+            when(consultationRepository.findById(consultationId)).thenReturn(Optional.of(consultation));
+            try {
+                // A doctor who neither asked nor answers: nothing.
+                signedInWith("ROLE_DOCTOR");
+                when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+                var bystander = service.getConsultation(consultationId);
+                assertThat(bystander.getViewerMayAssign()).isFalse();
+                assertThat(bystander.getViewerMaySchedule()).isFalse();
+                assertThat(bystander.getViewerIsConsultant()).isFalse();
+
+                // F3: a nurse who requested it chooses the consultant; scheduling asks for a doctor.
+                signedInWith("ROLE_NURSE");
+                when(roleValidator.getCurrentUserId()).thenReturn(staff.getUser().getId());
+                var nurseRequester = service.getConsultation(consultationId);
+                assertThat(nurseRequester.getViewerMayAssign()).isTrue();
+                assertThat(nurseRequester.getViewerMaySchedule()).isFalse();
+                signedInWith("ROLE_DOCTOR");
+                assertThat(service.getConsultation(consultationId).getViewerMaySchedule()).isTrue();
+
+                // The assigned consultant: the consultant's steps and the date, not the choice of consultant.
+                when(roleValidator.getCurrentUserId()).thenReturn(consultant.getUser().getId());
+                var answering = service.getConsultation(consultationId);
+                assertThat(answering.getViewerIsConsultant()).isTrue();
+                assertThat(answering.getViewerMaySchedule()).isTrue();
+                assertThat(answering.getViewerMayAssign()).isFalse();
+
+                // High finding: a verified super-admin who holds a clinical role coordinates any request...
+                when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+                when(scopeResolver.isVerifiedSuperAdmin()).thenReturn(true);
+                signedInWith("ROLE_SUPER_ADMIN", "ROLE_DOCTOR");
+                // The doctor role is the super-admin's own assignment, not one the super-admin rule lends.
+                com.example.hms.security.context.HospitalContextHolder.setContext(
+                    com.example.hms.security.context.HospitalContext.builder().superAdmin(true)
+                        .assignedRoles(java.util.Set.of("ROLE_SUPER_ADMIN", "ROLE_DOCTOR")).build());
+                var superAdminDoctor = service.getConsultation(consultationId);
+                assertThat(superAdminDoctor.getViewerMayAssign()).isTrue();
+                assertThat(superAdminDoctor.getViewerMaySchedule()).isTrue();
+                assertThat(superAdminDoctor.getViewerIsConsultant()).isFalse();
+                // ...and one with no clinical role is refused by the endpoints, so is offered nothing.
+                signedInWith("ROLE_SUPER_ADMIN", "ROLE_DOCTOR");
+                com.example.hms.security.context.HospitalContextHolder.setContext(
+                    com.example.hms.security.context.HospitalContext.builder().superAdmin(true)
+                        .assignedRoles(java.util.Set.of("ROLE_SUPER_ADMIN")).build());
+                var superAdminOnly = service.getConsultation(consultationId);
+                assertThat(superAdminOnly.getViewerMayAssign()).isFalse();
+                assertThat(superAdminOnly.getViewerMaySchedule()).isFalse();
+            } finally {
+                org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                com.example.hms.security.context.HospitalContextHolder.clear();
+            }
+        }
     }
     @Test
     void recentOversight_appliesVerifiedHospitalPinBeforePageLimit() {

@@ -82,6 +82,28 @@ public final class DisplayDates {
             day.getDayOfMonth(), FormatStyle.MEDIUM, locale);
     }
 
+    /** A calendar day in the request's language, the month in full. */
+    public static String longDate(@Nullable LocalDate day) {
+        return longDate(day, DisplayNumbers.requestLocale());
+    }
+
+    /**
+     * A calendar day in {@code locale}, the month in full ("2 novembre 2026",
+     * "November 2, 2026"): a letter, a certificate, a prescription.
+     *
+     * <p>QA r129 B-02: the PDFs and the e-mails built their own JDK formatter,
+     * so the first of a month read "1 janv. 2027" there and "1er janv." in the
+     * rest of the product. {@code DisplayDateFormatGuardTest} now fails on a
+     * localized date formatter anywhere but here.
+     */
+    public static String longDate(@Nullable LocalDate day, Locale locale) {
+        if (day == null) {
+            return NONE;
+        }
+        return ordinal(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)),
+            day.getDayOfMonth(), FormatStyle.LONG, locale);
+    }
+
     private static String ordinal(String date, int day, FormatStyle style, Locale locale) {
         return day == 1 && style != FormatStyle.SHORT && "fr".equals(locale.getLanguage())
             ? date.replaceFirst("^1 ", "1er ") : date;

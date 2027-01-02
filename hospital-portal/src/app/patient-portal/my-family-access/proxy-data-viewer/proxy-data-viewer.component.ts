@@ -15,6 +15,7 @@ import {
   ProxyResponse,
 } from '../../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../../shared/pipes/enum-label.pipe';
+import { ShownInvoiceStatusPipe } from '../../../shared/pipes/shown-invoice-status.pipe';
 import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../../shared/pipes/server-time.pipe';
 import { refusalReason } from '../../../shared/refusal-reason';
@@ -68,6 +69,7 @@ function normalizeScopes(csv: string | null | undefined): Set<string> {
     DateTimePipe,
     RouterLink,
     EnumLabelPipe,
+    ShownInvoiceStatusPipe,
     TranslatePipe,
     CfaPipe,
     MyImagingComponent,

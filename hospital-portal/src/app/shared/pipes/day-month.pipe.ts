@@ -1,6 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-import { currentLocale } from '../i18n/app-locale';
+import { currentLocale, frenchFirst } from '../i18n/app-locale';
 import { serverDateOrInstant } from '../date-utils';
 import { inHospitalZone } from '../hospital-clock';
 
@@ -26,15 +26,18 @@ export class DayMonthPipe implements PipeTransform {
     // (serverDateOrInstant), like every other date on screen.
     const date = value instanceof Date ? value : serverDateOrInstant(value);
     if (Number.isNaN(date.getTime())) return '';
-    const options: Intl.DateTimeFormatOptions = {
-      day: 'numeric',
-      month: 'short',
-      ...(withYear ? { year: 'numeric' as const } : {}),
-    };
     // r96 (PR1/T3): the day of a server time is the hospital's day, not the reader's.
     const instant = typeof value === 'string' && value.includes('T');
-    return new Intl.DateTimeFormat(locale, instant ? inHospitalZone(options) : options).format(
-      date,
+    const year: Intl.DateTimeFormatOptions = withYear ? { year: 'numeric' } : {};
+    // QA r129 B-02: "1er janv." on the first of a month in French.
+    return frenchFirst(
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        ...year,
+        ...(instant ? inHospitalZone() : {}),
+      }).format(date),
+      locale,
     );
   }
 }

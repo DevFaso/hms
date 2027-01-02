@@ -42,6 +42,14 @@ fieldset.field {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;
+
+  // QA r129 B-04: the tick box keeps its size whatever shares the line.
+  input[type='checkbox'] {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+  }
 }
 
 .field-hint,

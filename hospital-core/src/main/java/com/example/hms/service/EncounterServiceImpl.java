@@ -442,10 +442,32 @@ public class EncounterServiceImpl implements EncounterService {
      */
     private void fillSummarySections(Encounter encounter,
                                      com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO avs) {
+        fillSummarySections(encounter, avs, false);
+    }
+
+    /** @param closingNow the check-out itself: the "to sign" tasks are filed right after it commits */
+    private void fillSummarySections(Encounter encounter,
+                                     com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO avs,
+                                     boolean closingNow) {
+        boolean desk = com.example.hms.controller.support.ReceptionistResponseShaping.isReceptionistOnly();
         if (afterVisitSummarySections != null) {
-            afterVisitSummarySections.fill(encounter, avs,
-                com.example.hms.controller.support.ReceptionistResponseShaping.isReceptionistOnly());
+            afterVisitSummarySections.fill(encounter, avs, desk);
         }
+        // QA r129 A-01: a visit closed with an order nobody signed says so to the clinician who closes or reads it.
+        if (unsignedPrescriptions != null && !desk && encounter != null) {
+            UnsignedPrescriptionFollowUp.Waiting waiting =
+                unsignedPrescriptions.waitingOf(encounter.getId(), closingNow);
+            avs.setUnsignedPrescriptions(waiting.total());
+            avs.setUnsignedPrescriptionsNobodyAsked(waiting.nobodyAsked());
+        }
+    }
+
+    /** QA r129 A-01. Setter-injected like {@link #unsignedNotes}; null in constructor-built unit tests. */
+    private UnsignedPrescriptionFollowUp unsignedPrescriptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUnsignedPrescriptions(UnsignedPrescriptionFollowUp unsignedPrescriptions) {
+        this.unsignedPrescriptions = unsignedPrescriptions;
     }
 
     /**
@@ -2960,7 +2982,7 @@ public class EncounterServiceImpl implements EncounterService {
                 avs.setPrescriptionSummary(medicationsAtDischarge(summary, Set.of(), withdrawnOrdersOf(summary)));
             }
         });
-        fillSummarySections(encounter, avs);
+        fillSummarySections(encounter, avs, true);
         publishCheckedOut(encounter, now);
         return avs;
     }

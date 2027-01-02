@@ -140,6 +140,34 @@ textarea.form-control {
   color: var(--primary);
 }
 
+/* QA r129 A-01: prescriptions of the visit nobody signed. */
+.checkout-unsigned-rx {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: #fff4e0;
+  border: 1px solid #f0c674;
+  border-radius: 10px;
+  color: #6b4500;
+
+  p,
+  ul {
+    margin: 0;
+  }
+
+  ul {
+    padding-left: 1.25rem;
+  }
+
+  &__title {
+    font-weight: 600;
+  }
+
+  &__hint {
+    margin-top: 6px;
+    font-size: 0.875rem;
+  }
+}
+
 .avs-pending-signature {
   margin: 0 0 12px;
   padding: 10px 14px;

@@ -31,7 +31,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { displayTimeZone } from '../../shared/hospital-clock';
 import { hospitalDateTimeInput } from '../../shared/hospital-wall-time';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { currentLocale, frenchFirst } from '../../shared/i18n/app-locale';
 import { PreCheckinFormComponent } from './pre-checkin-form/pre-checkin-form.component';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
@@ -339,7 +339,10 @@ export class MyAppointmentsComponent implements OnInit {
 
   /** The opening day as the reader writes a date ("3 novembre 2026"); a local calendar day, not a server instant. */
   preCheckInOpensOnLabel(day: Date): string {
-    return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'long' }).format(day);
+    return frenchFirst(
+      new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'long' }).format(day),
+      currentLocale(),
+    );
   }
 
   canModify(appt: PortalAppointment): boolean {

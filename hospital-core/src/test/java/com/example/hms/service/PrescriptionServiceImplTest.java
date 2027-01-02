@@ -5233,6 +5233,22 @@ class PrescriptionServiceImplTest {
             com.example.hms.enums.ReadyCancelReason.PRESCRIPTION_CHANGED);
     }
 
+    /** Review of #1955 (QA r129 A-01): cancelling an order nobody signed removes its "to sign" task. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.PrescriptionStatus.class,
+        names = {"DRAFT", "PENDING_SIGNATURE"})
+    void withdrawingAnUnsignedOrderRemovesItsSigningTask(com.example.hms.enums.PrescriptionStatus unsigned) {
+        UnsignedPrescriptionFollowUp followUp = mock(UnsignedPrescriptionFollowUp.class);
+        prescriptionService.setUnsignedFollowUp(followUp);
+        UUID prescriptionId = UUID.randomUUID();
+        stubUpdateTo(prescriptionId, unsigned, com.example.hms.enums.PrescriptionStatus.CANCELLED);
+
+        prescriptionService.updatePrescription(prescriptionId,
+            requestWithStatus(com.example.hms.enums.PrescriptionStatus.CANCELLED), Locale.ENGLISH);
+
+        verify(followUp).settled(prescriptionId);
+    }
+
     // ═══════════════ G13: withdrawal and edit end the work-queue claim (AC-11) ═══════════════
 
     @org.junit.jupiter.params.ParameterizedTest

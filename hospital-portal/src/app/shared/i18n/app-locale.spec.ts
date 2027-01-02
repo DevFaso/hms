@@ -1,4 +1,57 @@
-import { formatCfa, formatDecimal, formatFileSize, languageReloadTitleKey } from './app-locale';
+import {
+  formatCfa,
+  formatDecimal,
+  formatFileSize,
+  frenchFirst,
+  languageReloadTitleKey,
+} from './app-locale';
+
+/** QA r129 B-02: « 1 janv. 2027 » on the insurer pages, « vendredi 1 janvier » on the dashboards. */
+describe('frenchFirst (QA r129 B-02)', () => {
+  const first = new Date(2027, 0, 1, 12);
+  const spelled = (day: Date, locale: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, options).format(day);
+
+  it('writes the first of a month "1er" in French, in every spelled shape', () => {
+    expect(frenchFirst(spelled(first, 'fr-BF', { dateStyle: 'medium' }), 'fr-BF')).toBe(
+      '1er janv. 2027',
+    );
+    expect(frenchFirst(spelled(first, 'fr', { dateStyle: 'long' }), 'fr')).toBe('1er janvier 2027');
+    expect(frenchFirst(spelled(first, 'fr', { day: 'numeric', month: 'short' }), 'fr')).toBe(
+      '1er janv.',
+    );
+    expect(
+      frenchFirst(
+        spelled(first, 'fr-FR', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }),
+        'fr-FR',
+      ),
+    ).toBe('vendredi 1er janvier 2027');
+  });
+
+  it('touches the first only: not the 11th, the 21st, the 31st, a year or a time', () => {
+    for (const day of [11, 21, 31]) {
+      const text = spelled(new Date(2027, 0, day, 12), 'fr', { dateStyle: 'medium' });
+      expect(frenchFirst(text, 'fr')).toBe(text);
+    }
+    expect(frenchFirst('2 janv. 2021, 01:01', 'fr')).toBe('2 janv. 2021, 01:01');
+    expect(frenchFirst('janvier 2027', 'fr')).toBe('janvier 2027');
+    expect(frenchFirst('01/01/2027', 'fr')).toBe('01/01/2027');
+    expect(frenchFirst('1er janv. 2027', 'fr')).toBe('1er janv. 2027');
+  });
+
+  it('leaves English and Spanish as they came', () => {
+    for (const locale of ['en-US', 'es-ES']) {
+      const text = spelled(first, locale, { dateStyle: 'medium' });
+      expect(frenchFirst(text, locale)).toBe(text);
+    }
+    expect(frenchFirst('1 ene 2027', 'es')).toBe('1 ene 2027');
+  });
+});
 
 /** QA D434: the QC chart labels used toFixed and printed "1.235" in French. */
 describe('formatDecimal (QA D434)', () => {

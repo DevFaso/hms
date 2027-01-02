@@ -8907,6 +8907,7 @@
       "INVOICE_STATUS": {
         "CANCELLED": "Cancelada",
         "DRAFT": "Borrador",
+        "FULLY_CREDITED": "Totalmente abonada",
         "PAID": "Pagada",
         "PARTIALLY_PAID": "Parcialmente pagada",
         "SENT": "Emitida",
@@ -12339,6 +12340,11 @@
     "EDUCATION_PLACEHOLDER": "p. ej. Folleto de manejo de medicamentos",
     "FOLLOWUP_REASON_PLACEHOLDER": "p. ej. Control en 2 semanas",
     "SUMMARY_REQUIRED": "Introduzca un diagnóstico de alta o instrucciones para el paciente: el resumen de la visita no puede estar vacío.",
+    "UNSIGNED_RX_TITLE": "Recetas de esta visita sin firmar: {{count}}",
+    "UNSIGNED_RX_HINT": "Una receta sin firmar no se entrega al paciente, no puede dispensarse en farmacia y no figura en el resumen de la visita. Solo puede firmarla su prescriptor o, si la redactó un enfermero o una matrona, un médico del centro, desde la página de recetas; si no, se anula. Puede completar el alta ahora de todos modos.",
+    "UNSIGNED_RX_ASKED": "Enviadas a la bandeja de entrada de la persona que puede firmarlas: {{count}}.",
+    "UNSIGNED_RX_NOBODY": "No se avisó a nadie para firmarlas: {{count}}. Cada una debe ser firmada por su prescriptor o, si la redactó un enfermero o una matrona, por un médico del centro, desde la página de recetas, o anularse.",
+    "UNSIGNED_RX_AFTER": "Visita cerrada con recetas sin firmar: {{count}}. El paciente no las recibió.",
     "DIAGNOSES_TOO_LONG": "Los diagnósticos de alta no deben superar los {{max}} caracteres en total (cada salto de línea cuenta como dos)."
   },
   "inBasket": {
@@ -12386,6 +12392,7 @@
     "unread_OTHER": "{{count}} sin leer",
     "urgent": "Urgente",
     "openVisitToSign": "Abrir la visita para firmar",
+    "openPrescriptionToSign": "Abrir las recetas para firmar",
     "lastUpdated": "Última actualización: {{time}}",
     "refreshing": "Actualizando...",
     "loadFailed": "No se pudo actualizar su bandeja de entrada. Inténtelo de nuevo.",
@@ -19111,6 +19118,7 @@
       "CHOOSE_PAYER": "Elegir un pagador",
       "CREATE": "Preparar el borrador",
       "CREATED": "Borrador de bordereau creado.",
+      "DRAFT_REOPENED": "Ya existe un borrador para este periodo: se ha abierto.",
       "CREATE_FAILED": "No se pudo crear el bordereau.",
       "VIEW_OPEN": "En curso",
       "VIEW_CLOSED": "Saldados o anulados",

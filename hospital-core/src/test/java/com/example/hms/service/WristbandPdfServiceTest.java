@@ -126,7 +126,7 @@ class WristbandPdfServiceTest {
         assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         assertThat(pdf.length).isGreaterThan(500);
         assertThat(textOf(pdf))
-            .contains("Awa Kaboré", "pdf.wristband.dob 1 mai 1990", "pdf.wristband.mrn OUA-1234",
+            .contains("Awa Kaboré", "pdf.wristband.dob 1er mai 1990", "pdf.wristband.mrn OUA-1234",
                 "pdf.wristband.id " + patientId)
             .doesNotContain("DOB:", "1990-05-01");
         assertThat(localesAskedOfTheBundle()).containsOnly(Locale.FRENCH);
@@ -226,7 +226,7 @@ class WristbandPdfServiceTest {
         String label = textOf(service.generateSpecimenLabelPdf(specimen.getId(), hospitalId));
 
         // The name, then the date of birth and the record number at the ordering hospital.
-        assertThat(label).contains("Awa Kaboré", "pdf.wristband.dob 1 mai 1990", "pdf.wristband.mrn OUA-1234");
+        assertThat(label).contains("Awa Kaboré", "pdf.wristband.dob 1er mai 1990", "pdf.wristband.mrn OUA-1234");
         // The test the tube is for, and that it is not routine.
         assertThat(label).contains("[STAT] Kaliémie");
         assertThat(label).contains("ACC-20261127-00007", "Blood 27 nov. 2026 05:22");

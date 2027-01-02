@@ -1,14 +1,19 @@
 # Railway: from `railway.toml` to `.railway/railway.ts`
 
-> Status on 2026-11-26 (evening): **dev is on `.railway/railway.ts`** (cutover and
+> Status on 2027-01-01 (checked read-only): **dev and prod are both off `railway.toml`.**
+> `main` has no `railway.toml` file. The prod backend and the prod frontend deployed
+> successfully from `bc999d7b2` with the settings that match `.railway/railway.ts`, and
+> no config file is mapped on those services. `railway config plan --environment prod`
+> was **not** run for this check, so a remaining difference between the file and the
+> stored prod settings is not ruled out: run the plan before the next prod change.
+>
+> Earlier, on 2026-11-26 (evening): dev moved to `.railway/railway.ts` (cutover and
 > apply done; backend and frontend redeployed fine, the Keycloak redeploy failed
-> and the previous Keycloak deployment still serves, see
+> and the previous Keycloak deployment still served, see
 > [What happened on dev](#what-happened-on-dev-2026-11-26)). The three
-> `railway.toml` files are deleted from `develop` by the follow-up PR.
-> **prod is still on Config as Code**: `main` still has the toml files and the prod
-> services still point at them. prod is done on the owner's word, in the order
-> given in [prod](#prod-on-the-owners-word-only): sync to `main` first, cutover and
-> apply straight after.
+> `railway.toml` files were deleted from `develop` by the follow-up PR. The sections
+> below were written then, when prod was still on Config as Code; read their
+> "today" as that date.
 
 ## What happens on 2026-12-01
 

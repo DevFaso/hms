@@ -13,6 +13,7 @@ import com.example.hms.model.pharmacy.PrescriptionRoutingDecision;
 import com.example.hms.repository.PrescriptionRepository;
 import com.example.hms.repository.pharmacy.DispenseRepository;
 import com.example.hms.repository.pharmacy.PrescriptionRoutingDecisionRepository;
+import com.example.hms.utility.DisplayDates;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +26,6 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -114,14 +113,13 @@ public class PrescriptionCopyPdfService {
                 ? print.getRemainingQuantity()
                 : FillAccounting.remaining(rx, dispenseRepository.sumQuantityDispensedForPrescription(
                         rx.getId(), DispenseRepository.NOT_A_FILL));
-        DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale);
         try (PharmacyPdfWriter pdf = new PharmacyPdfWriter(false)) {
             pdf.paragraph(PharmacyPdfWriter.BOLD, 16f, label(locale, "pdf.rxcopy.title"));
             pdf.paragraph(PharmacyPdfWriter.REGULAR, 10f, rx.getHospital() != null
                     ? Objects.toString(rx.getHospital().getName(), "") : "");
             pdf.rule();
             pdf.space(4f);
-            writeWhoAndWhen(pdf, rx, locale, date);
+            writeWhoAndWhen(pdf, rx, locale);
             if (allergyNotice != null) {
                 // QA D3865: the patient's known allergies, or none recorded.
                 pdf.field(PrescriptionAllergyNotice.allergiesLabel(locale),
@@ -148,17 +146,16 @@ public class PrescriptionCopyPdfService {
     }
 
     /** The patient, the prescriber and the date of the prescription. */
-    private static void writeWhoAndWhen(PharmacyPdfWriter pdf, Prescription rx, Locale locale,
-                                        DateTimeFormatter date) throws IOException {
+    private static void writeWhoAndWhen(PharmacyPdfWriter pdf, Prescription rx, Locale locale) throws IOException {
         Patient patient = rx.getPatient();
         pdf.field(label(locale, "pdf.rxcopy.patient"), patient == null ? null
                 : patient.getFullName(), 11f);
         if (patient != null && patient.getDateOfBirth() != null) {
-            pdf.field(label(locale, "pdf.rxcopy.birthDate"), date.format(patient.getDateOfBirth()), 11f);
+            pdf.field(label(locale, "pdf.rxcopy.birthDate"), DisplayDates.longDate(patient.getDateOfBirth(), locale), 11f);
         }
         pdf.field(label(locale, "pdf.rxcopy.prescriber"), prescriberName(rx.getStaff()), 11f);
         pdf.field(label(locale, "pdf.rxcopy.prescribedOn"), rx.getCreatedAt() == null ? null
-                : date.format(rx.getCreatedAt().toLocalDate()), 11f);
+                : DisplayDates.longDate(rx.getCreatedAt().toLocalDate(), locale), 11f);
     }
 
     /** The medicine as prescribed, and what is still to be dispensed of it. */

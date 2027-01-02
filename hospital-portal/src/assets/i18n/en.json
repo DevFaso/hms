@@ -8907,6 +8907,7 @@
       "INVOICE_STATUS": {
         "CANCELLED": "Cancelled",
         "DRAFT": "Draft",
+        "FULLY_CREDITED": "Fully credited",
         "PAID": "Paid",
         "PARTIALLY_PAID": "Partially Paid",
         "SENT": "Issued",
@@ -12339,6 +12340,11 @@
     "EDUCATION_PLACEHOLDER": "e.g. Medication management handout",
     "FOLLOWUP_REASON_PLACEHOLDER": "e.g. Recheck in 2 weeks",
     "SUMMARY_REQUIRED": "Enter a discharge diagnosis or instructions for the patient: the after-visit summary cannot be empty.",
+    "UNSIGNED_RX_TITLE": "Prescriptions of this visit not signed: {{count}}",
+    "UNSIGNED_RX_HINT": "An unsigned prescription is not given to the patient, cannot be dispensed by a pharmacy and is left out of the visit summary. Only its prescriber can sign it or, when a nurse or a midwife wrote it, a doctor of this hospital, from the prescriptions page; otherwise it is cancelled. You can still complete the discharge now.",
+    "UNSIGNED_RX_ASKED": "Sent to the in-basket of the person who can sign: {{count}}.",
+    "UNSIGNED_RX_NOBODY": "Nobody was asked to sign: {{count}}. Each must be signed by its prescriber or, when a nurse or a midwife wrote it, by a doctor of this hospital, from the prescriptions page, or be cancelled.",
+    "UNSIGNED_RX_AFTER": "Visit closed with prescriptions not signed: {{count}}. The patient was not given them.",
     "DIAGNOSES_TOO_LONG": "The discharge diagnoses must not exceed {{max}} characters in all (each line break counts as two)."
   },
   "inBasket": {
@@ -12386,6 +12392,7 @@
     "unread_OTHER": "{{count}} unread",
     "urgent": "Urgent",
     "openVisitToSign": "Open the visit to sign",
+    "openPrescriptionToSign": "Open the prescriptions to sign",
     "lastUpdated": "Last updated: {{time}}",
     "refreshing": "Refreshing...",
     "loadFailed": "Unable to refresh your inbox. Please try again.",
@@ -19111,6 +19118,7 @@
       "CHOOSE_PAYER": "Choose a payer",
       "CREATE": "Build the draft",
       "CREATED": "Draft claim sheet created.",
+      "DRAFT_REOPENED": "A draft already exists for this period: it is open.",
       "CREATE_FAILED": "The claim sheet could not be created.",
       "VIEW_OPEN": "In progress",
       "VIEW_CLOSED": "Settled or cancelled",

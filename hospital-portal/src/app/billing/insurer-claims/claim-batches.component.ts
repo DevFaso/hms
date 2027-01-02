@@ -225,10 +225,13 @@ export class ClaimBatchesComponent {
         next: (batch) => {
           this.creating.set(false);
           this.requestKey = newPaymentRequestKey();
+          // Review of #1955: a period that already had a draft opens that draft; nothing was created.
+          const standing = this.rows().some((row) => row.id === batch.id);
           this.toast.success(
-            this.translate.instant('INSURER_CLAIMS.BATCHES.CREATED', {
-              count: batch.lineCount ?? 0,
-            }),
+            this.translate.instant(
+              standing ? 'INSURER_CLAIMS.BATCHES.DRAFT_REOPENED' : 'INSURER_CLAIMS.BATCHES.CREATED',
+              { count: batch.lineCount ?? 0 },
+            ),
           );
           void this.router.navigate(['/billing/bordereaux', batch.id]);
         },

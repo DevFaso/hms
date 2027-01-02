@@ -266,6 +266,31 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     expect(c.earlierCounts(again).map((x) => x.closeRound)).toEqual([1]);
   });
 
+  it('QA r129 B-01: a till of an earlier day leaves the « left open » list as soon as it is closed', async () => {
+    const stale = session({ businessDate: '2026-11-12' });
+    const other = session({ id: 'old2', till: 'RECEPTION', businessDate: '2026-11-10' });
+    const { fixture, el } = render([stale], true, [stale, other]);
+    expect(el.querySelector('[data-testid="cash-left-open-s1"]')).not.toBeNull();
+    const c = fixture.componentInstance;
+    const s = c.sessions()[0];
+    c.setCounted(s, s.methods[0], 500);
+    c.setCounted(s, s.methods[1], 850);
+    await c.close(s);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="cash-left-open-s1"]')).toBeNull();
+    // The other till is still open: its line stays.
+    expect(el.querySelector('[data-testid="cash-left-open-old2"]')).not.toBeNull();
+  });
+
+  it('QA r129 B-06: the print button keeps its distance from the table, till open or closed', () => {
+    for (const status of ['OPEN', 'CLOSED'] as const) {
+      const { el } = render([session({ status, closeRound: status === 'CLOSED' ? 1 : 0 })]);
+      const row = el.querySelector<HTMLElement>('[data-testid="cash-session-actions"]')!;
+      expect(parseFloat(getComputedStyle(row).marginTop)).toBeGreaterThanOrEqual(8);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it("QA D6207 (r94): the cashier's own till left open on an earlier day is flagged, and opens that day", () => {
     const stale = session({ id: 'old', till: 'RECEPTION', businessDate: '2026-11-12' });
     const { fixture, api, el } = render([], true, [stale]);
@@ -711,6 +736,20 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     (el.querySelector('[data-testid="cash-left-open-show-old"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(api.list).toHaveBeenCalledWith('2026-11-28');
+  });
+
+  it('QA r129 B-01: a reopened till of an earlier day joins the « left open » list at once', () => {
+    const closed = session({ id: 'a', mine: false, status: 'CLOSED', closeRound: 1 });
+    const { fixture, api, el } = render([closed]);
+    expect(el.querySelector('[data-testid="cash-left-open"]')).toBeNull();
+    api.leftOpen.and.returnValue(of([session({ id: 'a', mine: false, status: 'OPEN' })]));
+    const c = fixture.componentInstance;
+    c.ask(closed, 'reopen');
+    c.note.set('Paiement oublié');
+    c.submitAsk();
+    fixture.detectChanges();
+    expect(api.leftOpen).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[data-testid="cash-left-open-a"]')).not.toBeNull();
   });
 
   it('reopening needs a reason', () => {

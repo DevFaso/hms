@@ -137,6 +137,21 @@
           />
         </fieldset>
 
+        @if (unsignedRx().length) {
+          <!-- QA r129 A-01: a warning, never a block. -->
+          <div class="checkout-unsigned-rx" role="alert" data-testid="checkout-unsigned-rx">
+            <p class="checkout-unsigned-rx__title">
+              {{ 'CHECKOUT.UNSIGNED_RX_TITLE' | translate: { count: unsignedRx().length } }}
+            </p>
+            <ul>
+              @for (rx of unsignedRx(); track rx.id) {
+                <li>{{ rx.medicationDisplayName || rx.medicationName }}</li>
+              }
+            </ul>
+            <p class="checkout-unsigned-rx__hint">{{ 'CHECKOUT.UNSIGNED_RX_HINT' | translate }}</p>
+          </div>
+        }
+
         <footer class="dialog-footer">
           <button type="button" class="btn-secondary" (click)="close()" data-date-guard="allow">
             {{ 'CHECKOUT.CANCEL' | translate }}
@@ -167,6 +182,23 @@
         @if (avs()!.pendingSignature) {
           <p class="avs-pending-signature" role="status" data-testid="avs-pending-signature">
             {{ 'VISIT_SUMMARY.PENDING_SIGNATURE' | translate }}
+          </p>
+        }
+        @if (avs()!.unsignedPrescriptions; as unsigned) {
+          <!-- Review of #1955: it says who was asked to sign, and never promises a task nobody got. -->
+          @let nobody = avs()!.unsignedPrescriptionsNobodyAsked;
+          <p class="avs-pending-signature" role="alert" data-testid="avs-unsigned-rx">
+            {{ 'CHECKOUT.UNSIGNED_RX_AFTER' | translate: { count: unsigned } }}
+            @if (nobody !== null && nobody !== undefined && unsigned > nobody) {
+              <span data-testid="avs-unsigned-rx-asked">{{
+                'CHECKOUT.UNSIGNED_RX_ASKED' | translate: { count: unsigned - nobody }
+              }}</span>
+            }
+            @if (nobody) {
+              <span data-testid="avs-unsigned-rx-nobody">{{
+                'CHECKOUT.UNSIGNED_RX_NOBODY' | translate: { count: nobody }
+              }}</span>
+            }
           </p>
         }
         <div class="avs-content-sections">

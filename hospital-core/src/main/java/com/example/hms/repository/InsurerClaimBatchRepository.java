@@ -29,6 +29,24 @@ public interface InsurerClaimBatchRepository extends JpaRepository<InsurerClaimB
     Optional<InsurerClaimBatch> findByHospitalIdAndClientRequestId(UUID hospitalId, UUID clientRequestId);
 
     /**
+     * QA r129 B-08: the hospital's drafts for one payer and one period, oldest first. A period is prepared once:
+     * asked again while its draft stands, the draft is answered, not a second (empty) one. Read under the payer's
+     * row lock ({@code PayerRepository.lockByIdAtHospital}), so two requests at once make one draft.
+     */
+    @Query("""
+           SELECT b FROM InsurerClaimBatch b
+            WHERE b.hospitalId = :hospitalId
+              AND b.payerId = :payerId
+              AND b.status = com.example.hms.enums.InsurerClaimBatchStatus.DRAFT
+              AND b.periodFrom = :from
+              AND b.periodTo = :to
+            ORDER BY b.createdAt ASC, b.id ASC
+           """)
+    List<InsurerClaimBatch> findDraftsAtHospitalFor(@Param("hospitalId") UUID hospitalId,
+                                                    @Param("payerId") UUID payerId,
+                                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
      * The bordereau under a row lock, held to the end of the transaction: every change to it, to its lines and to
      * their settlement is made under this lock, so two people never settle the same bordereau at once.
      */

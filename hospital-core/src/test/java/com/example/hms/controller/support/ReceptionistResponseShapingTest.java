@@ -303,7 +303,7 @@ class ReceptionistResponseShapingTest {
         AfterVisitSummaryDTO summary = new AfterVisitSummaryDTO();
         for (String field : removed) {
             Class<?> type = org.springframework.util.ReflectionUtils.findField(AfterVisitSummaryDTO.class, field).getType();
-            Object value = type == String.class ? "x"
+            Object value = type == String.class ? "x" : type == Integer.class ? Integer.valueOf(1)
                 : List.class.isAssignableFrom(type) ? List.of("x") : mock(type);
             ReflectionTestUtils.setField(summary, field, value);
         }

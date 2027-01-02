@@ -96,6 +96,11 @@ class DisplayDateFormatGuardTest {
     private static final Set<String> DATE_TYPES = Set.of(
         "LocalDate", "LocalDateTime", "LocalTime", "Instant", "OffsetDateTime", "ZonedDateTime");
     private static final Pattern JDK_DATE_TIME = Pattern.compile("ofLocalizedDateTime\\(");
+    /**
+     * QA r129 B-02: a date written with the JDK's own locale style ({@code ofLocalizedDate},
+     * {@code appendLocalized}) reads "1 janv. 2027" on the first of a month in French.
+     */
+    private static final Pattern JDK_LOCALIZED_DATE = Pattern.compile("ofLocalizedDate\\(|appendLocalized\\(");
     private static final Pattern WRAPPED = Pattern.compile(
         "(?:DisplayDates\\.\\w++|NotificationLocalizer\\.date)\\s*+\\(");
 
@@ -212,6 +217,52 @@ class DisplayDateFormatGuardTest {
             .as("French reads the JDK's date-time with no comma (\"2 nov. 2026 07:28\"): use DisplayDates.dateTime"
                 + " or shortDateTime (QA D1266)")
             .isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA r129 B-02: no date is written with a JDK locale style outside DisplayDates")
+    void noJdkLocalizedDateOutsideDisplayDates() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Map.Entry<String, String> file : mainSources().entrySet()) {
+            if (file.getKey().endsWith("utility/DisplayDates.java")) {
+                continue;
+            }
+            Matcher m = JDK_LOCALIZED_DATE.matcher(file.getValue());
+            while (m.find()) {
+                found.add(file.getKey() + ":" + line(file.getValue(), m.start()));
+            }
+        }
+        assertThat(found)
+            .as("The JDK writes the French first of a month \"1 janv. 2027\": use DisplayDates.date or"
+                + " longDate, which write \"1er\" (QA r129 B-02)")
+            .isEmpty();
+        assertThat(JDK_LOCALIZED_DATE.matcher(
+            "DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale);").find())
+            .isTrue();
+        assertThat(JDK_LOCALIZED_DATE.matcher("new DateTimeFormatterBuilder().appendLocalized(FormatStyle.MEDIUM, null)")
+            .find()).isTrue();
+        assertThat(JDK_LOCALIZED_DATE.matcher("DisplayDates.longDate(day, locale)").find()).isFalse();
+    }
+
+    @Test
+    @DisplayName("QA r129 B-02: French writes the first of a month \"1er\", and only the first")
+    void theFirstOfAMonthIsOrdinalInFrenchOnly() {
+        LocalDate first = LocalDate.of(2027, 1, 1);
+        assertThat(DisplayDates.date(first, Locale.FRENCH)).isEqualTo("1er janv. 2027");
+        assertThat(DisplayDates.longDate(first, Locale.FRENCH)).isEqualTo("1er janvier 2027");
+        assertThat(DisplayDates.longDate(LocalDate.of(2027, 1, 11), Locale.FRENCH)).isEqualTo("11 janvier 2027");
+        assertThat(DisplayDates.longDate(LocalDate.of(2027, 1, 21), Locale.FRENCH)).isEqualTo("21 janvier 2027");
+        assertThat(DisplayDates.longDate(LocalDate.of(2027, 1, 31), Locale.FRENCH)).isEqualTo("31 janvier 2027");
+        assertThat(DisplayDates.date(LocalDate.of(2027, 1, 31), Locale.FRENCH)).isEqualTo("31 janv. 2027");
+        assertThat(DisplayDates.longDate(null, Locale.FRENCH)).isEqualTo("—");
+        for (Locale unchanged : List.of(Locale.ENGLISH, Locale.forLanguageTag("es"))) {
+            assertThat(DisplayDates.longDate(first, unchanged)).isEqualTo(first.format(
+                java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
+                    .withLocale(unchanged)));
+            assertThat(DisplayDates.date(first, unchanged)).isEqualTo(first.format(
+                java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                    .withLocale(unchanged)));
+        }
     }
 
     @Test

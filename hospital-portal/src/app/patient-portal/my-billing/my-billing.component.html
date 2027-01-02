@@ -161,8 +161,9 @@
                   'PORTAL.BILLING.CREDITED_TO' | translate: { number: inv.creditedTo }
                 }}</span>
               } @else {
-                <span class="pli-status" [attr.data-status]="inv.status">{{
-                  inv.status | enumLabel: 'invoiceStatus'
+                <!-- QA r129 B-07: a bill its credit notes took off whole is not shown « Payée » -->
+                <span class="pli-status" [attr.data-status]="inv | shownInvoiceStatus">{{
+                  inv | shownInvoiceStatus | enumLabel: 'invoiceStatus'
                 }}</span>
               }
               @if (canDeclare(inv)) {

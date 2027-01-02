@@ -94,6 +94,10 @@
     &.bg-amber {
       background: linear-gradient(135deg, #f59e0b, #d97706);
     }
+    // QA r129 B-05: nothing to rate yet.
+    &.bg-neutral {
+      background: linear-gradient(135deg, #94a3b8, #64748b);
+    }
   }
 
   .value {

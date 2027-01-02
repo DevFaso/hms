@@ -76,6 +76,14 @@ describe('Discharge dashboard', () => {
     expect(c.pendingLoaded()).toBe(1);
     expect(service.approvalsByHospital.calls.count()).toBe(1);
   });
+  it('QA r129 A L-10: the tabs keep their distance from the top of the card', () => {
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const bar = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '.workspace-tabs',
+    )!;
+    expect(parseFloat(getComputedStyle(bar).paddingTop)).toBeGreaterThanOrEqual(16);
+  });
   it('ignores old filter responses and separates unavailability from an empty queue', () => {
     const old = new Subject<DischargeApproval[]>();
     service.approvalsByHospital.and.returnValue(old);

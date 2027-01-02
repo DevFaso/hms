@@ -168,6 +168,24 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      */
     private com.example.hms.repository.UserRepository doseReviewUsers;
 
+    /**
+     * QA r129 A-01: the "prescription to sign" item a closed visit left in an in-basket goes once the order no
+     * longer waits for a signature. Setter-injected; null in constructor-built unit tests.
+     */
+    private UnsignedPrescriptionFollowUp unsignedFollowUp;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUnsignedFollowUp(UnsignedPrescriptionFollowUp unsignedFollowUp) {
+        this.unsignedFollowUp = unsignedFollowUp;
+    }
+
+    private void signatureNoLongerAwaited(Prescription saved) {
+        if (unsignedFollowUp != null && saved != null && saved.getStatus() != null
+                && !saved.getStatus().isProposal()) {
+            unsignedFollowUp.settled(saved.getId());
+        }
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDoseReviewUsers(com.example.hms.repository.UserRepository doseReviewUsers) {
         this.doseReviewUsers = doseReviewUsers;
@@ -620,6 +638,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             prescription.setPediatricDoseUrgentExceptionAt(signedAt);
         }
         PrescriptionResponseDTO signed = prescriptionMapper.toResponseDTO(prescriptionRepository.save(prescription));
+        signatureNoLongerAwaited(prescription);
         if (takeHomeMedicines != null) {
             takeHomeMedicines.onSigned(prescription);
         }
@@ -2545,6 +2564,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         releaseQueueClaimOnEdit(existing, currentUserId);
 
         Prescription saved = prescriptionRepository.save(existing);
+        signatureNoLongerAwaited(saved);
         com.example.hms.service.support.OrderReviewHoldGuard.reviewAgainAfterChange(saved.getId());
         PrescriptionResponseDTO response = prescriptionMapper.toResponseDTO(saved);
         response.setCdsAdvisories(advisories);
@@ -2959,7 +2979,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         voidPreparedFillOnEdit(existing, statusBefore);
         releaseQueueClaimOnEdit(existing, currentUserId);
         controlledSubstanceGuard.requireSafeguardsFor(existing, existing.getStatus());
-        return prescriptionMapper.toResponseDTO(prescriptionRepository.save(existing));
+        Prescription withdrawn = prescriptionRepository.save(existing);
+        // Review of #1955: a cancelled proposal no longer waits for a signature; its in-basket task goes.
+        signatureNoLongerAwaited(withdrawn);
+        return prescriptionMapper.toResponseDTO(withdrawn);
     }
 
     /**
@@ -3081,6 +3104,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         prescriptionRepository.deleteById(id);
+        if (unsignedFollowUp != null) {
+            unsignedFollowUp.settled(id);
+        }
     }
 
     @Override

@@ -7,8 +7,6 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.FormatStyle;
 import java.util.Locale;
 
 /**
@@ -24,20 +22,14 @@ import java.util.Locale;
  */
 final class PdfLabels {
 
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+
     private final MessageSource messages;
     private final Locale locale;
-    private final DateTimeFormatter date;
-    private final DateTimeFormatter dateTime;
 
     private PdfLabels(MessageSource messages, Locale locale) {
         this.messages = messages;
         this.locale = locale;
-        this.date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
-        this.dateTime = new DateTimeFormatterBuilder()
-            .appendLocalized(FormatStyle.MEDIUM, null)
-            .appendLiteral(' ')
-            .appendPattern("HH:mm")
-            .toFormatter(locale);
     }
 
     /** Labels for an explicit locale; French, the product's first language, when none is given. */
@@ -76,10 +68,11 @@ final class PdfLabels {
     }
 
     String fmt(LocalDateTime t) {
-        return t == null ? "" : dateTime.format(t);
+        return t == null ? "" : fmt(t.toLocalDate()) + " " + CLOCK.format(t);
     }
 
     String fmt(LocalDate d) {
-        return d == null ? "" : date.format(d);
+        // QA r129 B-02: the one date writer, so the 1st reads "1er janv. 2027" in French.
+        return d == null ? "" : com.example.hms.utility.DisplayDates.date(d, locale);
     }
 }

@@ -68,6 +68,8 @@ export interface BillingInvoiceResponse {
   /** Billing-money plan PR 7: the payers' shares (on GET by id), a rejected one with the payer's reason. */
   payerShares?: InvoicePayerShare[];
   status: InvoiceStatus;
+  /** QA r129 B-07: PAID only because credit notes took the whole bill off; nothing was ever paid. */
+  fullyCredited?: boolean;
   notes: string;
   /** QA D1069: why and when (server time) a cancelled invoice was cancelled. */
   cancelReason?: string | null;

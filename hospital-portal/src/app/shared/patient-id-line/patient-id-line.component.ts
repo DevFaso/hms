@@ -7,6 +7,7 @@ import {
   input,
 } from '@angular/core';
 import { formatDate } from '@angular/common';
+import { frenchFirst } from '../i18n/app-locale';
 import { TranslatePipe } from '@ngx-translate/core';
 
 /**
@@ -76,9 +77,12 @@ export class PatientIdLineComponent {
     // A calendar day, not an instant: read as local so no time zone moves it to the day before.
     const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
     try {
-      return formatDate(
-        day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : value,
-        'mediumDate',
+      return frenchFirst(
+        formatDate(
+          day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : value,
+          'mediumDate',
+          this.locale,
+        ),
         this.locale,
       );
     } catch {

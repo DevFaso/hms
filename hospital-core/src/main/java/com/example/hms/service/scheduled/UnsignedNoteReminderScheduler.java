@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 public class UnsignedNoteReminderScheduler {
 
     private final UnsignedNoteFollowUp unsignedNotes;
+    /** QA r129 A-01: the same sweep reminds of prescriptions a closed visit left unsigned. */
+    private final com.example.hms.service.UnsignedPrescriptionFollowUp unsignedPrescriptions;
 
     @SchedulerLock(name = "UnsignedNoteReminderScheduler.runSweep", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     @Scheduled(cron = "${hms.encounter-notes.unsigned-reminder-cron:0 15 * * * *}", zone = "UTC")
@@ -28,6 +30,14 @@ public class UnsignedNoteReminderScheduler {
             }
         } catch (RuntimeException ex) {
             log.error("Unsigned-note sweep failed: {}", ex.getMessage(), ex);
+        }
+        try {
+            int reminded = unsignedPrescriptions.remindOverdue();
+            if (reminded > 0) {
+                log.info("Unsigned-prescription sweep reminded {} prescriber(s)", reminded);
+            }
+        } catch (RuntimeException ex) {
+            log.error("Unsigned-prescription sweep failed: {}", ex.getMessage(), ex);
         }
     }
 }

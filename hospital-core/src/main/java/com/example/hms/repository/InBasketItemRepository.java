@@ -244,6 +244,9 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         @Param("referenceType") String referenceType);
 
     /** Check if a duplicate in-basket item already exists for a reference. */
+    /** Review of #1955: whether anybody holds an item for this reference (a "prescription to sign" task). */
+    boolean existsByReferenceIdAndReferenceType(UUID referenceId, String referenceType);
+
     boolean existsByReferenceIdAndReferenceTypeAndRecipientUser_Id(
         UUID referenceId, String referenceType, UUID recipientUserId);
 

@@ -198,6 +198,20 @@ describe('LabQcDashboardComponent', () => {
     expect(rate.textContent?.trim()).toBe('—');
   });
 
+  it('QA r129 B-05: every tile icon has a background, with or without validation studies', () => {
+    const bare = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.summary-card .icon-box'))
+        .filter((box) => getComputedStyle(box).backgroundImage === 'none')
+        .map((box) => box.className);
+    expect(bare()).toEqual([]);
+    component.validationSummary.set([]);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelectorAll('.summary-card .icon-box').length,
+    ).toBeGreaterThanOrEqual(4);
+    expect(bare()).toEqual([]);
+  });
+
   it('should show toast on load error', () => {
     mockLabService.getQcSummary.and.returnValue(throwError(() => new Error('fail')));
     const newFixture = TestBed.createComponent(LabQcDashboardComponent);

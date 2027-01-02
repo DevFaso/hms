@@ -16,6 +16,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
+import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
@@ -405,7 +406,93 @@ describe('ConsultationsComponent', () => {
     );
   });
 
+  /** The signed-in user, as the server's actor rules see them. */
+  function signInAs(userId: string): void {
+    const auth = TestBed.inject(AuthService);
+    spyOn(auth, 'getUserProfile').and.returnValue({ id: userId } as never);
+  }
+
+  it('QA r129 A-02: a row offers exactly the actions the server says the reader may take', () => {
+    signInAs('u-me');
+    const fixture = TestBed.createComponent(ConsultationsComponent);
+    fixture.detectChanges();
+    const offeredTo = (row: Partial<ConsultationResponse>): string[] => {
+      fixture.componentInstance.filtered.set([mockConsult({ authorUserId: 'u-other', ...row })]);
+      fixture.detectChanges();
+      const icons: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          'tr.data-row .action-link .material-symbols-outlined',
+        ),
+      );
+      return icons.map((i) => i.textContent?.trim() ?? '').filter((i) => i !== 'visibility');
+    };
+    const nobody = { viewerMayAssign: false, viewerMaySchedule: false, viewerIsConsultant: false };
+    const coordinator = {
+      viewerMayAssign: true,
+      viewerMaySchedule: true,
+      viewerIsConsultant: false,
+    };
+    const consultant = {
+      viewerMayAssign: false,
+      viewerMaySchedule: true,
+      viewerIsConsultant: true,
+    };
+
+    // The chief doctor's case: another doctor's request offers nothing that would be refused.
+    for (const status of [
+      'REQUESTED',
+      'ASSIGNED',
+      'ACKNOWLEDGED',
+      'SCHEDULED',
+      'IN_PROGRESS',
+    ] as const) {
+      expect(offeredTo({ status, ...nobody })).toEqual([]);
+      // A server that does not say (an older one) offers nothing either.
+      expect(offeredTo({ status })).toEqual([]);
+    }
+    // Whoever may choose the consultant: the requester, or a super-admin holding a clinical role.
+    expect(offeredTo({ status: 'REQUESTED', ...coordinator })).toEqual(['person_add']);
+    expect(offeredTo({ status: 'ASSIGNED', ...coordinator })).toEqual(['person_search', 'event']);
+    expect(offeredTo({ status: 'IN_PROGRESS', ...coordinator })).toEqual(['person_search']);
+    // Review of #1955 (F3): a nurse who requested it chooses the consultant but does not schedule.
+    expect(offeredTo({ status: 'ASSIGNED', ...coordinator, viewerMaySchedule: false })).toEqual([
+      'person_search',
+    ]);
+    expect(offeredTo({ status: 'ASSIGNED', ...consultant })).toEqual([
+      'person_search',
+      'check_circle',
+      'event',
+      'play_arrow',
+      'thumb_down',
+    ]);
+    expect(offeredTo({ status: 'IN_PROGRESS', ...consultant })).toEqual([
+      'person_search',
+      'task_alt',
+      'thumb_down',
+    ]);
+  });
+
+  it('review of #1955: a super-admin the server accepts keeps the coordinator steps', () => {
+    roleCtx.set({ superAdmin: true });
+    const accepted = {
+      authorUserId: 'u-requester',
+      viewerMayAssign: true,
+      viewerMaySchedule: true,
+    };
+    expect(component.canAssign(mockConsult({ status: 'REQUESTED', ...accepted }))).toBeTrue();
+    expect(component.canReassign(mockConsult({ status: 'ASSIGNED', ...accepted }))).toBeTrue();
+    expect(component.canSchedule(mockConsult({ status: 'ASSIGNED', ...accepted }))).toBeTrue();
+    // One without a clinical role is refused by the endpoints, and the server says so.
+    const refused = {
+      authorUserId: 'u-requester',
+      viewerMayAssign: false,
+      viewerMaySchedule: false,
+    };
+    expect(component.canAssign(mockConsult({ status: 'REQUESTED', ...refused }))).toBeFalse();
+  });
+
   it('offers Reassign while the consult is held, not only when ASSIGNED (D749)', () => {
+    signInAs('u-me');
     const fixture = TestBed.createComponent(ConsultationsComponent);
     fixture.detectChanges();
     const statuses: ConsultationStatus[] = [
@@ -417,7 +504,7 @@ describe('ConsultationsComponent', () => {
       'REQUESTED',
     ];
     fixture.componentInstance.filtered.set(
-      statuses.map((status, i) => mockConsult({ id: 'r' + i, status })),
+      statuses.map((status, i) => mockConsult({ id: 'r' + i, status, viewerMayAssign: true })),
     );
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));

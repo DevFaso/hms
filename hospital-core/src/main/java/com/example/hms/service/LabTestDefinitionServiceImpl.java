@@ -1427,8 +1427,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
                     y -= 16;
                 }
                 text(BODY, 10, MARGIN, y - 10, com.example.hms.utility.MessageUtil.resolveLabel(locale, "lab.catalogue.pdf.date", "Generated:") + " "
-                    + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter
-                        .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)));
+                    + com.example.hms.utility.DisplayDates.date(java.time.LocalDate.now(), locale));
                 y -= 28;
                 row(headers, BOLD, 9, true);
                 for (String[] r : rows) {

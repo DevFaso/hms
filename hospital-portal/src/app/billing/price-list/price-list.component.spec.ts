@@ -20,6 +20,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { markServerFieldErrors } from '../../shared/forms/server-field-errors';
 import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const BASE = '/billing/price-list';
@@ -464,6 +465,30 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     http.expectOne((r) => r.method === 'GET' && r.url === BASE).flush([CS_GEN]);
     fixture.detectChanges();
     expect(el().querySelector('#pp-unit-price')).toBeNull();
+  });
+
+  it('QA r129 B-04: the replacement question is printed once and the tick box keeps its size', async () => {
+    setup(['ROLE_ACCOUNTANT']);
+    openDetail();
+    el().querySelector<HTMLButtonElement>('[data-testid="price-list-add-price"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    type('pp-unit-price', '3000');
+    type('pp-change-reason', 'Correction de la convention');
+    el().querySelector<HTMLButtonElement>('[data-testid="price-list-price-save"]')!.click();
+    const refusal = fieldErrorsResponse({ replaceScheduled: 'Un prix est déjà prévu.' });
+    http
+      .expectOne(`${BASE}/item-1/prices`)
+      .flush(refusal.error, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const box = el().querySelector<HTMLInputElement>('#pp-replace-scheduled')!;
+    // What the app-wide interceptor does with the same refusal, once the question is on screen.
+    expect(markServerFieldErrors(box.closest('form'), refusal)).toEqual([]);
+    expect(el().querySelectorAll('.invalid-field-msg').length).toBe(0);
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    expect(el().textContent!.split('Un prix est déjà prévu.').length - 1).toBe(1);
+    expect(getComputedStyle(box).flexShrink).toBe('0');
   });
 
   it('R100 review: an effective date typed before the minimum is refused, never sent', async () => {

@@ -63,6 +63,8 @@ class ConsultationServiceResilienceTest {
     @Mock private EncounterRepository encounterRepository;
     @Mock private RoleValidator roleValidator;
     @Mock private NotificationService notificationService;
+    /** Review of #1955: every row now says what its reader may do, which asks the acting scope. */
+    @Mock private com.example.hms.security.tenant.ActingScopeResolver scopeResolver;
     /** Real system clock — the production bean is Clock.systemDefaultZone(). */
     @Spy private Clock clock = Clock.systemDefaultZone();
 

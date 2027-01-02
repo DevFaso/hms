@@ -37,7 +37,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -431,14 +430,13 @@ public class ControlledDrugRegisterService {
     public byte[] exportPdf(UUID pharmacyId, UUID inventoryItemId, LocalDate from, LocalDate to) {
         ControlledRegisterDTO register = buildRegister(pharmacyId, inventoryItemId, from, to);
         Locale locale = LocaleContextHolder.getLocale();
-        DateTimeFormatter day = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
         // QA D1084: the hospital wall clock, not the server UTC.
         java.time.ZoneId zone = com.example.hms.utility.HospitalTime.zoneOf(pharmacyInScope(pharmacyId).getHospital());
         try (PharmacyPdfWriter pdf = new PharmacyPdfWriter(true)) {
             pdf.paragraph(PharmacyPdfWriter.BOLD, 15f, label(locale, "pharmacy.register.title"));
             pdf.paragraph(PharmacyPdfWriter.REGULAR, 10f, label(locale, "pharmacy.register.subtitle",
-                    Objects.toString(register.pharmacyName(), ""), day.format(register.from()),
-                    day.format(register.to())));
+                    Objects.toString(register.pharmacyName(), ""), com.example.hms.utility.DisplayDates.date(register.from(), locale),
+                    com.example.hms.utility.DisplayDates.date(register.to(), locale)));
             if (register.truncated()) {
                 pdf.paragraph(PharmacyPdfWriter.BOLD, 9f, label(locale, "pharmacy.register.truncated",
                         String.valueOf(MAX_ROWS)));

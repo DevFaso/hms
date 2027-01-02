@@ -73,6 +73,23 @@ public class StayOrderDiscontinuation {
     private final DispenseRepository dispenseRepository;
 
     /**
+     * Review of #1955 (QA r129 A-01): an order stopped with its stay no longer waits for a signature, so the
+     * "prescription to sign" task a closed visit filed for it goes. Setter-injected; null in hand-built tests.
+     */
+    private UnsignedPrescriptionFollowUp unsignedFollowUp;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUnsignedFollowUp(UnsignedPrescriptionFollowUp unsignedFollowUp) {
+        this.unsignedFollowUp = unsignedFollowUp;
+    }
+
+    private void signatureNoLongerAwaited(List<Prescription> ended) {
+        if (unsignedFollowUp != null) {
+            ended.forEach(rx -> unsignedFollowUp.settled(rx.getId()));
+        }
+    }
+
+    /**
      * QA D792 (#953 review, round 2): where an order that ended with a stay can
      * still sit once the thing that held it is gone: a live status, or a
      * partner status (an offer sent before the stay ended, then refused, timed
@@ -119,6 +136,7 @@ public class StayOrderDiscontinuation {
         }
         if (!ended.isEmpty()) {
             prescriptionRepository.saveAll(ended);
+            signatureNoLongerAwaited(ended);
             log.info("Discontinued {} ward order(s) of admission {} at discharge", ended.size(), stay.getId());
         }
         return ended;
@@ -160,6 +178,7 @@ public class StayOrderDiscontinuation {
         }
         if (!ended.isEmpty()) {
             prescriptionRepository.saveAll(ended);
+            signatureNoLongerAwaited(ended);
             log.info("Discontinued {} order(s) of cancelled admission {}", ended.size(), stay.getId());
         }
         return ended;
@@ -211,6 +230,7 @@ public class StayOrderDiscontinuation {
         closeOpenBackOrders(rx);
         queueClaims.releaseOnExit(rx, QueueClaimReleaseReason.WITHDRAWN, actorUserId, QueueClaimExitActor.OTHER);
         prescriptionRepository.save(rx);
+        signatureNoLongerAwaited(List.of(rx));
         audit(rx, actorUserId, previous, trigger);
         log.info("Discontinued prescription {} of an ended stay ({} -> DISCONTINUED)", rx.getId(), previous);
         return true;

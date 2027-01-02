@@ -2,6 +2,7 @@ import { formatDate } from '@angular/common';
 import { LOCALE_ID, Pipe, PipeTransform, inject } from '@angular/core';
 import { serverInstant } from '../date-utils';
 import { displayTimeZone, readsInHospitalZone } from '../hospital-clock';
+import { frenchFirst } from '../i18n/app-locale';
 
 const DISPLAY_FORMATS = {
   date: 'mediumDate',
@@ -68,11 +69,8 @@ export function displayDate(
     if (!pattern) return '';
     let day = formatDate(formattedValue, pattern, locale, resolvedTimezone);
     // An ordinal belongs to a spelled date, never a numeric table date or calendar day cell.
-    if (
-      /^fr(?:-|$)/i.test(locale) &&
-      ['dateTime', 'date', 'fullDate', 'longDate'].includes(style)
-    ) {
-      day = day.replace(/\b1(?= )/, '1er');
+    if (['dateTime', 'date', 'fullDate', 'longDate'].includes(style)) {
+      day = frenchFirst(day, locale);
     }
     return style === 'dateTime'
       ? `${day}, ${formatDate(formattedValue, 'shortTime', locale, resolvedTimezone)}`

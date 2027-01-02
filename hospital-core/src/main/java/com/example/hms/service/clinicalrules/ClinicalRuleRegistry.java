@@ -97,7 +97,7 @@ public final class ClinicalRuleRegistry {
         rule(ClinicalRuleSetKey.LABOUR_TRANSFER, "2026-11-12.1",
             "service.impl.LaborServiceImpl"),
         rule(ClinicalRuleSetKey.UNSIGNED_NOTE_WORKFLOW, "2026-11-12.1",
-            "service.UnsignedNoteFollowUp"),
+            "service.UnsignedNoteFollowUp", "service.UnsignedPrescriptionFollowUp"),
         rule(ClinicalRuleSetKey.SEVERE_HYPERTENSION_OBSTETRIC, DATE_2026_11_15,
             SEVERE_HYPERTENSION, "cdshooks.bpa.PostpartumSevereHypertensionRule"),
         rule(ClinicalRuleSetKey.SEVERE_HYPERTENSION_ADULT, DATE_2026_11_15,

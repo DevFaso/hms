@@ -186,7 +186,7 @@ public class PdfInvoiceService {
             w.down(15);
             w.text(BODY, 11, MARGIN, t.get(PATIENT, patientLine(invoice)));
             w.down(15);
-            w.text(BODY, 11, MARGIN, t.get("pdf.invoice.status", statusLabel(t, invoice)));
+            w.text(BODY, 11, MARGIN, t.get("pdf.invoice.status", statusLabel(t, invoice, details.adjustments())));
             w.qr(buildQrPng("hms://invoice/" + invoice.getId()));
             w.down(80);
             coverageBlock(w, t, details.payerShares(), mailed, true);
@@ -1201,9 +1201,14 @@ public class PdfInvoiceService {
         return (safe(invoice.getPatient().getFullName()) + " " + safe(mrn)).trim();
     }
 
-    private static String statusLabel(PdfLabels t, BillingInvoice invoice) {
+    private static String statusLabel(PdfLabels t, BillingInvoice invoice,
+                                      List<com.example.hms.model.InvoiceAdjustment> adjustments) {
         if (invoice.getStatus() == null) {
             return "";
+        }
+        // QA r129 B-07: a bill its credit notes took off whole, never paid, is not printed "Paid".
+        if (com.example.hms.utility.InvoiceBalance.fullyCreditedOf(invoice, inForce(adjustments))) {
+            return t.get("pdf.invoice.statusFullyCredited");
         }
         String code = invoice.getStatus().name();
         return t.getOrCode("pdf.invoice.statusValue." + code, code);

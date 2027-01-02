@@ -62,6 +62,20 @@ describe('server-field-errors (QA D1341 / D1320 / D1321)', () => {
     expect(fieldControlFor(form, 'nothingHere')).toBeNull();
   });
 
+  it('QA r129 B-04: a control the page answers itself (data-server-asked) is never marked', () => {
+    root = host(`
+      <form>
+        <p role="alert">Already planned.</p>
+        <input id="x-replace" name="replaceScheduled" type="checkbox" data-server-asked>
+      </form>`);
+    const form = root.querySelector('form')!;
+    expect(fieldControlFor(form, 'replaceScheduled')).toBeNull();
+    expect(markServerFieldErrors(form, refusal({ replaceScheduled: 'Already planned.' }))).toEqual(
+      [],
+    );
+    expect(form.querySelector('.invalid-field-msg')).toBeNull();
+  });
+
   it('skips a disabled or hidden control', () => {
     root = host(
       `<form><input id="amount" disabled><div hidden><input id="x-reference"></div></form>`,

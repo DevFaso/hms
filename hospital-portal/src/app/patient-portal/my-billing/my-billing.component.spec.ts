@@ -222,6 +222,21 @@ describe('MyBillingComponent', () => {
     expect(text('.pay-error')).toBe(`Au plus ${formatCfa(150)} : ${formatCfa(150)} en attente`);
   });
 
+  // QA r129 B-07: credit notes took the whole bill off and the patient paid nothing.
+  it('QA r129 B-07: a fully credited invoice nobody paid is not shown as paid', () => {
+    create([
+      invoice({ id: 'fc', amount: 0, paid: 0, balance: 0, status: 'PAID', fullyCredited: true }),
+      invoice({ id: 'pd', amount: 2500, paid: 2500, balance: 0, status: 'PAID' }),
+    ]);
+    const statuses = Array.from(host().querySelectorAll('.pli-status'));
+    const icons = Array.from(host().querySelectorAll('.pli-icon'));
+    expect(statuses[0].getAttribute('data-status')).toBe('FULLY_CREDITED');
+    expect(statuses[0].textContent?.trim()).not.toBe(statuses[1].textContent?.trim());
+    expect(icons[0].textContent?.trim()).not.toBe('check_circle');
+    expect(statuses[1].getAttribute('data-status')).toBe('PAID');
+    expect(icons[1].textContent?.trim()).toBe('check_circle');
+  });
+
   it('QA D428: a folded copay names the invoice it was credited to', () => {
     create([
       invoice({

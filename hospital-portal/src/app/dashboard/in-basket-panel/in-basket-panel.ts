@@ -35,6 +35,8 @@ export const ALLERGY_REVIEW_REFERENCE = 'PRESCRIPTION_ALLERGY_REVIEW';
  * the note). The item opens the visit, where the author signs; signing removes it.
  */
 export const NOTE_TO_SIGN_REFERENCE = 'ENCOUNTER_NOTE_SIGNATURE';
+/** QA r129 A-01: a closed visit's prescription nobody signed (UnsignedPrescriptionFollowUp). */
+export const PRESCRIPTION_TO_SIGN_REFERENCE = 'PRESCRIPTION_SIGNATURE';
 
 /**
  * Insurer claims PR 1 (QA D3984): billing's follow-up of an urgent study done without its pre-authorisation number
@@ -257,6 +259,15 @@ export class InBasketPanelComponent {
 
   openVisit(item: InBasketItem): void {
     this.router.navigate(['/encounters', item.encounterId]);
+  }
+
+  isPrescriptionToSign(item: InBasketItem): boolean {
+    return item.referenceType === PRESCRIPTION_TO_SIGN_REFERENCE && !!item.patientId;
+  }
+
+  /** The patient's orders, where the prescriber signs or cancels the one left unsigned. */
+  openPrescriptions(item: InBasketItem): void {
+    this.router.navigate(['/prescriptions'], { queryParams: { patientId: item.patientId } });
   }
 
   onAllergyReviewed(): void {

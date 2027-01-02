@@ -67,6 +67,17 @@ public class AfterVisitSummaryDTO {
      * shown "not finalised". It returns to normal once every note is signed.
      */
     private boolean pendingSignature;
+    /**
+     * QA r129 A-01: how many prescriptions of the visit still wait for a signature. The patient was not given
+     * them; the close screen and the staff summary warn about it. Staff only: null for the desk and the patient.
+     */
+    private Integer unsignedPrescriptions;
+    /**
+     * Review of #1955: how many of those nobody was asked to sign (no in-basket task: a nurse's or midwife's
+     * draft with no signing physician on the visit, a prescriber who left, a visit closed before this rule).
+     * The screen says so instead of promising a task. Staff only, as above.
+     */
+    private Integer unsignedPrescriptionsNobodyAsked;
 
     /* --- Follow-up --- */
     private UUID followUpAppointmentId;
