@@ -7,7 +7,7 @@ export async function installLocalIconFonts(page: Page): Promise<void> {
   const font = fs.readFileSync(
     path.resolve(
       __dirname,
-      '../../node_modules/@fontsource-variable/material-symbols-outlined/files/material-symbols-outlined-latin-full-normal.woff2',
+      '../../node_modules/@fontsource-variable/material-symbols-outlined/files/material-symbols-outlined-icons-full-normal.woff2',
     ),
   );
   const css = `
