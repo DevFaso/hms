@@ -307,9 +307,11 @@ isolated local container (`dr-drill-log.md`).
 
 ### 4.0 Continuous copy (Worker)
 
-**Status: pending set-up** (code merged; the queue, the bucket notification
-and the Worker are created by hand in the Cloudflare dashboard — record the
-activation date here once a production upload is seen in the backup bucket).
+**Status: active since 2027-01-02** (free-plan path). The 10-minute Cron Trigger
+and the `SWEEP_STATE` KV namespace were deployed with `wrangler deploy`; a test
+file put in the production uploads bucket at 16:17 UTC was read back identical
+from the backup bucket at 16:20 UTC. The event notification is not set up (it
+needs Workers Paid and is optional).
 The Worker in `infra/cloudflare/uploads-backup-worker/` copies each new upload into the backup bucket within seconds, from R2 event
 notifications (no access key: both buckets are bindings; never deletes or
 overwrites; counts-only logs). Set-up and operation: its `README.md`.
