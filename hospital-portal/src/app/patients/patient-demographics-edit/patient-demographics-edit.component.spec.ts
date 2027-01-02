@@ -511,6 +511,13 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
         (fixture.nativeElement as HTMLElement).querySelectorAll('[aria-invalid="true"]'),
       ).map((el) => el.id);
 
+    // Today is pinned: 1 January 2030 is refused as a birth date only while it is in the future.
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 10, 7, 10, 0));
+    });
+    afterEach(() => jasmine.clock().uninstall());
+
     for (const dob of ['2030-01-01', '1800-01-01']) {
       it(`the birth date ${dob}: aria-invalid, described and focused, nothing sent`, () => {
         const fixture = create();

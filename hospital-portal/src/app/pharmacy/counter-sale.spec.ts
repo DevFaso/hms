@@ -112,6 +112,22 @@ describe('CounterSaleComponent', () => {
       error: { message, ...(fieldErrors ? { fieldErrors } : {}) },
     });
 
+  // Today is pinned, before the page is built (it reads the day as it starts):
+  // the lots above expire on 31 January 2028 and 30 June 2029 and the tests
+  // need both still sellable, and the prescription dates typed below are
+  // December 2026. On the real calendar the first of these tests would have
+  // failed from February 2028.
+  const PINNED_TODAY = new Date(2026, 11, 20, 10, 0);
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(PINNED_TODAY);
+  });
+  afterEach(() => jasmine.clock().uninstall());
+  /** A `fakeAsync` test runs on its own clock, started at the real time: it is given the pinned day too. */
+  const pinTodayInFakeAsync = (): void => {
+    jasmine.clock().mockDate(PINNED_TODAY);
+  };
+
   beforeEach(async () => {
     pharmacy = jasmine.createSpyObj('PharmacyService', [
       'listStores',
@@ -307,6 +323,7 @@ describe('CounterSaleComponent', () => {
   });
 
   it('review of #1285: a sale whose answer was lost is retried exactly, whatever the basket says since', fakeAsync(() => {
+    pinTodayInFakeAsync();
     const line = addParacetamol();
     line.quantity = 2;
     sales.createSale.and.returnValue(
@@ -330,6 +347,7 @@ describe('CounterSaleComponent', () => {
   }));
 
   it('review of #1285: the pharmacy cannot change while a sale waits for its answer', fakeAsync(() => {
+    pinTodayInFakeAsync();
     addParacetamol();
     sales.createSale.and.returnValue(
       throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' })),
@@ -634,7 +652,7 @@ describe('CounterSaleComponent', () => {
       let zone: string;
       beforeEach(() => {
         zone = displayTimeZone();
-        jasmine.clock().install();
+        // The clock is already installed for the whole file; `at()` moves the day.
       });
       afterEach(() => {
         displayTimeZone.set(zone);
@@ -737,6 +755,7 @@ describe('CounterSaleComponent', () => {
     });
 
     it('shows the fields and re-reads the classes when the server asks for a prescription the page did not', fakeAsync(() => {
+      pinTodayInFakeAsync();
       const reason = 'Ce médicament est vendu sur ordonnance.';
       add('inv-otc');
       expect(paperFields()).toBeNull();
@@ -764,6 +783,7 @@ describe('CounterSaleComponent', () => {
     }));
 
     it('stops requiring the prescription once the line the server asked about leaves the basket', fakeAsync(() => {
+      pinTodayInFakeAsync();
       const reason = 'Ce médicament est vendu sur ordonnance.';
       add('inv-otc');
       add('inv-otc');
