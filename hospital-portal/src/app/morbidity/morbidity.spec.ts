@@ -63,6 +63,14 @@ describe('MorbidityComponent', () => {
     fixture.detectChanges();
   }
 
+  // Today is pinned: the page only goes back 36 months, and these tests step
+  // through 2025 and 2026. On the real calendar they would have failed in 2029.
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 10, 28, 10, 0));
+  });
+  afterEach(() => jasmine.clock().uninstall());
+
   beforeEach(() => {
     mockService = {
       topDiagnoses: jasmine.createSpy('topDiagnoses').and.returnValue(of(hospitalScoped())),

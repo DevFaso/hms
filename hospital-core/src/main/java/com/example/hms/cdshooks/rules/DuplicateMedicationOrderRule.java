@@ -52,6 +52,13 @@ public class DuplicateMedicationOrderRule implements CdsRule {
     }
     static final Duration LOOKBACK = Duration.ofDays(7);
 
+    /** The clock the look-back window is measured on; a test pins it so no result depends on the day it runs. */
+    private java.time.Clock clock = java.time.Clock.systemDefaultZone();
+
+    void setClock(java.time.Clock clock) {
+        this.clock = clock;
+    }
+
     @Override
     public String id() {
         return ID;
@@ -68,13 +75,13 @@ public class DuplicateMedicationOrderRule implements CdsRule {
     }
 
     /** All matches, keeping the original hospital order within each priority. */
-    private static List<Prescription> repeated(CdsRuleContext context) {
+    private List<Prescription> repeated(CdsRuleContext context) {
         String proposedRx = context.proposedRxnormCode();
         String proposedName = context.proposedMedicationNameLower();
         if (proposedRx == null && proposedName.isEmpty()) return List.of();
 
         List<Prescription> matches = new java.util.ArrayList<>();
-        LocalDateTime cutoff = LocalDateTime.now().minus(LOOKBACK);
+        LocalDateTime cutoff = LocalDateTime.now(clock).minus(LOOKBACK);
         for (int i = 0; i < context.activePrescriptions().size(); i++) {
             Prescription existing = context.activePrescriptions().get(i);
             if (existing == null || existing.getCreatedAt() == null

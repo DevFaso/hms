@@ -14,14 +14,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DuplicateMedicationOrderRuleTest {
 
+    /**
+     * The day every test here runs on, whatever the calendar says. The 2nd of a
+     * month on purpose: "yesterday" is then the 1st, the day French writes "1er"
+     * and the day this class first failed (2027-01-02, on main).
+     */
+    private static final LocalDateTime NOW = LocalDateTime.of(2027, 1, 2, 10, 0);
+
     private final DuplicateMedicationOrderRule rule = new DuplicateMedicationOrderRule();
+
+    @org.junit.jupiter.api.BeforeEach
+    void pinTheClock() {
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        rule.setClock(java.time.Clock.fixed(NOW.atZone(zone).toInstant(), zone));
+    }
 
     private static Prescription priorRx(String name, PrescriptionStatus status, int daysAgo) {
         Prescription p = Prescription.builder()
             .medicationName(name)
             .status(status)
             .build();
-        p.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
+        p.setCreatedAt(NOW.minusDays(daysAgo));
         return p;
     }
 
@@ -67,17 +80,25 @@ class DuplicateMedicationOrderRuleTest {
         source.setFallbackToSystemLocale(false);
         source.setAlwaysUseMessageFormat(true);
         rule.setCardText(new com.example.hms.cdshooks.CdsCardText(source));
-        Prescription prior = priorRx("Paracétamol", PrescriptionStatus.SIGNED, 1);
-        prior.setCreatedAt(java.time.LocalDate.now().minusDays(1).atTime(9, 0));
-        String iso = prior.getCreatedAt().toLocalDate().toString();
+        // Yesterday is the 1st and three days ago is not: both shapes of the date, on every run.
+        java.util.Map<Integer, java.util.Map<String, String>> written = java.util.Map.of(
+            1, java.util.Map.of("fr", "1er janv. 2027", "es", "1 ene 2027"),
+            3, java.util.Map.of("fr", "30 déc. 2026", "es", "30 dic 2026"));
         try {
-            for (java.util.Locale locale : List.of(java.util.Locale.FRENCH, java.util.Locale.forLanguageTag("es"))) {
-                org.springframework.context.i18n.LocaleContextHolder.setLocale(locale);
-                CdsCard card = rule.evaluate(context("paracétamol", null, List.of(prior),
-                    Arrays.asList((String) null))).get(0);
-                String expected = prior.getCreatedAt().toLocalDate().format(java.time.format.DateTimeFormatter
-                    .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale));
-                assertThat(card.summary()).as(locale.toString()).contains(expected).doesNotContain(iso);
+            for (var day : written.entrySet()) {
+                Prescription prior = priorRx("Paracétamol", PrescriptionStatus.SIGNED, day.getKey());
+                String iso = prior.getCreatedAt().toLocalDate().toString();
+                for (var reader : day.getValue().entrySet()) {
+                    java.util.Locale locale = java.util.Locale.forLanguageTag(reader.getKey());
+                    org.springframework.context.i18n.LocaleContextHolder.setLocale(locale);
+                    CdsCard card = rule.evaluate(context("paracétamol", null, List.of(prior),
+                        Arrays.asList((String) null))).get(0);
+                    // The product's one date writer, then the words themselves for the first of the month.
+                    assertThat(card.summary()).as(locale + " " + iso)
+                        .contains(com.example.hms.utility.DisplayDates.date(prior.getCreatedAt().toLocalDate(), locale))
+                        .contains(reader.getValue())
+                        .doesNotContain(iso);
+                }
             }
         } finally {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();

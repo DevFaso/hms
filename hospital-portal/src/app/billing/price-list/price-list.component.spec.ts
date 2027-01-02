@@ -91,6 +91,13 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
   let answersGaps = true;
 
   beforeEach(() => {
+    // The desk's day is pinned: the fixtures below (a price in force since
+    // 1 Dec 2026, another planned for 1 Jan 2027) and every date a test types
+    // are read against "today", and the dialog refuses a date before it. On
+    // the real calendar these tests failed from 2 January 2027, the first day
+    // the typed 2027-01-01 was in the past.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 11, 15, 10, 0));
     gaps = [];
     answersGaps = true;
     previousLang = localStorage.getItem('lang');
@@ -139,6 +146,7 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
   }
 
   afterEach(() => {
+    jasmine.clock().uninstall();
     if (previousLang === null) localStorage.removeItem('lang');
     else localStorage.setItem('lang', previousLang);
     resetStoredLangForTests();
@@ -287,7 +295,8 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     ).not.toBeNull();
     expect(host.querySelectorAll('[data-testid="price-list-detail"]').length).toBe(1);
     await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The clock is pinned (see beforeEach): the focus timer is moved forward by hand.
+    jasmine.clock().tick(50);
     expect(document.activeElement?.id).toBe('pl-detail-title');
   });
 

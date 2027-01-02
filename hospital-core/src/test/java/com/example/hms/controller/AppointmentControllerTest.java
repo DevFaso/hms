@@ -79,6 +79,18 @@ class AppointmentControllerTest {
         public com.example.hms.service.AppointmentReminderService appointmentReminderService() {
             return mock(com.example.hms.service.AppointmentReminderService.class);
         }
+
+        /**
+         * The day {@code @FutureOrPresent} measures the appointment date against.
+         * The requests below carry 15 March 2027; on the real calendar they would
+         * be refused (400) from 16 March 2027 on, with nothing changed in the code.
+         */
+        @Bean
+        public org.springframework.boot.validation.autoconfigure.ValidationConfigurationCustomizer validationClock() {
+            java.time.Clock fixed = java.time.Clock.fixed(
+                java.time.Instant.parse("2027-03-01T08:00:00Z"), java.time.ZoneOffset.UTC);
+            return configuration -> configuration.clockProvider(() -> fixed);
+        }
     }
 
     @Autowired private MockMvc mockMvc;
@@ -192,6 +204,24 @@ class AppointmentControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(appointmentId.toString()));
     }
+    /**
+     * The validation clock above is the one in use: 28 February 2027 is the day
+     * before it, and is refused whatever day the suite runs (it was still in
+     * the future when this was written, so a real clock would have let it in).
+     */
+    @Test
+    void createAppointment_refusesADayBeforeThePinnedToday() throws Exception {
+        requestDTO.setAppointmentDate(LocalDate.of(2027, 2, 28));
+
+        mockMvc.perform(post("/appointments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDTO))
+                        .header("Accept-Language", "fr")
+                        .principal(auth))
+                .andExpect(status().isBadRequest());
+        verify(appointmentService, never()).createAppointment(any(), any(), any());
+    }
+
     @Test
     void updateAppointment_shouldReturnOk() throws Exception {
         when(appointmentService.updateAppointment(eq(appointmentId), any(AppointmentRequestDTO.class), any(Locale.class), eq("testuser")))
