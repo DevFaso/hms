@@ -617,7 +617,10 @@ describe('AppointmentCalendarComponent', () => {
 
     const [, from, to] = calendarSvc.getRange.calls.mostRecent().args;
     const view = api().view;
-    const lastCell = new Date(view.activeEnd.getTime() - 86_400_000);
+    // The day before, on the calendar: 24 hours back is the wrong day when the
+    // clocks change on the grid's last day (14 March 2027 in New York).
+    const lastCell = new Date(view.activeEnd);
+    lastCell.setDate(lastCell.getDate() - 1);
     const iso = (d: Date): string => local(d).slice(0, 10);
     expect(from).toBe(iso(view.activeStart));
     expect(to).toBe(iso(lastCell));

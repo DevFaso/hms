@@ -565,6 +565,15 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   let component: MyAppointmentsComponent;
   let portal: jasmine.SpyObj<PatientPortalService>;
 
+  // Today is pinned. `appt()` below is a visit on 15 January 2027 that these
+  // tests take for an upcoming one, and the reschedule tests type March 2027
+  // dates: on the real calendar they would have failed from 16 January 2027.
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2027, 0, 4, 10, 0));
+  });
+  afterEach(() => jasmine.clock().uninstall());
+
   function appt(overrides: Partial<PortalAppointment>): PortalAppointment {
     return {
       id: 'a-1',
@@ -632,7 +641,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   });
 
   it("review of #1686: at the hospital's midnight, yesterday's cancelled visit moves to past", () => {
-    jasmine.clock().install();
+    // The clock is already installed (see the top of this block); only the day changes.
     displayTimeZone.set('UTC');
     try {
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));

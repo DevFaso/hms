@@ -32,6 +32,9 @@ import { TranslateTestingModule } from '../testing/translate-testing.module';
  * built in the template, so only the DOM shows whether the key resolves.
  */
 describe('UltrasoundTabComponent', () => {
+  // One test pins today; this is a no-op for the others.
+  afterEach(() => jasmine.clock().uninstall());
+
   let fixture: ComponentFixture<UltrasoundTabComponent>;
   let service: jasmine.SpyObj<UltrasoundService>;
   let toast: jasmine.SpyObj<ToastService>;
@@ -129,6 +132,10 @@ describe('UltrasoundTabComponent', () => {
   });
 
   it('r101 follow-up: a worklist tab never reads while the order form shows a day the field refuses; a re-read after a change still does', () => {
+    // Today is pinned (released by the afterEach at the top): 1 February 2030, typed
+    // further down, is accepted only while it is not in the past.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 10, 7, 10, 0));
     create(['ROLE_MIDWIFE']);
     const c = fixture.componentInstance;
     c.openCreateOrder();
