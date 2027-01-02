@@ -212,10 +212,10 @@ function prodResources() {
     build: KEYCLOAK_BUILD,
     ...KEYCLOAK_HEALTHCHECK,
     replicas: ONE_REPLICA,
-    // sleepApplication mirrors the dashboard as found on 2026-11-26; see the runbook.
+    // Never sleeps: a sleeping sign-in service answers 503 to the first request after idle.
     deploy: {
       limitOverride: { containers: { cpu: 32, memoryBytes: 2000000000 } },
-      sleepApplication: true,
+      sleepApplication: false,
       ...RESTART_ALWAYS,
     },
     networking: { privateNetworkEndpoint: "prod" },

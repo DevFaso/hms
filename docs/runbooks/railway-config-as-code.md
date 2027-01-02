@@ -453,9 +453,9 @@ Do not add a `railway.toml` or `railway.json` back, in any folder.
 
 ## Found on the way, not changed here
 
-- `hms-keycloak-prod` has "sleep when idle" (serverless) switched on, so the first
-  sign-in after a quiet period waits for Keycloak to start. The file reproduces it
-  as found. `hms-keycloak-dev` does not have it.
+- `hms-keycloak-prod` had "sleep when idle" (serverless) switched on, so the first
+  request after a quiet period was answered with 503 while Keycloak started. It was
+  switched off on 2027-01-02, on the service and in the file.
 - Detached volumes that still hold data: `hospital-core-volume` in prod (about
   1 GB, the uploads from before object storage) and `redis-volume-GW5t` in dev.
   Both are declared in the file, which was written before the dev apply showed
